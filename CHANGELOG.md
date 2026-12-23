@@ -24,4 +24,4 @@
 
 All balances and transactions are virtual in-game values. / Все балансы и операции являются виртуальными игровыми величинами.
 
-See the [release checklist](docs/RELEASE-CHECKLIST.md) for verification requirements and [LICENSE](LICENSE) for permissions.
+See [LICENSE](LICENSE) for permissions.

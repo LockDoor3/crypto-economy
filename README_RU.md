@@ -249,7 +249,6 @@
 - [Расчёт цен по рецептам](docs/RECIPE-PRICING.md)
 - [Заметки об интеграции](docs/INTEGRATION.md)
 - [Справка по исходным проектам](docs/upstream)
-- [Проверки перед публикацией](docs/RELEASE-CHECKLIST.md)
 
 ## Лицензия и авторство
 
