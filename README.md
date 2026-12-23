@@ -1,5 +1,7 @@
 <p align="center"><strong>English</strong> · <a href="README_RU.md">Русский</a></p>
 
+<p align="center"><img src="docs/logo.png" width="144" height="144" alt="Crypto Economy logo"></p>
+
 <h1 align="center">Crypto Economy</h1>
 <p align="center">Build a mining setup, automate your item shop, and manage an in-game economy from a laptop.</p>
 

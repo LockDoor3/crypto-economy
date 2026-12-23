@@ -6,6 +6,7 @@ license="All Rights Reserved with add-on and modpack permissions; see META-INF/L
 modId="crypto_economy"
 version="1.0.0"
 displayName="Crypto Economy"
+logoFile="logo.png"
 authors="SSS_Loc"
 description="Standalone virtual economy for Minecraft."
 

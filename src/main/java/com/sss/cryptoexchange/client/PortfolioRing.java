@@ -1,13 +1,8 @@
 package com.sss.cryptoexchange.client;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexFormat;
+import com.sss.gambling.GamblingMesh;
 import com.sss.cryptoexchange.network.ExchangeWire.Allocation;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.GameRenderer;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -18,10 +13,9 @@ import static com.sss.cryptoexchange.client.ExchangeTheme.*;
 
 final class PortfolioRing {
     private static final double TURN = 2 * Math.PI;
-    private static final int STEPS = 96;
     private static final long REVEAL_NANOS = 700_000_000L, CHANGE_NANOS = 250_000_000L;
 
-    record Segment(Allocation entry, double from, double to, double share, int baseColor, float[] x, float[] y) {
+    record Segment(Allocation entry, double from, double to, double share, int baseColor) {
         BigDecimal percentage() { return BigDecimal.valueOf(share * 100).setScale(2, RoundingMode.HALF_UP); }
     }
 
@@ -141,15 +135,8 @@ final class PortfolioRing {
         for (Weight value : values) {
             double end = Math.min(1, start + value.share());
             double shown = Math.max(start, Math.min(end, reveal));
-            int count = shown <= start ? 0 : Math.max(1, (int) Math.ceil((shown - start) * STEPS));
-            float[] x = new float[count + 1], y = new float[count + 1];
-            for (int index = 0; index <= count && count > 0; index++) {
-                double angle = (start + (shown - start) * index / count) * TURN;
-                x[index] = (float) Math.sin(angle);
-                y[index] = -(float) Math.cos(angle);
-            }
             segments.add(new Segment(new Allocation(value.name(), value.value().multiply(progress)),
-                    start, shown, value.share() * reveal, color(value.name()), x, y));
+                    start, shown, value.share() * reveal, color(value.name())));
             start = end;
         }
         return List.copyOf(segments);
@@ -157,25 +144,12 @@ final class PortfolioRing {
 
     void render(GuiGraphics graphics, int x, int y, int radius) {
         if (segments.isEmpty() || radius < 8) return;
-        graphics.flush();
-        var matrix = graphics.pose().last().pose();
-        var buffer = Tesselator.getInstance().getBuilder();
-        RenderSystem.setShader(GameRenderer::getPositionColorShader);
-        buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
-        float inner = radius * .75F;
+        var slices = new ArrayList<GamblingMesh.RingSlice>(segments.size());
         for (Segment segment : segments) {
-            int color = themed(segment.baseColor());
-            int r = color >> 16 & 255, g = color >> 8 & 255, b = color & 255;
-            float[] xs = segment.x(), ys = segment.y();
-            for (int i = 0; i < xs.length - 1; i++) {
-                buffer.vertex(matrix, x + xs[i] * radius, y + ys[i] * radius, 0).color(r, g, b, 255).endVertex();
-                buffer.vertex(matrix, x + xs[i] * inner, y + ys[i] * inner, 0).color(r, g, b, 255).endVertex();
-                buffer.vertex(matrix, x + xs[i + 1] * inner, y + ys[i + 1] * inner, 0).color(r, g, b, 255).endVertex();
-                buffer.vertex(matrix, x + xs[i + 1] * radius, y + ys[i + 1] * radius, 0).color(r, g, b, 255).endVertex();
-            }
+            if (segment.to() > segment.from()) slices.add(new GamblingMesh.RingSlice(segment.from(),
+                    segment.to()-segment.from(), themed(segment.baseColor())));
         }
-        var data = buffer.endOrDiscardIfEmpty();
-        if (data != null) BufferUploader.drawWithShader(data);
+        GamblingMesh.drawSmoothRing(graphics,x,y,radius*.75F,radius,slices);
     }
 
     Segment hover(int x, int y, int radius, int mouseX, int mouseY) {

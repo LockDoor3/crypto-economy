@@ -591,8 +591,7 @@ class GamblingScreen extends Screen {
     private void updateAnimationSpeed(int game) {
         boolean fast = fastOption(game).get();
         animationSpeed.selected(fast);
-        animationSpeed.setTooltip(Tooltip.create(t("animation.speed_value",
-                t(fast ? "animation.fast" : "animation.normal"), animationDuration(game))));
+        animationSpeed.setTooltip(Tooltip.create(t(fast ? "animation.fast" : "animation.normal")));
     }
 
     private static final int ROULETTE_CHOICE_HEIGHT = 26, ROULETTE_CHOICE_GAP = 4, ROULETTE_CHOICE_COLUMNS = 3;
@@ -1641,8 +1640,7 @@ class GamblingScreen extends Screen {
     private void updateSlotsSpeed() {
         boolean fast = slotsView.speed == 1;
         slotsSpeed.selected(fast);
-        Component caption = SlotsView.t("speed_value", SlotsView.t(fast ? "instant" : "normal"),
-                String.format(Locale.US, fast ? "%.1f" : "%.0f", fast ? .5 : 1));
+        Component caption = SlotsView.t(fast ? "instant" : "normal");
         slotsSpeed.setTooltip(Tooltip.create(caption));
         slotsSpeed.setMessage(caption);
     }

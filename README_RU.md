@@ -1,5 +1,7 @@
 <p align="center"><a href="README.md">English</a> · <strong>Русский</strong></p>
 
+<p align="center"><img src="docs/logo.png" width="144" height="144" alt="Crypto Economy logo"></p>
+
 <h1 align="center">Crypto Economy</h1>
 <p align="center">Собирай фермы, автоматизируй торговлю предметами и управляй экономикой из ноутбука.</p>
 

@@ -1,6 +1,8 @@
 package com.sss.gambling;
 
 import java.util.function.DoubleToIntFunction;
+import java.util.List;
+import net.minecraft.client.Minecraft;
 import java.util.function.Consumer;
 
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -15,7 +17,7 @@ import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL14;
 
-final class GamblingMesh {
+public final class GamblingMesh {
     private static final int SEGMENTS = 256;
     private static final double TAU = 2 * Math.PI;
     private final BufferBuilder buffer;
@@ -47,6 +49,32 @@ final class GamblingMesh {
             RenderSystem.blendFuncSeparate(srcRgb, dstRgb, srcAlpha, dstAlpha);
             if (!blend) RenderSystem.disableBlend();
         }
+    }
+
+    /** Constant-color angular slices of a ring; angles use clockwise turns, zero at the top. */
+    public record RingSlice(double start, double span, int color) {}
+    record RingBand(double inner, double outer, double feather, int segments) {}
+
+    static RingBand centeredRingBand(double inner,double outer,double pixelsPerUnit) {
+        double feather=Math.min((outer-inner)*.45,GamblingVisualLayout.dialFeather(pixelsPerUnit));
+        // Preserve the original boundaries at 50% coverage, not an enlarged opaque ring.
+        return new RingBand(inner+feather/2,outer-feather/2,feather,
+                GamblingVisualLayout.dialSegments(outer*pixelsPerUnit));
+    }
+
+    /** Same screen-pixel feather and mesh/GL-state handling as the Upgrader dial. */
+    public static void drawSmoothRing(GuiGraphics g,double x,double y,double inner,double outer,List<RingSlice> slices) {
+        if(outer<=inner||inner<=0||slices.stream().noneMatch(slice->slice.span()>0))return;
+        var matrix=g.pose().last().pose();
+        double pixelsPerUnit=Minecraft.getInstance().getWindow().getGuiScale()*Math.hypot(matrix.m00(),matrix.m01());
+        RingBand band=centeredRingBand(inner,outer,pixelsPerUnit);
+        draw(g, mesh->mesh.smoothRing(x,y,band,slices));
+    }
+
+    void smoothRing(double x,double y,RingBand band,List<RingSlice> slices) {
+        // Every slice has exactly the same radial coverage; no feather between adjacent colors.
+        for(RingSlice slice:slices)arc(x,y,band.inner(),band.outer(),slice.start(),slice.span(),
+                band.feather(),band.segments(),phase->alpha(slice.color(),255));
     }
 
     record Point(double x, double y) {}
