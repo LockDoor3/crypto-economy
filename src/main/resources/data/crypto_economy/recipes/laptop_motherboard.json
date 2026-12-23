@@ -1,0 +1,35 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "RCG",
+    "QPU",
+    "RTG"
+  ],
+  "key": {
+    "R": {
+      "item": "minecraft:redstone"
+    },
+    "C": {
+      "item": "minecraft:comparator"
+    },
+    "G": {
+      "item": "minecraft:gold_ingot"
+    },
+    "Q": {
+      "item": "minecraft:quartz"
+    },
+    "P": {
+      "item": "crypto_economy:laptop_processor"
+    },
+    "U": {
+      "item": "minecraft:copper_ingot"
+    },
+    "T": {
+      "item": "minecraft:repeater"
+    }
+  },
+  "result": {
+    "item": "crypto_economy:laptop_motherboard"
+  }
+}

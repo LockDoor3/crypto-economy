@@ -1,0 +1,42 @@
+import java.awt.Color
+import java.awt.image.BufferedImage
+import javax.imageio.ImageIO
+
+// Create the advanced block's sprites from the existing pixel art. Change only green/cyan-green
+// accents; keep the metal, highlights outside the accents, source files and alpha unchanged.
+def base = layout.projectDirectory.dir('src/main/resources/assets/crypto_economy/textures/block')
+def generated = layout.buildDirectory.dir('generated/advancedMarketAssets')
+def faces = ['front', 'side', 'top', 'bottom']
+def advancedMarketAssets = tasks.register('generateAdvancedMarketAssets') {
+    inputs.files(faces.collect { base.file("market_interface_${it}.png") })
+    outputs.dir(generated)
+    doLast {
+        def output = generated.get().dir('assets/crypto_economy/textures/block').asFile
+        output.mkdirs()
+        int total = 0
+        faces.each { face ->
+            def src = ImageIO.read(base.file("market_interface_${face}.png").asFile)
+            def dst = new BufferedImage(src.width, src.height, BufferedImage.TYPE_INT_ARGB)
+            int changed = 0
+            for (int y=0; y<src.height; y++) {
+                for (int x=0; x<src.width; x++) {
+                    int a = src.getRGB(x,y)
+                    float[] hsb = Color.RGBtoHSB((a >>> 16)&255,(a >>> 8)&255,a&255,null)
+                    int b = a
+                    if ((a >>> 24) > 0 && hsb[0] >= 0.225f && hsb[0] <= 0.48f && hsb[1] >= 0.24f) {
+                        b = (a & 0xFF000000) | (Color.HSBtoRGB(0.077f,hsb[1],hsb[2]) & 0xFFFFFF)
+                        if (a != b) changed++
+                    }
+                    dst.setRGB(x,y,b)
+                }
+            }
+            if (!ImageIO.write(dst,'png',new File(output,"advanced_market_interface_${face}.png")))
+                throw new GradleException('Could not generate the advanced market texture.')
+            total += changed
+            logger.lifecycle("Advanced market texture ${face}: ${changed} accent pixels")
+        }
+        if (total == 0) throw new GradleException('No green accents found in the market interface sprites.')
+    }
+}
+sourceSets.main.resources.srcDir(generated)
+tasks.named('processResources') { dependsOn(advancedMarketAssets) }

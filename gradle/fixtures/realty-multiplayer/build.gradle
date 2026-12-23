@@ -1,0 +1,41 @@
+buildscript {
+    repositories { maven { url = 'https://maven.minecraftforge.net' }; mavenCentral(); gradlePluginPortal() }
+    dependencies { classpath 'net.minecraftforge.gradle:ForgeGradle:6.0.54' }
+}
+apply plugin: 'net.minecraftforge.gradle'
+group='com.sss.fixture';version='1.0'
+java.toolchain.languageVersion=JavaLanguageVersion.of(17)
+def modRoot = new File(projectDir,'../../..').canonicalFile
+def fixtureWorld = new File(modRoot,'build/realty-mp-fixture-server')
+layout.buildDirectory.set(new File(modRoot,'build/realty-mp-fixture-output'))
+sourceSets.main.java.srcDir new File(modRoot,'src/main/java')
+sourceSets.main.resources.srcDir new File(modRoot,'src/main/resources')
+sourceSets.main.resources.srcDir new File(modRoot,'src/generated/resources')
+tasks.withType(JavaCompile).configureEach{options.encoding='UTF-8'}
+minecraft {
+    mappings channel:'official',version:'1.20.1'
+    runs { gameTestServer {
+        workingDirectory fixtureWorld
+        property 'jdk.net.hosts.file',project.file('localhost.hosts').absolutePath
+        property 'http.proxyHost','127.0.0.1'
+        property 'http.proxyPort','9'
+        property 'https.proxyHost','127.0.0.1'
+        property 'https.proxyPort','9'
+        property 'forge.enabledGameTestNamespaces','crypto_economy'
+        property 'forge.logging.console.level','warn'
+        args '--mixin.config','crypto_economy.mixins.json'
+        mods { crypto_economy {source sourceSets.main} }
+    }}
+}
+dependencies {minecraft 'net.minecraftforge:forge:1.20.1-47.4.28'}
+
+tasks.register('prepareLocalRealtyServer') {
+    doLast {
+        fixtureWorld.mkdirs()
+        new File(fixtureWorld,'server.properties').text='server-ip=127.0.0.1\nserver-port=0\nonline-mode=false\n'
+        def defaults=new File(fixtureWorld,'defaultconfigs')
+        defaults.mkdirs()
+        new File(defaults,'crypto_economy-server.toml').text='[market_data]\nliveCrypto=false\n'
+    }
+}
+tasks.matching {it.name=='runGameTestServer'}.configureEach { dependsOn 'prepareLocalRealtyServer' }

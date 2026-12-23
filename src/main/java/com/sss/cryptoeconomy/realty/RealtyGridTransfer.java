@@ -1,0 +1,74 @@
+package com.sss.cryptoeconomy.realty;
+
+import java.io.*;
+import java.util.*;
+import java.util.zip.*;
+import net.minecraft.nbt.*;
+import net.minecraft.world.level.block.state.BlockState;
+
+/** Only the visible block grid leaves the client. Never transports or opens a user-supplied path,
+ * entity data, tile NBT, ticks, inventory contents or command data. */
+final class RealtyGridTransfer {
+    static final int CHUNK=24*1024, MAX_BYTES=16*1024*1024;
+    private static final int MAGIC=0x52475931;
+    static int limit(RealtyLimits limits){return (int)Math.min(limits.compressedBytes(),MAX_BYTES);}
+    static int cellLimit(RealtyLimits l){return (int)Math.min(l.schemeCells(),Math.min(l.decodedBytes()/16,5_000_000L));}
+    static byte[] encode(LitematicReader.Blueprint source,RealtyLimits limits) throws IOException {
+        int n=Math.addExact(source.cells().size(),source.airPositions().size());
+        if(n<1||n>cellLimit(limits))throw new IOException("Schematic exceeds multiplayer import limit");
+        var palette=new LinkedHashMap<BlockState,Integer>();
+        long[] rows=new long[n];int at=0;
+        for(var c:source.cells()){
+            int k=palette.computeIfAbsent(c.state(),s->palette.size()+1);
+            if(k>65535)throw new IOException("Schematic palette too large");
+            rows[at++]=(LitematicReader.wirePosition(c.pos())<<16)|k;
+        }
+        for(var p:source.airPositions())rows[at++]=LitematicReader.wirePosition(p)<<16;
+        Arrays.sort(rows);
+        var bytes=new ByteArrayOutputStream();final int cap=limit(limits);
+        var bounded=new OutputStream(){
+            public void write(int v)throws IOException{if(bytes.size()>=cap)throw new IOException("Transfer too large");bytes.write(v);}
+            public void write(byte[] b,int o,int l)throws IOException{if(l>cap-bytes.size())throw new IOException("Transfer too large");bytes.write(b,o,l);}
+        };
+        try(var out=new DataOutputStream(new BufferedOutputStream(new GZIPOutputStream(bounded)))){
+            out.writeInt(MAGIC);out.writeInt(n);out.writeInt(palette.size());
+            for(var state:palette.keySet()){
+                var tag=NbtUtils.writeBlockState(state);writeText(out,tag.getString("Name"));var props=tag.getCompound("Properties");
+                out.writeByte(props.size());for(var k:props.getAllKeys()){writeText(out,k);writeText(out,props.getString(k));}
+            }
+            for(long row:rows)out.writeLong(row);
+        }
+        return bytes.toByteArray();
+    }
+    private static void writeText(DataOutput out,String s)throws IOException{
+        var bytes=s.getBytes(java.nio.charset.StandardCharsets.UTF_8);if(bytes.length<1||bytes.length>255)throw new IOException("Invalid state token");
+        out.writeByte(bytes.length);out.write(bytes);
+    }
+    private static String text(DataInput in)throws IOException{
+        int n=in.readUnsignedByte();if(n==0)throw new IOException("Empty state token");
+        byte[] b=new byte[n];in.readFully(b);return new String(b,java.nio.charset.StandardCharsets.UTF_8);
+    }
+    static LitematicReader.Blueprint decode(byte[] raw,String title,RealtyLimits limits)throws IOException {
+        if(raw.length<1||raw.length>limit(limits))throw new IOException("Invalid transfer length");
+        try(var gz=new GZIPInputStream(new ByteArrayInputStream(raw))){
+            var bounded=new FilterInputStream(gz){
+                long left=Math.min(limits.decodedBytes(),128L<<20);
+                public int read(byte[] b,int off,int len)throws IOException{if(left<=0)throw new IOException("Decoded limit");int n=super.read(b,off,(int)Math.min(left,len));if(n>0)left-=n;return n;}
+                public int read()throws IOException{if(left<=0)throw new IOException("Decoded limit");int n=super.read();if(n>=0)left--;return n;}
+            };
+            var in=new DataInputStream(new BufferedInputStream(bounded));if(in.readInt()!=MAGIC)throw new IOException("Invalid format");
+            int n=in.readInt(),count=in.readInt();if(n<1||n>cellLimit(limits)||count<1||count>Math.min(n,65535))throw new IOException("Invalid grid dimensions");
+            var states=new BlockState[count];
+            for(int i=0;i<count;i++){
+                var tag=new CompoundTag();tag.putString("Name",text(in));int keys=in.readUnsignedByte();if(keys>32)throw new IOException("State properties");
+                var props=new CompoundTag();
+                for(int j=0;j<keys;j++){String k=text(in);if(props.contains(k))throw new IOException("Duplicate state property");props.putString(k,text(in));}
+                if(keys>0)tag.put("Properties",props);
+                states[i]=LitematicReader.blockState(tag);
+                // Only stable, sanitized placement states survive, never container contents or active redstone.
+                states[i]=LitematicReader.emptyContainerState(LitematicReader.inactiveRedstoneState(states[i]));
+            }
+            return LitematicReader.fromWire(in,RealtyBuild.cleanName(title),states,n);
+        }
+    }
+}

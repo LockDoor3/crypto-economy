@@ -1,0 +1,6 @@
+{
+  "parent": "crypto_economy:block/laptop_boot",
+  "textures": {
+    "screen": "crypto_economy:block/laptop_shutdown"
+  }
+}

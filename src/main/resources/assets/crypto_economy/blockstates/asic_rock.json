@@ -1,0 +1,52 @@
+{
+  "variants": {
+    "facing=north,led=0": {
+      "model": "crypto_economy:block/asic_rock0",
+      "y": 0
+    },
+    "facing=east,led=0": {
+      "model": "crypto_economy:block/asic_rock0",
+      "y": 90
+    },
+    "facing=south,led=0": {
+      "model": "crypto_economy:block/asic_rock0",
+      "y": 180
+    },
+    "facing=west,led=0": {
+      "model": "crypto_economy:block/asic_rock0",
+      "y": 270
+    },
+    "facing=north,led=1": {
+      "model": "crypto_economy:block/asic_rock1",
+      "y": 0
+    },
+    "facing=east,led=1": {
+      "model": "crypto_economy:block/asic_rock1",
+      "y": 90
+    },
+    "facing=south,led=1": {
+      "model": "crypto_economy:block/asic_rock1",
+      "y": 180
+    },
+    "facing=west,led=1": {
+      "model": "crypto_economy:block/asic_rock1",
+      "y": 270
+    },
+    "facing=north,led=2": {
+      "model": "crypto_economy:block/asic_rock2",
+      "y": 0
+    },
+    "facing=east,led=2": {
+      "model": "crypto_economy:block/asic_rock2",
+      "y": 90
+    },
+    "facing=south,led=2": {
+      "model": "crypto_economy:block/asic_rock2",
+      "y": 180
+    },
+    "facing=west,led=2": {
+      "model": "crypto_economy:block/asic_rock2",
+      "y": 270
+    }
+  }
+}

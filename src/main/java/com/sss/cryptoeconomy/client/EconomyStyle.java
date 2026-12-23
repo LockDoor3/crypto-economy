@@ -1,0 +1,167 @@
+package com.sss.cryptoeconomy.client;
+
+import com.sss.gambling.GamblingTheme;
+import java.util.Locale;
+import net.minecraft.Util;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.network.chat.Component;
+
+/** Shared laptop application chrome, backed by the bundled Gambling client preferences. */
+public final class EconomyStyle {
+    public enum Theme {
+        BLUE, GRAY, PURPLE, GREEN;
+        public String key() { return name().toLowerCase(Locale.ROOT); }
+        public Component label() { return Component.translatable("gambling.settings.theme." + key()); }
+    }
+
+    public record Palette(boolean light, int window, int panel, int inset, int button,
+            int hover, int pressed, int selected, int disabled, int text, int muted,
+            int border, int accent, int positive, int negative, int shadow) {}
+
+    public static Theme currentTheme() { return Theme.valueOf(GamblingTheme.economyThemeKey()); }
+    public static void setTheme(Theme value) { GamblingTheme.setEconomyTheme(value.name()); }
+    public static Palette theme() { return GamblingTheme.economyPalette(null); }
+    public static Palette palette(Theme value) { return GamblingTheme.economyPalette(value.name()); }
+
+    public static double ease(double progress) { return GamblingTheme.ease(progress); }
+    public static int mix(int from, int to, float weight) {
+        return GamblingTheme.mix(from, to, Math.max(0, Math.min(1, weight)));
+    }
+    public static int alpha(int color, int alpha) {
+        return (color & 0xFFFFFF) | (Math.max(0, Math.min(255, alpha)) << 24);
+    }
+
+    /** Fixed neutral dim behind the application, unrelated to the selected palette. */
+    public static void worldBackdrop(GuiGraphics g, int width, int height) {
+        worldBackdrop(g, width, height, 1);
+    }
+    public static void worldBackdrop(GuiGraphics g, int width, int height, double opacity) {
+        int darkness = (int) Math.round(180 * Math.max(0, Math.min(1, opacity)));
+        if (darkness != 0) g.fill(0, 0, width, height, darkness << 24);
+    }
+
+    public static void window(GuiGraphics g, int x, int y, int w, int h) {
+        window(g, x, y, w, h, 1);
+    }
+    public static void window(GuiGraphics g, int x, int y, int w, int h, double opacity) {
+        GamblingTheme.economyWindow(g, x, y, w, h, (float) Math.max(0, Math.min(1, opacity)));
+    }
+    public static void panel(GuiGraphics g, int x, int y, int w, int h, int fill, int edge) {
+        GamblingTheme.economyPanel(g, x, y, w, h, fill, edge);
+    }
+    public static int button(GuiGraphics g, int x, int y, int w, int h,
+            boolean hovered, boolean pressed, boolean selected, boolean enabled) {
+        return button(g, x, y, w, h, pressed, selected, enabled, hovered ? 1f : 0f);
+    }
+    public static int button(GuiGraphics g, int x, int y, int w, int h,
+            boolean pressed, boolean selected, boolean enabled, float hover) {
+        return button(g, x, y, w, h, pressed, selected, enabled, hover, 0);
+    }
+    public static int button(GuiGraphics g, int x, int y, int w, int h,
+            boolean pressed, boolean selected, boolean enabled, float hover, int accentOverride) {
+        return GamblingTheme.economyButton(g, x, y, w, h, enabled, selected,
+                clamp(hover), pressed ? 1f : 0f, accentOverride);
+    }
+
+    public static int button(GuiGraphics g, int x, int y, int w, int h,
+            boolean selected, boolean enabled, Motion motion) {
+        return button(g, x, y, w, h, selected, enabled, motion, 0);
+    }
+    public static int button(GuiGraphics g, int x, int y, int w, int h,
+            boolean selected, boolean enabled, Motion motion, int accentOverride) {
+        return GamblingTheme.economyButton(g, x, y, w, h, enabled, selected,
+                motion.hover(), motion.depression(), accentOverride);
+    }
+
+    public static void label(GuiGraphics g, Font font, Component message, int x, int y, int color) {
+        g.drawString(font, message.getVisualOrderText(), x, y, color, !theme().light());
+    }
+
+    /** Generic themed widget with the same eased hover and short press as Gambling. */
+    public static Button widget(int x, int y, int w, int h, Component message, Button.OnPress action) {
+        return widget(x, y, w, h, message, false, action);
+    }
+    public static Button widget(int x, int y, int w, int h,
+            Component message, boolean selected, Button.OnPress action) {
+        return rowLabelWidget(x, y, w, h, 0, message, selected, action);
+    }
+
+    /** Center on a full row without extending the leading button's hit area into a trailing control. */
+    public static Button rowLabelWidget(int x, int y, int w, int h, int trailingSpace,
+            Component message, Button.OnPress action) {
+        return rowLabelWidget(x, y, w, h, trailingSpace, message, false, action);
+    }
+
+    private static Button rowLabelWidget(int x, int y, int w, int h, int trailingSpace,
+            Component message, boolean selected, Button.OnPress action) {
+        return new Button(x, y, w, h, message, action, narration -> narration.get()) {
+            private final Motion motion = new Motion();
+            @Override public void onPress() {
+                motion.press();
+                super.onPress();
+            }
+            @Override protected void renderWidget(GuiGraphics g, int mx, int my, float partialTick) {
+                motion.update(active && isHoveredOrFocused());
+                var font = Minecraft.getInstance().font;
+                int color = GamblingTheme.economyButton(g, getX(), getY(), width, height,
+                        active, selected, motion.hover(), motion.depression(), 0);
+                String label = font.plainSubstrByWidth(getMessage().getString(), Math.max(0, width - 6));
+                int textY = getY() + (height - buttonDepth(width, height) - 8) / 2
+                        + Math.round(motion.depression() * Math.max(0, buttonDepth(width, height) - (theme().light() ? 0 : 1)));
+                int labelWidth = font.width(label);
+                int labelX = (width + trailingSpace - labelWidth) / 2;
+                // Prefer a complete readable label over exact alignment on very narrow screens.
+                if (trailingSpace > 0) labelX = Math.min(labelX, Math.max(3, width - 3 - labelWidth));
+                g.drawString(font, label, getX() + labelX, textY, color, !theme().light());
+            }
+        };
+    }
+
+    /** Shared right-hand chrome, matching the Gambling close button. */
+    public static final int HEADER_CLOSE_WIDTH = 19, HEADER_HEIGHT = 18;
+    public static final int HEADER_TOP = 7, HEADER_RIGHT = 8, HEADER_GAP = 6;
+
+    public static void headerClose(GuiGraphics g, int x, int y, int w, int h, boolean active,
+            float hover, float depression) {
+        int ink = GamblingTheme.economyButton(g, x, y, w, h, active, false, hover, depression, 0);
+        headerCloseGlyph(g, x, y, w, h, ink, active ? depression : 0F);
+    }
+
+    public static void headerCloseGlyph(GuiGraphics g, int x, int y, int w, int h, int ink, float depression) {
+        Font font = Minecraft.getInstance().font;
+        int depth = buttonDepth(w, h);
+        int base = y + (h - depth - 8) / 2;
+        int travel = Math.round(depression * Math.max(0, depth - (theme().light() ? 0 : 1)));
+        String cross = "\u00d7";
+        int left = x + w / 2 + 1 - font.width(cross) / 2;
+        g.drawString(font, cross, left, base + travel, ink, !theme().light());
+    }
+
+    public static int buttonDepth(int w, int h) {
+        return Math.max(0, Math.min(theme().light() ? 1 : 3, Math.min(w, h) / 4));
+    }
+
+    /** Per-control animation state, for screens which render their own control hitboxes. */
+    public static final class Motion {
+        private long frame = Util.getMillis();
+        private long pressedAt = Long.MIN_VALUE;
+        private float hover, depression;
+        public void press() { pressedAt = Util.getMillis(); }
+        public void update(boolean pointed) {
+            long now = Util.getMillis();
+            float fraction = (float) -Math.expm1(-Math.max(0, now - frame) / 46.0);
+            hover += ((pointed ? 1 : 0) - hover) * fraction;
+            depression += ((pressedAt != Long.MIN_VALUE && now - pressedAt < 70 ? 1 : 0)
+                    - depression) * fraction;
+            frame = now;
+        }
+        public float hover() { return hover; }
+        public float depression() { return depression; }
+    }
+
+    private static float clamp(float value) { return Math.max(0, Math.min(1, value)); }
+    private EconomyStyle() {}
+}

@@ -1,0 +1,178 @@
+package com.sss.cryptoeconomy.realty;
+
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+
+/** An inventory supply is deliberately limited to plain items for the exact target block. */
+final class RealtyInventoryMaterials {
+    private static final String CHECKPOINT = "CryptoEconomyRealtyInventory";
+    private static final String RESERVES = "CryptoEconomyRealtyReserves";
+    static final int CAPACITY = 17_280;
+    private RealtyInventoryMaterials() {}
+
+    static Item item(BlockState state) {
+        var material = RealtyBlockMaterial.of(state);
+        if (state.hasBlockEntity() || material == null || material.special()) return null;
+        return material.first() instanceof BlockItem item && item.getBlock() == state.getBlock() ? item : null;
+    }
+
+    static Map<Block,Item> resolve(Collection<String> ids) {
+        var result = new HashMap<Block,Item>();
+        for (String id : ids) {
+            var key = ResourceLocation.tryParse(id);
+            if (key == null) throw new IllegalArgumentException("Invalid realty inventory material id");
+            var block = BuiltInRegistries.BLOCK.getOptional(key).orElseThrow();
+            var item = item(block.defaultBlockState());
+            if (item == null || result.put(block,item) != null)
+                throw new IllegalArgumentException("Invalid realty inventory material: " + id);
+        }
+        return Map.copyOf(result);
+    }
+
+    static boolean accepts(Collection<String> ids, Item item) {
+        if (!(item instanceof BlockItem blockItem) || ids.isEmpty()) return false;
+        Block block = blockItem.getBlock();
+        return item(block.defaultBlockState()) == item && ids.size() == 1
+                && ids.contains(BuiltInRegistries.BLOCK.getKey(block).toString());
+    }
+
+    static boolean matching(ItemStack stack, Item item) {
+        if (stack.isEmpty() || !stack.is(item) || stack.hasTag()) return false;
+        try {
+            return !stack.save(new CompoundTag()).contains("ForgeCaps",Tag.TAG_COMPOUND);
+        } catch (RuntimeException invalidCapabilities) {
+            return false; // a modded stack that cannot be represented safely is not depositable
+        }
+    }
+
+    static int available(Inventory inventory, Item item) {
+        int count = 0;
+        for (int i = 0; i < inventory.getContainerSize(); i++) {
+            var stack = inventory.getItem(i);
+            if (matching(stack,item)) count += stack.getCount();
+        }
+        return count;
+    }
+
+    static Map<Item,Integer> availableCounts(Inventory inventory) {
+        var counts = new HashMap<Item,Integer>();
+        for (int i=0;i<inventory.getContainerSize();i++) {
+            var stack = inventory.getItem(i);
+            if (matching(stack,stack.getItem())) counts.merge(stack.getItem(),stack.getCount(),Math::addExact);
+        }
+        return counts;
+    }
+
+    static int reserved(CompoundTag forge, Item item) {
+        return Math.max(0,balance(forge,item));
+    }
+
+    static int remainingCapacity(CompoundTag forge, Item item) {
+        int count=balance(forge,item);
+        return count<0 ? 0 : CAPACITY-count;
+    }
+
+    // Invalid serialized balances are locked, never clamped into spendable stock or overwritten by deposits.
+    private static int balance(CompoundTag forge, Item item) {
+        if(forge.contains(Player.PERSISTED_NBT_TAG) && !forge.contains(Player.PERSISTED_NBT_TAG,Tag.TAG_COMPOUND))return -1;
+        var persisted=forge.getCompound(Player.PERSISTED_NBT_TAG);
+        if(persisted.contains(RESERVES) && !persisted.contains(RESERVES,Tag.TAG_COMPOUND))return -1;
+        var wallet=persisted.getCompound(RESERVES);
+        String key=itemKey(item);
+        if(!wallet.contains(key))return 0;
+        if(!wallet.contains(key,Tag.TAG_INT))return -1;
+        int count=wallet.getInt(key);
+        return count>=0 && count<=CAPACITY ? count : -1;
+    }
+
+    private static String itemKey(Item item) {
+        return BuiltInRegistries.ITEM.getKey(item).toString();
+    }
+
+    private static void setReserved(CompoundTag persisted, Item item, int count) {
+        var reserves = persisted.getCompound(RESERVES);
+        if (count > 0) reserves.putInt(itemKey(item), count);
+        else reserves.remove(itemKey(item));
+        if (reserves.isEmpty()) persisted.remove(RESERVES);
+        else persisted.put(RESERVES, reserves);
+    }
+
+    /** The inventory debit and wallet credit belong to the same player record. */
+    static int deposit(Inventory inventory, Item item, CompoundTag forge, int needed) {
+        if (needed <= 0) return 0;
+        int previous = balance(forge, item);
+        if(previous<0)return 0;
+        int bound = Math.min(needed,CAPACITY-previous);
+        if (bound <= 0) return 0;
+        int left = bound;
+        var debits = new java.util.IdentityHashMap<ItemStack,Integer>();
+        for (int i=0;i<inventory.getContainerSize() && left>0;i++) {
+            var stack = inventory.getItem(i);
+            if (!matching(stack,item) || debits.containsKey(stack)) continue;
+            int taken = Math.min(left,stack.getCount());
+            debits.put(stack,taken);
+            left -= taken;
+        }
+        int amount=bound-left;
+        if(amount<=0)return 0;
+        var persisted = forge.getCompound(Player.PERSISTED_NBT_TAG);
+        setReserved(persisted,item,previous+amount);
+        forge.put(Player.PERSISTED_NBT_TAG,persisted);
+        debits.forEach(ItemStack::shrink);
+        inventory.setChanged();
+        return amount;
+    }
+
+    enum PlacementReceipt { NONE, EXACT, AMBIGUOUS }
+
+    static PlacementReceipt receiptState(CompoundTag forge, UUID order, int step, Item expectedItem, int expectedUnits) {
+        if (forge.contains(Player.PERSISTED_NBT_TAG) && !forge.contains(Player.PERSISTED_NBT_TAG,Tag.TAG_COMPOUND))
+            return PlacementReceipt.AMBIGUOUS;
+        var persisted=forge.getCompound(Player.PERSISTED_NBT_TAG);
+        if (!persisted.contains(CHECKPOINT)) return PlacementReceipt.NONE;
+        if (!persisted.contains(CHECKPOINT,Tag.TAG_COMPOUND)) return PlacementReceipt.AMBIGUOUS;
+        var tag=persisted.getCompound(CHECKPOINT);
+        if (!tag.hasUUID("order")) return PlacementReceipt.AMBIGUOUS;
+        if (!order.equals(tag.getUUID("order"))) return PlacementReceipt.NONE;
+        if (!tag.contains("step",Tag.TAG_INT) || tag.getInt("step")<0) return PlacementReceipt.AMBIGUOUS;
+        int position=tag.getInt("step");
+        if (position<step) return PlacementReceipt.NONE;
+        // Old two-field markers are harmless behind the cursor, but cannot prove a pending debit's contents.
+        if (position!=step || expectedItem==null || expectedUnits<=0
+                || !tag.contains("item",Tag.TAG_STRING) || !tag.contains("units",Tag.TAG_INT)
+                || !itemKey(expectedItem).equals(tag.getString("item")) || expectedUnits!=tag.getInt("units"))
+            return PlacementReceipt.AMBIGUOUS;
+        return PlacementReceipt.EXACT;
+    }
+
+    /** Called only after Minecraft confirms the exact new block, on the same server thread. */
+    static void consumeReserved(Item item, CompoundTag forge, UUID order, int step, int units) {
+        var receipt=receiptState(forge,order,step,item,units);
+        if (receipt==PlacementReceipt.EXACT) return;
+        if (receipt==PlacementReceipt.AMBIGUOUS) throw new IllegalStateException("Ambiguous realty placement receipt");
+        int amount = reserved(forge, item);
+        if (units <= 0 || amount < units) throw new IllegalStateException("Realty reserve changed during placement");
+        var persisted = forge.getCompound(Player.PERSISTED_NBT_TAG);
+        setReserved(persisted,item,amount-units);
+        var tag = new CompoundTag();
+        tag.putUUID("order",order);
+        tag.putInt("step",step);
+        tag.putString("item",itemKey(item));
+        tag.putInt("units",units);
+        persisted.put(CHECKPOINT,tag);
+        forge.put(Player.PERSISTED_NBT_TAG,persisted);
+    }
+}

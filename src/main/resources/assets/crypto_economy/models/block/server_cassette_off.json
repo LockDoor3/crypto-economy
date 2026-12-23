@@ -1,0 +1,34 @@
+{
+  "parent": "minecraft:block/block",
+  "ambientocclusion": false,
+  "textures": {
+    "front": "crypto_economy:block/server_cassette_front_off",
+    "particle": "crypto_economy:item/gpu_module_170hx_mounted_off"
+  },
+  "elements": [
+    {
+      "from": [
+        2,
+        6,
+        3
+      ],
+      "to": [
+        14,
+        10,
+        3
+      ],
+      "shade": false,
+      "faces": {
+        "north": {
+          "uv": [
+            2,
+            6,
+            14,
+            10
+          ],
+          "texture": "#front"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,138 @@
+package com.sss.cryptoeconomy;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+import net.minecraftforge.common.ForgeConfigSpec;
+import org.lwjgl.glfw.GLFW;
+
+/** The Forge mod configuration's entry point to the laptop's local preferences. */
+public final class LaptopClientSettings {
+    private static final String LANG = "crypto_economy.laptop.";
+
+    private LaptopClientSettings() {}
+
+    public static Component balanceCaption() { return caption("hud_balance", CryptoEconomy.SHOW_BALANCE_HUD); }
+    public static Component pricesCaption() { return caption("prices", CryptoEconomy.OUTSIDE_PRICES); }
+    public static Component placementCaption() { return Component.translatable(LANG + "hud_position_title"); }
+    public static Component styleCaption() { return HudBalanceOverlay.styleLabel(); }
+    public static void cycleStyle() { HudBalanceOverlay.cycleStyle(); }
+    public static boolean balanceEnabled() { return CryptoEconomy.SHOW_BALANCE_HUD.get(); }
+    public static boolean pricesEnabled() { return CryptoEconomy.OUTSIDE_PRICES.get(); }
+    public static Component styleValue() { return HudBalanceOverlay.styleName(); }
+
+    private static Component caption(String key, ForgeConfigSpec.BooleanValue value) {
+        return Component.translatable(LANG + key + (value.get() ? "_on" : "_off"));
+    }
+
+    public static void toggleBalance() { toggle(CryptoEconomy.SHOW_BALANCE_HUD); }
+    public static void togglePrices() { toggle(CryptoEconomy.OUTSIDE_PRICES); }
+
+    /** Reset only the client preferences presented in the mod configuration. */
+    public static void resetClientOptions() {
+        var visible = CryptoEconomy.SHOW_BALANCE_HUD;
+        var prices = CryptoEconomy.OUTSIDE_PRICES;
+        var style = CryptoEconomy.BALANCE_HUD_STYLE;
+        var x = CryptoEconomy.BALANCE_HUD_X;
+        var y = CryptoEconomy.BALANCE_HUD_Y;
+        var oldVisible = visible.get();
+        var oldPrices = prices.get();
+        var oldStyle = style.get();
+        var oldX = x.get();
+        var oldY = y.get();
+        try {
+            visible.set(visible.getDefault());
+            prices.set(prices.getDefault());
+            style.set(style.getDefault());
+            x.set(x.getDefault());
+            y.set(y.getDefault());
+            UnifiedConfig.clientSpec().save();
+        } catch (RuntimeException error) {
+            visible.set(oldVisible);
+            prices.set(oldPrices);
+            style.set(oldStyle);
+            x.set(oldX);
+            y.set(oldY);
+            throw error;
+        }
+    }
+
+    private static void toggle(ForgeConfigSpec.BooleanValue value) {
+        value.set(!value.get());
+        UnifiedConfig.clientSpec().save();
+    }
+
+    public static void openPlacement(Minecraft client, Screen parent) {
+        client.setScreen(new BalancePositionScreen(parent));
+    }
+
+    static boolean isBalancePlacementScreen(Screen screen) { return screen instanceof BalancePositionScreen; }
+
+    /** Hosts the exact same X/Y and drag editor without requiring a laptop menu or server. */
+    private static final class BalancePositionScreen extends Screen {
+        private final Screen parent;
+        private LaptopBalancePosition position;
+
+        private BalancePositionScreen(Screen parent) {
+            super(placementCaption());
+            this.parent = parent;
+        }
+
+        @Override protected void init() {
+            int x = position == null ? HudBalanceOverlay.savedX() : position.x();
+            int y = position == null ? HudBalanceOverlay.savedY() : position.y();
+            position = new LaptopBalancePosition(font, width, height, this::save, this::onClose);
+            position.open(x, y);
+            for (var widget : position.widgets()) addRenderableWidget(widget);
+            position.show(true);
+        }
+
+        private void save() {
+            position.apply();
+            onClose();
+        }
+
+        @Override public void tick() {
+            for (var widget : position.widgets()) if (widget instanceof EditBox box) box.tick();
+        }
+
+        @Override public void render(GuiGraphics g, int x, int y, float partial) {
+            renderBackground(g);
+            position.show(true);
+            position.render(g);
+            super.render(g, x, y, partial);
+        }
+
+        @Override public boolean mouseClicked(double x, double y, int button) {
+            if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && position.startDrag(x, y)) {
+                setFocused(null);
+                return true;
+            }
+            return super.mouseClicked(x, y, button);
+        }
+
+        @Override public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+            return (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && position.drag(x, y))
+                    || super.mouseDragged(x, y, button, dx, dy);
+        }
+
+        @Override public boolean mouseReleased(double x, double y, int button) {
+            return (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && position.endDrag())
+                    || super.mouseReleased(x, y, button);
+        }
+
+        @Override public boolean keyPressed(int key, int scanCode, int modifiers) {
+            if ((key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) && getFocused() instanceof EditBox) {
+                position.confirmFields();
+                return true;
+            }
+            return super.keyPressed(key, scanCode, modifiers);
+        }
+
+        @Override public void onClose() { minecraft.setScreen(parent); }
+        @Override public boolean isPauseScreen() { return false; }
+    }
+}
+

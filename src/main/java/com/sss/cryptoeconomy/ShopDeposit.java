@@ -1,0 +1,300 @@
+package com.sss.cryptoeconomy;
+
+import com.sss.cryptoexchange.economy.ShopWallet;
+import java.math.BigInteger;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.WeakHashMap;
+import net.minecraft.world.inventory.Slot;
+import net.minecraftforge.registries.ForgeRegistries;
+import static com.sss.cryptoeconomy.ShopSaleRemovalProof.DEPOSIT;
+import static com.sss.cryptoeconomy.ShopSaleRemovalProof.DEPOSIT_REMAINS;
+import static com.sss.cryptoeconomy.ShopSaleRemovalProof.INVENTORY_COUNTS;
+import static com.sss.cryptoeconomy.ShopSaleRemovalProof.SLOTS;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+/** One player-owned input slot; deposits and pending sale reservations share the inventory save. */
+@Mod.EventBusSubscriber(modid=CryptoEconomy.ID,bus=Mod.EventBusSubscriber.Bus.FORGE)
+public final class ShopDeposit extends SimpleContainer {
+    private static final String KEY=DEPOSIT;
+    private static final String HOLD="RecoveryHold",CAP_WAIT="AwaitingWalletCapacity";
+    private static final Map<ServerPlayer,UUID> WARNED=new WeakHashMap<>();
+    private static final org.slf4j.Logger LOG=com.mojang.logging.LogUtils.getLogger();
+    private static final BigInteger MAX_CENTS=com.sss.cryptoexchange.economy.ExchangeRates.MAX_USDT.movePointRight(2).toBigIntegerExact();
+    private static final String STACK="Stack",PENDING="Pending";
+    static final int MAX_BULK_COUNT=36*127;
+    private static final Map<MinecraftServer,Set<UUID>> IN_FLIGHT=new WeakHashMap<>();
+    private final ServerPlayer owner;
+    enum Sale{ACCEPTED,REJECTED,PENDING}
+    private record Reserved(UUID id,ItemStack stack,BigInteger cents,UUID origin){}
+
+    ShopDeposit(ServerPlayer owner){
+        super(1);
+        this.owner=owner;
+        if(owner!=null)setItem(0,ItemStack.of(state(owner).getCompound(STACK)));
+    }
+
+    @Override public void setChanged(){
+        super.setChanged();
+        if(owner!=null){
+            CompoundTag data=state(owner);
+            if(getItem(0).isEmpty())data.remove(STACK);
+            else data.put(STACK,getItem(0).save(new CompoundTag()));
+            store(owner,data);
+        }
+    }
+
+    static boolean hasPending(ServerPlayer player){return state(player).contains(PENDING);}
+
+    private static boolean live(ServerPlayer p){
+        return p!=null&&p.server.isSameThread()&&p.isAlive()&&p.server.getPlayerList().getPlayer(p.getUUID())==p;
+    }
+
+    private boolean valid(BigInteger cents,UUID origin){
+        return live(owner)&&origin!=null&&cents!=null&&cents.signum()>0&&cents.compareTo(MAX_CENTS)<=0;
+    }
+
+    Sale sell(int count,BigInteger cents,UUID origin){
+        if(!valid(cents,origin))return Sale.REJECTED;
+        ItemStack before=getItem(0).copy();
+        if(count<1||count>before.getCount()||before.getCount()>127||ShopSaleEligibility.damaged(before))return Sale.REJECTED;
+        if(hasPending(owner))return Sale.PENDING;
+        var held=new Reserved(UUID.randomUUID(),before.copyWithCount(count),cents,origin);
+        int remainder=before.getCount()-count;
+        var pending=describe(held,remainder,null);
+        if(!open(held))return Sale.PENDING;
+        savePending(pending);
+        setItem(0,remainder==0?ItemStack.EMPTY:before.copyWithCount(remainder));
+        return sealAndSubmit(held,pending);
+    }
+
+    Sale sellInventory(ItemStack stack,BigInteger cents,UUID origin,Map<Slot,ItemStack> selected){
+        if(!valid(cents,origin)||stack.isEmpty()||ShopSaleEligibility.damaged(stack)||stack.getCount()>MAX_BULK_COUNT||selected.isEmpty()
+                ||selected.size()>SLOTS)return Sale.REJECTED;
+        if(hasPending(owner))return Sale.PENDING;
+        int[] counts=new int[SLOTS];
+        int total=0;
+        for(var row:selected.entrySet()){
+            Slot slot=row.getKey();
+            ItemStack expected=row.getValue();
+            if(slot==null||expected==null||expected.isEmpty()||slot.container!=owner.getInventory()
+                    ||!slot.mayPickup(owner)||!ItemStack.matches(slot.getItem(),expected)
+                    ||!ItemStack.isSameItemSameTags(stack,expected))return Sale.REJECTED;
+            int index=slot.getContainerSlot(),count=expected.getCount();
+            if(index<0||index>=SLOTS||counts[index]!=0||count>127)return Sale.REJECTED;
+            counts[index]=count;
+            total+=count;
+        }
+        if(total!=stack.getCount())return Sale.REJECTED;
+        var held=new Reserved(UUID.randomUUID(),stack.copy(),cents,origin);
+        var pending=describe(held,-1,counts);
+        if(!open(held))return Sale.PENDING;
+        savePending(pending);
+        selected.keySet().forEach(slot->slot.set(ItemStack.EMPTY));
+        owner.getInventory().setChanged();
+        return sealAndSubmit(held,pending);
+    }
+
+    private boolean open(Reserved held){
+        var item=ForgeRegistries.ITEMS.getKey(held.stack().getItem());
+        // Before taking ownership only; records already in escrow must still settle.
+        return item!=null&&!MiningEquipmentTrade.blocked(held.stack())&&ShopRecovery.begin(owner,receipt(owner,held),ShopRecovery.Kind.SALE,
+                held.cents(),item.toString(),held.stack().getCount());
+    }
+
+    private Sale sealAndSubmit(Reserved held,CompoundTag proof){
+        if(!ShopRecovery.seal(owner,receipt(owner,held),root->ShopSaleRemovalProof.matches(root,owner.getUUID(),proof))){
+            warn(owner,held.id(),"unverified inventory checkpoint");
+            return Sale.PENDING;
+        }
+        submitCredit(owner,held,proof);
+        return Sale.ACCEPTED;
+    }
+
+    private static UUID receipt(ServerPlayer p,Reserved held){return ShopWallet.saleReceipt(p.getUUID(),held.id());}
+
+    private CompoundTag describe(Reserved held,int remainder,int[] counts){
+        var pending=new CompoundTag();
+        pending.putUUID("Owner",owner.getUUID());
+        pending.putUUID("Id",held.id());
+        pending.putUUID("ShopSession",held.origin());
+        pending.put(STACK,held.stack().copyWithCount(1).save(new CompoundTag()));
+        pending.putInt("Count",held.stack().getCount());
+        pending.putString("Cents",held.cents().toString());
+        pending.putInt(DEPOSIT_REMAINS,remainder);
+        if(counts!=null)pending.putIntArray(INVENTORY_COUNTS,counts);
+        return pending;
+    }
+
+    private void savePending(CompoundTag pending){
+        var data=state(owner);
+        data.put(PENDING,pending.copy());
+        store(owner,data);
+    }
+
+    private static synchronized boolean claim(MinecraftServer server,UUID receipt){
+        return IN_FLIGHT.computeIfAbsent(server,key->new HashSet<>()).add(receipt);
+    }
+
+    private static synchronized void release(MinecraftServer server,UUID receipt){
+        var pending=IN_FLIGHT.get(server);
+        if(pending!=null&&pending.remove(receipt)&&pending.isEmpty())IN_FLIGHT.remove(server);
+    }
+
+    private static void warn(ServerPlayer p,UUID id,String reason){
+        if(id.equals(WARNED.put(p,id)))return;
+        LOG.warn("Shop sale held for review: player={}, operation={}, reason={}",p.getUUID(),id,reason);
+        p.displayClientMessage(Component.translatable("crypto_economy.shop.sell_held"),false);
+    }
+
+    private static boolean sameTerms(ServerPlayer p,Reserved held){
+        var item=ForgeRegistries.ITEMS.getKey(held.stack().getItem());
+        return item!=null&&ShopRecovery.matches(p,receipt(p,held),ShopRecovery.Kind.SALE,
+                held.cents(),item.toString(),held.stack().getCount());
+    }
+
+    private static void submitCredit(ServerPlayer player,Reserved held,CompoundTag expected){
+        MinecraftServer server=player.server;
+        UUID actor=player.getUUID(),ticket=receipt(player,held);
+        if(!live(player)||!state(player).getCompound(PENDING).equals(expected)
+                ||expected.contains(HOLD)||!expected.hasUUID("Owner")||!actor.equals(expected.getUUID("Owner"))
+                ||!ShopRecovery.sealed(player,ticket)||!sameTerms(player,held))return;
+        if(!claim(server,ticket))return;
+        // Exact wallet receipt is reused only with the proven inventory checkpoint. No worker touches slots.
+        ShopWallet.creditReservedAsync(server,actor,held.id(),held.cents()).whenComplete((result,failure)->
+            server.execute(()->{
+                release(server,ticket);
+                if(!live(player)||!state(player).getCompound(PENDING).equals(expected)||!ShopRecovery.sealed(player,ticket)||!sameTerms(player,held))return;
+                if(failure!=null||result==null||result==ShopWallet.ReservedCredit.RETRY)return;
+                if(result==ShopWallet.ReservedCredit.FULL){
+                    if(!expected.getBoolean(CAP_WAIT)){
+                        var data=state(player);
+                        data.getCompound(PENDING).putBoolean(CAP_WAIT,true);
+                        store(player,data);
+                        player.displayClientMessage(Component.translatable("crypto_economy.shop.sell_wait_capacity"),false);
+                    }
+                    return;
+                }
+                if(result!=ShopWallet.ReservedCredit.APPLIED){
+                    // An incompatible existing wallet receipt must never pay a second time in items.
+                    var data=state(player);
+                    data.getCompound(PENDING).putString(HOLD,"wallet_rejected");
+                    store(player,data);
+                    warn(player,held.id(),"wallet rejected; escrow retained");
+                    return;
+                }
+                if(!ShopRecovery.finish(player,ticket)){
+                    warn(player,held.id(),"wallet acknowledged but final checkpoint unconfirmed");
+                    return;
+                }
+                complete(player,held);
+                player.containerMenu.broadcastChanges();
+            }));
+    }
+
+    private static void complete(ServerPlayer p,Reserved held){
+        ShopSaleHistory.record(p.server,p.getUUID(),receipt(p,held),held.stack(),held.stack().getCount());
+        clearPending(p);
+        if(held.origin()!=null&&p.containerMenu instanceof LaptopMenu shop)
+            shop.confirmedSale(held.origin(),held.id(),held.cents());
+    }
+
+    @SubscribeEvent public static void update(TickEvent.PlayerTickEvent event){
+        if(event.phase!=TickEvent.Phase.END||!(event.player instanceof ServerPlayer player)
+                ||player.tickCount%40!=0||!live(player)||!hasPending(player))return;
+        var held=readReserved(player);
+        var expected=state(player).getCompound(PENDING).copy();
+        if(held==null||!expected.hasUUID("Owner")||!player.getUUID().equals(expected.getUUID("Owner"))
+                ||!expected.contains(DEPOSIT_REMAINS)||expected.contains(HOLD)){
+            warn(player,held!=null?held.id():player.getUUID(),"legacy, held or incomplete sale record");
+            return;
+        }
+        // A known wallet-cap wait needs only one read/check per ten seconds, not one per slot or tick.
+        if(expected.getBoolean(CAP_WAIT)&&player.tickCount%200!=0)return;
+        if(!sameTerms(player,held)){
+            // A successful sale clears Pending in RAM, not by forcing yet another player/host
+            // save. A later rejected request can replace its terminal sidecar before autosave.
+            // Retire that old marker ONLY with an exact previously committed ID and paid receipt.
+            UUID ticket=receipt(player,held);
+            if(ShopRecovery.previousCommit(player,ticket)){
+                clearRetiredSale(player,held,expected,ticket);
+            }else{
+                warn(player,held.id(),"sale terms or native marker disagree with recovery record");
+            }
+            return;
+        }
+        if(ShopRecovery.finished(player,receipt(player,held))){
+            complete(player,held); // only clear leftover, already-committed escrow after restart
+            return;
+        }
+        if(!ShopRecovery.sealed(player,receipt(player,held))){
+            warn(player,held.id(),"no matching sealed inventory checkpoint");
+            return;
+        }
+        submitCredit(player,held,expected);
+    }
+
+    private static void clearRetiredSale(ServerPlayer player,Reserved held,CompoundTag expected,UUID ticket){
+        var server=player.server;
+        if(!claim(server,ticket))return;
+        ShopWallet.receiptStatusAsync(server,player.getUUID(),ticket,ShopWallet.ReceiptKind.SALE,held.cents())
+                .whenComplete((wallet,error)->server.execute(()->{
+                    release(server,ticket);
+                    if(!live(player)||!state(player).getCompound(PENDING).equals(expected))return;
+                    if(error!=null||!ShopRecovery.canRetireSale(ShopRecovery.previousCommit(player,ticket),wallet)){
+                        warn(player,held.id(),"previous sale not confirmed by exact wallet receipt");
+                        return;
+                    }
+                    // Metadata cleanup only: do not touch the new sidecar, issue a credit, return
+                    // items, or send an extra sale notification for an earlier successful sale.
+                    clearPending(player);
+                    player.containerMenu.broadcastChanges();
+                }));
+    }
+
+
+    private static Reserved readReserved(ServerPlayer player){
+        CompoundTag pending=state(player).getCompound(PENDING);
+        if(!pending.hasUUID("Id"))return null;
+        ItemStack stack=ItemStack.of(pending.getCompound(STACK));
+        int count=pending.contains("Count",net.minecraft.nbt.Tag.TAG_INT)?pending.getInt("Count"):stack.getCount();
+        if(count<1||count>MAX_BULK_COUNT)return null;
+        stack.setCount(count);
+        String digits=pending.getString("Cents");
+        if(stack.isEmpty()||digits.isEmpty()||digits.length()>32)return null;
+        try{
+            BigInteger cents=new BigInteger(digits);
+            UUID origin=pending.hasUUID("ShopSession")?pending.getUUID("ShopSession"):null;
+            return cents.signum()>0?new Reserved(pending.getUUID("Id"),stack,cents,origin):null;
+        }catch(NumberFormatException invalid){return null;}
+    }
+
+    private static void clearPending(ServerPlayer player){
+        CompoundTag data=state(player);
+        data.remove(PENDING);
+        store(player,data);
+    }
+
+    private static CompoundTag state(ServerPlayer player){
+        return player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG).getCompound(KEY);
+    }
+
+    private static void store(ServerPlayer player,CompoundTag data){
+        CompoundTag forge=player.getPersistentData();
+        CompoundTag parent=forge.getCompound(Player.PERSISTED_NBT_TAG);
+        if(data.isEmpty())parent.remove(KEY);
+        else parent.put(KEY,data);
+        forge.put(Player.PERSISTED_NBT_TAG,parent);
+    }
+}

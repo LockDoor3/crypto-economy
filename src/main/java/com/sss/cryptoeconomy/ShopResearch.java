@@ -1,0 +1,196 @@
+package com.sss.cryptoeconomy;
+
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.UUID;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraftforge.registries.ForgeRegistries;
+
+/** One-time item unlocks, saved in the same player record as the consumed inventory.
+ *  Forge copies the PlayerPersisted tag when replacing a player on death or respawn. */
+@Mod.EventBusSubscriber(modid=CryptoEconomy.ID,bus=Mod.EventBusSubscriber.Bus.FORGE)
+public final class ShopResearch {
+    private static final String KEY=CryptoEconomy.ID+"_studied_items";
+
+    private static String key(ItemStack item){
+        var id=ForgeRegistries.ITEMS.getKey(item.getItem());
+        if(item.isEmpty()||id==null)throw new IllegalArgumentException("Invalid research item");
+        return id.toString();
+    }
+
+    static boolean knows(ServerPlayer player,ItemStack item){
+        return knownId(player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG).getCompound(KEY), key(item));
+    }
+
+    /** Read-only query used by construction before placing a purchased ingredient. */
+    public static boolean knowsMaterial(ServerPlayer player,Item item){
+        if(item==null)return false;
+        var id=ForgeRegistries.ITEMS.getKey(item);
+        return id!=null&&knownId(player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG).getCompound(KEY),id.toString());
+    }
+
+    private static boolean knownId(CompoundTag learned, String id) {
+        return com.sss.mining.MiningIds.savedItemIds(id).stream().anyMatch(learned::getBoolean);
+    }
+
+    /** A bounded summary for server checks; no player data is mutated. */
+    public record MissingMaterials(List<ResourceLocation> sample, int count) {
+        public MissingMaterials { sample=List.copyOf(sample); }
+    }
+
+    /** Apply exactly the shop's persisted unlock and legacy aliases to distinct blueprint ingredients. */
+    public static MissingMaterials missingMaterials(ServerPlayer player, Set<Item> items) {
+        var ids = items.stream().map(item -> {
+            var id=ForgeRegistries.ITEMS.getKey(item);
+            if(id==null)throw new IllegalArgumentException("Unregistered research item");
+            return id;
+        }).toList();
+        return missingMaterialIds(player.getPersistentData(), ids);
+    }
+
+    static MissingMaterials missingMaterialIds(CompoundTag forge, Iterable<ResourceLocation> ids) {
+        var learned=forge.getCompound(Player.PERSISTED_NBT_TAG).getCompound(KEY);
+        var missing=new TreeSet<ResourceLocation>(java.util.Comparator.comparing(ResourceLocation::toString));
+        for(var id:ids)if(!knownId(learned,id.toString()))missing.add(id);
+        return new MissingMaterials(missing.stream().limit(8).toList(), missing.size());
+    }
+
+    static void mark(ServerPlayer player,ItemStack item){
+        CompoundTag forge=player.getPersistentData();
+        CompoundTag persistent=forge.getCompound(Player.PERSISTED_NBT_TAG);
+        CompoundTag learned=persistent.getCompound(KEY);
+        learned.putBoolean(key(item),true);
+        persistent.put(KEY,learned);
+        forge.put(Player.PERSISTED_NBT_TAG,persistent);
+        syncMarket(player);
+    }
+
+
+    /** Admin research goes through the same save and mirror, once for the whole command. */
+    static int grant(ServerPlayer player,java.util.List<ItemStack> items){
+        int changed=grantIds(player.getPersistentData(),items.stream().map(ShopResearch::key).toList());
+        if(changed>0)syncMarket(player);
+        return changed;
+    }
+
+    static int grantIds(CompoundTag forge,Iterable<String> ids){
+        CompoundTag persistent=forge.getCompound(Player.PERSISTED_NBT_TAG);
+        CompoundTag learned=persistent.getCompound(KEY);
+        int changed=0;
+        for(String id:ids)if(!knownId(learned,id)){
+            learned.putBoolean(id,true);
+            changed++;
+        }
+        if(changed>0){
+            persistent.put(KEY,learned);
+            forge.put(Player.PERSISTED_NBT_TAG,persistent);
+        }
+        return changed;
+    }
+
+    static int revoke(ServerPlayer player,String id){
+        int removed=revokeIds(player.getPersistentData(),id);
+        syncMarket(player);
+        return removed;
+    }
+
+    /** Null clears only this player's study record; no inventory or wallet data is changed. */
+    static int revokeIds(CompoundTag forge,String id){
+        var persistent=forge.getCompound(Player.PERSISTED_NBT_TAG);
+        var learned=persistent.getCompound(KEY);
+        if(!persistent.contains(KEY))return 0;
+        int removed;
+        if(id==null){
+            removed=(int)learned.getAllKeys().stream().filter(learned::getBoolean)
+                    .map(com.sss.mining.MiningIds::canonicalSavedItemId).distinct().count();
+            persistent.remove(KEY);
+        }else{
+            id=com.sss.mining.MiningIds.canonicalSavedItemId(id);
+            removed=knownId(learned,id)?1:0;
+            com.sss.mining.MiningIds.savedItemIds(id).forEach(learned::remove);
+            if(learned.isEmpty())persistent.remove(KEY);else persistent.put(KEY,learned);
+        }
+        forge.put(Player.PERSISTED_NBT_TAG,persistent);
+        return removed;
+    }
+
+    /** The offline machine uses an overworld mirror of the authoritative player unlocks. */
+    @SubscribeEvent public static void onMarketPlayerLogin(PlayerEvent.PlayerLoggedInEvent event){
+        if(event.getEntity() instanceof ServerPlayer player)syncMarket(player);
+    }
+
+    static void syncMarket(ServerPlayer player){
+        CompoundTag learned=player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG).getCompound(KEY);
+        MarketUnlocks index=MarketUnlocks.get(player.serverLevel());
+        String playerKey=player.getUUID().toString();
+        if(updateMarketMirror(index.players,playerKey,learned))index.setDirty();
+    }
+
+    static boolean updateMarketMirror(CompoundTag players,String playerKey,CompoundTag learned){
+        if(learned.isEmpty()){
+            if(!players.contains(playerKey))return false;
+            players.remove(playerKey);
+            return true;
+        }
+        if(learned.equals(players.getCompound(playerKey)))return false;
+        players.put(playerKey,learned.copy());
+        return true;
+    }
+
+    static boolean knowsMarket(ServerLevel level,UUID owner,ItemStack stack){
+        var online=level.getServer().getPlayerList().getPlayer(owner);
+        if(online!=null)return knows(online,stack);
+        return knownId(MarketUnlocks.get(level).players.getCompound(owner.toString()), key(stack));
+    }
+
+    private static final class MarketUnlocks extends SavedData{
+        private final CompoundTag players;
+        private MarketUnlocks(){this(new CompoundTag());}
+        private MarketUnlocks(CompoundTag data){players=data.getCompound("Players");}
+        static MarketUnlocks get(ServerLevel level){
+            return level.getServer().overworld().getDataStorage().computeIfAbsent(
+                    MarketUnlocks::new,MarketUnlocks::new,"crypto_economy_market_unlocks");
+        }
+        @Override public CompoundTag save(CompoundTag tag){tag.put("Players",players.copy());return tag;}
+    }
+
+    static int count(Inventory inventory,ItemStack item){
+        int total=0;
+        for(ItemStack slot:inventory.items)if(!slot.isEmpty()&&ItemStack.isSameItemSameTags(slot,item))total+=slot.getCount();
+        return total;
+    }
+
+    static boolean consume(Inventory inventory,ItemStack item,int amount){
+        if(amount<0||count(inventory,item)<amount)return false;
+        if(amount==0)return true;
+        for(int i=0;i<inventory.items.size()&&amount>0;i++){
+            ItemStack slot=inventory.getItem(i);
+            if(slot.isEmpty()||!ItemStack.isSameItemSameTags(slot,item))continue;
+            int used=Math.min(amount,slot.getCount());
+            inventory.setItem(i,slot.copyWithCount(slot.getCount()-used));
+            amount-=used;
+        }
+        inventory.setChanged();
+        return true;
+    }
+
+    static int find(Inventory inventory,ItemStack item){
+        for(int i=0;i<inventory.items.size();i++){
+            ItemStack slot=inventory.getItem(i);
+            if(!slot.isEmpty()&&ItemStack.isSameItemSameTags(slot,item))return i;
+        }
+        return -1;
+    }
+}

@@ -1,0 +1,100 @@
+package com.sss.cryptoeconomy;
+
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.RegisterColorHandlersEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+@Mod.EventBusSubscriber(modid=CryptoEconomy.ID,bus=Mod.EventBusSubscriber.Bus.MOD,value=Dist.CLIENT)
+public final class LaptopFinishColors {
+    private static final int CASING=0, ACCENT=1, FIRST_METAL=2, FIRST_DETAIL=16;
+    static final int KEYCAP_FACE=FIRST_DETAIL+7, ACCENT_KEYCAP_FACE=FIRST_DETAIL+10;
+    private record Metal(int originalMaximum,int gold,int dyedShade) {}
+    private record Detail(int original,int gold,boolean accent) {}
+
+    // The rebaked atlas stretches each source channel to 255. In ordinary finishes
+    // undo that gain in the tint; gold uses the brighter atlas for readable highlights.
+    private static final Metal[] METALS={
+        new Metal(0xc3d2de, 0xfac450, 0xf5f5f5), // case
+        new Metal(0x9cb1ba, 0xf4bc53, 0xececec), // deck
+        new Metal(0xe4ffff, 0xffd579, 0xfafafa), // lid
+        new Metal(0x7e8d93, 0xffc75d, 0xdadada), // back
+    };
+    // White mask lets gold brighten its caps and trackpad. Keep exact old hardware colors
+    // (or the old accent mask times the current dye) when the finish is not gold.
+    private static final Detail[] DETAILS={
+        new Detail(0x232728, 0xe3e6ee, false),
+        new Detail(0x222729, 0xd3d7df, false),
+        new Detail(0x222729, 0xe3e6ee, false),
+        new Detail(0x5a6264, 0xe4e7ed, false),
+        new Detail(0x363d3e, 0xf8f8fa, false),
+        new Detail(0x343b3d, 0xe3e6ee, false),
+        new Detail(0x242a2c, 0xe3e6ee, false),
+        new Detail(0x505759, 0xf8f8fa, false),
+        new Detail(0x505455, 0xe3e6ee, true),
+        new Detail(0x787a80, 0xe3e6ee, true),
+        new Detail(0x9fa7a5, 0xf8f8fa, true),
+    };
+
+    @SubscribeEvent public static void blockColors(RegisterColorHandlersEvent.Block event){
+        event.register((state,level,pos,index)->{
+            if(level!=null&&pos!=null&&level.getBlockEntity(pos) instanceof LaptopFinish finish)
+                return tint(finish.color(),finish.goldEnabled(),index);
+            return tint(LaptopFinish.UNDYED,false,index);
+        },CryptoEconomy.LAPTOP_BLOCK.get());
+    }
+    @SubscribeEvent public static void itemColors(RegisterColorHandlersEvent.Item event){
+        event.register((stack,index)->LaptopItemLighting.isLightTint(index)?LaptopItemLighting.lightTint(index):
+                        tint(LaptopFinish.fromItem(stack),LaptopFinish.goldFromItem(stack),index),
+                CryptoEconomy.LAPTOP.get());
+        event.register((stack,index)->tint(LaptopFinish.UNDYED,false,index),
+                CryptoEconomy.LAPTOP_MONITOR.get(),CryptoEconomy.LAPTOP_KEYBOARD.get());
+    }
+
+    /** The closed gold lid keeps its normal baked white mark, never the emissive overlay. */
+    static boolean goldLogoEmits(boolean gold,boolean lidOpen,boolean modelReady){
+        return gold&&lidOpen&&modelReady;
+    }
+
+    static int tint(int dye,int index){return tint(dye,false,index);}
+
+    static int tint(int dye,boolean gold,int index){
+        int metalIndex=index-FIRST_METAL;
+        if(metalIndex>=0&&metalIndex<METALS.length){
+            Metal metal=METALS[metalIndex];
+            if(gold)return metal.gold();
+            // Vivid paint uses the neutral gain of the atlas; keep the exact factory and black finishes.
+            int shade=dye==LaptopFinish.UNDYED||black(dye)?metal.originalMaximum():metal.dyedShade();
+            return multiply(casing(dye),shade);
+        }
+        int detailIndex=index-FIRST_DETAIL;
+        if(detailIndex>=0&&detailIndex<DETAILS.length){
+            Detail detail=DETAILS[detailIndex];
+            if(gold)return detail.gold();
+            return detail.accent()?multiply(detail.original(),accent(dye)):detail.original();
+        }
+        if(index==ACCENT)return gold?0xe4a844:accent(dye);
+        if(index==CASING)return gold?0xeeb647:casing(dye);
+        return -1;
+    }
+
+    private static int casing(int dye){
+        if(dye==LaptopFinish.UNDYED)return 0x555555;
+        if(black(dye))return 0x303030;
+        int r=dye>>16&255,g=dye>>8&255,b=dye&255;
+        int hi=Math.max(r,Math.max(g,b)),lo=Math.min(r,Math.min(g,b));
+        if(lo>=220&&hi-lo<=20)return 0xfafafa;
+        return (paint(r)<<16)|(paint(g)<<8)|paint(b);
+    }
+    private static int accent(int dye){return dye==LaptopFinish.UNDYED?0x408060:dye;}
+    private static int paint(int channel){return (channel*88+255*12+50)/100;}
+    private static boolean black(int dye){
+        int r=dye>>16&255,g=dye>>8&255,b=dye&255;
+        int hi=Math.max(r,Math.max(g,b)),lo=Math.min(r,Math.min(g,b));
+        return hi<=48&&hi-lo<=12;
+    }
+    private static int multiply(int a,int b){
+        return (channel(a>>16,b>>16)<<16)|(channel(a>>8,b>>8)<<8)|channel(a,b);
+    }
+    private static int channel(int a,int b){return ((a&255)*(b&255)+127)/255;}
+}

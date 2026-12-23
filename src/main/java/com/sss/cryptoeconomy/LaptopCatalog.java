@@ -1,0 +1,123 @@
+package com.sss.cryptoeconomy;
+
+import java.math.BigInteger;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import net.minecraft.server.MinecraftServer;
+import java.util.List;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraftforge.common.ForgeConfigSpec;
+import net.minecraftforge.registries.ForgeRegistries;
+
+/** Only the server sets the catalogue contents and prices. */
+final class LaptopCatalog {
+    private static final ForgeConfigSpec.Builder BUILDER=UnifiedConfig.serverBuilder();
+    private static final ForgeConfigSpec.ConfigValue<List<? extends String>> ROWS=
+        BUILDER.comment("Laptop shop author-defined entries: item_id|quantity|price_in_USDT_cents")
+            .defineListAllowEmpty("offers",List.of(),LiteOffer::wellFormed);
+    static void contributeConfig(){ ShopViewPreferences.contribute(); } // Define both the offers and view preferences before the shared specs are built.
+
+    static void setWorldUnitPrice(ResourceLocation id,BigInteger cents){
+        if(!ShopPriceLimits.valid(cents))throw new IllegalArgumentException("Invalid unit price");
+        if(ShopPriceEligibility.unpricedVanillaItem(id)||ShopPriceEligibility.unpricedItem(ForgeRegistries.ITEMS.getValue(id))){
+            throw new IllegalArgumentException("This item has no USDT price");
+        }
+        var previous=List.copyOf(ROWS.get());
+        var next=new java.util.ArrayList<String>();
+        for(String row:previous){
+            var offer=LiteOffer.parse(row);
+            if(offer==null||!id.equals(ResourceLocation.tryParse(offer.id())))next.add(row);
+        }
+        next.add(id+"|1|"+cents);
+        // This is a Forge SERVER config, in this world's serverconfig, not defaultconfigs.
+        ROWS.set(List.copyOf(next));
+        try{
+            ROWS.save();
+            ShopMaterialPrice.pricesChanged();
+        }catch(RuntimeException error){
+            ROWS.set(previous);
+            throw error;
+        }
+    }
+    record Offer(ItemStack stack,BigInteger cents) {}
+
+    private record LiteOffer(String id,int count,BigInteger price) {
+        static LiteOffer parse(String s){
+            String[] fields=s.split("\\|",-1);
+            if(fields.length!=3||ResourceLocation.tryParse(fields[0])==null)return null;
+            try{
+                int count=Integer.parseInt(fields[1]);
+                BigInteger price=ShopPriceLimits.parseConfigured(fields[2]);
+                return count>0&&count<=64&&price!=null?
+                        new LiteOffer(com.sss.mining.MiningIds.canonicalSavedItemId(fields[0]),count,price):null;
+            }catch(NumberFormatException invalid){return null;}
+        }
+        static boolean wellFormed(Object value){return value instanceof String s&&parse(s)!=null;}
+    }
+
+
+    /** One authoritative offer without rebuilding and sorting the entire laptop catalogue on every hopper tick. */
+    static Offer marketOffer(MinecraftServer server,ItemStack input){
+        var item=input.getItem();
+        if(item==CryptoEconomy.LAPTOP.get()||item==CryptoEconomy.MARKET_ITEM.get())return null;
+        return shopOffer(server,input);
+    }
+
+    /** Single-row equivalent of snapshot(), including items that cannot be traded through automation. */
+    static Offer shopOffer(MinecraftServer server,ItemStack input){
+        var quote=baseOffer(server,input);
+        return quote!=null&&ItemStack.isSameItemSameTags(input,quote.stack())?quote:null;
+    }
+
+    /** Selling can accept ordinary enchantments; purchasing, research, previews and sample selection remain exact. */
+    static Offer saleOffer(MinecraftServer server,ItemStack actual){
+        if(actual==null||actual.isEmpty()||ShopSaleEligibility.damaged(actual))return null;
+        var quote=baseOffer(server,actual);
+        return quote!=null&&ShopSaleEligibility.matches(actual,quote.stack())?quote:null;
+    }
+
+    private static Offer baseOffer(MinecraftServer server,ItemStack input){
+        var item=input.getItem();
+        if(input.isEmpty()||MiningEquipmentTrade.blocked(item)||ShopPriceEligibility.unpricedItem(item))return null;
+        Offer quote=null;
+        for(String row:ROWS.get()){
+            var rule=LiteOffer.parse(row);
+            if(rule==null||ForgeRegistries.ITEMS.getValue(ResourceLocation.tryParse(rule.id()))!=item)continue;
+            var stack=new ItemStack(item,rule.count());
+            if(stack.getCount()<=stack.getMaxStackSize())quote=new Offer(stack,rule.price());
+        }
+        if(quote==null){
+            BigInteger cents=RecipePrices.unitPrices(server).get(item);
+            if(cents==null)return null;
+            quote=new Offer(new ItemStack(item),cents);
+        }
+        return quote;
+    }
+
+    static boolean samePurchasedOffer(Offer displayed,Offer live){
+        return live!=null&&displayed.cents().equals(live.cents())
+                &&displayed.stack().getCount()==live.stack().getCount()
+                &&ItemStack.isSameItemSameTags(displayed.stack(),live.stack());
+    }
+
+    static List<Offer> snapshot(MinecraftServer server){
+        var offers=new LinkedHashMap<net.minecraft.world.item.Item,Offer>();
+        RecipePrices.unitPrices(server).entrySet().stream()
+            .filter(entry->!ShopPriceEligibility.unpricedItem(entry.getKey()))
+            .sorted(Comparator.comparing(entry->ForgeRegistries.ITEMS.getKey(entry.getKey()).toString()))
+            .forEach(entry->offers.put(entry.getKey(),new Offer(new ItemStack(entry.getKey()),entry.getValue())));
+        for(String row:ROWS.get()){
+            var offer=LiteOffer.parse(row);
+            if(offer==null)continue;
+            var item=ForgeRegistries.ITEMS.getValue(ResourceLocation.tryParse(offer.id()));
+            // Do not remove legacy authored rows from disk; ignore them only while the ore rule applies.
+            if(item==null||item==Items.AIR||ShopPriceEligibility.unpricedItem(item))continue;
+            var stack=new ItemStack(item,offer.count());
+            if(stack.getCount()>stack.getMaxStackSize())continue;
+            offers.put(item,new Offer(stack,offer.price()));
+        }
+        return List.copyOf(offers.values());
+    }
+}

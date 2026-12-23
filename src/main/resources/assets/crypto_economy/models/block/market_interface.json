@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "crypto_economy:block/market_interface_side",
+    "north": "crypto_economy:block/market_interface_front",
+    "south": "crypto_economy:block/market_interface_side",
+    "west": "crypto_economy:block/market_interface_side",
+    "east": "crypto_economy:block/market_interface_side",
+    "up": "crypto_economy:block/market_interface_top",
+    "down": "crypto_economy:block/market_interface_bottom"
+  }
+}

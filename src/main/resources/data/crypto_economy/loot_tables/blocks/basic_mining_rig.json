@@ -1,0 +1,117 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "crypto_economy:basic_mining_rig",
+          "functions": [
+            {
+              "function": "minecraft:copy_nbt",
+              "source": "block_entity",
+              "ops": [
+                {
+                  "source": "Owner",
+                  "target": "BlockEntityTag.Owner",
+                  "op": "replace"
+                },
+                {
+                  "source": "OwnerName",
+                  "target": "BlockEntityTag.OwnerName",
+                  "op": "replace"
+                },
+                {
+                  "source": "To",
+                  "target": "BlockEntityTag.To",
+                  "op": "replace"
+                },
+                {
+                  "source": "Name",
+                  "target": "BlockEntityTag.Name",
+                  "op": "replace"
+                },
+                {
+                  "source": "Items",
+                  "target": "BlockEntityTag.Items",
+                  "op": "replace"
+                },
+                {
+                  "source": "Energy",
+                  "target": "BlockEntityTag.Energy",
+                  "op": "replace"
+                },
+                {
+                  "source": "Serial",
+                  "target": "BlockEntityTag.Serial",
+                  "op": "replace"
+                },
+                {
+                  "source": "Seq",
+                  "target": "BlockEntityTag.Seq",
+                  "op": "replace"
+                },
+                {
+                  "source": "Work",
+                  "target": "BlockEntityTag.Work",
+                  "op": "replace"
+                },
+                {
+                  "source": "Paused",
+                  "target": "BlockEntityTag.Paused",
+                  "op": "replace"
+                },
+                {
+                  "source": "Remainders",
+                  "target": "BlockEntityTag.Remainders",
+                  "op": "replace"
+                },
+                {
+                  "source": "Ticks",
+                  "target": "BlockEntityTag.Ticks",
+                  "op": "replace"
+                },
+                {
+                  "source": "Coin",
+                  "target": "BlockEntityTag.Coin",
+                  "op": "replace"
+                },
+                {
+                  "source": "Mode",
+                  "target": "BlockEntityTag.Mode",
+                  "op": "replace"
+                },
+                {
+                  "source": "On",
+                  "target": "BlockEntityTag.On",
+                  "op": "replace"
+                },
+                {
+                  "source": "Public",
+                  "target": "BlockEntityTag.Public",
+                  "op": "replace"
+                },
+                {
+                  "source": "UpgradeInput",
+                  "target": "BlockEntityTag.UpgradeInput",
+                  "op": "replace"
+                },
+                {
+                  "source": "UpgradeOutput",
+                  "target": "BlockEntityTag.UpgradeOutput",
+                  "op": "replace"
+                },
+                {
+                  "source": "Install",
+                  "target": "BlockEntityTag.Install",
+                  "op": "replace"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

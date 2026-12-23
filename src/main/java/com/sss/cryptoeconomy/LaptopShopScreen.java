@@ -1,0 +1,1794 @@
+package com.sss.cryptoeconomy;
+
+import com.sss.cryptoeconomy.client.EconomyEditBox;
+import com.sss.cryptoeconomy.client.EconomyStyle;
+import com.sss.cryptoeconomy.client.HoverPressPulse;
+import com.sss.gambling.GamblingTheme;
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.text.Collator;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import net.minecraft.Util;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraftforge.fml.ModList;
+import net.minecraftforge.registries.ForgeRegistries;
+import org.lwjgl.glfw.GLFW;
+
+/** The catalogue occupies square tiles; only the quantity overlay can confirm a purchase. */
+final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
+    private static final int PAD=10, SCROLL_GUTTER=10, TARGET_ROWS=4, MIN_TILE=16, MAX_TILE=54, MAX_COLUMNS=9;
+    private static final int SALE_HOLD_MS=775, SALE_FADE_MS=575;
+    private static final int[] PRESETS={1,8,16,32,64};
+    private static final int MAX_VISIBLE=MAX_COLUMNS*(TARGET_ROWS+1);
+    private static final String[] TILE_CONTROLS=new String[MAX_VISIBLE];
+    private static final BigDecimal COMPACT_PRICE=BigDecimal.valueOf(1_000_000);
+    static{for(int i=0;i<MAX_VISIBLE;i++)TILE_CONTROLS[i]="tile"+i;}
+    private final Inventory inventory;
+    private final GamblingTheme.UsdtBadge balanceBadge=new GamblingTheme.UsdtBadge();
+    private final HashMap<String,EconomyStyle.Motion> motionByControl=new HashMap<>();
+    private final HashMap<String,HoverPressPulse> heldControls=new HashMap<>();
+    private EditBox search;
+    private Button closeButton, studyFilterButton;
+    private Tooltip closeTooltip, studyFilterTooltip;
+    private boolean studiedOnly;
+    private static final int TOOLBAR_GAP=8, TOOLBAR_COMPACT_GAP=4, TOOLBAR_MIN_SEARCH=28;
+    private String query="";
+    private List<LaptopCatalog.Offer> offersSeen;
+    private List<Entry> all=List.of(),matches=List.of();
+    private TilePrice[] tilePrices=new TilePrice[0];
+    private Rect[] tileBoxes=new Rect[0];
+    private final float[] tileLift=new float[MAX_VISIBLE];
+    private final boolean[] tileLearned=new boolean[MAX_VISIBLE];
+    private final ShopStudyLock[] tileLocks=new ShopStudyLock[MAX_VISIBLE];
+    private final int[] tilePriceInk=new int[MAX_VISIBLE];
+    private int scrollRow,columns=1,rows=1,tile=28,sort=2,keyboardTile=-1,quantity=1,learnedSeen=-1;
+    private final SmoothScrollPosition gridPosition=new SmoothScrollPosition(), categoryPosition=new SmoothScrollPosition();
+    private int panelX,panelY,panelWidth,panelHeight;
+    private int gridGap=6;
+    private List<Category> categories=List.of();
+    private CreativeModeTab selectedCategory;
+    private String preferredCategory;
+    private int categoryOffset;
+    private double categoryGrab, categoryMarker=-1;
+    private double categoryMarkerFrom;
+    private long categoryMarkerAt;
+    private int categoryMarkerTarget=-1;
+    private static final int CATEGORY_BUTTON_GAP=2;
+    private static final long CATEGORY_MARKER_MS=155;
+    private long categoryHoverSince,categorySelectionSince;
+    private int hoveredCategory=-1,marqueeSelectedCategory=-1;
+    private static final int CATEGORY_FRAME_PAD=3, JOINED_FRAME_GAP=8, SCROLLBAR_WIDTH=7, SCROLLBAR_GAP=2;
+    private boolean draggingCategories,categoryDrawer;
+    private record Category(CreativeModeTab tab,Component name,ItemStack icon,java.util.Set<Item> items){}
+    private Entry detail;
+    private LaptopMenu.StudyQuote studyQuote,dismissedDepositQuote;
+    private ShopDialogFocus dialogFocus=ShopDialogFocus.NONE;
+    private boolean dragging,draggingScroll,drewSellAction;
+    private double scrollGrab;
+    private static final long BULK_CLICK_MS=450;
+    private int bulkCandidate=-1;
+    private long bulkStarted;
+    private ItemStack bulkSample=ItemStack.EMPTY;
+    private boolean bulkRelease;
+    private long studyRequested=Long.MIN_VALUE,saleShownAt=-1;
+    private BigInteger saleCredits=BigInteger.ZERO,pendingSaleCredits=BigInteger.ZERO;
+
+    private record Rect(int x,int y,int w,int h){
+        boolean has(double mx,double my){return mx>=x&&mx<x+w&&my>=y&&my<y+h;}
+        int right(){return x+w;}
+    }
+    private record Entry(int serverId,LaptopCatalog.Offer offer,ShopSearch.Fields fields,BigInteger unitCents){
+        BigInteger cardCents(){return unitCents.signum()>0?unitCents:offer.cents();}
+        int cardUnits(){return unitCents.signum()>0?1:offer.stack().getCount();}
+    }
+    private record TilePrice(FormattedCharSequence text,int width){}
+
+    LaptopShopScreen(LaptopMenu menu,Inventory inventory,Component title){
+        super(menu,inventory,title);
+        this.inventory=inventory;
+        var view=ShopViewPreferences.live().read();
+        sort=view.sort();
+        studiedOnly=view.studiedOnly();
+        preferredCategory=view.category();
+    }
+
+    private static String categoryKey(CreativeModeTab tab){
+        if(tab==null)return "";
+        var key=net.minecraft.core.registries.BuiltInRegistries.CREATIVE_MODE_TAB.getKey(tab);
+        return key==null?"":key.toString();
+    }
+
+    private void saveCatalogueView(){
+        ShopViewPreferences.live().save(new ShopViewPreferences.View(sort,studiedOnly,preferredCategory),
+                ()->UnifiedConfig.clientSpec().save());
+    }
+
+    @Override protected void init(){
+        int edgeX=height<202?3:Math.min(12,Math.max(3,width/24));
+        int edgeY=Math.min(10,Math.max(3,(height-240)/16+3));
+        panelWidth=Math.max(1,Math.min(566,width-2*edgeX));
+        panelHeight=Math.max(1,Math.min(430,height-2*edgeY));
+        panelX=(width-panelWidth)/2;
+        panelY=(height-panelHeight)/2;
+        imageWidth=LaptopMenu.INVENTORY_WIDTH;
+        imageHeight=LaptopMenu.INVENTORY_HEIGHT;
+        super.init();
+        // Vanilla uses these as the fixed coordinates of the real inventory Slots.
+        // Our themed shop panel uses the independent and responsive panel rectangle.
+        leftPos=(width-imageWidth)/2;
+        // Measure joined-pane padding from the decorative border, not the vanilla slot area.
+        int inventoryBottomGap=compactCategoryRail()?(height<202?3:7):
+                JOINED_FRAME_GAP+CATEGORY_FRAME_PAD+ShopInventoryFrame.BOTTOM-LaptopMenu.INVENTORY_HEIGHT;
+        topPos=ShopInventoryFrame.inventoryTop(panelY+panelHeight,inventoryBottomGap);
+        search=null;
+        closeButton=null;
+        studyFilterButton=null;
+        tilePrices=new TilePrice[all.size()];
+        if(!catalogueVisible())return;
+        layoutGrid();
+        Rect input=searchBox();
+        search=new EconomyEditBox(font,input.x(),input.y(),input.w(),input.h(),translate("search"));
+        search.setHint(translate("search"));
+        search.setMaxLength(120);
+        search.setValue(query);
+        search.setResponder(value->{query=value;scrollRow=0;keyboardTile=-1;refilter();});
+        addRenderableWidget(search);
+        Rect filter=studyFilterBox();
+        studyFilterButton=addRenderableWidget(new Button(filter.x(),filter.y(),filter.w(),filter.h(),studyFilterAction(),
+                button->{if(!hasDialog())toggleStudyFilter();},narration->narration.get()){
+            private final EconomyStyle.Motion motion=new EconomyStyle.Motion();
+            @Override public void onPress(){
+                motion.press();
+                super.onPress();
+            }
+            @Override protected void renderWidget(GuiGraphics g,int mx,int my,float partial){
+                motion.update(active&&isHoveredOrFocused());
+                float press=active?motion.depression():0;
+                GamblingTheme.economyButton(g,getX(),getY(),getWidth(),getHeight(),true,studiedOnly,
+                        active?motion.hover():0,press,0);
+                int x=getX()+(getWidth()-ShopLockRaster.FILTER_GLYPH_SIZE)/2;
+                int y=getY()+(getHeight()-ShopLockRaster.FILTER_GLYPH_SIZE)/2
+                        +Math.round(GamblingTheme.economyButtonOffset(getWidth(),getHeight(),true,press));
+                boolean light=EconomyStyle.theme().light();
+                drawShopLock(g,x,y,ShopLockRaster.filterSpans(studiedOnly),studyLockInk(light,studiedOnly),light);
+            }
+        });
+        studyFilterTooltip=Tooltip.create(studyFilterAction());
+        studyFilterButton.setTooltip(studyFilterTooltip);
+        Rect close=closeBox();
+        Component backLabel=Component.translatable("gui.back");
+        closeButton=addRenderableWidget(new Button(close.x(),close.y(),close.w(),close.h(),backLabel,
+                button->{if(!hasDialog())back();},narration->narration.get()){
+            private final EconomyStyle.Motion motion=new EconomyStyle.Motion();
+            @Override public void onPress(){
+                motion.press();
+                super.onPress();
+            }
+            @Override protected void renderWidget(GuiGraphics g,int mx,int my,float partial){
+                motion.update(active&&isHoveredOrFocused());
+                EconomyStyle.headerClose(g,getX(),getY(),getWidth(),getHeight(),menu.getCarried().isEmpty(),
+                        active?motion.hover():0,active?motion.depression():0);
+            }
+        });
+        closeTooltip=Tooltip.create(backLabel);
+        closeButton.setTooltip(closeTooltip);
+    }
+
+    private void layoutGrid(){
+        int gridHeight=Math.max(0,gridBottom()-gridTop());
+        int firstVisible=scrollRow*columns;
+        int gridWidth=gridWidth();
+        gridGap=Math.min(6,Math.max(2,gridHeight/34));
+        int minimum=minimumTile();
+        rows=Math.min(TARGET_ROWS,(gridHeight+gridGap)/(minimum+gridGap));
+        // Reserve four rows before enlarging tiles, not the other way around.
+        // On very short windows the same scrollbar serves fewer complete rows.
+        int maxByHeight=rows==0?minimum:(gridHeight-(rows-1)*gridGap)/rows;
+        int maxByWidth=Math.max(minimum,(gridWidth-gridGap*2)/3);
+        int nextTile=Math.min(MAX_TILE,Math.min(maxByHeight,maxByWidth));
+        if(nextTile!=tile)java.util.Arrays.fill(tilePrices,null);
+        tile=nextTile;
+        columns=Math.min(MAX_COLUMNS,Math.max(1,(gridWidth+gridGap)/(tile+gridGap)));
+        tileBoxes=new Rect[rows==0?0:columns*(rows+1)];
+        int step=tile+gridGap,gx=gridLeft()+(gridWidth-columns*step+gridGap)/2,gy=gridTop();
+        for(int i=0;i<tileBoxes.length;i++)tileBoxes[i]=new Rect(gx+i%columns*step,gy+i/columns*step,tile,tile);
+        scrollRow=Math.min(maxScroll(),firstVisible/columns);
+        gridPosition.snap(scrollRow);
+        keyboardTile=-1;
+        draggingScroll=false;
+        categoryOffset=Math.min(categoryOffset,maxCategoryOffset());
+        categoryPosition.snap(categoryOffset);
+        hoveredCategory=marqueeSelectedCategory=-1;
+        draggingCategories=false;
+    }
+
+    private static Component translate(String key,Object... values){
+        return Component.translatable("crypto_economy.shop."+key,values);
+    }
+
+    private static String dollars(BigInteger cents){
+        return ShopPriceDisplay.dollars(new BigDecimal(cents,2));
+    }
+
+    private static Supplier<String> once(Supplier<String> make){
+        return new Supplier<>(){
+            private String value;
+            @Override public String get(){if(value==null)value=make.get();return value;}
+        };
+    }
+
+    private void updateOffers(){
+        if(!menu.offersReady()||offersSeen==menu.offers())return;
+        offersSeen=menu.offers();
+        var out=new ArrayList<Entry>(offersSeen.size());
+        for(int id=0;id<offersSeen.size();id++){
+            var offer=offersSeen.get(id);
+            ItemStack stack=offer.stack();
+            var key=ForgeRegistries.ITEMS.getKey(stack.getItem());
+            String namespace=key==null?"":key.getNamespace();
+            String modName=switch(namespace){
+                case com.sss.cryptoexchange.CryptoExchange.RESOURCE_ID, com.sss.cryptoexchange.CryptoExchange.LEGACY_ID -> "Crypto Economy: Exchange";
+                case com.sss.gambling.GamblingApp.RESOURCE_ID, com.sss.gambling.GamblingApp.LEGACY_ID -> "Crypto Economy: Games";
+                default -> ModList.get().getModContainerById(namespace)
+                        .map(container->container.getModInfo().getDisplayName()).orElse(namespace);
+            };
+            Supplier<String> tags=once(()->ShopSearch.normalize(stack.getTags()
+                    .map(tag->tag.location().toString()).collect(Collectors.joining("\n"))));
+            Supplier<String> tooltip=once(()->{
+                try{
+                    return ShopSearch.normalize(stack.getTooltipLines(minecraft==null?null:minecraft.player,
+                            TooltipFlag.Default.NORMAL).stream().map(Component::getString).collect(Collectors.joining("\n")));
+                }catch(RuntimeException malformedModTooltip){return "";}
+            });
+            out.add(new Entry(id,offer,new ShopSearch.Fields(ShopSearch.normalize(stack.getHoverName().getString()),
+                    ShopSearch.normalize(namespace+"\n"+modName),key==null?"":key.toString(),tags,tooltip),menu.quickPurchasePrice(id)));
+        }
+        all=List.copyOf(out);
+        tilePrices=new TilePrice[all.size()];
+        rebuildCategories();
+        layoutGrid();
+        learnedSeen=menu.learnedCount();
+        refilter();
+    }
+
+    private void refreshLearnedOrder(){
+        int learned=menu.learnedCount();
+        if(!menu.offersReady()||learnedSeen==learned)return;
+        int focused=keyboardTile>=0&&keyboardTile<shown()?entry(keyboardTile).serverId():-1;
+        learnedSeen=learned;
+        refilter();
+        keyboardTile=-1;
+        if(focused>=0)for(int i=0;i<shown();i++){
+            if(entry(i).serverId()==focused){keyboardTile=i;break;}
+        }
+    }
+
+    private void rebuildCategories(){
+        var priced=new HashSet<Item>();
+        for(var entry:all)if(entry.offer().cents().signum()>0)priced.add(entry.offer().stack().getItem());
+        var tabs=new ArrayList<Category>();
+        tabs.add(new Category(null,translate("category_all"),new ItemStack(Items.COMPASS),java.util.Set.of()));
+        var connection=minecraft==null?null:minecraft.getConnection();
+        if(connection!=null&&!priced.isEmpty())try{
+            CreativeModeTabs.tryRebuildTabContents(connection.enabledFeatures(),
+                    minecraft.player!=null&&minecraft.player.canUseGameMasterBlocks(),connection.registryAccess());
+            for(var tab:CreativeModeTabs.tabs()){
+                if(tab.getType()!=CreativeModeTab.Type.CATEGORY)continue;
+                var items=new HashSet<Item>();
+                for(var stack:tab.getDisplayItems())if(priced.contains(stack.getItem()))items.add(stack.getItem());
+                if(!items.isEmpty())tabs.add(new Category(tab,tab.getDisplayName(),tab.getIconItem(),java.util.Set.copyOf(items)));
+            }
+        }catch(RuntimeException invalidCreativeTab){
+            com.mojang.logging.LogUtils.getLogger().warn("Could not read all creative shop categories",invalidCreativeTab);
+        }
+        categories=List.copyOf(tabs);
+        categoryMarker=-1;
+        categoryMarkerTarget=-1;
+        // Only resolve against the active server's actual tabs. A missing mod does not erase the preference.
+        selectedCategory=null;
+        if(!preferredCategory.isEmpty())for(int i=1;i<categories.size();i++){
+            var tab=categories.get(i).tab();
+            if(preferredCategory.equals(categoryKey(tab))){
+                selectedCategory=tab;
+                if(i<categoryOffset)categoryOffset=i;
+                else if(i>=categoryOffset+categorySlots())categoryOffset=Math.max(0,i-categorySlots()+1);
+                break;
+            }
+        }
+    }
+
+    private void refilter(){
+        var category=categories.stream().filter(tab->tab.tab()==selectedCategory).findFirst().orElse(null);
+        var filter=ShopSearch.parse(query);
+        Collator localized=Collator.getInstance(languageLocale());
+        localized.setStrength(Collator.PRIMARY);
+        Comparator<Entry> name=(a,b)->localized.compare(a.fields().name(),b.fields().name());
+        Comparator<Entry> cost=Comparator.comparing(Entry::cardCents);
+        Comparator<Entry> order=switch(sort){
+            case 1->cost.thenComparing(name);
+            case 2->cost.reversed().thenComparing(name);
+            default->name;
+        };
+        Comparator<Entry> learnedFirst=Comparator.comparingInt(entry->menu.isStudied(entry.serverId())?0:1);
+        matches=all.stream().filter(entry->category==null||category.tab()==null||category.items().contains(entry.offer().stack().getItem()))
+                .filter(entry->!studiedOnly||menu.isStudied(entry.serverId()))
+                .filter(entry->filter.test(entry.fields()))
+                .sorted(learnedFirst.thenComparing(order).thenComparingInt(Entry::serverId)).toList();
+        scrollRow=Math.min(scrollRow,maxScroll());
+        gridPosition.snap(scrollRow);
+    }
+
+    private java.util.Locale languageLocale(){
+        if(minecraft==null)return java.util.Locale.ROOT;
+        return java.util.Locale.forLanguageTag(minecraft.getLanguageManager().getSelected().replace('_','-'));
+    }
+
+    private int totalRows(){return (matches.size()+columns-1)/columns;}
+    private int maxScroll(){return Math.max(0,totalRows()-rows);}
+    private int firstVisible(){return gridPosition.first()*columns;}
+    private int gridShift(){return gridPosition.displacement(tile+gridGap);}
+    private Rect tileBox(int i){
+        var b=tileBoxes[i];
+        return new Rect(b.x(),b.y()-gridShift(),b.w(),b.h());
+    }
+    private boolean catalogueVisible(){return panelWidth>=105&&panelHeight>=95;}
+    private int shown(){return catalogueVisible()?Math.max(0,Math.min(columns*(rows+(gridShift()>gridGap?1:0)),matches.size()-firstVisible())):0;}
+    private Entry entry(int local){return matches.get(firstVisible()+local);}
+    private int right(){return panelX+panelWidth;}
+    private int bottom(){return panelY+panelHeight;}
+    private int densityPad(){return Math.max(0,Math.min(10,(panelHeight-250)/12));}
+    private int headerY(){return closeBox().y()+5;}
+    private int searchTop(){
+        Rect close=closeBox();
+        return close.y()+close.h()+5+Math.min(3,densityPad()/2);
+    }
+    private int minimumTile(){return height<202?14:MIN_TILE;}
+    private int gridTop(){
+        int rowBottom=searchTop()+EconomyStyle.HEADER_HEIGHT;
+        int available=gridBottom()-rowBottom-minimumTile();
+        // Keep one full tile on short screens before taking the preferred breathing room.
+        return rowBottom+Math.min(panelHeight<230?6:8,Math.max(3,available));
+    }
+    private boolean sideFooter(){return height<202&&panelWidth>=300;}
+    private int footerTop(){return topPos-(sideFooter()?14:25+Math.min(3,densityPad()/3));}
+    private int saleFeedbackY(){return Math.min(depositBox().y()-8,footerTop()-7);}
+    private int gridBottom(){return Math.min(footerTop()-(sideFooter()?1:4),saleFeedbackY()-1);}
+    private int inventoryFrameTop(){return topPos+ShopInventoryFrame.TOP;}
+
+    private int toolbarGap(){return panelWidth<180?TOOLBAR_COMPACT_GAP:TOOLBAR_GAP;}
+    private Rect searchBox(){
+        Rect sort=sortBox();
+        int x=panelX+PAD;
+        return new Rect(x,sort.y(),Math.max(1,sort.x()-toolbarGap()-x),sort.h());
+    }
+    private Rect sortBox(){
+        Rect lock=studyFilterBox();
+        int gap=toolbarGap();
+        int available=lock.x()-panelX-PAD-2*gap-TOOLBAR_MIN_SEARCH;
+        int w=Math.max(1,Math.min(available,Math.min(115,Math.max(40,panelWidth/3))));
+        return new Rect(lock.x()-gap-w,lock.y(),w,lock.h());
+    }
+    private Rect studyFilterBox(){
+        Rect close=closeBox();
+        return new Rect(close.x(),searchTop(),close.w(),close.h());
+    }
+    private Rect closeBox(){
+        return new Rect(right()-EconomyStyle.HEADER_RIGHT-EconomyStyle.HEADER_CLOSE_WIDTH,
+                panelY+EconomyStyle.HEADER_TOP,EconomyStyle.HEADER_CLOSE_WIDTH,EconomyStyle.HEADER_HEIGHT);
+    }
+    private int gridLeft(){return panelX+PAD;}
+    private int gridWidth(){return Math.max(0,right()-PAD-SCROLL_GUTTER-gridLeft());}
+    private boolean hasScrollbar(){return rows>0&&maxScroll()>0;}
+    private Rect scrollTrack(){
+        return new Rect(right()-PAD-SCROLLBAR_WIDTH,gridTop(),SCROLLBAR_WIDTH,Math.max(1,rows*tile+(rows-1)*gridGap));
+    }
+    private Rect scrollThumb(){
+        return scrollbarThumb(scrollTrack(),rows,totalRows(),gridPosition.position(),maxScroll());
+    }
+    private int categoryMinStep(){return height<202?18:20;}
+    private int categoryRoom(){
+        return Math.max(0,(compactCategoryRail()?gridBottom():bottom()-JOINED_FRAME_GAP-CATEGORY_FRAME_PAD)-gridTop());
+    }
+    private int categoryStep(){
+        int base=categoryMinStep();
+        if(compactCategoryRail()||categories.isEmpty())return base;
+        int fitted=Math.max(1,Math.min(categories.size(),categoryRoom()/base));
+        return Math.max(base,Math.min(32,categoryRoom()/fitted));
+    }
+    private boolean compactCategoryRail(){return panelX<68;}
+    private boolean categoryRailVisible(){return !compactCategoryRail()||categoryDrawer;}
+    private int categoryX(){return compactCategoryRail()?panelX+PAD:panelX-categoryWidth()-6;}
+    private Rect categoryToggle(){return new Rect(panelX+PAD,headerY()-3,16,15);}
+    private int categoryWidth(){
+        if(categories.isEmpty()||panelWidth<105||categoryRoom()<categoryMinStep())return 0;
+        return compactCategoryRail()?Math.min(126,panelWidth-2*PAD):Math.min(126,panelX-19);
+    }
+    private boolean joinedCategoryRail(){return catalogueVisible()&&!compactCategoryRail()&&categoryWidth()>0;}
+    private int outerLeft(){return joinedCategoryRail()?categoryArea().x()-JOINED_FRAME_GAP:panelX;}
+    private int categoryCapacity(){return categoryWidth()==0?0:categoryRoom()/categoryStep();}
+    private boolean categoryOverflow(){return categoryCapacity()>0&&categories.size()>categoryCapacity();}
+    private int categorySlots(){return categoryCapacity();}
+    private int maxCategoryOffset(){return Math.max(0,categories.size()-categorySlots());}
+    private int visibleCategories(){
+        return Math.max(0,Math.min(categorySlots()+(categoryShift()>CATEGORY_BUTTON_GAP?1:0),categories.size()-categoryPosition.first()));
+    }
+    private int categoryShift(){return categoryPosition.displacement(categoryStep());}
+    private int categoryViewportBottom(){return gridTop()+Math.min(categorySlots(),categories.size())*categoryStep()-CATEGORY_BUTTON_GAP;}
+    private boolean categoryHit(int row,double x,double y){
+        return y>=gridTop()&&y<categoryViewportBottom()&&categoryBox(row).has(x,y);
+    }
+    private Rect categoryBox(int row){return new Rect(categoryX(),gridTop()+row*categoryStep()-categoryShift(),categoryWidth()-(categoryOverflow()?SCROLLBAR_WIDTH+SCROLLBAR_GAP:0),categoryStep()-CATEGORY_BUTTON_GAP);}
+    private Rect categoryArea(){
+        int contentHeight=compactCategoryRail()?Math.max(0,categoryViewportBottom()-gridTop()):categoryRoom();
+        return new Rect(categoryX()-CATEGORY_FRAME_PAD,gridTop()-CATEGORY_FRAME_PAD,
+                categoryWidth()+2*CATEGORY_FRAME_PAD,contentHeight+2*CATEGORY_FRAME_PAD);
+    }
+    private Rect categoryTrack(){return new Rect(categoryX()+categoryWidth()-SCROLLBAR_WIDTH,gridTop(),SCROLLBAR_WIDTH,categorySlots()*categoryStep()-CATEGORY_BUTTON_GAP);}
+    private Rect categoryThumb(){
+        return scrollbarThumb(categoryTrack(),categorySlots(),categories.size(),categoryPosition.position(),maxCategoryOffset());
+    }
+    private static Rect scrollbarThumb(Rect track,int visible,int total,double selected,int max){
+        int height=Math.min(track.h(),Math.max(7,(int)Math.round(track.h()*visible/(double)Math.max(1,total))));
+        int offset=(int)Math.round((track.h()-height)*(selected/(double)Math.max(1,max)));
+        return new Rect(track.x()+1,track.y()+offset,track.w()-2,height);
+    }
+    private static void drawScrollbar(GuiGraphics g,EconomyStyle.Palette theme,Rect track,Rect thumb,boolean active){
+        EconomyStyle.panel(g,track.x(),track.y(),track.w(),track.h(),theme.inset(),theme.border());
+        EconomyStyle.panel(g,thumb.x(),thumb.y(),thumb.w(),thumb.h(),active?theme.accent():theme.muted(),0);
+    }
+    private void dragCategoryScroll(double mouseY){
+        Rect track=categoryTrack();
+        int travel=Math.max(1,track.h()-categoryThumb().h());
+        double fraction=Math.max(0,Math.min(1,(mouseY-track.y()-categoryGrab)/travel));
+        setCategoryOffset((int)Math.round(fraction*maxCategoryOffset()));
+        categoryPosition.snap(categoryOffset);
+    }
+    private void scrollCategories(int amount){setCategoryOffset(categoryOffset+amount);}
+    private void setCategoryOffset(int next){
+        next=Math.max(0,Math.min(maxCategoryOffset(),next));
+        if(next!=categoryOffset)hoveredCategory=-1;
+        categoryOffset=next;
+    }
+    private void drawCategories(GuiGraphics g,int mx,int my){
+        if(categoryWidth()==0)return;
+        if(compactCategoryRail()){
+            button(g,"categoryToggle",categoryToggle(),Component.literal("≡"),mx,my,categoryDrawer,true);
+            if(!categoryDrawer){hoveredCategory=-1;return;}
+        }
+        var theme=EconomyStyle.theme();
+        Rect area=categoryArea();
+        if(compactCategoryRail())
+            EconomyStyle.panel(g,area.x(),area.y(),area.w(),area.h(),theme.window(),theme.border());
+        long now=Util.getMillis();
+        int hover=-1,target=0;
+        for(int i=0;i<categories.size();i++)if(categories.get(i).tab()==selectedCategory){target=i;break;}
+        if(!hasDialog()){
+            for(int i=0;i<visibleCategories();i++)if(categoryHit(i,mx,my)){hover=categoryPosition.first()+i;break;}
+        }
+        if(hover!=hoveredCategory){hoveredCategory=hover;categoryHoverSince=now;}
+        if(target!=marqueeSelectedCategory){marqueeSelectedCategory=target;categorySelectionSince=now;}
+        g.enableScissor(categoryX(),gridTop(),categoryX()+categoryWidth(),categoryViewportBottom());
+        try{
+        for(int i=0;i<visibleCategories();i++){
+            int index=categoryPosition.first()+i;
+            var category=categories.get(index);
+            var b=categoryBox(i);
+            String key="category"+index;
+            int color=paintCategoryButton(g,key,b,mx,my,category.tab()==selectedCategory);
+            g.pose().pushPose();
+            try{
+                g.pose().translate(0,Math.round(controlOffset(key,b,true)),0);
+                boolean labeled=b.w()>=44;
+                int face=b.h()-EconomyStyle.buttonDepth(b.w(),b.h());
+                renderIcon(g,category.icon(),b.x()+(labeled?7:Math.max(5,(b.w()-11)/2)),b.y()+Math.max(0,(face-11)/2),11);
+                long elapsed=index==target?now-categorySelectionSince:index==hover?now-categoryHoverSince:0;
+                if(labeled)drawCategoryLabel(g,category.name(),b,face,color,elapsed);
+            }finally{g.pose().popPose();}
+        }
+        }finally{g.disableScissor();}
+        if(categorySlots()==0)return;
+        if(categoryMarker<0){
+            categoryMarker=categoryMarkerFrom=target;
+            categoryMarkerTarget=target;
+            categoryMarkerAt=now;
+        }else if(target!=categoryMarkerTarget){
+            categoryMarkerFrom=categoryMarker;
+            categoryMarkerAt=now;
+            categoryMarkerTarget=target;
+        }
+        double slide=GamblingTheme.ease((now-categoryMarkerAt)/(double)CATEGORY_MARKER_MS);
+        categoryMarker=categoryMarkerFrom+(categoryMarkerTarget-categoryMarkerFrom)*slide;
+        float markerY=(float)(gridTop()+(categoryMarker-categoryPosition.first())*categoryStep()-categoryShift());
+        if(visibleCategories()>0){
+            Rect first=categoryBox(0);
+            g.enableScissor(first.x()-1,gridTop(),first.right(),categoryViewportBottom());
+            try{GamblingTheme.economyNavigationMarker(g,first.x(),markerY,first.h());}
+            finally{g.disableScissor();}
+        }
+        if(categoryOverflow()){
+            Rect track=categoryTrack(),thumb=categoryThumb();
+            drawScrollbar(g,theme,track,thumb,draggingCategories||thumb.has(mx,my));
+        }
+    }
+
+    private void drawCategoryLabel(GuiGraphics g,Component name,Rect button,int face,int color,long elapsed){
+        int left=button.x()+21,right=button.right()-4;
+        if(right<=left)return;
+        int y=button.y()+Math.max(0,(face-font.lineHeight)/2);
+        var text=name.getVisualOrderText();
+        int excess=font.width(text)-(right-left);
+        if(excess<=0){g.drawString(font,text,left,y,color,false);return;}
+        long pause=950, travel=Math.max(400,excess*40L);
+        long phase=Math.floorMod(elapsed,2*(pause+travel));
+        double p=phase<pause?0:phase<pause+travel?(phase-pause)/(double)travel:
+                 phase<2*pause+travel?1:1-(phase-2*pause-travel)/(double)travel;
+        p=p*p*(3-2*p);
+        g.enableScissor(left,button.y(),right,button.y()+button.h());
+        g.pose().pushPose();
+        try{
+            g.pose().translate(-Math.round(excess*p),0,0);
+            g.drawString(font,text,left,y,color,false);
+        }finally{
+            g.pose().popPose();
+            g.disableScissor();
+        }
+    }
+
+    private Rect depositBox(){
+        return new Rect(leftPos+LaptopMenu.SALE_SLOT_X-1,topPos+LaptopMenu.SALE_SLOT_Y-1,18,18);
+    }
+    private Rect depositActionBox(){
+        Rect slot=depositBox();
+        int x=slot.right()+4;
+        int available=Math.max(1,right()-PAD-x);
+        int reserveAuto=Math.min(18,Math.max(1,(available-4)/2));
+        return new Rect(x,slot.y()+1,Math.min(69,Math.max(1,available-reserveAuto-4)),16);
+    }
+
+    private Rect depositAutoBox(){
+        Rect action=depositActionBox();
+        int x=action.right()+4;
+        return new Rect(x,action.y(),Math.min(18,Math.max(1,right()-PAD-x)),action.h());
+    }
+    private int tileAt(double mouseX,double mouseY){
+        int count=shown();
+        if(count==0)return -1;
+        Rect first=tileBoxes[0];
+        if(mouseY<gridTop()||mouseY>=scrollTrack().y()+scrollTrack().h())return -1;
+        double dx=mouseX-first.x(),dy=mouseY-first.y()+gridShift();
+        if(dx<0||dy<0)return -1;
+        int step=tile+gridGap;
+        int col=(int)(dx/step),row=(int)(dy/step);
+        if(col>=columns||row>rows)return -1;
+        int i=row*columns+col;
+        return i<count&&tileBox(i).has(mouseX,mouseY)?i:-1;
+    }
+
+    private Rect detailBox(){
+        int dw=Math.min(294,Math.max(102,width-12));
+        int safeTop=headerY()+12,safeBottom=inventoryFrameTop()-3;
+        int available=safeBottom-safeTop;
+        if(isStudyDialog()){
+            int studyWidth=Math.min(354,Math.max(102,width-12));
+            int h=Math.min(230,Math.max(1,height-12));
+            int y=(height-h)/2;
+            return new Rect((width-studyWidth)/2,y,studyWidth,h);
+        }
+        int dh=Math.min(153,Math.max(90,available));
+        return new Rect((width-dw)/2,safeTop+Math.max(0,(available-dh)/2),dw,dh);
+    }
+    private static final int DETAIL_INSET=12, DETAIL_COLUMN_GAP=4;
+    private static ShopStudyPriceLayout.PurchaseRows purchaseRows(Rect p){
+        return ShopStudyPriceLayout.purchaseRows(p.h(), GamblingTheme.MINES_SLIDER_HEIGHT);
+    }
+    private Rect sliderBox(Rect p){
+        var rows=purchaseRows(p);
+        return new Rect(p.x()+DETAIL_INSET,p.y()+rows.sliderY(),p.w()-2*DETAIL_INSET,rows.sliderH());
+    }
+    private Rect detailCell(Rect p,int count,int index,int y,int h){
+        int span=p.w()-2*DETAIL_INSET;
+        int left=ShopStudyPriceLayout.cellStart(span,DETAIL_COLUMN_GAP,count,index);
+        int right=ShopStudyPriceLayout.cellStart(span,DETAIL_COLUMN_GAP,count,index+1)-DETAIL_COLUMN_GAP;
+        return new Rect(p.x()+DETAIL_INSET+left,p.y()+y,right-left,h);
+    }
+    private Rect presetBox(Rect p,int i){
+        var rows=purchaseRows(p);
+        return detailCell(p,PRESETS.length,i,rows.presetY(),rows.presetH());
+    }
+    private Rect cancelBox(Rect p){
+        var rows=purchaseRows(p);
+        return detailCell(p,2,0,rows.actionY(),rows.actionH());
+    }
+    private static boolean compactStudy(Rect p){return p.h()<164;}
+    private int studyItemIconSize(Rect p){
+        boolean compact=compactStudy(p);
+        int start=compact?17:21, labelRoom=18, method=compact?47:49, price=compact?22:24;
+        int contentRoom=studyCancelBox(p).y()-p.y()-start-labelRoom-4-method-4-price;
+        int min=compact?11:16;
+        int preferred=Math.round(p.h()/3f);
+        return Math.max(min,Math.min(preferred,Math.min(p.w()-36,contentRoom)));
+    }
+    private Rect studyItemBox(Rect p){
+        int w=Math.min(p.w()-24,206);
+        return new Rect(p.x()+(p.w()-w)/2,p.y()+(compactStudy(p)?17:21),w,studyItemIconSize(p)+18);
+    }
+    private Rect studyMethodBox(Rect p,boolean withStack){
+        Rect item=studyItemBox(p);
+        int width=(p.w()-29)/2;
+        return new Rect(withStack?p.right()-12-width:p.x()+12,item.y()+item.h()+4,width,compactStudy(p)?47:49);
+    }
+    private Rect studyPriceBox(Rect p){
+        Rect method=studyMethodBox(p,false);
+        int y=method.y()+method.h()+4;
+        return new Rect(p.x()+12,y,p.w()-24,compactStudy(p)?22:24);
+    }
+    private Rect videoCardPaymentBox(Rect p){
+        Rect base=studyMethodBox(p,false);
+        return new Rect(base.x(),base.y(),p.w()-24,base.h());
+    }
+    private Rect studyCancelBox(Rect p){
+        boolean compact=p.h()<113;
+        return new Rect(p.x()+12,p.y()+p.h()-(compact?16:24),p.w()-24,compact?13:16);
+    }
+    private Rect buyBox(Rect p){
+        var rows=purchaseRows(p);
+        return detailCell(p,2,1,rows.actionY(),rows.actionH());
+    }
+
+    private BigInteger cost(Entry entry,int amount){
+        return entry.offer().cents().multiply(BigInteger.valueOf(amount));
+    }
+    private boolean affordable(Entry entry,int amount){
+        return menu.balance().compareTo(cost(entry,amount))>=0;
+    }
+    private boolean fits(Entry entry,int amount){
+        var stack=entry.offer().stack();
+        return LaptopMenu.inventoryCapacity(inventory,stack)>=stack.getCount()*amount;
+    }
+    private boolean available(Entry entry,int amount){
+        return !menu.offerBlocked(entry.serverId())&&menu.isStudied(entry.serverId())&&affordable(entry,amount)&&fits(entry,amount);
+    }
+
+    private boolean studyPending(){
+        return studyRequested!=Long.MIN_VALUE&&System.nanoTime()-studyRequested<1_000_000_000L;
+    }
+
+    private boolean canActOnDeposit(){
+        return !menu.deposited().isEmpty()&&menu.getCarried().isEmpty()
+                &&(menu.depositStudied()?menu.depositUnitPrice().signum()>0:menu.quoteDepositStudy()!=null);
+    }
+
+    private boolean hasDialog(){return detail!=null||studyQuote!=null;}
+
+    private boolean isStudyDialog(){
+        return studyQuote!=null||detail!=null&&!menu.isStudied(detail.serverId());
+    }
+
+    private boolean cashOnlyStudy(LaptopMenu.StudyQuote quote){
+        int id=quote!=null?quote.offerId():detail!=null?detail.serverId():-1;
+        return id>=0&&menu.isCashStudyOffer(id);
+    }
+
+    private void closeDialog(){
+        if(studyQuote!=null&&studyQuote.deposit())dismissedDepositQuote=studyQuote;
+        detail=null;
+        studyQuote=null;
+        dialogFocus=ShopDialogFocus.NONE;
+        dragging=false;
+        studyRequested=Long.MIN_VALUE;
+    }
+
+    private static boolean sameStudyQuote(LaptopMenu.StudyQuote a,LaptopMenu.StudyQuote b){
+        return java.util.Objects.equals(a,b);
+    }
+
+    private void startDepositStudy(LaptopMenu.StudyQuote quote){
+        if(quote==null||!quote.deposit())return;
+        detail=null;
+        studyQuote=quote;
+        dialogFocus=ShopDialogFocus.NONE;
+        studyRequested=Long.MIN_VALUE;
+        dragging=false;
+        draggingScroll=false;
+        draggingCategories=false;
+        blurSearch();
+    }
+
+    private void updateStudyDialog(){
+        if(detail!=null&&menu.offerBlocked(detail.serverId())||studyQuote!=null&&menu.offerBlocked(studyQuote.offerId())){
+            closeDialog();
+            quickNotice("mining_disabled");
+        }
+        if(studyQuote!=null&&!studyQuote.deposit()&&menu.isStudied(studyQuote.offerId()))closeDialog();
+        LaptopMenu.StudyQuote prompt=menu.takeAutoStudyPrompt();
+        if(prompt==null&&dismissedDepositQuote==null&&(studyQuote==null||!studyQuote.deposit()))return;
+        LaptopMenu.StudyQuote current=menu.quoteDepositStudy();
+        if(!sameStudyQuote(dismissedDepositQuote,current))dismissedDepositQuote=null;
+        if(studyQuote!=null&&studyQuote.deposit()&&!sameStudyQuote(studyQuote,current))closeDialog();
+        if(prompt!=null&&menu.isAutoDeposit()&&!hasDialog()&&sameStudyQuote(prompt,current)
+                &&!sameStudyQuote(prompt,dismissedDepositQuote))startDepositStudy(prompt);
+    }
+
+    private void focusSearch(){
+        setFocused(search);
+        search.setFocused(true);
+    }
+
+    private void blurSearch(){
+        if(search==null)return;
+        search.setFocused(false);
+        if(getFocused()==search)setFocused(null);
+    }
+
+    private void open(Entry item){
+        if(menu.offerBlocked(item.serverId())){quickNotice("mining_disabled");return;}
+        detail=item;
+        dialogFocus=ShopDialogFocus.NONE;
+        studyQuote=menu.isStudied(item.serverId())?null:menu.quoteStudy(item.serverId());
+        quantity=1;
+        studyRequested=Long.MIN_VALUE;
+        blurSearch();
+    }
+    private void activateCard(Entry item){
+        if(menu.offerBlocked(item.serverId())){quickNotice("mining_disabled");return;}
+        if(!menu.isStudied(item.serverId())||hasControlDown()){
+            open(item);
+            return;
+        }
+        int offer=item.serverId();
+        if(hasShiftDown()){
+            buyAffordableStack(item);
+            return;
+        }
+        BigInteger cents=menu.quickPurchasePrice(offer);
+        if(cents.signum()<=0){
+            quickNotice(item.offer().cents().signum()>0?"quick_stack_or_bundle":"quick_bundle");
+        }else if(menu.canQuickPurchase(offer,false)){
+            menu.requestQuickPurchase(offer,false);
+        }else{
+            quickNotice(menu.balance().compareTo(cents)<0?"insufficient":"no_space");
+        }
+    }
+
+    private void buyAffordableStack(Entry entry){
+        var offer=entry.offer();
+        ItemStack stack=offer.stack();
+        BigInteger minimum=ShopPurchasePreview.quickLotPrice(offer.cents(),stack.getCount());
+        switch(ShopPurchasePreview.tone(true,menu.balance(),minimum)){
+            case UNKNOWN->{quickNotice("quick_bundle");return;}
+            case UNAFFORDABLE->{quickNotice("insufficient");return;}
+            case AFFORDABLE->{}
+        }
+        int id=entry.serverId();
+        if(menu.canQuickPurchase(id,true))menu.requestQuickPurchase(id,true);
+        else quickNotice("no_space");
+    }
+
+    private void quickNotice(String key){
+        if(minecraft!=null&&minecraft.player!=null)
+            minecraft.player.displayClientMessage(translate(key),true);
+    }
+
+    private void back(){
+        clearBulkGesture();
+        if(minecraft!=null&&minecraft.gameMode!=null&&minecraft.player!=null&&minecraft.player.containerMenu==menu)
+            minecraft.gameMode.handleInventoryButtonClick(menu.containerId,LaptopMenu.BACK);
+    }
+    private void changeScroll(int requestedRow){
+        int next=Math.max(0,Math.min(maxScroll(),requestedRow));
+        if(next==scrollRow)return;
+        scrollRow=next;
+        keyboardTile=-1;
+    }
+
+    private void dragScroll(double y){
+        Rect track=scrollTrack(),thumb=scrollThumb();
+        int travel=track.h()-thumb.h();
+        if(travel<=0)return;
+        double ratio=(y-track.y()-scrollGrab)/travel;
+        changeScroll((int)Math.round(Math.max(0,Math.min(1,ratio))*maxScroll()));
+        gridPosition.snap(scrollRow);
+    }
+    private Component studyFilterAction(){return translate(studiedOnly?"show_all":"show_studied");}
+
+    private void toggleStudyFilter(){
+        blurSearch();
+        studiedOnly=!studiedOnly;
+        saveCatalogueView();
+        scrollRow=0;
+        keyboardTile=-1;
+        refilter();
+        var action=studyFilterAction();
+        studyFilterButton.setMessage(action);
+        studyFilterTooltip=Tooltip.create(action);
+        studyFilterButton.setTooltip(studyFilterTooltip);
+    }
+
+    private static int studyLockInk(boolean light,boolean ready){
+        return ready?(light?0xff204d37:0xff59de96):(light?0xff79273a:0xffff6377);
+    }
+
+    private static void drawShopLock(GuiGraphics g,int x,int y,List<ShopLockRaster.Span> spans,int core,boolean light){
+        int near=EconomyStyle.alpha(core,light?44:68),far=EconomyStyle.alpha(core,light?13:24);
+        for(ShopLockRaster.Span span:spans){
+            int color=switch(span.ink()){case 1->near;case 2->far;default->core;};
+            g.fill(x+span.from(),y+span.row(),x+span.to(),y+span.row()+1,color);
+        }
+    }
+
+    private void playShopClick(){
+        if(minecraft!=null)minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK,1.0F));
+    }
+
+    private void cycleSort(){
+        playShopClick();
+        sort=(sort+1)%3;
+        saveCatalogueView();
+        motionByControl.computeIfAbsent("sort",unused->new EconomyStyle.Motion()).press();
+        scrollRow=0;
+        keyboardTile=-1;
+        refilter();
+    }
+    private void setQuantity(double x,Rect slider){
+        quantity=1+(int)Math.round(63*GamblingTheme.minesSliderFraction(x,slider.x(),slider.w()));
+    }
+
+    private void clearBulkGesture(){
+        bulkCandidate=-1;
+        bulkSample=ItemStack.EMPTY;
+    }
+
+    private boolean bulkClick(double x,double y,int button){
+        if(hasDialog()||button!=GLFW.GLFW_MOUSE_BUTTON_LEFT||!hasShiftDown()
+                ||!menu.getCarried().isEmpty()){
+            clearBulkGesture();
+            return false;
+        }
+        int hit=-1;
+        for(int i=0;i<36;i++){
+            var slot=menu.slots.get(i);
+            if(isHovering(slot.x,slot.y,16,16,x,y)){hit=i;break;}
+        }
+        if(hit<0){clearBulkGesture();return false;}
+        var current=menu.slots.get(hit).getItem();
+        if(!menu.offersReady()&&!current.isEmpty()){
+            clearBulkGesture();
+            bulkRelease=true;
+            return true;
+        }
+        long now=Util.getMillis();
+        if(hit==bulkCandidate&&now-bulkStarted<BULK_CLICK_MS
+                &&(current.isEmpty()||ItemStack.matches(current,bulkSample))){
+            clearBulkGesture();
+            bulkRelease=true;
+            menu.requestQuickInventorySweep(hit);
+            blurSearch();
+            return true;
+        }
+        clearBulkGesture();
+        if(menu.bulkOffer(current)<0||!menu.requestQuickInventorySale(hit))return false;
+        blurSearch();
+        // The first click is sent now, without waiting to see if another click follows.
+        // Its slot may be empty when the second click arrives after the sale sync.
+        bulkCandidate=hit;
+        bulkStarted=now;
+        bulkSample=current.copy();
+        bulkRelease=true;
+        return true;
+    }
+    private void activateDialogAction(ShopDialogFocus action){
+        if(action==ShopDialogFocus.NONE)return;
+        if(action==ShopDialogFocus.CANCEL){
+            if(!isStudyDialog()||!studyPending())closeDialog();
+        }else if(isStudyDialog()){
+            boolean stack=action==ShopDialogFocus.STACK;
+            if(studyQuote!=null&&!studyPending()&&(stack
+                    ?!cashOnlyStudy(studyQuote)&&menu.canConfirmStackStudy(studyQuote)
+                    :menu.canConfirmStudy(studyQuote))){
+                menu.confirmStudy(studyQuote,stack);
+                studyRequested=System.nanoTime();
+            }
+        }else if(action==ShopDialogFocus.PRIMARY&&available(detail,quantity)){
+            menu.requestPurchase(detail.serverId(),quantity);
+            closeDialog();
+        }
+    }
+
+    private Rect dialogActionBox(Rect p,ShopDialogFocus action){
+        return switch(action){
+            case NONE->null;
+            case CANCEL->isStudyDialog()?studyCancelBox(p):cancelBox(p);
+            case PRIMARY->!isStudyDialog()?buyBox(p)
+                    :cashOnlyStudy(studyQuote)?videoCardPaymentBox(p):studyMethodBox(p,false);
+            case STACK->isStudyDialog()&&!cashOnlyStudy(studyQuote)?studyMethodBox(p,true):null;
+        };
+    }
+
+    private void renderDialogFocus(GuiGraphics g,Rect p,EconomyStyle.Palette palette){
+        Rect box=dialogActionBox(p,dialogFocus);
+        if(box!=null)g.renderOutline(box.x()-1,box.y()-1,box.w()+2,box.h()+2,palette.text());
+    }
+
+    @Override public boolean mouseClicked(double x,double y,int button){
+        if(bulkClick(x,y,button))return true;
+        if(hasDialog()){
+            if(button==GLFW.GLFW_MOUSE_BUTTON_LEFT){
+                Rect p=detailBox();
+                dialogFocus=ShopDialogFocus.NONE;
+                if(dialogActionBox(p,ShopDialogFocus.CANCEL).has(x,y)){
+                    activateDialogAction(ShopDialogFocus.CANCEL);
+                }else if(dialogActionBox(p,ShopDialogFocus.PRIMARY).has(x,y)){
+                    activateDialogAction(ShopDialogFocus.PRIMARY);
+                }else if(isStudyDialog()){
+                    Rect stack=dialogActionBox(p,ShopDialogFocus.STACK);
+                    if(stack!=null&&stack.has(x,y))activateDialogAction(ShopDialogFocus.STACK);
+                }else if(sliderBox(p).has(x,y)){
+                    dragging=true;
+                    setQuantity(x,sliderBox(p));
+                }else for(int i=0;i<PRESETS.length;i++){
+                    if(presetBox(p,i).has(x,y)&&available(detail,PRESETS[i])){quantity=PRESETS[i];break;}
+                }
+            }
+            return true;
+        }
+        if(button==GLFW.GLFW_MOUSE_BUTTON_LEFT&&catalogueVisible()){
+            if(search!=null&&searchBox().has(x,y)){
+                focusSearch();
+                search.mouseClicked(x,y,button);
+                return true;
+            }
+            blurSearch();
+            if(depositAutoBox().has(x,y)){
+                menu.requestAutoDeposit(!menu.isAutoDeposit());
+                return true;
+            }
+            if(depositActionBox().has(x,y)){
+                if(canActOnDeposit()){
+                    if(menu.depositStudied()){
+                        // A just-acknowledged Learn may change eligibility before
+                        // the Sell label has actually been drawn under this click.
+                        if(!drewSellAction)return true;
+                        menu.requestDepositAction(menu.deposited().getCount());
+                    }else startDepositStudy(menu.quoteDepositStudy());
+                }
+                return true;
+            }
+            if(studyFilterButton!=null&&studyFilterBox().has(x,y)){
+                if(studyFilterButton.mouseClicked(x,y,button))setFocused(studyFilterButton);
+                return true;
+            }
+            if(sortBox().has(x,y)){cycleSort();return true;}
+            if(compactCategoryRail()&&categoryWidth()>0&&categoryToggle().has(x,y)){
+                categoryDrawer=!categoryDrawer;
+                draggingCategories=false;
+                return true;
+            }
+            if(categoryWidth()>0&&categoryRailVisible()&&categoryArea().has(x,y)){
+                for(int i=0;i<visibleCategories();i++)if(categoryHit(i,x,y)){
+                    int index=categoryPosition.first()+i;
+                    playShopClick();
+                    motionByControl.computeIfAbsent("category"+index,unused->new EconomyStyle.Motion()).press();
+                    selectedCategory=categories.get(index).tab();
+                    preferredCategory=categoryKey(selectedCategory);
+                    saveCatalogueView();
+                    categoryDrawer=false;
+                    scrollRow=0;
+                    keyboardTile=-1;
+                    refilter();
+                    return true;
+                }
+                if(categoryOverflow()&&categoryTrack().has(x,y)){
+                    Rect thumb=categoryThumb();
+                    categoryGrab=thumb.has(x,y)?y-thumb.y():thumb.h()*.5;
+                    draggingCategories=true;
+                    dragCategoryScroll(y);
+                }
+                return true;
+            }
+            if(closeButton!=null&&closeBox().has(x,y)){
+                if(closeButton.mouseClicked(x,y,button))setFocused(closeButton);
+                return true;
+            }
+            if(hasScrollbar()&&scrollTrack().has(x,y)){
+                Rect thumb=scrollThumb();
+                scrollGrab=thumb.has(x,y)?y-thumb.y():thumb.h()*.5;
+                draggingScroll=true;
+                dragScroll(y);
+                return true;
+            }
+            int pointedTile=tileAt(x,y);
+            if(pointedTile>=0){activateCard(entry(pointedTile));return true;}
+        }
+        return super.mouseClicked(x,y,button);
+    }
+
+    @Override public boolean mouseDragged(double x,double y,int button,double dx,double dy){
+        if(hasDialog()){
+            if(!isStudyDialog()&&dragging&&button==GLFW.GLFW_MOUSE_BUTTON_LEFT)setQuantity(x,sliderBox(detailBox()));
+            return true;
+        }
+        if(draggingCategories&&button==GLFW.GLFW_MOUSE_BUTTON_LEFT){dragCategoryScroll(y);return true;}
+        if(draggingScroll&&button==GLFW.GLFW_MOUSE_BUTTON_LEFT){dragScroll(y);return true;}
+        return super.mouseDragged(x,y,button,dx,dy);
+    }
+
+    @Override public boolean mouseReleased(double x,double y,int button){
+        if(bulkRelease&&button==GLFW.GLFW_MOUSE_BUTTON_LEFT){bulkRelease=false;return true;}
+        if(hasDialog()){dragging=false;return true;}
+        if(draggingCategories&&button==GLFW.GLFW_MOUSE_BUTTON_LEFT){draggingCategories=false;return true;}
+        if(draggingScroll&&button==GLFW.GLFW_MOUSE_BUTTON_LEFT){draggingScroll=false;return true;}
+        return super.mouseReleased(x,y,button);
+    }
+
+    @Override public boolean mouseScrolled(double x,double y,double delta){
+        if(hasDialog())return true;
+        if(categoryWidth()>0&&categoryRailVisible()&&categoryArea().has(x,y)&&delta!=0){
+            scrollCategories(delta>0?-1:1);
+            return true;
+        }
+        if(x>=gridLeft()&&x<right()-PAD&&y>=gridTop()&&y<gridBottom()&&delta!=0){
+            changeScroll(scrollRow+(delta>0?-1:1));
+            return true;
+        }
+        return super.mouseScrolled(x,y,delta);
+    }
+
+    @Override public boolean keyReleased(int key,int scan,int mods){
+        if(key==GLFW.GLFW_KEY_LEFT_SHIFT||key==GLFW.GLFW_KEY_RIGHT_SHIFT)clearBulkGesture();
+        return super.keyReleased(key,scan,mods);
+    }
+
+    @Override public boolean keyPressed(int key,int scan,int mods){
+        // Keep Minecraft's offhand binding; a hand swap breaks the double-click gesture.
+        if(minecraft!=null&&minecraft.options.keySwapOffhand.matches(key,scan))clearBulkGesture();
+        if(hasDialog()){
+            if(key==GLFW.GLFW_KEY_ESCAPE)activateDialogAction(ShopDialogFocus.CANCEL);
+            else if(key==GLFW.GLFW_KEY_TAB){
+                dialogFocus=dialogFocus.next((mods&GLFW.GLFW_MOD_SHIFT)!=0,isStudyDialog()&&!cashOnlyStudy(studyQuote));
+            }else if(key==GLFW.GLFW_KEY_ENTER||key==GLFW.GLFW_KEY_KP_ENTER||key==GLFW.GLFW_KEY_SPACE){
+                activateDialogAction(dialogFocus);
+            }else if(detail!=null&&!isStudyDialog()){
+                if(key==GLFW.GLFW_KEY_LEFT||key==GLFW.GLFW_KEY_DOWN)quantity=Math.max(1,quantity-1);
+                if(key==GLFW.GLFW_KEY_RIGHT||key==GLFW.GLFW_KEY_UP)quantity=Math.min(64,quantity+1);
+            }
+            return true;
+        }
+        if(key==GLFW.GLFW_KEY_ESCAPE){back();return true;}
+        if(compactCategoryRail()&&categoryDrawer){
+            switch(key){
+                case GLFW.GLFW_KEY_UP->{scrollCategories(-1);return true;}
+                case GLFW.GLFW_KEY_DOWN->{scrollCategories(1);return true;}
+                case GLFW.GLFW_KEY_PAGE_UP->{scrollCategories(-categorySlots());return true;}
+                case GLFW.GLFW_KEY_PAGE_DOWN->{scrollCategories(categorySlots());return true;}
+                case GLFW.GLFW_KEY_ENTER,GLFW.GLFW_KEY_KP_ENTER,GLFW.GLFW_KEY_LEFT,GLFW.GLFW_KEY_RIGHT->{return true;}
+            }
+        }
+        if(key==GLFW.GLFW_KEY_S&&(mods&GLFW.GLFW_MOD_ALT)!=0){
+            cycleSort();
+            return true;
+        }
+        if(search!=null&&key==GLFW.GLFW_KEY_F&&(mods&GLFW.GLFW_MOD_CONTROL)!=0){
+            focusSearch();
+            return true;
+        }
+        if(key==GLFW.GLFW_KEY_PAGE_UP||key==GLFW.GLFW_KEY_PAGE_DOWN){
+            changeScroll(scrollRow+(key==GLFW.GLFW_KEY_PAGE_UP?-rows:rows));
+            return true;
+        }
+        if(studyFilterButton!=null&&studyFilterButton.isFocused()&&studyFilterButton.keyPressed(key,scan,mods))return true;
+        if(closeButton!=null&&closeButton.isFocused()&&closeButton.keyPressed(key,scan,mods))return true;
+        if(search!=null&&search.isFocused()&&key!=GLFW.GLFW_KEY_ESCAPE&&key!=GLFW.GLFW_KEY_TAB){
+            // GLFW posts printable text separately. Handle edits and swallow the
+            // inventory binding here, before AbstractContainerScreen can close us.
+            boolean edited=search.keyPressed(key,scan,mods);
+            return edited||(minecraft!=null&&minecraft.options.keyInventory.matches(key,scan));
+        }
+        if(search==null||!search.isFocused()){
+            int step=switch(key){
+                case GLFW.GLFW_KEY_LEFT->-1;
+                case GLFW.GLFW_KEY_RIGHT->1;
+                case GLFW.GLFW_KEY_UP->-columns;
+                case GLFW.GLFW_KEY_DOWN->columns;
+                default->0;
+            };
+            if(step!=0&&shown()>0){keyboardTile=keyboardTile<0?0:Math.max(0,Math.min(shown()-1,keyboardTile+step));return true;}
+            if((key==GLFW.GLFW_KEY_ENTER||key==GLFW.GLFW_KEY_KP_ENTER)&&keyboardTile>=0&&keyboardTile<shown()){
+                open(entry(keyboardTile));return true;
+            }
+        }
+        return super.keyPressed(key,scan,mods);
+    }
+
+    @Override public boolean charTyped(char value,int mods){
+        if(hasDialog())return true;
+        if(search!=null&&search.isFocused())return search.charTyped(value,mods);
+        return super.charTyped(value,mods);
+    }
+
+    // Render non-wrapping labels in bounded regions so long names/prices do not overlap.
+    private void fit(GuiGraphics g,Component text,int left,int right,int y,int color,int align){
+        fitHeight(g,text,left,right,y,font.lineHeight,color,align);
+    }
+
+    private String boundedText(String text,int width){
+        if(width<=0)return "";
+        if(font.width(text)<=width)return text;
+        String suffix="\u2026";
+        int room=width-font.width(suffix);
+        return room>0?font.plainSubstrByWidth(text,room)+suffix:
+                font.plainSubstrByWidth(text,width);
+    }
+
+    private void fitHeight(GuiGraphics g,Component text,int left,int right,int y,int lineHeight,int color,int align){
+        if(right<=left)return;
+        if(font.width(text)>right-left)text=Component.literal(boundedText(text.getString(),right-left));
+        fitHeight(g,text.getVisualOrderText(),font.width(text),left,right,y,lineHeight,color,align);
+    }
+
+    private void fitHeight(GuiGraphics g,FormattedCharSequence text,int textWidth,int left,int right,int y,
+                           int lineHeight,int color,int align){
+        if(right<=left||textWidth<=0||textWidth>right-left)return;
+        int start=align==2?right-textWidth:align==1?(left+right-textWidth)/2:left;
+        g.drawString(font,text,start,y+(lineHeight-font.lineHeight)/2,color,false);
+    }
+    private boolean mouseDown(){
+        return minecraft!=null&&GLFW.glfwGetMouseButton(minecraft.getWindow().getWindow(),GLFW.GLFW_MOUSE_BUTTON_LEFT)
+                ==GLFW.GLFW_PRESS;
+    }
+
+    private int paintCategoryButton(GuiGraphics g,String key,Rect b,int mx,int my,boolean selected){
+        var motion=buttonMotion(key,b,mx,my,true);
+        return GamblingTheme.economySidebarButton(g,b.x(),b.y(),b.w(),b.h(),selected,motion.hover(),motion.depression());
+    }
+
+    private int paintButton(GuiGraphics g,String key,Rect b,int mx,int my,boolean selected,boolean enabled){
+        return EconomyStyle.button(g,b.x(),b.y(),b.w(),b.h(),selected,enabled,buttonMotion(key,b,mx,my,enabled));
+    }
+
+    private EconomyStyle.Motion buttonMotion(String key,Rect b,int mx,int my,boolean enabled){
+        boolean over=b.has(mx,my);
+        var motion=motionByControl.computeIfAbsent(key,unused->new EconomyStyle.Motion());
+        // Cosmetic only: entering a control with LMB held never invokes its click action.
+        if(heldControls.computeIfAbsent(key,unused->new HoverPressPulse())
+                .update(over&&enabled,mouseDown()))motion.press();
+        motion.update(over&&enabled);
+        return motion;
+    }
+
+    private void button(GuiGraphics g,String key,Rect b,Component label,int mx,int my,boolean selected,boolean enabled){
+        int color=paintButton(g,key,b,mx,my,selected,enabled);
+        g.pose().pushPose();
+        try{
+            g.pose().translate(0,Math.round(controlOffset(key,b,enabled)),0);
+            int faceHeight=b.h()-EconomyStyle.buttonDepth(b.w(),b.h());
+            fit(g,label,b.x()+3,b.right()-3,b.y()+(faceHeight-font.lineHeight)/2,color,1);
+        }finally{g.pose().popPose();}
+    }
+
+    private float controlOffset(String key,Rect b,boolean enabled){
+        return GamblingTheme.economyButtonOffset(b.w(),b.h(),enabled,ShopStudyPriceLayout.depression(motionByControl.get(key)));
+    }
+
+    private void renderIcon(GuiGraphics g,ItemStack stack,int x,int y,int size){
+        g.pose().pushPose();
+        g.pose().translate(x,y,0);
+        g.pose().scale(size/16f,size/16f,1);
+        g.renderItem(stack,0,0);
+        g.pose().popPose();
+    }
+
+    private TilePrice tilePrice(Entry entry){
+        TilePrice cached=tilePrices[entry.serverId()];
+        if(cached!=null)return cached;
+        BigDecimal offered=new BigDecimal(entry.cardCents(),2);
+        String display;
+        int width;
+        if(offered.compareTo(COMPACT_PRICE)<0){
+            display=ShopPriceDisplay.dollars(offered);
+            width=font.width(display);
+            if(width<=tile-2)return tilePrices[entry.serverId()]=
+                    new TilePrice(Component.literal(display).getVisualOrderText(),width);
+        }
+        display=ShopPriceDisplay.compactDollars(offered);
+        var text=Component.literal(display).getVisualOrderText();
+        return tilePrices[entry.serverId()]=new TilePrice(text,font.width(text));
+    }
+
+    private void drawTilePrice(GuiGraphics g,TilePrice price,int left,int right,int y,int height,int color){
+        if(price.width()<=0||right<=left||height<=0)return;
+        float scale=Math.min(1f,Math.min((float)(right-left)/price.width(),(float)height/font.lineHeight));
+        if(scale==1f){
+            fitHeight(g,price.text(),price.width(),left,right,y,height,color,1);
+            return;
+        }
+        g.pose().pushPose();
+        try{
+            g.pose().translate(left+(right-left-price.width()*scale)*.5f,y+(height-font.lineHeight*scale)*.5f,0);
+            g.pose().scale(scale,scale,1);
+            g.drawString(font,price.text(),0,0,color,false);
+        }finally{g.pose().popPose();}
+    }
+
+    @SuppressWarnings("deprecation") // Forge 1.20.1 GuiGraphics exposes its managed batch here.
+    private void drawTiles(GuiGraphics g,EconomyStyle.Palette theme,int count,int mx,int my){
+        int first=firstVisible();
+        BigInteger balance=menu.balance();
+        int dim=theme.light()?theme.muted():0xffa8a8a8;
+        int faceHeight=tile-EconomyStyle.buttonDepth(tile,tile);
+        int priceBand=tile<34?font.lineHeight+1:font.lineHeight+2;
+        int size=Math.min(28,Math.max(6,Math.min(tile-5,faceHeight-priceBand-3)));
+        int iconX=(tile-size)/2,iconY=Math.max(1,(faceHeight-priceBand-size)/2);
+        for(int i=0;i<count;i++){
+            Entry item=matches.get(first+i);
+            Rect b=tileBox(i);
+            boolean learned=menu.isStudied(item.serverId());
+            var tone=ShopPurchasePreview.tone(learned&&!menu.offerBlocked(item.serverId()),balance,item.cardCents());
+            boolean enabled=tone==ShopPurchasePreview.Tone.AFFORDABLE;
+            tileLearned[i]=learned;
+            if(!learned)tileLocks[i]=menu.studyLock(item.serverId());
+            tilePriceInk[i]=switch(tone){
+                case AFFORDABLE->theme.positive();
+                case UNAFFORDABLE->theme.negative();
+                case UNKNOWN->dim;
+            };
+            String key=TILE_CONTROLS[i];
+            paintButton(g,key,b,mx,my,i==keyboardTile,enabled);
+            float lift=controlOffset(key,b,enabled);
+            tileLift[i]=lift;
+            g.pose().pushPose();
+            try{
+                g.pose().translate(0,lift,0);
+                // Keep the normal per-item model path (including Forge custom models and glint).
+                renderIcon(g,item.offer().stack(),b.x()+iconX,b.y()+iconY,size);
+            }finally{g.pose().popPose();}
+        }
+        // Render without item-model flushes between labels or between lock marks.
+        // Price z, quick-purchase feedback z and lock z keep their original layering.
+        g.drawManaged(()->{
+            for(int i=0;i<count;i++){
+                Entry item=matches.get(first+i);
+                Rect b=tileBox(i);
+                TilePrice price=tilePrice(item);
+                boolean learned=tileLearned[i];
+                g.pose().pushPose();
+                try{
+                    g.pose().translate(0,Math.round(tileLift[i]),0);
+                    drawTilePrice(g,price,b.x()+1,b.right()-1,b.y()+faceHeight-priceBand,
+                            priceBand-1,tilePriceInk[i]);
+                    int bought=learned?menu.justBoughtCount(item.serverId()):0;
+                    if(bought>0){
+                        g.pose().translate(0,0,230);
+                        fitHeight(g,Component.literal("+"+bought),b.x()+1,b.right()-1,b.y()+1,
+                                Math.min(9,priceBand),theme.positive(),0);
+                    }
+                }finally{g.pose().popPose();}
+            }
+            boolean tiny=tile<27;
+            int red=studyLockInk(theme.light(),false);
+            int green=studyLockInk(theme.light(),true);
+            int amber=theme.light()?0xff69410d:0xffffad55;
+            g.pose().pushPose();
+            try{
+                g.pose().translate(0,0,320);
+                for(int i=0;i<count;i++)if(!tileLearned[i]){
+                    Rect b=tileBox(i);
+                    int x=b.right()-(tiny?6:11),y=b.y()+(tiny?1:3);
+                    // Locked tiles are disabled and therefore have zero press offset.
+                    int core=switch(tileLocks[i]){case READY->green;case PAYMENT, PREREQUISITE->amber;case BLOCKED->red;};
+                    drawShopLock(g,x,y,ShopLockRaster.spans(tiny),core,theme.light());
+                }
+            }finally{g.pose().popPose();}
+        });
+    }
+
+    @Override protected void renderBg(GuiGraphics g,float partial,int mx,int my){
+        var theme=EconomyStyle.theme();
+        int frameLeft=outerLeft();
+        EconomyStyle.window(g,frameLeft,panelY,right()-frameLeft,panelHeight);
+        if(joinedCategoryRail()){
+            Rect rail=categoryArea();
+            int paneHeight=bottom()-JOINED_FRAME_GAP-rail.y();
+            int shopPaneX=rail.right()+JOINED_FRAME_GAP;
+            EconomyStyle.panel(g,rail.x(),rail.y(),rail.w(),paneHeight,theme.panel(),0);
+            EconomyStyle.panel(g,shopPaneX,rail.y(),right()-JOINED_FRAME_GAP-shopPaneX,paneHeight,theme.panel(),0);
+        }
+        drawInventoryPanel(g,theme);
+        if(!catalogueVisible())return;
+        if(hasDialog()){mx=-1;my=-1;}
+        button(g,"sort",sortBox(),translate("sort_"+sort),mx,my,false,true);
+        int visible=shown();
+        if(visible==0){
+            Component msg=translate(rows==0?"grow_window":!menu.offersReady()?"loading":all.isEmpty()?"empty":"no_matches");
+            if(gridBottom()-gridTop()>=font.lineHeight)
+                fit(g,msg,gridLeft(),gridLeft()+gridWidth(),gridTop()+2,theme.muted(),1);
+        }else{
+            Rect track=scrollTrack();
+            boolean mouseInside=mx>=gridLeft()&&mx<gridLeft()+gridWidth()&&my>=gridTop()&&my<track.y()+track.h();
+            g.enableScissor(gridLeft(),gridTop(),gridLeft()+gridWidth(),track.y()+track.h());
+            try{drawTiles(g,theme,visible,mouseInside?mx:-1,mouseInside?my:-1);}
+            finally{g.disableScissor();}
+        }
+        if(hasScrollbar()){
+            Rect track=scrollTrack(),thumb=scrollThumb();
+            drawScrollbar(g,theme,track,thumb,draggingScroll||thumb.has(mx,my));
+        }
+        drawDeposit(g,theme,mx,my);
+        drawSaleFeedback(g,theme);
+        if(compactCategoryRail()&&hasDialog())return;
+        if(compactCategoryRail()&&categoryDrawer){
+            g.flush();
+            g.pose().pushPose();
+            try{
+                // Leave the drawer above the catalogue locks (320), but below tooltips.
+                g.pose().translate(0,0,350);
+                g.pose().scale(1,1,.2f);
+                drawCategories(g,mx,my);
+                g.flush();
+            }finally{g.pose().popPose();}
+        }else drawCategories(g,mx,my);
+    }
+
+    private void collectCreditedSales(){
+        for(BigInteger amount;(amount=menu.takeCreditedSale())!=null;){
+            if(amount.signum()>0)pendingSaleCredits=pendingSaleCredits.add(amount);
+        }
+        // Keep a settled receipt visible even if a purchase dialog briefly covers the slot.
+        if(pendingSaleCredits.signum()==0||hasDialog())return;
+        long now=Util.getMillis();
+        if(saleShownAt<0||now-saleShownAt>=SALE_HOLD_MS+SALE_FADE_MS)saleCredits=BigInteger.ZERO;
+        saleCredits=saleCredits.add(pendingSaleCredits);
+        pendingSaleCredits=BigInteger.ZERO;
+        saleShownAt=now;
+    }
+
+    private void drawSaleFeedback(GuiGraphics g,EconomyStyle.Palette theme){
+        if(saleShownAt<0||hasDialog())return;
+        long elapsed=Util.getMillis()-saleShownAt;
+        if(elapsed>=SALE_HOLD_MS+SALE_FADE_MS)return;
+        double fade=1-EconomyStyle.ease((elapsed-SALE_HOLD_MS)/(double)SALE_FADE_MS);
+        int alpha=(int)Math.round(255*fade);
+        if(alpha<8)return;
+        Rect slot=depositBox();
+        int center=slot.x()+slot.w()/2;
+        int radius=Math.min(84,Math.min(center-panelX-PAD,right()-PAD-center));
+        fitHeight(g,Component.literal("+"+dollars(saleCredits)),center-radius,center+radius,
+                saleFeedbackY(),7,EconomyStyle.alpha(theme.positive(),alpha),1);
+    }
+
+    private void drawDeposit(GuiGraphics g,EconomyStyle.Palette theme,int mx,int my){
+        Rect slot=depositBox();
+        ItemStack stack=menu.deposited();
+        boolean populated=!stack.isEmpty(),learned=populated&&menu.depositStudied();
+        drewSellAction=learned;
+        BigInteger unit=populated?menu.depositUnitPrice():BigInteger.ZERO;
+        BigInteger studyFee=!populated||learned?BigInteger.ZERO:menu.depositStudyFee();
+        boolean study=populated&&!learned&&studyFee.signum()>0;
+        boolean studyNeeded=populated&&!learned&&unit.signum()>0&&menu.quoteDepositStudy()==null;
+        drawInventoryCell(g,slot.x(),slot.y(),theme);
+        int labelRight=slot.x()-4;
+        int labelLeft=Math.max(panelX+PAD,labelRight-102);
+        Component caption=!populated?translate("deposit_title"):
+                study?translate("deposit_study_caption"):translate("deposit_quantity",stack.getCount());
+        Component amount=!populated?translate("deposit_empty"):MiningEquipmentTrade.blocked(stack)?translate("mining_disabled"):
+                studyNeeded?translate("study_required"):
+                study?Component.literal(dollars(studyFee)):
+                unit.signum()>0?Component.literal(dollars(unit.multiply(BigInteger.valueOf(stack.getCount())))):
+                translate(ShopSaleEligibility.damaged(stack)?"damaged_not_for_sale":"deposit_no_price");
+        fitHeight(g,caption,labelLeft,labelRight,slot.y()+1,8,theme.text(),2);
+        fitHeight(g,amount,labelLeft,labelRight,slot.y()+9,8,
+                studyNeeded?theme.muted():study||unit.signum()>0?theme.positive():theme.muted(),2);
+        button(g,"deposit",depositActionBox(),translate(study?"study":"sell"),mx,my,false,canActOnDeposit());
+        boolean auto=menu.isAutoDeposit();
+        Rect autoBox=depositAutoBox();
+        paintButton(g,"deposit_auto",autoBox,mx,my,auto,true);
+        if(autoBox.w()>=7){
+            int faceHeight=autoBox.h()-EconomyStyle.buttonDepth(autoBox.w(),autoBox.h());
+            int x=autoBox.x()+(autoBox.w()-7)/2,y=autoBox.y()+(faceHeight-8)/2;
+            g.pose().pushPose();
+            try{
+                g.pose().translate(0,controlOffset("deposit_auto",autoBox,true),0);
+                GamblingTheme.economyBolt(g,x,y,auto?theme.accent():theme.muted(),theme.button(),auto);
+            }finally{g.pose().popPose();}
+        }
+    }
+
+
+    private static void drawInventoryCell(GuiGraphics g,int x,int y,EconomyStyle.Palette theme){
+        g.fill(x,y,x+18,y+18,theme.border());
+        g.fill(x+1,y+1,x+17,y+17,theme.inset());
+    }
+
+    private void drawInventoryPanel(GuiGraphics g,EconomyStyle.Palette theme){
+        if(width<LaptopMenu.INVENTORY_WIDTH)return;
+        EconomyStyle.panel(g,leftPos,inventoryFrameTop(),LaptopMenu.INVENTORY_WIDTH,ShopInventoryFrame.HEIGHT,
+                theme.panel(),theme.border());
+        g.drawManaged(()->{
+            for(int row=0;row<4;row++){
+                for(int col=0;col<9;col++){
+                    int x=leftPos+ShopInventoryFrame.cellX(col);
+                    int y=topPos+ShopInventoryFrame.cellY(row);
+                    drawInventoryCell(g,x,y,theme);
+                }
+            }
+        });
+    }
+
+    private GamblingTheme.UsdtBadge.Bounds drawHeader(GuiGraphics g){
+        if(panelWidth<105||panelHeight<95)return null;
+        var theme=EconomyStyle.theme();
+        int titleLeft=compactCategoryRail()&&categoryWidth()>0?categoryToggle().right()+4:joinedCategoryRail()?categoryX():panelX+PAD;
+        Rect close=closeBox();
+        int balanceRight=close.x()-EconomyStyle.HEADER_GAP;
+        int badgeMinimum=font.width("USDT")+8+14+font.width("0.00");
+        int titleRight=Math.min(titleLeft+font.width(title),balanceRight-badgeMinimum-10);
+        if(titleRight>titleLeft)fit(g,title,titleLeft,titleRight,headerY(),theme.text(),0);
+        // Give the balance whatever width the measured title does not need, without overlap.
+        int balanceLeft=titleRight>titleLeft?titleRight+10:titleLeft;
+        return balanceBadge.renderAnimated(g,font,menu.balance(),balanceRight,close.y(),Math.max(0,balanceRight-balanceLeft));
+    }
+
+    private void renderStudy(GuiGraphics g,Rect p,EconomyStyle.Palette theme,int mx,int my){
+        var quote=studyQuote;
+        ItemStack sample=quote==null?detail.offer().stack():quote.deposit()?menu.deposited():menu.offers().get(quote.offerId()).stack();
+        boolean compact=compactStudy(p),pending=studyPending();
+        boolean cash=menu.canConfirmStudy(quote);
+        int labelX=p.x()+12,labelRight=p.right()-12;
+        fit(g,translate("study_title"),labelX,labelRight,p.y()+(compact?5:8),theme.text(),1);
+        Rect item=studyItemBox(p);
+        EconomyStyle.panel(g,item.x(),item.y(),item.w(),item.h(),theme.inset(),theme.border());
+        int iconSize=studyItemIconSize(p);
+        renderIcon(g,sample,item.x()+(item.w()-iconSize)/2,item.y()+3,iconSize);
+        int nameWidth=Math.min(162,item.w()-10),nameLeft=item.x()+(item.w()-nameWidth)/2;
+        drawStudyValue(g,sample.getHoverName(),nameLeft,nameLeft+nameWidth,item.y()+iconSize+5,theme.text());
+        int researchId=quote!=null?quote.offerId():detail!=null?detail.serverId():-1;
+        ItemStack prerequisite=menu.missingStudyPrerequisite(researchId);
+        if(!prerequisite.isEmpty()){
+            Rect notice=videoCardPaymentBox(p);
+            GamblingTheme.economyNoticePanel(g,notice.x(),notice.y(),notice.w(),notice.h());
+            int icon=16, iconX=notice.right()-icon-7, left=notice.x()+6;
+            var message=LaptopMenu.studyPrerequisiteMessage(prerequisite,false);
+            int textWidth=Math.max(1,iconX-left-5), line=font.lineHeight;
+            int capacity=Math.max(1,(notice.h()-5)/line);
+            var lines=font.split(message,textWidth);
+            if(lines.size()>capacity)lines=font.split(LaptopMenu.studyPrerequisiteMessage(prerequisite,true),textWidth);
+            int shown=Math.min(lines.size(),capacity);
+            int y=notice.y()+(notice.h()-shown*line)/2;
+            for(int i=0;i<shown;i++)g.drawString(font,lines.get(i),left,y+i*line,theme.muted(),false);
+            renderIcon(g,prerequisite,iconX,notice.y()+(notice.h()-icon)/2,icon);
+            var price=translate("study_gpu_cost",dollars(menu.studyFee(researchId)));
+            int start=notice.y()+notice.h(),end=studyCancelBox(p).y();
+            int priceY=ShopStudyPriceLayout.center(start,end,GamblingTheme.AMOUNT_FRAME_HEIGHT);
+            if(priceY>=start&&priceY+GamblingTheme.AMOUNT_FRAME_HEIGHT<=end)
+                drawStudyAmountChip(g,notice,priceY,price,theme.text());
+            button(g,"cancel",studyCancelBox(p),Component.translatable("gui.cancel"),mx,my,false,true);
+            if(notice.has(mx,my))g.renderTooltip(font,message,mx,my);
+            return;
+        }
+        if(cashOnlyStudy(quote)){
+            Component cost=quote==null?translate("study_price_unavailable"):
+                    translate("study_gpu_cost",dollars(quote.fee()));
+            boolean insufficient=quote!=null&&menu.balance().compareTo(quote.fee())<0;
+            Component status=quote==null?Component.empty():translate(insufficient
+                    ?"insufficient":cash?"study_method_ready":"study_price_unavailable");
+            int statusInk=insufficient?theme.negative():cash?theme.positive():theme.muted();
+            drawFramedStudyMethod(g,videoCardPaymentBox(p),translate("study_gpu_button"),
+                    cost,status,statusInk,cash&&!pending,mx,my,theme);
+            fitHeight(g,translate("study_gpu_no_item"),labelX,labelRight,studyPriceBox(p).y(),
+                    8,theme.muted(),1);
+            button(g,"cancel",studyCancelBox(p),pending?translate("study_wait"):Component.translatable("gui.cancel"),mx,my,false,!pending);
+            return;
+        }
+        boolean stack=menu.canConfirmStackStudy(quote);
+        int max=menu.studyStackSize(quote),owned=menu.studyStackAvailable(quote);
+        Component cashCost=quote==null?translate("study_price_unavailable"):translate("study_sample_plus",dollars(quote.fee()));
+        boolean insufficient=quote!=null&&menu.balance().compareTo(quote.fee())<0;
+        Component cashStatus=quote==null?Component.empty():translate(insufficient?"insufficient":cash?"study_method_ready":"study_one_missing");
+        int cashInk=insufficient?theme.negative():cash?theme.positive():theme.muted();
+        drawStudyMethod(g,studyMethodBox(p,false),"study_cash",translate("study_method_cash"),cashCost,cashStatus,cashInk,cash&&!pending,mx,my,theme);
+        Component stackCost=max>1?translate("study_stack_price",max):translate("study_stack_unavailable");
+        Component stock=max>1?translate("study_owned",Math.min(owned,max),max):Component.empty();
+        int stockInk=max<=1?theme.muted():owned>=max?theme.positive():theme.negative();
+        drawStudyMethod(g,studyMethodBox(p,true),"study_stack",translate("study_method_stack"),stackCost,stock,stockInk,stack&&!pending,mx,my,theme);
+        int offerId=quote==null?detail.serverId():quote.offerId();
+        if(offerId>=0&&offerId<menu.offers().size()){
+            var offer=menu.offers().get(offerId);
+            String nextPrice=dollars(offer.cents());
+            Component price=offer.stack().getCount()==1?translate("study_future_price",nextPrice):
+                    translate("study_future_bundle",offer.stack().getCount(),nextPrice);
+            Rect priceCard=studyPriceBox(p);
+            if(priceCard.y()+priceCard.h()<=studyCancelBox(p).y()){
+                EconomyStyle.panel(g,priceCard.x(),priceCard.y(),priceCard.w(),priceCard.h(),theme.inset(),theme.border());
+                drawStudyValue(g,price,priceCard.x()+8,priceCard.right()-8,
+                        priceCard.y()+(priceCard.h()-font.lineHeight)/2,theme.text());
+            }
+        }
+        button(g,"cancel",studyCancelBox(p),pending?translate("study_wait"):Component.translatable("gui.cancel"),mx,my,false,!pending);
+    }
+
+    private void drawStudyValue(GuiGraphics g,Component text,int left,int right,int y,int ink){
+        int measured=font.width(text),available=right-left;
+        if(measured<=0||available<=0)return;
+        float scale=Math.min(1f,(float)available/measured);
+        g.pose().pushPose();
+        try{
+            g.pose().translate(left+(available-measured*scale)/2f,y+(font.lineHeight-font.lineHeight*scale)/2f,0);
+            g.pose().scale(scale,scale,1);
+            g.drawString(font,text,0,0,ink,false);
+        }finally{g.pose().popPose();}
+    }
+
+    private void drawStudyAmountChip(GuiGraphics g,Rect bounds,int y,Component cost,int ink){
+        int pad=GamblingTheme.AMOUNT_FRAME_PADDING;
+        int widest=Math.max(1,bounds.w()-12);
+        int width=ShopStudyPriceLayout.paddedWidth(font.width(cost),pad,widest);
+        int x=ShopStudyPriceLayout.center(bounds.x(),bounds.right(),width);
+        int h=GamblingTheme.AMOUNT_FRAME_HEIGHT;
+        GamblingTheme.economyAmountFrame(g,x,y,width);
+        drawStudyValue(g,cost,x+pad,x+width-pad,y+(h-font.lineHeight)/2,ink);
+    }
+
+    private void drawFramedStudyMethod(GuiGraphics g,Rect box,Component title,Component cost,Component status,
+                                      int statusInk,boolean enabled,int mx,int my,EconomyStyle.Palette theme){
+        String key="study_cash";
+        int h=GamblingTheme.AMOUNT_FRAME_HEIGHT,line=font.lineHeight;
+        int faceBottom=box.y()+box.h()-EconomyStyle.buttonDepth(box.w(),box.h());
+        int color=paintButton(g,key,box,mx,my,false,enabled);
+        int shift=Math.round(controlOffset(key,box,enabled));
+        int gap=ShopStudyPriceLayout.rowGap(faceBottom-box.y(),line,h);
+        if(gap<0){
+            drawStudyMethodContent(g,box,title,cost,status,statusInk,enabled,color,shift,theme);
+            return;
+        }
+        boolean hasStatus=font.width(status)>0;
+        int group=line+gap+h+(hasStatus?line+gap:0);
+        int top=ShopStudyPriceLayout.center(box.y(),faceBottom,group)+shift;
+        drawStudyValue(g,title,box.x()+6,box.right()-6,top,color);
+        drawStudyAmountChip(g,box,top+line+gap,cost,enabled?theme.positive():theme.text());
+        if(hasStatus)drawStudyValue(g,status,box.x()+6,box.right()-6,top+line+2*gap+h,statusInk);
+    }
+
+    private void drawStudyMethod(GuiGraphics g,Rect box,String key,Component title,Component cost,Component status,
+                                 int statusInk,boolean enabled,int mx,int my,EconomyStyle.Palette theme){
+        int color=paintButton(g,key,box,mx,my,false,enabled);
+        drawStudyMethodContent(g,box,title,cost,status,statusInk,enabled,color,
+                Math.round(controlOffset(key,box,enabled)),theme);
+    }
+
+    private void drawStudyMethodContent(GuiGraphics g,Rect box,Component title,Component cost,Component status,
+                                        int statusInk,boolean enabled,int color,int shift,EconomyStyle.Palette theme){
+        g.pose().pushPose();
+        try{
+            g.pose().translate(0,shift,0);
+            int line=font.lineHeight,face=box.h()-EconomyStyle.buttonDepth(box.w(),box.h());
+            int left=box.x()+4,right=box.right()-4,available=right-left;
+            int width=font.width(status),statusRows=width>0?1:0;
+            List<FormattedCharSequence> wrapped=null;
+            if(width>available&&available>0&&face>=4*line+2){
+                var split=font.split(status,available);
+                if(split.size()==2){wrapped=split;statusRows=2;}
+            }
+            int gap=ShopStudyPriceLayout.textGap(face,line,statusRows);
+            int top=box.y()+ShopStudyPriceLayout.textTop(face,line,statusRows);
+            fitHeight(g,title,left,right,top,line,color,1);
+            drawStudyValue(g,cost,left,right,top+line+gap,enabled?theme.positive():theme.text());
+            if(statusRows>0){
+                int y=top+2*(line+gap);
+                if(wrapped==null)drawStudyValue(g,status,left,right,y,statusInk);
+                else for(var row:wrapped){
+                    g.drawString(font,row,left+(available-font.width(row))/2,y,statusInk,false);
+                    y+=line;
+                }
+            }
+        }finally{g.pose().popPose();}
+    }
+
+    private void drawQuantitySlider(GuiGraphics g,Rect slider,Component label){
+        int height=Math.min(slider.h(),GamblingTheme.MINES_SLIDER_HEIGHT);
+        int y=slider.y()+(slider.h()-height)/2;
+        var readable=font.width(label)<=slider.w()-4?label:Component.literal(boundedText(label.getString(),slider.w()-4));
+        GamblingTheme.drawMinesSlider(g,font,slider.x(),y,slider.w(),height,readable,(quantity-1)/63.0,true);
+    }
+
+    private void renderDetails(GuiGraphics g,int mx,int my){
+        var palette=EconomyStyle.theme();
+        Rect p=detailBox(),bar=sliderBox(p);
+        g.pose().pushPose();
+        g.pose().translate(0,0,400);
+        if(isStudyDialog()){
+            g.fill(0,0,width,height,palette.light()?EconomyStyle.alpha(palette.text(),84):0x99000000);
+            if(palette.light()){
+                EconomyStyle.window(g,p.x(),p.y(),p.w(),p.h());
+            }else{
+                EconomyStyle.panel(g,p.x()-2,p.y()+2,p.w()+4,p.h()+4,0x44000000,0);
+                EconomyStyle.panel(g,p.x(),p.y()+3,p.w(),p.h(),0x60000000,0);
+            }
+            int edge=palette.light()?EconomyStyle.mix(palette.border(),palette.accent(),.16f)
+                    :EconomyStyle.mix(palette.border(),palette.text(),.55f);
+            EconomyStyle.panel(g,p.x(),p.y(),p.w(),p.h(),palette.panel(),edge);
+            renderStudy(g,p,palette,mx,my);
+            renderDialogFocus(g,p,palette);
+            g.pose().popPose();
+            return;
+        }
+        g.fill(0,0,width,height,palette.light()?EconomyStyle.alpha(palette.text(),62):0x77000000);
+        EconomyStyle.window(g,p.x(),p.y(),p.w(),p.h());
+        var stack=detail.offer().stack();
+        boolean headerIcon=p.h()>=137;
+        if(headerIcon)renderIcon(g,stack,p.x()+12,p.y()+8,16);
+        fit(g,stack.getHoverName(),p.x()+(headerIcon?32:10),p.right()-10,
+                p.y()+(p.h()<113?5:9),palette.text(),1);
+        int units=stack.getCount()*quantity;
+        Component qty=stack.getCount()==1?translate("quantity",quantity):translate("packs",quantity,units);
+        drawQuantitySlider(g,bar,qty);
+        // All presets share this frame's inventory. Click handlers still validate live capacity.
+        int capacity=LaptopMenu.inventoryCapacity(inventory,stack);
+        for(int i=0;i<PRESETS.length;i++)
+            button(g,"preset"+i,presetBox(p,i),Component.literal(Integer.toString(PRESETS[i])),
+                    mx,my,quantity==PRESETS[i],affordable(detail,PRESETS[i])&&capacity>=stack.getCount()*PRESETS[i]);
+        BigInteger exactTotal=cost(detail,quantity);
+        var totalTone=ShopPurchasePreview.tone(true,menu.balance(),exactTotal);
+        boolean money=totalTone==ShopPurchasePreview.Tone.AFFORDABLE,space=capacity>=units;
+        var total=translate("total",dollars(exactTotal));
+        var rows=purchaseRows(p);
+        int pillW=Math.min(p.w()-2*DETAIL_INSET,Math.max(108,font.width(total)+20));
+        boolean warning=!money||!space;
+        int groupY=rows.totalY(warning?font.lineHeight:0);
+        Rect pill=new Rect(p.x()+(p.w()-pillW)/2,p.y()+groupY,pillW,rows.totalH());
+        EconomyStyle.panel(g,pill.x(),pill.y(),pill.w(),pill.h(),palette.inset(),palette.border());
+        fit(g,total,pill.x()+7,pill.right()-7,pill.y()+(pill.h()-font.lineHeight)/2,
+                switch(totalTone){
+                    case AFFORDABLE->palette.positive();
+                    case UNAFFORDABLE->palette.negative();
+                    case UNKNOWN->palette.muted();
+                },1);
+        if(warning){
+            int warnY=pill.y()+pill.h()+1;
+            fitHeight(g,translate(money?"no_space":"insufficient"),p.x()+DETAIL_INSET,p.right()-DETAIL_INSET,
+                    warnY,font.lineHeight,palette.negative(),1);
+        }
+        button(g,"cancel",cancelBox(p),Component.translatable("gui.cancel"),mx,my,false,true);
+        button(g,"buy",buyBox(p),translate("buy"),mx,my,true,money&&space);
+        renderDialogFocus(g,p,palette);
+        g.pose().popPose();
+    }
+
+    @Override protected void renderLabels(GuiGraphics g,int x,int y){}
+
+    // Expose the full panel to JEI and other Forge HUD overlays without becoming dependent on them.
+    @Override public int getGuiLeft(){return outerLeft();}
+    @Override public int getGuiTop(){return panelY;}
+    @Override public int getXSize(){return right()-outerLeft();}
+    @Override public int getYSize(){return panelHeight;}
+
+    @Override protected boolean hasClickedOutside(double x,double y,int left,int top,int button){
+        return x<outerLeft()||x>=right()||y<panelY||y>=bottom();
+    }
+
+    @Override public void render(GuiGraphics g,int x,int y,float partial){
+        if(bulkCandidate>=0&&Util.getMillis()-bulkStarted>=BULK_CLICK_MS)clearBulkGesture();
+        updateOffers();
+        refreshLearnedOrder();
+        long now=System.nanoTime();
+        gridPosition.update(scrollRow,maxScroll(),now);
+        categoryPosition.update(categoryOffset,maxCategoryOffset(),now);
+        updateStudyDialog();
+        collectCreditedSales();
+        boolean modal=hasDialog();
+        // Keep the toolbar beneath the modal scrim; only suspend input, hover and global widget tooltips.
+        if(closeButton!=null){
+            closeButton.active=!modal;
+            closeButton.setTooltip(modal?null:closeTooltip);
+        }
+        if(studyFilterButton!=null){
+            studyFilterButton.active=!modal;
+            studyFilterButton.setTooltip(modal?null:studyFilterTooltip);
+        }
+        EconomyStyle.worldBackdrop(g,width,height);
+        super.render(g,x,y,partial);
+        var balanceBounds=drawHeader(g);
+        if(modal){
+            // The title and balance belong to the background, not the modal layer.
+            g.flush();
+            renderDetails(g,x,y);
+            return;
+        }
+        if(balanceBounds!=null&&new Rect(balanceBounds.x(),balanceBounds.y(),balanceBounds.w(),balanceBounds.h()).has(x,y)){
+            g.renderTooltip(font,Component.literal(balanceBadge.exactAmount()+" USDT"),x,y);
+            return;
+        }
+        if(search!=null&&searchBox().has(x,y)&&!search.isFocused()){
+            g.renderTooltip(font,translate("search_help"),x,y);
+            return;
+        }
+        if(compactCategoryRail()&&categoryWidth()>0&&categoryToggle().has(x,y)){
+            g.renderTooltip(font,translate("category_menu"),x,y);
+            return;
+        }
+        if(categoryWidth()>0&&categoryRailVisible()&&categoryArea().has(x,y)){
+            for(int i=0;i<visibleCategories();i++)if(categoryHit(i,x,y)){
+                g.renderTooltip(font,categories.get(categoryPosition.first()+i).name(),x,y);
+                return;
+            }
+            return;
+        }
+        if(sortBox().has(x,y)){
+            g.renderTooltip(font,translate("sort_shortcut"),x,y);
+            return;
+        }
+        int pointedTile=tileAt(x,y);
+        if(pointedTile>=0){
+            Entry item=entry(pointedTile);
+            ItemStack stack=item.offer().stack();
+            if(minecraft!=null){
+                var tooltip=new ArrayList<>(getTooltipFromItem(minecraft,stack));
+                if(stack.getCount()>1){
+                    String price=dollars(item.cardCents());
+                    tooltip.add(item.cardUnits()==1?translate("study_future_price",price)
+                            :translate("study_future_bundle",item.cardUnits(),price));
+                }
+                if(menu.offerBlocked(item.serverId()))tooltip.add(translate("mining_disabled").copy().withStyle(net.minecraft.ChatFormatting.GRAY));
+                else if(menu.isStudied(item.serverId())){
+                    boolean unit=item.unitCents().signum()>0;
+                    if(ShopPurchasePreview.tone(true,menu.balance(),item.cardCents())==ShopPurchasePreview.Tone.UNAFFORDABLE)
+                        tooltip.add(Component.empty().append(translate("insufficient")).withStyle(net.minecraft.ChatFormatting.RED));
+                    if(unit)tooltip.add(translate("quick_clicks"));
+                    if(item.offer().cents().signum()>0&&stack.getCount()<=Math.min(64,stack.getMaxStackSize()))
+                        tooltip.add(translate("quick_shift"));
+                    tooltip.add(translate(unit?"quick_quantity":"quick_bundle"));
+                }
+                g.renderTooltip(font,tooltip,stack.getTooltipImage(),stack,x,y);
+            }else g.renderTooltip(font,stack,x,y);
+            return;
+        }
+        if(depositBox().has(x,y)&&menu.deposited().isEmpty()){
+            g.renderTooltip(font,translate("deposit_help"),x,y);
+            return;
+        }
+        if(depositAutoBox().has(x,y)){
+            g.renderTooltip(font,List.of(translate(menu.isAutoDeposit()?"auto_on":"auto_off"),
+                    translate("auto_scope"),translate("auto_rule"),translate("auto_no_leftovers")),
+                    java.util.Optional.empty(),x,y);
+            return;
+        }
+        if(depositActionBox().has(x,y)&&!menu.deposited().isEmpty()){
+            ItemStack stack=menu.deposited();
+            if(MiningEquipmentTrade.blocked(stack)){g.renderTooltip(font,translate("mining_disabled"),x,y);return;}
+            BigInteger unit=menu.depositUnitPrice();
+            var research=menu.quoteDepositStudy();
+            if(research!=null){
+                int required=menu.studyStackSize(research);
+                var cost=dollars(research.fee());
+                g.renderTooltip(font,required>1?translate("deposit_study_help",cost,required)
+                        :translate("deposit_study_sample_only",cost),x,y);
+            }else if(unit.signum()>0&&!menu.depositStudied())
+                g.renderTooltip(font,translate("study_required"),x,y);
+            else if(unit.signum()>0)
+                g.renderTooltip(font,translate("deposit_sell_quote",stack.getCount(),
+                        dollars(unit.multiply(BigInteger.valueOf(stack.getCount())))),x,y);
+            else g.renderTooltip(font,translate(ShopSaleEligibility.damaged(stack)?"damaged_not_for_sale":"deposit_no_price"),x,y);
+            return;
+        }
+        renderTooltip(g,x,y);
+    }
+}

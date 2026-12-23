@@ -1,0 +1,10 @@
+{
+  "hum": {
+    "sounds": [
+      {
+        "name": "crypto_economy:compat/miner_hum",
+        "attenuation_distance": 16
+      }
+    ]
+  }
+}

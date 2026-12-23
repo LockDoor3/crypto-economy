@@ -1,0 +1,7 @@
+# Laptop recipe pricing
+
+Crypto Economy defines its own base prices; a bundled historical reference dataset provides fallback values where no item or tag price is set by the mod. The reference does not override its fixed prices. One pricing unit equals one virtual USDT cent. Oak logs cost 0.16 USDT, iron ingots 2.56 USDT, redstone 0.64 USDT, emeralds 5.12 USDT, and diamonds 81.92 USDT at the bundled base rates. The reference-data licence is included in the upstream notices.
+
+The server resolves prices using its active recipes, including ordinary modded and datapack recipes that expose a static output and ingredient list. The price per item is the sum of ingredient prices divided by the number produced. A recipe with alternative ingredients uses the cheapest available priced alternative. The lowest valid route wins for derived prices; fixed seed prices never change. Self-dependent pricing paths, unpriced ingredients, dynamic/NBT outputs and invalid offers are omitted. Fractional values remain exact internally while deriving prices. An automatically derived price below one cent per output item does not register a shop offer or a study option. Prices and amounts in purchased offers use whole cents; an explicit fixed price or configured offer is not an automatically derived result.
+
+A server can override an offer with item_id|quantity|price_in_USDT_cents in the Crypto Economy server config.

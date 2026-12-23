@@ -1,0 +1,231 @@
+{
+  "credit": "Crypto Economy laptop components",
+  "gui_light": "side",
+  "textures": {
+    "back": "crypto_economy:block/laptop_finish_back",
+    "brand_mark": "crypto_economy:block/laptop_brand_mark",
+    "hardware": "crypto_economy:block/laptop_hardware",
+    "lid": "crypto_economy:block/laptop_finish_lid",
+    "particle": "crypto_economy:block/laptop_case",
+    "screen": "crypto_economy:block/laptop_off"
+  },
+  "elements": [
+    {
+      "from": [
+        0.68,
+        3.07,
+        7.75
+      ],
+      "to": [
+        15.32,
+        12.93,
+        8.25
+      ],
+      "faces": {
+        "north": {
+          "texture": "#screen",
+          "uv": [
+            0,
+            0,
+            15.5,
+            11.5
+          ]
+        },
+        "south": {
+          "texture": "#back",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "tintindex": 5
+        },
+        "east": {
+          "texture": "#lid",
+          "uv": [
+            0,
+            2,
+            1,
+            10
+          ],
+          "tintindex": 4
+        },
+        "west": {
+          "texture": "#lid",
+          "uv": [
+            0,
+            2,
+            1,
+            10
+          ],
+          "tintindex": 4
+        },
+        "up": {
+          "texture": "#lid",
+          "uv": [
+            1,
+            0,
+            15,
+            1
+          ],
+          "tintindex": 4
+        },
+        "down": {
+          "texture": "#hardware",
+          "uv": [
+            0,
+            15,
+            1,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        5.4,
+        5.4,
+        8.303
+      ],
+      "to": [
+        10.6,
+        10.6,
+        8.31
+      ],
+      "shade": false,
+      "faces": {
+        "south": {
+          "texture": "#brand_mark",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    }
+  ],
+  "display": {
+    "gui": {
+      "rotation": [
+        14,
+        156,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.86,
+        0.86,
+        0.86
+      ]
+    },
+    "ground": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        2,
+        0
+      ],
+      "scale": [
+        0.45,
+        0.45,
+        0.45
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        0,
+        145,
+        0
+      ],
+      "translation": [
+        0,
+        2,
+        0
+      ],
+      "scale": [
+        0.47,
+        0.47,
+        0.47
+      ]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [
+        0,
+        145,
+        0
+      ],
+      "translation": [
+        0,
+        2,
+        0
+      ],
+      "scale": [
+        0.47,
+        0.47,
+        0.47
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        145,
+        0
+      ],
+      "translation": [
+        0,
+        1.5,
+        0
+      ],
+      "scale": [
+        0.57,
+        0.57,
+        0.57
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        0,
+        145,
+        0
+      ],
+      "translation": [
+        0,
+        1.5,
+        0
+      ],
+      "scale": [
+        0.57,
+        0.57,
+        0.57
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.9,
+        0.9,
+        0.9
+      ]
+    }
+  }
+}

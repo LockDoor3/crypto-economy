@@ -1,0 +1,131 @@
+{
+  "spotSource": "Binance Spot public API klines, arithmetic mean of five completed one-minute closes",
+  "startUtc": "2026-12-19T23:16:00Z",
+  "endUtcExclusive": "2026-12-19T23:21:00Z",
+  "supplySource": "Public CoinGecko circulating supply snapshot",
+  "supplyCapturedUtc": "2026-12-19T22:38:28Z",
+  "spot": {
+    "AAVE": "96.66200000",
+    "ADA": "0.13424000",
+    "ATOM": "0.98500000",
+    "AVAX": "6.14820000",
+    "BNB": "454.04000000",
+    "BTC": "47101.58200000",
+    "DOGE": "0.05009600",
+    "DOT": "0.59700000",
+    "ETH": "1561.24600000",
+    "GRAM": "0.77120000",
+    "LINK": "7.90300000",
+    "LTC": "43.79400000",
+    "PEPE": "0.000004134",
+    "SHIB": "0.000003288",
+    "SOL": "60.21000000",
+    "SUI": "0.61078000",
+    "TRX": "0.28340000",
+    "UNI": "4.55600000",
+    "XLM": "0.12072000",
+    "XRP": "0.79320000"
+  },
+  "supply": [
+    {
+      "id": "bitcoin",
+      "circulating_supply": 20124390.625,
+      "market_cap": 948535743192
+    },
+    {
+      "id": "ethereum",
+      "circulating_supply": 122317330.21718603,
+      "market_cap": 190870726081
+    },
+    {
+      "id": "binancecoin",
+      "circulating_supply": 131508217.2,
+      "market_cap": 59742165771
+    },
+    {
+      "id": "solana",
+      "circulating_supply": 595758338.0622052,
+      "market_cap": 35861961905
+    },
+    {
+      "id": "ripple",
+      "circulating_supply": 63746614746.0,
+      "market_cap": 50634860253
+    },
+    {
+      "id": "dogecoin",
+      "circulating_supply": 157204572858.98807,
+      "market_cap": 7870762669
+    },
+    {
+      "id": "tron",
+      "circulating_supply": 95093463977.06955,
+      "market_cap": 26922060923
+    },
+    {
+      "id": "cardano",
+      "circulating_supply": 37609391629.82664,
+      "market_cap": 5048914656
+    },
+    {
+      "id": "avalanche-2",
+      "circulating_supply": 447028572.31798476,
+      "market_cap": 2747109070
+    },
+    {
+      "id": "chainlink",
+      "circulating_supply": 778099970.424884,
+      "market_cap": 6144125515
+    },
+    {
+      "id": "litecoin",
+      "circulating_supply": 77950962.85860008,
+      "market_cap": 3429904286
+    },
+    {
+      "id": "polkadot",
+      "circulating_supply": 1717482613.1890008,
+      "market_cap": 1024836720
+    },
+    {
+      "id": "the-open-network",
+      "circulating_supply": 2926634488.9867086,
+      "market_cap": 2250584852
+    },
+    {
+      "id": "shiba-inu",
+      "circulating_supply": 589237752425250.2,
+      "market_cap": 1941097607
+    },
+    {
+      "id": "uniswap",
+      "circulating_supply": 605681785.383995,
+      "market_cap": 2755504192
+    },
+    {
+      "id": "cosmos",
+      "circulating_supply": 548132455.255484,
+      "market_cap": 541604276
+    },
+    {
+      "id": "aave",
+      "circulating_supply": 15446823.006563317,
+      "market_cap": 1491358946
+    },
+    {
+      "id": "sui",
+      "circulating_supply": 4159640598.620363,
+      "market_cap": 2541782841
+    },
+    {
+      "id": "pepe",
+      "circulating_supply": 420690000000000.0,
+      "market_cap": 1747877749
+    },
+    {
+      "id": "stellar",
+      "circulating_supply": 35670477676.930244,
+      "market_cap": 4309579562
+    }
+  ]
+}

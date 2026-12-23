@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "minVersion": "0.8.5",
+  "package": "com.sss.cryptoeconomy.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": ["ServerConfigMigrationMixin", "MiningChunkIdMixin", "MiningBlockEntityIdMixin", "MiningItemIdMixin"]
+}

@@ -1,0 +1,28 @@
+package com.sss.cryptoeconomy;
+
+import java.util.Set;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
+
+/** The listed vanilla blocks and resources cannot enter the virtual USDT price catalogue from any price source. */
+final class ShopPriceEligibility {
+    // Exact 1.20.1 IDs only: user prices for modded items and non-ores stay independent of tags.
+    private static final Set<String> UNPRICED_VANILLA=Set.of(
+            "coal_ore","deepslate_coal_ore","copper_ore","deepslate_copper_ore",
+            "iron_ore","deepslate_iron_ore","gold_ore","deepslate_gold_ore",
+            "redstone_ore","deepslate_redstone_ore","lapis_ore","deepslate_lapis_ore",
+            "diamond_ore","deepslate_diamond_ore","emerald_ore","deepslate_emerald_ore",
+            "nether_gold_ore","nether_quartz_ore","ancient_debris",
+            "raw_iron","raw_copper","raw_gold","raw_iron_block","raw_copper_block","raw_gold_block","farmland");
+
+    private ShopPriceEligibility(){}
+
+    static boolean unpricedVanillaItem(ResourceLocation id){
+        return id!=null&&"minecraft".equals(id.getNamespace())&&UNPRICED_VANILLA.contains(id.getPath());
+    }
+
+    static boolean unpricedItem(Item item){
+        return item!=null&&unpricedVanillaItem(BuiltInRegistries.ITEM.getKey(item));
+    }
+}

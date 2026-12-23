@@ -1,0 +1,32 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "MK ",
+    "IDI",
+    "CBC"
+  ],
+  "key": {
+    "M": {
+      "item": "crypto_economy:laptop_monitor"
+    },
+    "K": {
+      "item": "crypto_economy:laptop_keyboard"
+    },
+    "I": {
+      "item": "minecraft:iron_ingot"
+    },
+    "D": {
+      "item": "minecraft:diamond"
+    },
+    "C": {
+      "item": "minecraft:copper_ingot"
+    },
+    "B": {
+      "item": "crypto_economy:laptop_motherboard"
+    }
+  },
+  "result": {
+    "item": "crypto_economy:laptop"
+  }
+}
