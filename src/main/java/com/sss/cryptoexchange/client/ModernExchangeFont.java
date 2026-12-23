@@ -130,8 +130,7 @@ final class ModernExchangeFont implements AutoCloseable {
         RenderSystem.defaultBlendFunc();
         RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
         RenderSystem.setShaderTexture(0, location);
-        BufferBuilder buffer = Tesselator.getInstance().getBuilder();
-        buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+        BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
         float pen = 0;
         for (int index = 0; index < value.length();) {
             int character = value.codePointAt(index);
@@ -144,7 +143,7 @@ final class ModernExchangeFont implements AutoCloseable {
         if (trimmed && max >= advance(fallback, 0x2026, weight)) {
             quad(graphics, buffer, 0x2026, x + Math.round(pen), y, color, weight);
         }
-        var rendered = buffer.endOrDiscardIfEmpty();
+        var rendered = buffer.build();
         if (rendered != null) BufferUploader.drawWithShader(rendered);
         RenderSystem.disableBlend();
 
@@ -193,10 +192,10 @@ final class ModernExchangeFont implements AutoCloseable {
         float u = glyph.u() / (float) SIZE, v = glyph.v() / (float) SIZE;
         float maxU = (glyph.u() + glyph.width()) / (float) SIZE, maxV = (glyph.v() + glyph.height()) / (float) SIZE;
         int r = color >> 16 & 255, g = color >> 8 & 255, b = color & 255, a = color >>> 24;
-        buffer.vertex(matrix, left, top, 0).uv(u, v).color(r, g, b, a).endVertex();
-        buffer.vertex(matrix, left, bottom, 0).uv(u, maxV).color(r, g, b, a).endVertex();
-        buffer.vertex(matrix, right, bottom, 0).uv(maxU, maxV).color(r, g, b, a).endVertex();
-        buffer.vertex(matrix, right, top, 0).uv(maxU, v).color(r, g, b, a).endVertex();
+        buffer.addVertex(matrix, left, top, 0).setUv(u, v).setColor(r, g, b, a);
+        buffer.addVertex(matrix, left, bottom, 0).setUv(u, maxV).setColor(r, g, b, a);
+        buffer.addVertex(matrix, right, bottom, 0).setUv(maxU, maxV).setColor(r, g, b, a);
+        buffer.addVertex(matrix, right, top, 0).setUv(maxU, v).setColor(r, g, b, a);
     }
 
     private void glyph(int character, boolean weight) {

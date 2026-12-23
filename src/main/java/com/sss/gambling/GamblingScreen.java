@@ -26,7 +26,7 @@ import net.minecraft.client.gui.screens.inventory.tooltip.DefaultTooltipPosition
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
-import net.minecraftforge.common.ForgeConfigSpec;
+import net.neoforged.neoforge.common.ModConfigSpec;
 
 import static com.sss.gambling.GamblingNetwork.*;
 import static com.sss.gambling.GamblingTheme.*;
@@ -90,7 +90,7 @@ class GamblingScreen extends Screen {
     // Coalesce continuous slider/text edits, including exits without mouse release or a bet.
     private boolean clientPreferenceDirty;
 
-    private void changePreference(ForgeConfigSpec.IntValue option, int value) {
+    private void changePreference(ModConfigSpec.IntValue option, int value) {
         if (option.get() == value) return;
         option.set(value);
         clientPreferenceDirty = true;
@@ -560,7 +560,7 @@ class GamblingScreen extends Screen {
 
     private int casesDifficultyY() { return y + 121; }
 
-    private static ForgeConfigSpec.BooleanValue fastOption(int game) {
+    private static ModConfigSpec.BooleanValue fastOption(int game) {
         return switch (game) {
             case CASES -> GamblingConfig.CASES_FAST;
             case ROULETTE -> GamblingConfig.ROULETTE_FAST;
@@ -807,7 +807,7 @@ class GamblingScreen extends Screen {
     }
 
     private <E extends Enum<E>> int casesSetting(int x, int row, int width, String key, E[] values,
-                                                  ForgeConfigSpec.EnumValue<E> option) {
+                                                  ModConfigSpec.EnumValue<E> option) {
         for (int i = 0; i < values.length; i++) {
             E value = values[i];
             var cell = GamblingCards.rowCell(x, row, width, 18, values.length, 3, i);
@@ -884,13 +884,13 @@ class GamblingScreen extends Screen {
     private MineBoard mineBoard() { return visible == null ? MineBoard.EMPTY : visible.mines(); }
 
     private final class SettingSlider extends AbstractSliderButton {
-        private final ForgeConfigSpec.IntValue option;
+        private final ModConfigSpec.IntValue option;
         private final int min, max;
         private final Component label;
         private double displayed;
         private long painted;
 
-        SettingSlider(int x, int y, int width, ForgeConfigSpec.IntValue option, int min, int max, String label) {
+        SettingSlider(int x, int y, int width, ModConfigSpec.IntValue option, int min, int max, String label) {
             super(x, y, width, 24, t(label), (option.get() - min) / (double) (max - min));
             this.option = option;
             this.min = min;
@@ -1780,11 +1780,11 @@ class GamblingScreen extends Screen {
 
     private int autoY() { return bottom - (section == MINES ? 77 : 55); }
 
-    private ForgeConfigSpec.BooleanValue autoEnabled() {
+    private ModConfigSpec.BooleanValue autoEnabled() {
         return GamblingConfig.CRASH_AUTO;
     }
 
-    private ForgeConfigSpec.IntValue autoTarget() {
+    private ModConfigSpec.IntValue autoTarget() {
         return GamblingConfig.CRASH_AUTO_TARGET;
     }
 
@@ -2309,7 +2309,7 @@ class GamblingScreen extends Screen {
         tickMineAuto(now);
         tickLottery(now);
         if (section == PLINKO) {
-            if (plinkoPurchase != null) plinkoPurchase.tick();
+
             updatePlay();
         }
         if (section == SLOTS && closing == 0) {
@@ -2352,10 +2352,10 @@ class GamblingScreen extends Screen {
             if (now - upgradeSpinAt >= (upgradeDuration + UPGRADE_RESULT_HOLD)) upgradeSpinAt = 0;
             updatePlay();
         }
-        if (wager != null) wager.tick();
-        if (target != null) target.tick();
-        if (autoField != null) autoField.tick();
-        if (mineOpenField != null) mineOpenField.tick();
+
+
+
+
     }
 
     @Override
@@ -2368,7 +2368,7 @@ class GamblingScreen extends Screen {
         int cursor = oldInput == null ? 0 : oldInput.getCursorPosition();
         int highlight = cursor;
         if (oldInput != null && !oldInput.getHighlighted().isEmpty()) {
-            // In 1.20.1 setCursorPosition moves only the caret; the anchor has no getter.
+            // Recover the selection anchor by temporarily moving the caret.
             oldInput.setCursorPosition(0);
             highlight = oldInput.getHighlighted().length();
             oldInput.setCursorPosition(cursor);
@@ -2391,6 +2391,8 @@ class GamblingScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mx, int my, float partial) {
+        // Blur the world only, before any custom panel, widget or modal is painted.
+        if (minecraft.level != null) renderBlurredBackground(partial);
         tooltipLines = List.of();
         casesTooltip = null;
         rouletteTooltipBadge = null;
@@ -2476,7 +2478,8 @@ class GamblingScreen extends Screen {
             navigation[i].updateHeldHoverPulse(mx, my, leftHeld, now);
             navigation[i].navigation(i == section ? previousSection == section ? 1 : nav : i == previousSection ? 1 - nav : 0);
         }
-        super.render(g, mx, my, partial);
+        // Screen.render would render/blur the background a second time in 1.21.1.
+        for (var widget : renderables) widget.render(g, mx, my, partial);
         if (section == SETTINGS) drawSettings(g, mx, my, partial);
         var selected = navigation[section];
         navIndicatorY = previousSection == section || Float.isNaN(navIndicatorY)
@@ -3000,7 +3003,7 @@ class GamblingScreen extends Screen {
     }
 
     @Override
-    public boolean mouseScrolled(double mx, double my, double amount) {
+    public boolean mouseScrolled(double mx, double my, double horizontalAmount, double amount) {
         if (homeInfoGame != 0) return true;
         if (plinkoDialogVisible()) return true;
         if (lottery.modal()) { lottery.scrollDialog(amount); return true; }
@@ -3037,7 +3040,7 @@ class GamblingScreen extends Screen {
             detailsStatsScroll = Math.max(0, Math.min(detailsStatsMaxScroll, detailsStatsScroll - (int) Math.signum(amount) * 24));
             return true;
         }
-        return super.mouseScrolled(mx, my, amount);
+        return super.mouseScrolled(mx, my, horizontalAmount, amount);
     }
 
     private int historyRows() {

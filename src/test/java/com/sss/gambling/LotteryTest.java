@@ -249,13 +249,13 @@ public final class LotteryTest {
             var invalid = new GamblingNetwork.Request(GamblingNetwork.LOTTERY_SCRATCH, 3,
                 OWNER, -1000, 0, 255, ID, new LotteryScratch(rows));
             var auto = new GamblingNetwork.Request(GamblingNetwork.LOTTERY_AUTO, 3, OWNER, 0, 0, 0, ID);
-            invalid.write(buffer);
-            auto.write(buffer);
-            check(invalid.equals(GamblingNetwork.Request.read(buffer)) && auto.equals(GamblingNetwork.Request.read(buffer))
+            GamblingNetwork.Request.CODEC.encode(buffer, invalid);
+            GamblingNetwork.Request.CODEC.encode(buffer, auto);
+            check(invalid.equals(GamblingNetwork.Request.CODEC.decode(buffer)) && auto.equals(GamblingNetwork.Request.CODEC.decode(buffer))
                 && !buffer.isReadable(), "Scratch and auto retain the UUID and full 4096-bit mask");
             var repeat = new GamblingNetwork.Request(GamblingNetwork.LOTTERY_REBUY, 3, OWNER, 0, 0, 0, ID);
-            repeat.write(buffer);
-            check(repeat.equals(GamblingNetwork.Request.read(buffer)) && !buffer.isReadable(), "Repeat binds to the completed ticket UUID");
+            GamblingNetwork.Request.CODEC.encode(buffer, repeat);
+            check(repeat.equals(GamblingNetwork.Request.CODEC.decode(buffer)) && !buffer.isReadable(), "Repeat binds to the completed ticket UUID");
         } finally {
             buffer.release();
         }
@@ -264,7 +264,7 @@ public final class LotteryTest {
     private static CompoundTag reload(CompoundTag original) throws IOException {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         NbtIo.writeCompressed(original, output);
-        return NbtIo.readCompressed(new ByteArrayInputStream(output.toByteArray()));
+        return NbtIo.readCompressed(new ByteArrayInputStream(output.toByteArray()), net.minecraft.nbt.NbtAccounter.create(16 * 1024 * 1024));
     }
 
     private static void check(boolean passed, String label) {

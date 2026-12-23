@@ -5,7 +5,8 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 
 /** Settings only. No inventory, account, prices or pending operations. */
-record MarketCardData(boolean advanced,String sample,int stock,boolean sell,boolean buy) {
+record MarketCardData(boolean advanced,String sample,int stock,boolean sell,boolean buy,int flight) {
+    MarketCardData(boolean advanced,String sample,int stock,boolean sell,boolean buy){this(advanced,sample,stock,sell,buy,0);}
     CompoundTag encode(){
         var tag=new CompoundTag();
         tag.putInt("Version",1);
@@ -14,6 +15,7 @@ record MarketCardData(boolean advanced,String sample,int stock,boolean sell,bool
         tag.putInt("Stock",stock);
         tag.putBoolean("Sell",sell);
         tag.putBoolean("Buy",buy);
+        if(flight>0)tag.putInt("Flight",flight);
         return tag;
     }
 
@@ -26,7 +28,13 @@ record MarketCardData(boolean advanced,String sample,int stock,boolean sell,bool
         boolean advanced=tag.getBoolean("Advanced"),buy=tag.getBoolean("Buy");
         if(stock<1||stock>MarketSlotLayout.limit(64,advanced)||sample.length()>256
                 ||(sample.isEmpty()?buy:ResourceLocation.tryParse(sample)==null))return null;
-        return new MarketCardData(advanced,sample,stock,tag.getBoolean("Sell"),buy);
+        int flight=0;
+        if(tag.contains("Flight")){
+            if(!tag.contains("Flight",Tag.TAG_INT)||!sample.equals("minecraft:firework_rocket"))return null;
+            flight=tag.getInt("Flight");
+            if(flight<1||flight>3)return null;
+        }
+        return new MarketCardData(advanced,sample,stock,tag.getBoolean("Sell"),buy,flight);
     }
 
     int stockFor(int maxStack,boolean targetAdvanced){

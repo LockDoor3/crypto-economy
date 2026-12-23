@@ -224,17 +224,17 @@ static List<MaterialRow> palette(ServerPlayer player,LitematicReader.Blueprint b
     static void nullable(FriendlyByteBuf b,Long v){b.writeBoolean(v!=null);if(v!=null)b.writeLong(v);}
     static Long nullable(FriendlyByteBuf b){return b.readBoolean()?b.readLong():null;}
     static void write(FriendlyByteBuf b,MaterialRow r){
-        b.writeResourceLocation(r.id());b.writeComponent(r.name());b.writeVarInt(BuiltInRegistries.ITEM.getId(r.icon().getItem()));
+        b.writeResourceLocation(r.id());net.minecraft.network.chat.ComponentSerialization.TRUSTED_CONTEXT_FREE_STREAM_CODEC.encode(b,r.name());b.writeVarInt(BuiltInRegistries.ITEM.getId(r.icon().getItem()));
         b.writeInt(r.total());b.writeInt(r.missing());b.writeInt(r.available());nullable(b,r.cents());b.writeBoolean(r.hidden());
         b.writeBoolean(r.studyRequired());b.writeVarInt(r.unstudied().size());for(var i:r.unstudied())b.writeVarInt(BuiltInRegistries.ITEM.getId(i));
-        b.writeBoolean(r.fromInventory());b.writeEnum(r.part());b.writeBoolean(r.pairName()!=null);if(r.pairName()!=null)b.writeComponent(r.pairName());
+        b.writeBoolean(r.fromInventory());b.writeEnum(r.part());b.writeBoolean(r.pairName()!=null);if(r.pairName()!=null)net.minecraft.network.chat.ComponentSerialization.TRUSTED_CONTEXT_FREE_STREAM_CODEC.encode(b,r.pairName());
         nullable(b,r.unitCents());b.writeInt(r.placementCount());b.writeInt(r.missingPlacements());
     }
-    static MaterialRow read(FriendlyByteBuf b){var id=b.readResourceLocation();var name=b.readComponent();
+    static MaterialRow read(FriendlyByteBuf b){var id=b.readResourceLocation();var name=net.minecraft.network.chat.ComponentSerialization.TRUSTED_CONTEXT_FREE_STREAM_CODEC.decode(b);
         var icon=new net.minecraft.world.item.ItemStack(BuiltInRegistries.ITEM.byId(b.readVarInt()));int total=b.readInt(),missing=b.readInt(),available=b.readInt();
         var cents=nullable(b);boolean hidden=b.readBoolean(),study=b.readBoolean();int n=RealtyMultiplayer.between(b.readVarInt(),0,16);
         var items=new ArrayList<net.minecraft.world.item.Item>();for(int i=0;i<n;i++)items.add(BuiltInRegistries.ITEM.byId(b.readVarInt()));
-        boolean stock=b.readBoolean();var part=b.readEnum(MaterialPart.class);var pair=b.readBoolean()?b.readComponent():null;
+        boolean stock=b.readBoolean();var part=b.readEnum(MaterialPart.class);var pair=b.readBoolean()?net.minecraft.network.chat.ComponentSerialization.TRUSTED_CONTEXT_FREE_STREAM_CODEC.decode(b):null;
         return new MaterialRow(id,name,icon,total,missing,available,cents,hidden,study,items,stock,part,pair,nullable(b),b.readInt(),b.readInt());
     }
 }

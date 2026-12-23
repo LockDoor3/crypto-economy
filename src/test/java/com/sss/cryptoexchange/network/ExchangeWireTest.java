@@ -2,6 +2,17 @@ package com.sss.cryptoexchange.network;
 
 import com.google.gson.Gson;
 import com.sss.cryptoexchange.economy.MarketAsset;
+import io.netty.buffer.Unpooled;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.network.ConnectionProtocol;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.neoforged.neoforge.network.connection.ConnectionType;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.registration.NetworkRegistry;
+import java.util.Objects;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -26,6 +37,41 @@ public final class ExchangeWireTest {
         if (!original.equals(restored)) {
             throw new AssertionError("UI packet snapshot did not survive serialization exactly");
         }
-        System.out.println("UI packet preserves exact amounts, server status and unavailable quotes.");
+        // Register using the same actual NeoForge event and codecs as the mod, not a parallel test decoder.
+        ExchangeWire.register(new RegisterPayloadHandlersEvent());
+        roundTrip(new Request(7, Query.CANDLES, MarketAsset.BTC, "15m", 123, false), PacketFlow.SERVERBOUND);
+        roundTrip(new Action(7, "spot buy BTC 0.00012345"), PacketFlow.SERVERBOUND);
+        roundTrip(original, PacketFlow.CLIENTBOUND);
+        // The ComponentSerialization codec requires a running mod-loaded vanilla registry.
+        // A standalone JVM checks its real registration/flow here; chat serialization is exercised at runtime.
+        checkDirection(Notice.TYPE, PacketFlow.CLIENTBOUND);
+        checkDirection(Activity.TYPE, PacketFlow.CLIENTBOUND);
+        System.out.println("UI packet preserves exact amounts, server status and unavailable quotes; NeoForge play payloads round-trip with direction guards.");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends CustomPacketPayload> void roundTrip(T message, PacketFlow direction) {
+        var id = message.type().id();
+        var actualCodec = checkDirection(message.type(), direction);
+        var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY, ConnectionType.NEOFORGE);
+        try {
+            var codec = (StreamCodec<RegistryFriendlyByteBuf, T>) (Object) actualCodec;
+            codec.encode(buffer, message);
+            T actual = codec.decode(buffer);
+            if (!Objects.equals(message, actual) || buffer.isReadable()) {
+                throw new AssertionError("Payload failed exact round trip " + id + ": " + actual);
+            }
+        } finally { buffer.release(); }
+    }
+
+    private static StreamCodec<?, ?> checkDirection(CustomPacketPayload.Type<?> type, PacketFlow direction) {
+        var id = type.id();
+        var actualCodec = NetworkRegistry.getCodec(id, ConnectionProtocol.PLAY, direction);
+        if (actualCodec == null) throw new AssertionError("Unregistered play payload " + id);
+        PacketFlow opposite = direction == PacketFlow.CLIENTBOUND ? PacketFlow.SERVERBOUND : PacketFlow.CLIENTBOUND;
+        if (NetworkRegistry.getCodec(id, ConnectionProtocol.PLAY, opposite) != null) {
+            throw new AssertionError("Payload direction bypass " + id);
+        }
+        return actualCodec;
     }
 }

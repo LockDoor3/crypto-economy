@@ -13,7 +13,7 @@ import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.entity.*;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.phys.AABB;
-import net.minecraftforge.gametest.*;
+import net.neoforged.neoforge.gametest.*;
 import java.util.*;
 import java.math.BigInteger;
 
@@ -53,13 +53,16 @@ public class RealtyContainerGameTest {
             device.startOpen(p);check(quote(s,true,true).blocked(),"Open container");device.stopOpen(p);
             device.setItem(0,new ItemStack(Items.DIAMOND));check(quote(s,true,true).blocked(),"Occupied");
             check(device.getItem(0).is(Items.DIAMOND),"No side effects when blocked");device.clearContent();
-            device.setCustomName(Component.literal("Owner's box"));check(quote(s,true,true).blocked(),"Custom name");device.setCustomName(null);
+            var named=device.saveWithoutMetadata(level.registryAccess());named.putString("CustomName",Component.Serializer.toJson(Component.literal("Owner's box"),level.registryAccess()));
+            device.loadWithComponents(named,level.registryAccess());check(quote(s,true,true).blocked(),"Custom name");
+            level.setBlockAndUpdate(pos,Blocks.AIR.defaultBlockState());level.setBlockAndUpdate(pos,block.defaultBlockState());
+            device=(RandomizableContainerBlockEntity)level.getBlockEntity(pos);
             device.getPersistentData().putInt("ownerValue",1);check(quote(s,true,true).blocked(),"Custom ForgeData");device.getPersistentData().remove("ownerValue");
-            var saved=device.saveWithoutMetadata();var locked=saved.copy();locked.putString("Lock","leave alone");
-            device.load(locked);check(quote(s,true,true).blocked(),"Lock");device.load(saved);
-            device.setLootTable(new ResourceLocation("minecraft","chests/simple_dungeon"),123L);
+            var saved=device.saveWithoutMetadata(level.registryAccess());var locked=saved.copy();locked.putString("Lock","leave alone");
+            device.loadWithComponents(locked,level.registryAccess());check(quote(s,true,true).blocked(),"Lock");device.loadWithComponents(saved,level.registryAccess());
+            device.setLootTable(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.LOOT_TABLE,ResourceLocation.withDefaultNamespace("chests/simple_dungeon")),123L);
             check(quote(s,true,true).blocked(),"Sealed loot chest");
-            check(device.saveWithoutMetadata().contains("LootTable"),"Survey generated loot");device.setLootTable(null,0L);
+            check(device.saveWithoutMetadata(level.registryAccess()).contains("LootTable"),"Survey generated loot");device.setLootTable(null,0L);
             level.setBlockAndUpdate(pos,Blocks.AIR.defaultBlockState());
         }
         for(var block:List.of(Blocks.HOPPER,Blocks.SHULKER_BOX,Blocks.ENDER_CHEST,Blocks.TRAPPED_CHEST,Blocks.FURNACE)){
@@ -87,15 +90,15 @@ public class RealtyContainerGameTest {
     }
 
     // Inject ordinary server-side activity at a real Forge protection hook. No client-only prediction involved.
-    @net.minecraftforge.fml.common.Mod.EventBusSubscriber(modid="crypto_economy")
+    @net.neoforged.fml.common.EventBusSubscriber(modid="crypto_economy")
     public static final class FixtureHook {
         static ServerPlayer owner,vetoOwner;static BlockPos target,vetoTarget;static boolean used,vetoed;
-        @net.minecraftforge.eventbus.api.SubscribeEvent
-        public static void claim(net.minecraftforge.event.level.BlockEvent.BreakEvent e){
+        @net.neoforged.bus.api.SubscribeEvent
+        public static void claim(net.neoforged.neoforge.event.level.BlockEvent.BreakEvent e){
             if(vetoOwner!=null && e.getPlayer()==vetoOwner && e.getPos().equals(vetoTarget)){vetoed=true;e.setCanceled(true);}
         }
-        @net.minecraftforge.eventbus.api.SubscribeEvent
-        public static void beforeWrite(net.minecraftforge.event.level.BlockEvent.EntityPlaceEvent event){
+        @net.neoforged.bus.api.SubscribeEvent
+        public static void beforeWrite(net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent event){
             if(owner==null || used || event.getEntity()!=owner || !event.getPos().equals(target))return;
             var be=owner.serverLevel().getBlockEntity(target);
             if(be instanceof BarrelBlockEntity barrel){barrel.setItem(0,new ItemStack(Items.IRON_INGOT));used=true;}

@@ -18,6 +18,7 @@ import net.minecraft.world.level.material.Fluids;
 
 public final class RealtyCatalogQuoteTest {
     public static void main(String[] args) throws Exception {
+        PortRealtyBootstrap.prepare();
         SharedConstants.tryDetectVersion();
         // Vanilla state tables only, as in the other stand-alone pricing tests; no GUI/server boot.
         var initialized = Bootstrap.class.getDeclaredField("isBootstrapped");

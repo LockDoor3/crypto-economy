@@ -7,7 +7,7 @@ import net.minecraft.world.item.Item;
 
 /** The listed vanilla blocks and resources cannot enter the virtual USDT price catalogue from any price source. */
 final class ShopPriceEligibility {
-    // Exact 1.20.1 IDs only: user prices for modded items and non-ores stay independent of tags.
+    // Exact vanilla IDs only: user prices for modded items and non-ores stay independent of tags.
     private static final Set<String> UNPRICED_VANILLA=Set.of(
             "coal_ore","deepslate_coal_ore","copper_ore","deepslate_copper_ore",
             "iron_ore","deepslate_iron_ore","gold_ore","deepslate_gold_ore",

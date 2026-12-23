@@ -5,9 +5,9 @@ import java.util.Collection;
 import java.util.Optional;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.fml.ModList;
+import net.neoforged.fml.ModList;
 
-/** Optional client bridge to the bookmark API shipped with recent JEI 1.20.1 builds. */
+/** Optional client bridge to the JEI bookmark API. */
 final class RealtyJeiBookmarks {
     record Result(boolean available, int added, int existing, int skipped) {}
     private record Api(Object ingredients, Object bookmarks, Method typed, Method contains, Method add) {}

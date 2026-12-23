@@ -15,6 +15,7 @@ import net.minecraft.world.level.block.state.BlockState;
 
 public final class RealtyMaterialResearchTest {
     public static void main(String[] args) throws Exception {
+        PortRealtyBootstrap.prepare();
         SharedConstants.tryDetectVersion();
         var ready=Bootstrap.class.getDeclaredField("isBootstrapped"); ready.setAccessible(true); ready.setBoolean(null,true);
         BuiltInRegistries.bootStrap();
@@ -33,7 +34,7 @@ public final class RealtyMaterialResearchTest {
         var waterOnly = new RealtyQuote.Quote(1,100,1,List.of());
         if(RealtyBuild.researchAdmission(null,waterOnly,Set.of()).blocked())
             throw new AssertionError("Fluid-only orders must not query shop research");
-        var names=new ArrayList<>(List.of(new ResourceLocation("minecraft:stone")));
+        var names=new ArrayList<>(List.of(ResourceLocation.parse("minecraft:stone")));
         var locked=new RealtyBuild.Blocker("materials_unstudied", null, null, names, 1);
         names.clear();
         var rejected=RealtyBuild.rejectResearch(locked);

@@ -12,8 +12,8 @@ import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.inventory.SimpleContainerData;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.items.ItemStackHandler;
-import net.minecraftforge.items.SlotItemHandler;
+import net.neoforged.neoforge.items.ItemStackHandler;
+import net.neoforged.neoforge.items.SlotItemHandler;
 
 final class MarketInterfaceMenu extends AbstractContainerMenu {
     private static final int SAMPLE_WARNING=4, DATA_COUNT=5;
@@ -126,7 +126,7 @@ final class MarketInterfaceMenu extends AbstractContainerMenu {
             for(int lane=0;lane<laneCount&&!remaining.isEmpty();lane++){
                 int input=MarketSlotLayout.input(lane);
                 ItemStack existing=items.getStackInSlot(input);
-                if(pass==0&&(existing.isEmpty()||!ItemStack.isSameItemSameTags(existing,remaining)))continue;
+                if(pass==0&&(existing.isEmpty()||!ItemStack.isSameItemSameComponents(existing,remaining)))continue;
                 if(pass==1&&!existing.isEmpty())continue;
                 remaining=items.insertItem(input,remaining,false);
             }

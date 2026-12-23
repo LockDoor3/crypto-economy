@@ -21,12 +21,10 @@ public final class PortfolioSmoothRingMeshTest {
             close(band.outer()+band.feather()/2,radius,"outer 50% coverage");
             check(band.inner()<band.outer()&&band.feather()>0,"nondegenerate band");
             check(band.segments()>=120&&band.segments()<=384,"adaptive tessellation bound");
-            {
-                var builder=new BufferBuilder(16384);
-                builder.begin(VertexFormat.Mode.TRIANGLES,DefaultVertexFormat.POSITION_COLOR);
+            try(var bytes=new ByteBufferBuilder(16384)){
+                var builder=new BufferBuilder(bytes,VertexFormat.Mode.TRIANGLES,DefaultVertexFormat.POSITION_COLOR);
                 var mesh=ctor.newInstance(builder,new Matrix4f());mesh.smoothRing(50,40,band,slices);
-                var data=builder.end();
-                try {
+                try(var data=builder.buildOrThrow()){
                     var vertices=data.vertexBuffer();int stride=DefaultVertexFormat.POSITION_COLOR.getVertexSize();
                     int count=data.drawState().vertexCount();
                     int expected=0,clear=0,solid=0;
@@ -41,7 +39,7 @@ public final class PortfolioSmoothRingMeshTest {
                         check(slices.stream().anyMatch(slice->slice.span()>0&&slice.color()==rgb),"no invented color or omitted alpha");
                     }
                     check(clear>0&&solid>0,"feather on both radial edges");
-                } finally {data.release();}
+                }
             }
             checked++;
         }

@@ -20,6 +20,7 @@ import java.util.Map;
 
 public final class SchemeImportsTest {
     public static void main(String[] args) throws Exception {
+        PortRealtyBootstrap.prepare();
         SharedConstants.tryDetectVersion();
         var bootstrapped = Bootstrap.class.getDeclaredField("isBootstrapped");
         bootstrapped.setAccessible(true);
@@ -57,27 +58,27 @@ public final class SchemeImportsTest {
         blocks.add(entry(1, 1));
         blocks.add(entry(2, 2)); // X=3 is not specified at all.
         tag.put("blocks", blocks);
-        NbtIo.writeCompressed(tag, path.toFile());
+        NbtIo.writeCompressed(tag, path);
         var decoded = SchemeImports.read(path, RealtyLimits.HARD);
         check(decoded.cells().size() == 1 && decoded.airPositions().equals(java.util.List.of(new BlockPos(1,0,0))),
                 "vanilla sparse cells and structure void are not clearing air");
         check(SchemeImports.readForCatalog(path, RealtyLimits.HARD).airPositions().isEmpty(), "catalog stores no air");
         try (var stream = new DataOutputStream(Files.newOutputStream(path))) { NbtIo.write(tag, stream); }
         check(SchemeImports.read(path, RealtyLimits.HARD).cells().equals(decoded.cells()), "raw and gzip .nbt agree");
-        tag.putInt("DataVersion", 3579);
-        NbtIo.writeCompressed(tag, path.toFile());
+        tag.putInt("DataVersion", SharedConstants.WORLD_VERSION + 1);
+        NbtIo.writeCompressed(tag, path);
         invalid(path, "newer Minecraft data");
         tag.putInt("DataVersion", 3578);
         palette.set(0, state("eco:test_missing_block"));
-        NbtIo.writeCompressed(tag, path.toFile());
+        NbtIo.writeCompressed(tag, path);
         invalid(path, "Unknown schematic block");
         palette.set(0, state("minecraft:stone"));
         blocks.add(entry(0, 0));
-        NbtIo.writeCompressed(tag, path.toFile());
+        NbtIo.writeCompressed(tag, path);
         invalid(path, "Duplicate structure block");
         blocks.remove(3);
         tag.put("size", vec(251,100,200));
-        NbtIo.writeCompressed(tag, path.toFile());
+        NbtIo.writeCompressed(tag, path);
         tooBig(path, LitematicReader.Limit.CELLS);
     }
 
@@ -90,7 +91,7 @@ public final class SchemeImportsTest {
         var last=entry(0,0); last.put("pos",vec(127,15,127)); blocks.add(last);
         var empty=entry(0,1); empty.put("pos",vec(3,8,17)); blocks.add(empty);
         blocks.add(entry(9,0));
-        tag.put("blocks",blocks); NbtIo.writeCompressed(tag,path.toFile());
+        tag.put("blocks",blocks); NbtIo.writeCompressed(tag,path);
         var decoded = SchemeImports.read(path, RealtyLimits.DEFAULT);
         check(decoded.cells().size()==2 && decoded.cells().get(0).pos().equals(new BlockPos(9,0,0))
                 && decoded.cells().get(1).pos().equals(new BlockPos(127,15,127))
@@ -111,7 +112,7 @@ public final class SchemeImportsTest {
         tag.putInt("PaletteMax", 3);
         tag.put("Palette", palette);
         tag.putByteArray("BlockData", new byte[]{0, 1, 2});
-        NbtIo.writeCompressed(tag, path.toFile());
+        NbtIo.writeCompressed(tag, path);
         var decoded = SchemeImports.read(path, RealtyLimits.HARD);
         check(decoded.cells().size() == 1 && decoded.airPositions().equals(java.util.List.of(new BlockPos(-1,1,3))),
                 "Sponge offset and structure void");
@@ -127,18 +128,18 @@ public final class SchemeImportsTest {
         tag.put("Blocks", block);
         var wrapper = new CompoundTag();
         wrapper.put("Schematic", tag);
-        NbtIo.writeCompressed(wrapper, path.toFile());
+        NbtIo.writeCompressed(wrapper, path);
         check(SchemeImports.read(path, RealtyLimits.HARD).cells().equals(decoded.cells()), "Sponge v2/v3 cells");
         block.putByteArray("Data", new byte[]{0,1,2,2});
-        NbtIo.writeCompressed(wrapper, path.toFile());
+        NbtIo.writeCompressed(wrapper, path);
         invalid(path, "Unexpected Sponge block grid");
         block.putByteArray("Data", new byte[]{0,1,(byte)128});
-        NbtIo.writeCompressed(wrapper, path.toFile());
+        NbtIo.writeCompressed(wrapper, path);
         invalid(path, "Truncated Sponge block grid");
         block.putByteArray("Data", new byte[]{0,1,2});
         palette.remove("minecraft:oak_log[axis=x]");
         palette.putInt("minecraft:oak_log[axis=diagonal]", 0);
-        NbtIo.writeCompressed(wrapper, path.toFile());
+        NbtIo.writeCompressed(wrapper, path);
         invalid(path, "Unsupported block state");
     }
 
@@ -148,16 +149,16 @@ public final class SchemeImportsTest {
         dims(tag, 3, 1, 1);
         tag.putByteArray("Blocks", new byte[]{1,0,98});
         tag.putByteArray("Data", new byte[]{1,0,2});
-        NbtIo.writeCompressed(tag, path.toFile());
+        NbtIo.writeCompressed(tag, path);
         var decoded = SchemeImports.read(path, RealtyLimits.HARD);
         check(decoded.cells().get(0).state().is(Blocks.GRANITE)
                 && decoded.cells().get(1).state().is(Blocks.CRACKED_STONE_BRICKS), "legacy metadata survives mapping");
         check(decoded.airPositions().equals(java.util.List.of(new BlockPos(1,0,0))), "legacy alpha air");
         tag.putByteArray("AddBlocks", new byte[]{16,0});
-        NbtIo.writeCompressed(tag, path.toFile());
+        NbtIo.writeCompressed(tag, path);
         invalid(path, "Unknown MCEdit block ID 256"); // odd cell uses high nibble
         tag.putByteArray("AddBlocks", new byte[]{1,0});
-        NbtIo.writeCompressed(tag, path.toFile());
+        NbtIo.writeCompressed(tag, path);
         invalid(path, "Unknown MCEdit block ID 257"); // even cell uses low nibble
     }
 
@@ -182,7 +183,7 @@ public final class SchemeImportsTest {
         tiles.add(cactus);
         tag.put("TileEntities", tiles);
 
-        NbtIo.writeCompressed(tag, path.toFile());
+        NbtIo.writeCompressed(tag, path);
         var blueprint = SchemeImports.read(path, RealtyLimits.HARD);
         Map<BlockPos, BlockState> states = new HashMap<>();
         for (var cell : blueprint.cells()) states.put(cell.pos(), cell.state());

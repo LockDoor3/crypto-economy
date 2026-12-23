@@ -6,39 +6,38 @@ import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.MappedRegistry;
+import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
-import net.minecraftforge.registries.*;
+import net.neoforged.neoforge.registries.*;
 
 /** Real Forge stacks, slot storage, block entities and capability routing; no real world/save needed. */
 public final class RigComputeAutomationTest {
     private static void check(boolean value,String what){if(!value)throw new AssertionError(what);}
-    private static final java.lang.reflect.Field value;
-    static {try{value=RegistryObject.class.getDeclaredField("value");value.setAccessible(true);}
-        catch(Exception ex){throw new ExceptionInInitializerError(ex);}}
-    private static <T> T bind(RegistryObject<T> id,T fixture)throws Exception{value.set(id,fixture);return fixture;}
     public static void main(String[] args)throws Exception{
+        net.neoforged.fml.loading.LoadingModList.of(java.util.List.of(),java.util.List.of(),java.util.List.of(),java.util.List.of(),java.util.Map.of());
         SharedConstants.tryDetectVersion();
         var boot=Bootstrap.class.getDeclaredField("isBootstrapped");boot.setAccessible(true);boot.setBoolean(null,true);
         BuiltInRegistries.bootStrap();
-        var items=(ForgeRegistry<Item>)ForgeRegistries.ITEMS;
-        items.unfreeze();((MappedRegistry<Item>)BuiltInRegistries.ITEM).unfreeze();
+        var items=(MappedRegistry<Item>)BuiltInRegistries.ITEM;
+        items.unfreeze();
         var gpu=new Gpu(5);var cassette=new Gpu(5,3,true);
-        items.register(Mining.id("cmp_170hx"),gpu);items.register(Mining.id("gpu_module_170hx"),cassette);
-        Rules.contribute();var config=UnifiedConfig.serverBuilder().build();var memory=CommentedConfig.inMemory();config.correct(memory);config.setConfig(memory);
+        Registry.register(items,Mining.id("cmp_170hx"),gpu);Registry.register(items,Mining.id("gpu_module_170hx"),cassette);
+        Rules.contribute();var config=UnifiedConfig.serverBuilder().build();var memory=CommentedConfig.inMemory();MiningTestConfig.load(config,memory);
 
-        var blocks=(ForgeRegistry<Block>)ForgeRegistries.BLOCKS;
-        blocks.unfreeze();((MappedRegistry<Block>)BuiltInRegistries.BLOCK).unfreeze();
-        var basic=bind(Mining.RACK,new Rack());var server=bind(Mining.SERVER_RACK,new ServerRack());
-        var asic=bind(Mining.ASIC,new Rack(true));
-        blocks.register(Mining.id("basic_mining_rig"),basic);blocks.register(Mining.id("server_mining_rig"),server);
-        blocks.register(Mining.id("asic_rock"),asic);
-        bind(Mining.TYPE,BlockEntityType.Builder.of(Rig::new,basic,server,asic).build(null));
-        bind(Mining.SERVER_TOP,BlockEntityType.Builder.of(ServerRackTop::new,server).build(null));
+        var blocks=(MappedRegistry<Block>)BuiltInRegistries.BLOCK;
+        blocks.unfreeze();
+        var basic=new Rack();var server=new ServerRack();
+        var asic=new Rack(true);
+        Registry.register(blocks,Mining.id("basic_mining_rig"),basic);Registry.register(blocks,Mining.id("server_mining_rig"),server);
+        Registry.register(blocks,Mining.id("asic_rock"),asic);
+        var types=(MappedRegistry<BlockEntityType<?>>)BuiltInRegistries.BLOCK_ENTITY_TYPE;types.unfreeze();
+        Registry.register(types,Mining.id("basic_mining_rig"),BlockEntityType.Builder.of(Rig::new,basic,server,asic).build(null));
+        Registry.register(types,Mining.id("server_miner_item_port"),BlockEntityType.Builder.of(ServerRackTop::new,server).build(null));
 
         var a=(Rig)basic.newBlockEntity(BlockPos.ZERO,basic.defaultBlockState());
         var b=(Rig)server.newBlockEntity(BlockPos.ZERO,server.defaultBlockState());
@@ -51,26 +50,26 @@ public final class RigComputeAutomationTest {
             check(a.computePort(face)==a.io.compute,"same basic inventory on "+face);
             check(b.computePort(face)==b.io.compute,"same server inventory on "+face);
             check(top.computePort(face)==topRef,"all upper faces route to one port");
-            check(!c.computePort(face).isPresent(),"ASIC cannot import compute parts");
+            check(c.computePort(face)==null,"ASIC cannot import compute parts");
         }
-        var detached=topRef.orElseThrow(AssertionError::new);
+        var detached=topRef;
         check(detached.insertItem(0,new ItemStack(cassette),false).getCount()==1,"detached upper cannot store items");
-        top.invalidateCaps();
-        check(!topRef.isPresent(),"upper invalidates existing capability");
-        top.reviveCaps();
-        check(top.computePort(Direction.UP).isPresent(),"upper capability revives");
+        top.setRemoved();
+        check(topRef.insertItem(0,new ItemStack(cassette),false).getCount()==1,"upper invalidates existing capability");
+        top.clearRemoved();
+        check(top.computePort(Direction.UP)!=null&&top.computePort(Direction.UP)!=topRef,"upper capability revives");
         exercise(a,gpu,cassette);exercise(b,cassette,gpu);
-        System.out.println("All six Forge faces, both server halves, component filters, power switch, dry-runs, stack conservation and wear passed.");
+        System.out.println("All six NeoForge faces, both server halves, component filters, power switch, dry-runs, stack conservation and wear passed.");
     }
     private static void exercise(Rig r,Gpu correct,Gpu wrong){
         // Use the real endpoint/slot store. An attached world provides this same endpoint to the handler.
         boolean[] loaded={true};
         var port=new ComputeItemPort(()->loaded[0]?r.io:null);
         var hardware=new ItemStack(correct,4);
-        hardware.getOrCreateTag().putLong("Work",27);
-        hardware.getOrCreateTag().putString("Label","keep");
+        MiningStackData.update(hardware,t->t.putLong("Work",27));
+        MiningStackData.update(hardware,t->t.putString("Label","keep"));
         var other=new ItemStack(wrong);var worn=new ItemStack(correct);
-        worn.getOrCreateTag().putLong("Work",correct.max());
+        MiningStackData.update(worn,t->t.putLong("Work",correct.max()));
         check(!port.isItemValid(0,other)&&!port.isItemValid(0,worn)&&!port.isItemValid(0,new ItemStack(Items.STONE)),"type and wear filter");
         check(port.insertItem(0,other,false).getCount()==1&&port.insertItem(0,worn,false).getCount()==1,"invalid input unchanged");
         check(port.getSlots()==6&&port.getSlotLimit(6)==0&&!port.isItemValid(6,hardware),"upgrades never exposed");
@@ -82,7 +81,7 @@ public final class RigComputeAutomationTest {
                 var remainder=port.insertItem(i,hardware,false);
                 check(remainder.getCount()==3&&hardware.getCount()==4&&r.slot(i).getCount()==1,"only one transferred");
                 check(port.insertItem(i,hardware,false).getCount()==4&&r.slot(i).getCount()==1,"no second insert into full bay");
-                check(Gpu.wear(r.slot(i))==27&&"keep".equals(r.slot(i).getTag().getString("Label")),"wear and other NBT preserved");
+                check(Gpu.wear(r.slot(i))==27&&"keep".equals(MiningStackData.tag(r.slot(i)).getString("Label")),"wear and other NBT preserved");
                 port.getStackInSlot(i).setCount(0);check(r.slot(i).getCount()==1,"getStackInSlot does not expose mutable store");
                 var predicted=port.extractItem(i,64,true);
                 check(predicted.isEmpty()==running&&r.slot(i).getCount()==1,"simulate extraction observes explicit power switch");
@@ -97,6 +96,6 @@ public final class RigComputeAutomationTest {
         loaded[0]=false;
         check(port.insertItem(1,hardware,false).getCount()==4&&r.slot(1).isEmpty(),"unloaded store rejects writes");
         var original=r.io.compute;
-        r.invalidateCaps();check(!original.isPresent(),"original capability invalidated");
+        r.setRemoved();check(original.insertItem(0,hardware,false).getCount()==4,"original capability invalidated");
     }
 }

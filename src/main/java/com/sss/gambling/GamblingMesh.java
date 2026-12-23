@@ -30,10 +30,9 @@ public final class GamblingMesh {
 
     static void draw(GuiGraphics g, Consumer<GamblingMesh> drawing) {
         g.flush();
-        var buffer = Tesselator.getInstance().getBuilder();
-        buffer.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
+        var buffer = Tesselator.getInstance().begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
         drawing.accept(new GamblingMesh(buffer, g.pose().last().pose()));
-        var batch = buffer.endOrDiscardIfEmpty();
+        var batch = buffer.build();
         if (batch == null) return;
         var shader = RenderSystem.getShader();
         boolean blend = GL11.glIsEnabled(GL11.GL_BLEND);
@@ -91,8 +90,8 @@ public final class GamblingMesh {
 
     private void vertex(Vertex v) {
         int color = v.color();
-        buffer.vertex(pose, (float) v.point().x(), (float) v.point().y(), 0)
-                .color(color >> 16 & 255, color >> 8 & 255, color & 255, color >>> 24).endVertex();
+        buffer.addVertex(pose, (float) v.point().x(), (float) v.point().y(), 0)
+                .setColor(color >> 16 & 255, color >> 8 & 255, color & 255, color >>> 24);
     }
 
     private void triangle(Vertex a, Vertex b, Vertex c) {

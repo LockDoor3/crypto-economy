@@ -27,7 +27,7 @@ final class Gpu extends Item {
     // Work is written by the rig as a nonnegative long. Missing means new;
     // a damaged or foreign encoding is not evidence that the hardware is unused.
     private static long rawWear(ItemStack stack){
-        var tag=stack.getTag();
+        var tag=MiningStackData.tag(stack);
         if(tag==null || !tag.contains("Work")) return 0L;
         return tag.get("Work") instanceof net.minecraft.nbt.LongTag value ? value.getAsLong() : -1L;
     }
@@ -47,8 +47,9 @@ final class Gpu extends Item {
     @Override public int getBarColor(ItemStack s){return net.minecraft.util.Mth.hsvToRgb(getBarWidth(s)/39f,1,1);}
     @Override public boolean isEnchantable(ItemStack s){return false;}
     @Override public boolean isBookEnchantable(ItemStack s,ItemStack book){return false;}
-    @Override public boolean canApplyAtEnchantingTable(ItemStack s,net.minecraft.world.item.enchantment.Enchantment e){return false;}
-    @Override public void appendHoverText(ItemStack s,Level level,List<Component> out,TooltipFlag f){
+    @Override public boolean supportsEnchantment(ItemStack s,net.minecraft.core.Holder<net.minecraft.world.item.enchantment.Enchantment> e){return false;}
+    @Override public void appendHoverText(ItemStack s,Item.TooltipContext context,List<Component> out,TooltipFlag f){
+        Level level=context.level();
         if(level==null||!Rules.configLoaded())return;
         long left=Math.max(0,max()-wear(s));
         int mh=hashRate();

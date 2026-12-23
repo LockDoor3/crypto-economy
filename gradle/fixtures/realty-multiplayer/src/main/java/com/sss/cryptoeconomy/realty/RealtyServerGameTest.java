@@ -1,6 +1,6 @@
 package com.sss.cryptoeconomy.realty;
 import net.minecraft.gametest.framework.*;
-import net.minecraftforge.gametest.*;
+import net.neoforged.neoforge.gametest.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Blocks;
 import java.math.BigInteger;
@@ -11,32 +11,49 @@ import com.sss.cryptoexchange.economy.*;
 public class RealtyServerGameTest {
     private static final Map<UUID,Map<UUID,RealtyMultiplayer.Reply>> replies=new HashMap<>();
     private static void accept(UUID player,net.minecraft.network.protocol.Packet<?> pkt){
-        if(pkt instanceof net.minecraft.network.protocol.game.ClientboundCustomPayloadPacket r && r.getIdentifier().toString().equals("crypto_economy:realty")){
-            var b=r.getData();try{if(b.readVarInt()!=1)throw new AssertionError("Wrong reply");var id=b.readUUID();
-                replies.computeIfAbsent(player,k->new HashMap<>()).put(id,new RealtyMultiplayer.Reply(id,b.readBoolean(),b.readByteArray(RealtyMultiplayer.SERVER_MAX)));
+        if(pkt instanceof net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket r && r.payload() instanceof RealtyMultiplayer.Reply reply){
+            // Exercise the real serialization contract, not a local fake reply.
+            var bytes=RealtyMultiplayer.bytes(reply::write,RealtyMultiplayer.SERVER_MAX+32);
+            var b=RealtyMultiplayer.read(bytes);try{
+                var decoded=RealtyMultiplayer.Reply.read(b);
+                replies.computeIfAbsent(player,k->new HashMap<>()).put(decoded.id(),decoded);
             }finally{b.release();}
         }
     }
     private static UUID rpc(net.minecraft.server.level.ServerPlayer p,RealtyMultiplayer.Op op,java.util.function.Consumer<net.minecraft.network.FriendlyByteBuf> body){
         var id=UUID.randomUUID();var req=new RealtyMultiplayer.Req(id,op,RealtyMultiplayer.bytes(body,RealtyMultiplayer.CLIENT_MAX));
-        var packet=RealtyMultiplayer.NET.toVanillaPacket(req,net.minecraftforge.network.NetworkDirection.PLAY_TO_SERVER);
-        if(!net.minecraftforge.network.NetworkHooks.onCustomPayload((net.minecraftforge.network.ICustomPacket<?>)packet,p.connection.connection))
-            throw new AssertionError("Forge did not dispatch "+op);
+        var data=RealtyMultiplayer.bytes(req::write,RealtyMultiplayer.CLIENT_MAX+32);var b=RealtyMultiplayer.read(data);try{
+            var decoded=RealtyMultiplayer.Req.read(b);
+            net.neoforged.neoforge.network.registration.NetworkRegistry.handleModdedPayload(p.connection,
+                    new net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket(decoded));
+        }finally{b.release();}
         return id;
     }
-    // Forge 47 injects channel filters; unlike vanilla's mock we register a real in-memory Netty pipeline.
-    static net.minecraft.server.level.ServerPlayer peer(GameTestHelper h,String name)throws Exception{
-        var server=h.getLevel().getServer();
-        var p=new net.minecraft.server.level.ServerPlayer(server,h.getLevel(),new com.mojang.authlib.GameProfile(UUID.randomUUID(),name));
+    // Real in-memory NeoForge play pipeline, using the registrations produced by the mod event.
+    @SuppressWarnings("unchecked")
+    public static net.minecraft.server.level.ServerPlayer peer(GameTestHelper h,String name)throws Exception{
+        var server=h.getLevel().getServer();var profile=new com.mojang.authlib.GameProfile(UUID.randomUUID(),name);
+        var info=net.minecraft.server.level.ClientInformation.createDefault();
+        var p=new net.minecraft.server.level.ServerPlayer(server,h.getLevel(),profile,info);
         var connection=new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND){
             @Override public boolean isMemoryConnection(){return true;}
             @Override public void send(net.minecraft.network.protocol.Packet<?> pkt){accept(p.getUUID(),pkt);}
             @Override public void send(net.minecraft.network.protocol.Packet<?> pkt,net.minecraft.network.PacketSendListener listener){accept(p.getUUID(),pkt);}
+            @Override public void send(net.minecraft.network.protocol.Packet<?> pkt,net.minecraft.network.PacketSendListener listener,boolean flush){accept(p.getUUID(),pkt);}
         };
-        var embedded=new io.netty.channel.embedded.EmbeddedChannel(false,false);embedded.pipeline().addLast("packet_handler",connection);embedded.register();
-        net.minecraftforge.network.NetworkHooks.registerServerLoginChannel(connection,new net.minecraft.network.protocol.handshake.ClientIntentionPacket("localhost",0,net.minecraft.network.ConnectionProtocol.LOGIN));
-        connection.setProtocol(net.minecraft.network.ConnectionProtocol.PLAY);
-        server.getPlayerList().placeNewPlayer(connection,p);return p;
+        var embedded=new io.netty.channel.embedded.EmbeddedChannel(false,false);
+        net.minecraft.network.Connection.configureInMemoryPipeline(embedded.pipeline(),net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
+        connection.configurePacketHandler(embedded.pipeline());embedded.register();
+        // A GameTest peer has no graphical client negotiation. Supply precisely the registered play capabilities.
+        var f=net.neoforged.neoforge.network.registration.NetworkRegistry.class.getDeclaredField("PAYLOAD_REGISTRATIONS");f.setAccessible(true);
+        var regs=(Map<net.minecraft.network.ConnectionProtocol,Map<net.minecraft.resources.ResourceLocation,net.neoforged.neoforge.network.registration.PayloadRegistration<?>>>)f.get(null);
+        var negotiated=new HashMap<net.minecraft.resources.ResourceLocation,net.neoforged.neoforge.network.registration.NetworkChannel>();
+        for(var e:regs.get(net.minecraft.network.ConnectionProtocol.PLAY).entrySet()) negotiated.put(e.getKey(),new net.neoforged.neoforge.network.registration.NetworkChannel(e.getKey(),e.getValue().version()));
+        net.neoforged.neoforge.network.registration.ChannelAttributes.setPayloadSetup(connection,new net.neoforged.neoforge.network.registration.NetworkPayloadSetup(Map.of(net.minecraft.network.ConnectionProtocol.PLAY,negotiated)));
+        var type=net.neoforged.neoforge.network.connection.ConnectionType.NEOFORGE;
+        net.neoforged.neoforge.network.registration.ChannelAttributes.setConnectionType(connection,type);
+        connection.setupOutboundProtocol(net.minecraft.network.protocol.game.GameProtocols.CLIENTBOUND_TEMPLATE.bind(net.minecraft.network.RegistryFriendlyByteBuf.decorator(server.registryAccess(),type)));
+        server.getPlayerList().placeNewPlayer(connection,p,new net.minecraft.server.network.CommonListenerCookie(profile,0,info,false,type));return p;
     }
     @GameTest(template="empty",timeoutTicks=300)
     public static void ownerBuild(GameTestHelper h) throws Exception {
@@ -72,7 +89,7 @@ public class RealtyServerGameTest {
         var p=peer(h,"EcoBuilder");var peer=peer(h,"EcoReader");var server=p.server;var level=h.getLevel();var owner=p.getUUID();
         var home=h.absolutePos(new BlockPos(1,1,1));var target=h.absolutePos(new BlockPos(5,1,4));p.setPos(home.getX()+1.5,home.getY(),home.getZ()+.5);
         peer.setPos(home.getX()+2,home.getY(),home.getZ()+.5);
-        var laptop=net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(new net.minecraft.resources.ResourceLocation("crypto_economy:laptop"));
+        var laptop=net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(net.minecraft.resources.ResourceLocation.parse("crypto_economy:laptop"));
         var open=(net.minecraft.world.level.block.state.properties.BooleanProperty)laptop.getStateDefinition().getProperty("open");
         level.setBlockAndUpdate(home,laptop.defaultBlockState().setValue(open,true));
         com.sss.cryptoeconomy.RealtyFixtureLaptop.open(p,home);

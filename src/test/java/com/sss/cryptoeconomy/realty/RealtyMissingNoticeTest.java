@@ -10,6 +10,7 @@ import net.minecraft.world.item.Items;
 
 public final class RealtyMissingNoticeTest {
     public static void main(String[] args) throws Exception {
+        PortRealtyBootstrap.prepare();
         SharedConstants.tryDetectVersion();
         var f=Bootstrap.class.getDeclaredField("isBootstrapped");f.setAccessible(true);f.setBoolean(null,true);
         BuiltInRegistries.bootStrap();

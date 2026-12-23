@@ -23,6 +23,7 @@ public final class ShopLearnCommandTest {
         var bootstrapped=Bootstrap.class.getDeclaredField("isBootstrapped");
         bootstrapped.setAccessible(true);
         bootstrapped.setBoolean(null,true);
+        PortVanillaFixtures.prepareOfflineLoader();
         BuiltInRegistries.bootStrap();
         var build=CommandBuildContext.simple(RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY),FeatureFlags.DEFAULT_FLAGS);
         var method=CryptoEconomyCommands.class.getDeclaredMethod("shopTree",CommandBuildContext.class);

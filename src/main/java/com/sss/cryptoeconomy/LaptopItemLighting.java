@@ -15,15 +15,15 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.ModelEvent;
-import net.minecraftforge.client.model.BakedModelWrapper;
-import net.minecraftforge.client.model.data.ModelData;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.ModelEvent;
+import net.neoforged.neoforge.client.model.BakedModelWrapper;
+import net.neoforged.neoforge.client.model.data.ModelData;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 /** Reuses the baked laptop keycaps, adding an animated light layer only to RGB items. */
-@Mod.EventBusSubscriber(modid=CryptoEconomy.ID,bus=Mod.EventBusSubscriber.Bus.MOD,value=Dist.CLIENT)
+@EventBusSubscriber(modid=CryptoEconomy.ID,bus=EventBusSubscriber.Bus.MOD,value=Dist.CLIENT)
 public final class LaptopItemLighting extends BakedModelWrapper<BakedModel> {
     private static final int FIRST_LIGHT_TINT=1000, HUE_STEPS=360;
     private static final long CYCLE_MILLIS=8000L;

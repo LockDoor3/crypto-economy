@@ -13,7 +13,6 @@ import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.network.NetworkHooks;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -57,31 +56,45 @@ class Rack extends Block implements EntityBlock {
                 r.ownerName=r.name=player.getGameProfile().getName();
                 r.changed();
             }
-            var saved=BlockItem.getBlockEntityData(stack);
+            var saved=MiningStackData.blockEntity(stack);
             r.bindIdentity(entity instanceof ServerPlayer&&saved!=null&&saved.hasUUID("Serial")
                     &&saved.getUUID("Serial").equals(r.serial));
         }
+    }
+    private static final java.util.Set<String> DROP_FIELDS=java.util.Set.of("Owner","OwnerName","To","Name","Items","Energy","Serial","Seq","Work","Paused","Remainders","Ticks","Coin","Mode","On","Public","UpgradeInput","UpgradeOutput","Install");
+    @Override protected List<ItemStack> getDrops(BlockState state,net.minecraft.world.level.storage.loot.LootParams.Builder params){
+        var drops=super.getDrops(state,params);
+        if(params.getOptionalParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.BLOCK_ENTITY) instanceof Rig rig){
+            // Old copy_nbt loot functions populated BlockEntityTag. In 1.21 the same whitelist
+            // belongs in BLOCK_ENTITY_DATA, not the unrelated CUSTOM_DATA component.
+            var saved=rig.saveCustomOnly(params.getLevel().registryAccess());
+            var payload=new CompoundTag();
+            for(String key:DROP_FIELDS)if(saved.contains(key))payload.put(key,saved.get(key).copy());
+            for(var stack:drops)if(stack.is(asItem()))BlockItem.setBlockEntityData(stack,rig.getType(),payload.copy());
+        }
+        return drops;
     }
     @Override public void onRemove(BlockState state,Level level,BlockPos pos,BlockState next,boolean moving){
         if(!level.isClientSide&&!state.is(next.getBlock())&&level.getBlockEntity(pos) instanceof Rig rig)
             rig.releaseIdentity();
         super.onRemove(state,level,pos,next,moving);
     }
-    public InteractionResult use(BlockState s,Level l,BlockPos p,Player player,InteractionHand hand,BlockHitResult hit){
+    public InteractionResult useWithoutItem(BlockState s,Level l,BlockPos p,Player player,BlockHitResult hit){
         if(player instanceof ServerPlayer sp&&l.getBlockEntity(p) instanceof Rig r){
-            if(r.canAccess(sp))NetworkHooks.openScreen(sp,r,p);
+            if(r.canAccess(sp))sp.openMenu(r,p);
             else sp.displayClientMessage(Mining.tr("denied"),true);
         }
         return InteractionResult.sidedSuccess(l.isClientSide);
     }
-    @Override public void appendHoverText(ItemStack s,BlockGetter world,List<Component> out,TooltipFlag f){
+    @Override public void appendHoverText(ItemStack s,Item.TooltipContext context,List<Component> out,TooltipFlag f){
+        Level world=context.level();
         boolean tall=s.is(Mining.SERVER_RACK.get().asItem());
         if(asic){
             out.add(Mining.tr("hardware_asic").copy().withStyle(ChatFormatting.GRAY));
             if(Rules.configLoaded()){
                 int mh=Rules.asicHash();
                 out.add(Component.literal(mh+" MH/s   "+Rules.ASIC_FE+" FE/t"));
-                if(world instanceof Level level&&level.isClientSide)Client.details(out,mh);
+                if(world!=null&&world.isClientSide)Client.details(out,mh);
             }
         }else if(tall){
             out.add(Mining.tr("hardware_modules",6).copy().withStyle(ChatFormatting.AQUA));
@@ -98,7 +111,7 @@ class Rack extends Block implements EntityBlock {
                 out.add(row.withStyle(ChatFormatting.GRAY));
             }
         }
-        var t=BlockItem.getBlockEntityData(s);
+        var t=MiningStackData.blockEntity(s);
         if(t==null)return;
         String owner=t.getString("OwnerName");
         if(!owner.isEmpty()){
@@ -114,19 +127,19 @@ class Rack extends Block implements EntityBlock {
             .withStyle(ChatFormatting.GREEN));
         String recipient=t.getString("Name");
         if(!recipient.isEmpty())out.add(Mining.tr("recipient",coloredName(recipient)).copy().withStyle(ChatFormatting.GRAY));
-        if(!asic)appendInstalledParts(t,out,tall);
+        if(!asic&&context.registries()!=null)appendInstalledParts(t,out,tall,context.registries());
     }
     private static MutableComponent coloredName(String name){
         return Component.literal(name).withStyle(ChatFormatting.GREEN);
     }
-    private static void appendInstalledParts(CompoundTag t,List<Component> out,boolean tall){
+    private static void appendInstalledParts(CompoundTag t,List<Component> out,boolean tall,HolderLookup.Provider lookup){
         int cards=0;
         var models=new LinkedHashMap<Gpu,Integer>();
         var upgrades=new ArrayList<ItemStack>();
         for(var entry:t.getCompound("Items").getList("Items",Tag.TAG_COMPOUND)){
             var itemTag=(CompoundTag)entry;
             int slot=itemTag.getInt("Slot");
-            ItemStack item=ItemStack.of(itemTag);
+            ItemStack item=MiningStackData.parse(lookup,itemTag);
             if(slot>=0&&slot<6&&item.getItem() instanceof Gpu gpu){
                 cards++;
                 models.merge(gpu,1,Integer::sum);

@@ -7,9 +7,9 @@ import com.mojang.logging.LogUtils;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.Objects;
-import net.minecraftforge.common.ForgeConfigSpec;
-import net.minecraftforge.fml.config.ModConfig;
-import net.minecraftforge.fml.event.config.ModConfigEvent;
+import net.neoforged.neoforge.common.ModConfigSpec;
+import net.neoforged.fml.config.ModConfig;
+import net.neoforged.fml.event.config.ModConfigEvent;
 import org.slf4j.Logger;
 
 final class LegacyMigration {
@@ -38,11 +38,11 @@ final class LegacyMigration {
     }
 
     @SuppressWarnings("unchecked")
-    private static <T> void importValue(ForgeConfigSpec spec, Config source, ForgeConfigSpec.ConfigValue<T> value) {
+    private static <T> void importValue(ModConfigSpec spec, Config source, ModConfigSpec.ConfigValue<T> value) {
         if (!Objects.equals(value.get(), value.getDefault())) return;
         Object candidate = source.get(value.getPath());
         if (candidate == null) return;
-        ForgeConfigSpec.ValueSpec definition = spec.getSpec().get(value.getPath());
+        ModConfigSpec.ValueSpec definition = spec.getSpec().get(value.getPath());
         if (!definition.test(candidate)) return;
         if (value.getDefault() instanceof Long && candidate instanceof Number number) {
             candidate = number.longValue();

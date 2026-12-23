@@ -25,15 +25,15 @@ public final class Profile extends Screen {
     }
     public void onClose(){minecraft.setScreen(parent);}
     public boolean isPauseScreen(){return false;}
-    public boolean mouseScrolled(double x,double y,double delta){
+    public boolean mouseScrolled(double x,double y,double horizontal,double delta){
         int size=data.getList("History",10).size();
         offset=Math.max(0,Math.min(size-9,offset-(int)Math.signum(delta)));return true;
     }
     public void render(GuiGraphics g,int mx,int my,float pt){
-        renderBackground(g);
+        renderBackground(g,mx,my,pt);
         int x=width/2-154,y=height/2-99;
         g.fill(x,y,x+308,y+198,0xff101124);g.fill(x,y,x+308,y+2,0xffa46aff);
-        g.drawString(font,"‹  "+title.getString(),x+10,y+10,0xffe7f2ff);
+        g.drawString(font,"вЂ№  "+title.getString(),x+10,y+10,0xffe7f2ff);
         g.drawString(font,tr("stats"),x+10,y+32,0xff9fb6ce);
         g.drawString(font,tr("history"),x+142,y+32,0xff9fb6ce);
         var list=data.getList("History",10);

@@ -77,7 +77,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         return amount == null ? "-" : CompactAmounts.moneyFull(amount) + " USDT";
     }
 
-    private static final ResourceLocation LOGO = new ResourceLocation(CryptoExchange.RESOURCE_ID, "textures/gui/logo.png");
+    private static final ResourceLocation LOGO = ResourceLocation.fromNamespaceAndPath(CryptoExchange.RESOURCE_ID, "textures/gui/logo.png");
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault());
     private static final DateTimeFormatter HISTORY_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
     private static final String[] HISTORY_HEADERS = {"history_date", "history_type", "history_action", "history_currency", "history_amount"};
@@ -2365,10 +2365,16 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         return value != null && value.signum() > 0;
     }
 
+    // The background is composed explicitly before the frame. Screen.render renders it again
+    // in 1.21.1 unless overridden, which would blur already-painted menu content.
+    @Override public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partial) {}
+
     @Override
     @SuppressWarnings("deprecation")
     public void render(GuiGraphics graphics, int mx, int my, float partial) {
         if (window == null) return;
+        graphics.flush();
+        renderBlurredBackground(partial);
         EconomyStyle.worldBackdrop(graphics, width, height, 1F);
         graphics.drawManaged(() -> drawFrame(graphics, closing ? -1 : mx, closing ? -1 : my, partial));
     }
@@ -3758,7 +3764,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         if (sold == null || sold.id() == null) return net.minecraft.world.item.ItemStack.EMPTY;
         var id = net.minecraft.resources.ResourceLocation.tryParse(sold.id());
         if (id == null) return net.minecraft.world.item.ItemStack.EMPTY;
-        var item = net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(id);
+        var item = net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(id).orElse(null);
         return item == null || item == net.minecraft.world.item.Items.AIR
                 ? net.minecraft.world.item.ItemStack.EMPTY : new net.minecraft.world.item.ItemStack(item);
     }
@@ -4638,7 +4644,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         }
     }
 
-    @Override public boolean mouseScrolled(double x, double y, double delta) {
+    @Override public boolean mouseScrolled(double x, double y, double horizontalDelta, double delta) {
         if (closing || axisDrag != null) return true;
         if (welcome || dialog != null) {
             if (currencyPicker) bar(ListPane.CURRENCIES).wheel(x, y, delta);
@@ -4677,7 +4683,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
             bodyScroll = Math.max(0, Math.min(Math.max(0, max - 1), bodyScroll + (delta < 0 ? 1 : -1)));
             return true;
         }
-        return super.mouseScrolled(x, y, delta);
+        return super.mouseScrolled(x, y, horizontalDelta, delta);
     }
 
     @Override public boolean mouseDragged(double x, double y, int button, double dx, double dy) {

@@ -7,14 +7,14 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RenderHighlightEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.RenderHighlightEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 /** Keep the real inclined lid's silhouette separate from the axis-aligned mouse-picking shape. */
-@Mod.EventBusSubscriber(modid=CryptoEconomy.ID,bus=Mod.EventBusSubscriber.Bus.FORGE,value=Dist.CLIENT)
+@EventBusSubscriber(modid=CryptoEconomy.ID,bus=EventBusSubscriber.Bus.GAME,value=Dist.CLIENT)
 public final class LaptopOutline {
     private static final double PIXEL=1.0/16.0;
     private static final double PAD=.006; // Model pixels; keep the line just outside the rendered face.
@@ -116,8 +116,8 @@ public final class LaptopOutline {
     }
 
     private static void lineVertex(VertexConsumer consumer,PoseStack.Pose pose,Vec3 point,Vec3 normal){
-        consumer.vertex(pose.pose(),(float)point.x,(float)point.y,(float)point.z)
-                .color(0,0,0,102)
-                .normal(pose.normal(),(float)normal.x,(float)normal.y,(float)normal.z).endVertex();
+        consumer.addVertex(pose.pose(),(float)point.x,(float)point.y,(float)point.z)
+                .setColor(0,0,0,102)
+                .setNormal(pose,(float)normal.x,(float)normal.y,(float)normal.z);
     }
 }

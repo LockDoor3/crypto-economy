@@ -15,6 +15,7 @@ import net.minecraft.world.level.block.Blocks;
 
 public final class RealtyBlockMaterialTest {
     public static void main(String[] args) throws Exception {
+        PortRealtyBootstrap.prepare();
         SharedConstants.tryDetectVersion();
         var boot=Bootstrap.class.getDeclaredField("isBootstrapped");boot.setAccessible(true);boot.setBoolean(null,true);
         BuiltInRegistries.bootStrap();

@@ -10,10 +10,10 @@ public final class ShopMaterialUnlockSummaryTest {
         var forge = new CompoundTag();
         ShopResearch.grantIds(forge, List.of("minecraft:stone", "project_mining:asic_rock"));
         var ids = new ArrayList<ResourceLocation>();
-        ids.add(new ResourceLocation("minecraft:stone"));
-        ids.add(new ResourceLocation("crypto_economy:asic_rock"));
-        for (int i=9; i>=0; i--) ids.add(new ResourceLocation("test:material_" + i));
-        ids.add(new ResourceLocation("test:material_0"));
+        ids.add(ResourceLocation.parse("minecraft:stone"));
+        ids.add(ResourceLocation.parse("crypto_economy:asic_rock"));
+        for (int i=9; i>=0; i--) ids.add(ResourceLocation.parse("test:material_" + i));
+        ids.add(ResourceLocation.parse("test:material_0"));
         var untouched = forge.copy();
         var missing = ShopResearch.missingMaterialIds(forge, ids);
         if (missing.count()!=10 || missing.sample().size()!=8

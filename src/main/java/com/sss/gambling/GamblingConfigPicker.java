@@ -129,14 +129,14 @@ final class GamblingConfigPicker extends Screen {
     @Override public void tick() { updateServerButton(); }
 
     @Override public void render(GuiGraphics g, int x, int y, float partial) {
-        renderBackground(g);
+        renderBackground(g, x, y, partial);
         centerHeading(g, font, title, 8, width - 16, 10, 0xffffff);
         for (int i = 0; i < cards.length; i++) {
             Card card = cards[i];
             boolean client = i == CLIENT;
             Component heading = label(client ? "client_configurations" : "server_configurations");
             Component name = label(client ? "client_configuration" : "server_configuration");
-            String filename = client ? UnifiedConfig.CLIENT_FILE : UnifiedConfig.SERVER_FILE;
+            String filename = java.nio.file.Path.of(client ? UnifiedConfig.CLIENT_FILE : UnifiedConfig.SERVER_FILE).getFileName().toString();
             centerHeading(g, font, heading, card.x(), card.w(), card.y() - 11, SECTION);
             g.fill(card.x(), card.y(), card.right(), card.y() + card.h(), EDGE);
             if (card.w() > 2 && card.h() > 2) g.fill(card.x() + 1, card.y() + 1, card.right() - 1,
@@ -153,7 +153,8 @@ final class GamblingConfigPicker extends Screen {
             }
         }
         if (problem != null) g.drawCenteredString(font, clipped(problem, width - 16), width / 2, height - 38, 0xffffb1a9);
-        super.render(g, x, y, partial);
+        // Screen.render would render/blur the background a second time in 1.21.1.
+        for (var widget : renderables) widget.render(g, x, y, partial);
     }
 
     private String clipped(Component text, int space) {
@@ -310,8 +311,8 @@ final class GamblingConfigPicker extends Screen {
                     .bounds(actionX(),rowY(row),actionWidth(),20).build());
         }
 
-        @Override public boolean mouseScrolled(double x,double y,double amount){
-            if(amount==0||y<TOP||y>=bottom()||maxScroll()==0)return super.mouseScrolled(x,y,amount);
+        @Override public boolean mouseScrolled(double x, double y, double horizontalAmount, double amount){
+            if(amount==0||y<TOP||y>=bottom()||maxScroll()==0)return super.mouseScrolled(x, y, horizontalAmount, amount);
             int step=Math.max(1,Math.min(ROW,bottom()-TOP-19));
             int next=Mth.clamp(scroll-(int)Math.signum(amount)*step,0,maxScroll());
             if(next!=scroll){scroll=next;rebuild();}
@@ -319,7 +320,7 @@ final class GamblingConfigPicker extends Screen {
         }
 
         @Override public void render(GuiGraphics g,int x,int y,float partial){
-            renderBackground(g);
+            renderBackground(g, x, y, partial);
             centerHeading(g,font,title,8,width-16,10,0xffffff);
             var subtitle=label("client_hint");
             g.drawCenteredString(font,font.plainSubstrByWidth(subtitle.getString(),width-16),width/2,24,0xcacaca);
@@ -335,7 +336,8 @@ final class GamblingConfigPicker extends Screen {
                 g.fill(left+room-4,TOP,left+room,bottom(),0xff404040);
                 g.fill(left+room-4,TOP+offset,left+room,TOP+offset+thumb,0xffaaaaaa);
             }
-            super.render(g,x,y,partial);
+            // Screen.render would render/blur the background a second time in 1.21.1.
+        for (var widget : renderables) widget.render(g, x, y, partial);
         }
 
         @Override public void onClose(){minecraft.setScreen(parent);}

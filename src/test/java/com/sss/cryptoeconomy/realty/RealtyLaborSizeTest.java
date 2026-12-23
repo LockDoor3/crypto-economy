@@ -23,6 +23,7 @@ import net.minecraft.world.level.block.state.BlockState;
 
 public final class RealtyLaborSizeTest {
     public static void main(String[] args) throws Exception {
+        PortRealtyBootstrap.prepare();
         SharedConstants.tryDetectVersion();
         var bootstrapped = Bootstrap.class.getDeclaredField("isBootstrapped");
         bootstrapped.setAccessible(true);
@@ -63,7 +64,7 @@ public final class RealtyLaborSizeTest {
             check(RealtyLabor.speedForFrozenRate(old,false)==2 && RealtyLabor.speedForFrozenRate(old,true)==50,
                     "legacy order retains its old pace and never compares its remaining size");
         }
-        check(!RealtyBuild.exceedsOperationLimit(2_500_000) && RealtyBuild.exceedsOperationLimit(2_500_001),
+        check(!RealtyBuild.exceedsOperationLimit(5_000_000) && RealtyBuild.exceedsOperationLimit(5_000_001),
                 "operation limit is inclusive and separate from imported slots");
         check(RealtyBuild.MAX_SCAN_CELLS >= RealtyBuild.MAX_BLOCKS, "scan can cover the full operation budget");
         check(RealtyBuild.previewRefreshTicks(806, false, false) == 30
@@ -75,12 +76,12 @@ public final class RealtyLaborSizeTest {
 
     private static void checkImport(Path file) throws Exception {
         try {
-            NbtIo.writeCompressed(schematic(99_999), file.toFile());
+            NbtIo.writeCompressed(schematic(99_999), file);
             var below = LitematicReader.read(file);
             check(below.cells().size()==99_999 && below.airPositions().size()==2001
                     && RealtyLabor.forOriginalBlocks(below.cells().size()).normal()==100,
                     "air and misleading metadata cannot raise the tariff");
-            NbtIo.writeCompressed(schematic(100_000), file.toFile());
+            NbtIo.writeCompressed(schematic(100_000), file);
             var original = LitematicReader.read(file);
             check(original.cells().size()==100_000 && original.airPositions().size()==2000,
                     "production importer selects tariff from actual block grid");
@@ -105,26 +106,26 @@ public final class RealtyLaborSizeTest {
 
             var badVolume=schematic(1);
             badVolume.getCompound("Regions").getCompound("test").put("Size", point(251,200,200));
-            NbtIo.writeCompressed(badVolume,file.toFile());
+            NbtIo.writeCompressed(badVolume,file);
             limited(file, LitematicReader.Limit.CELLS);
             var axis=schematic(1);
             axis.getCompound("Regions").getCompound("test").put("Position",point(2049,0,0));
-            NbtIo.writeCompressed(axis,file.toFile());
+            NbtIo.writeCompressed(axis,file);
             limited(file, LitematicReader.Limit.AXIS);
             var manyRegions=schematic(1);
             for(int i=0;i<256;i++) manyRegions.getCompound("Regions").put("extra"+i,new CompoundTag());
-            NbtIo.writeCompressed(manyRegions,file.toFile());
+            NbtIo.writeCompressed(manyRegions,file);
             limited(file,LitematicReader.Limit.REGIONS);
             var palette=schematic(1);
             var oversized=new ListTag();
             var state=new CompoundTag(); state.putString("Name","minecraft:stone");
             for(int i=0;i<=65_536;i++) oversized.add(state);
             palette.getCompound("Regions").getCompound("test").put("BlockStatePalette",oversized);
-            NbtIo.writeCompressed(palette,file.toFile());
+            NbtIo.writeCompressed(palette,file);
             limited(file,LitematicReader.Limit.PALETTE);
             var largeNBT=schematic(1);
             largeNBT.putByteArray("SupplementalData",new byte[Math.toIntExact(RealtyLimits.DEFAULT.decodedBytes()+1)]);
-            NbtIo.writeCompressed(largeNBT,file.toFile());
+            NbtIo.writeCompressed(largeNBT,file);
             limited(file,LitematicReader.Limit.NBT);
             try(var sparse=new RandomAccessFile(file.toFile(),"rw")) {
                 sparse.setLength(RealtyLimits.DEFAULT.compressedBytes()+1);

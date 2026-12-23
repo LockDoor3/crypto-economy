@@ -266,9 +266,9 @@ public final class GamblingRulesTest {
             var token = java.util.UUID.randomUUID();
             var randomRequest = new GamblingNetwork.Request(GamblingNetwork.MINE_RANDOM, 7, token, 0, 0, 0, id);
             var manual = new GamblingNetwork.Request(GamblingNetwork.MINE_REVEAL, 7, token, 0, 0, 24);
-            randomRequest.write(buffer);
-            manual.write(buffer);
-            check(randomRequest.equals(GamblingNetwork.Request.read(buffer)) && manual.equals(GamblingNetwork.Request.read(buffer))
+            GamblingNetwork.Request.CODEC.encode(buffer, randomRequest);
+            GamblingNetwork.Request.CODEC.encode(buffer, manual);
+            check(randomRequest.equals(GamblingNetwork.Request.CODEC.decode(buffer)) && manual.equals(GamblingNetwork.Request.CODEC.decode(buffer))
                     && !buffer.isReadable(), "Random and manual requests retain their distinct payloads");
         } finally { buffer.release(); }
         System.out.println("Verified uniform Mines selection, active paid round guards and the random request codec");
@@ -309,8 +309,8 @@ public final class GamblingRulesTest {
                 java.util.Collections.nCopies(GamblingNetwork.PLINKO + 1, total), caseStats, false, new net.minecraft.nbt.CompoundTag(), lotteryPacket);
         var buffer = new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
         try {
-            state.write(buffer);
-            check(state.equals(GamblingNetwork.State.read(buffer)) && !buffer.isReadable(),
+            GamblingNetwork.State.CODEC.encode(buffer, state);
+            check(state.equals(GamblingNetwork.State.CODEC.decode(buffer)) && !buffer.isReadable(),
                     "Exact cent amounts, Mines payouts and masked Lottery snapshots survive the packet codec");
         } finally {
             buffer.release();

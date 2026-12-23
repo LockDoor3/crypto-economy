@@ -1,6 +1,6 @@
 package com.sss.mining;
 
-import net.minecraftforge.client.model.data.ModelProperty;
+import net.neoforged.neoforge.client.model.data.ModelProperty;
 
 final class RackModelData {
     static final ModelProperty<Integer> CARDS = new ModelProperty<>();

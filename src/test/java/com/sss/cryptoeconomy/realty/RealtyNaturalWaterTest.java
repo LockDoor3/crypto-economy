@@ -20,6 +20,7 @@ public final class RealtyNaturalWaterTest {
     private static Field f(Class<?> c,String s)throws Exception{var v=c.getDeclaredField(s);v.setAccessible(true);return v;}
     private static Method m(Class<?> c,String s,Class<?>... t)throws Exception{var v=c.getDeclaredMethod(s,t);v.setAccessible(true);return v;}
     public static void main(String[] args)throws Exception{
+        PortRealtyBootstrap.prepare();
         SharedConstants.tryDetectVersion();var boot=Bootstrap.class.getDeclaredField("isBootstrapped");boot.setAccessible(true);boot.setBoolean(null,true);BuiltInRegistries.bootStrap();
         var dir=Files.createTempDirectory("realty-water-");
         try {
@@ -76,7 +77,7 @@ public final class RealtyNaturalWaterTest {
         check(!(boolean)match.invoke(j,w4,false,NONE),"flow does not substitute for a source");
         check((boolean)match.invoke(j,source,false,NONE),"exact source qualifies without generating another");
         var writer=read.newInstance(file);write.invoke(writer,j);
-        var tag=NbtIo.readCompressed(file.toFile());check(tag.getInt("version")==15 && BitSet.valueOf(tag.getLongArray("satisfiedWater")).equals(BitSet.valueOf(new long[]{5L})) && !tag.contains("skippedStock"),"distinct water checkpoint");
+        var tag=NbtIo.readCompressed(file, net.minecraft.nbt.NbtAccounter.create(256L*1024*1024));check(tag.getInt("version")==15 && BitSet.valueOf(tag.getLongArray("satisfiedWater")).equals(BitSet.valueOf(new long[]{5L})) && !tag.contains("skippedStock"),"distinct water checkpoint");
         j=saved.get(read.newInstance(file));check(j!=null,"reload before next work");
         var partial=(RealtyBuild.Order)order.invoke(j,"cancelled");
         check(partial.placed()==1 && partial.spent()==107 && partial.refund()==total-107 && f(job,"verifiedFeeStep").getInt(j)==1,"one actual bill survives reload");
@@ -101,16 +102,16 @@ public final class RealtyNaturalWaterTest {
             check(f(job,"verifiedFeeStep").getInt(j)==1 && !(boolean)match.invoke(j,source,false,NONE),"no replay at end");
             write.invoke(disk,j);
         }
-        var clean=NbtIo.readCompressed(file.toFile());check(clean.getInt("version")==16 && clean.getInt("flowBase")==15,"v15 remains intact under v16");
+        var clean=NbtIo.readCompressed(file, net.minecraft.nbt.NbtAccounter.create(256L*1024*1024));check(clean.getInt("version")==16 && clean.getInt("flowBase")==15,"v15 remains intact under v16");
         var wrong=clean.copy();
-        wrong.putLongArray("satisfiedFlow",new long[]{32L});NbtIo.writeCompressed(wrong,file.toFile());
+        wrong.putLongArray("satisfiedFlow",new long[]{32L});NbtIo.writeCompressed(wrong,file);
         check(saved.get(read.newInstance(file))==null,"cannot reinterpret paid lava source as unbilled flow");
         wrong=clean.copy();
-        wrong.putLongArray("satisfiedWater",new long[]{33L});NbtIo.writeCompressed(wrong,file.toFile());
+        wrong.putLongArray("satisfiedWater",new long[]{33L});NbtIo.writeCompressed(wrong,file);
         check(saved.get(read.newInstance(file))==null,"cannot forge lava as free water");
-        wrong=clean.copy();wrong.putInt("feePlacementProof",0);NbtIo.writeCompressed(wrong,file.toFile());
+        wrong=clean.copy();wrong.putInt("feePlacementProof",0);NbtIo.writeCompressed(wrong,file);
         check(saved.get(read.newInstance(file))==null,"cannot use a free step as fee proof");
-        wrong=clean.copy();wrong.putInt("version",wrong.getInt("flowBase"));NbtIo.writeCompressed(wrong,file.toFile());
+        wrong=clean.copy();wrong.putInt("version",wrong.getInt("flowBase"));NbtIo.writeCompressed(wrong,file);
         check(saved.get(read.newInstance(file))==null,"unversioned flow footprint rejected");
     }
 }

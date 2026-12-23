@@ -21,6 +21,7 @@ import net.minecraft.world.level.block.state.BlockState;
 public final class RealtyFeeCheckpointTest {
     private static final long FEE = RealtyWallet.ORDER_FEE_CENTS;
     public static void main(String[] args) throws Exception {
+        PortRealtyBootstrap.prepare();
         SharedConstants.tryDetectVersion();
         var bootstrapped = Bootstrap.class.getDeclaredField("isBootstrapped");
         bootstrapped.setAccessible(true);
@@ -44,8 +45,8 @@ public final class RealtyFeeCheckpointTest {
             codec.advance.invoke(legacy);
             codec.write(file,legacy);
             // Legacy v4 had only origin; absence of the extra radius tag is supported with its legacy hard default.
-            var oldTag=NbtIo.readCompressed(file.toFile()); oldTag.remove("offerRadius");
-            NbtIo.writeCompressed(oldTag,file.toFile());
+            var oldTag=NbtIo.readCompressed(file, net.minecraft.nbt.NbtAccounter.create(256L*1024*1024)); oldTag.remove("offerRadius");
+            NbtIo.writeCompressed(oldTag,file);
             check(oldTag.getInt("version")==4,"legacy manifest fixture");
             var recovered=codec.read(file);
             var old=codec.order(recovered,"cancelled");
@@ -144,7 +145,7 @@ public final class RealtyFeeCheckpointTest {
                     new RealtyPlacementRange(pos,16),FEE,true,speed);
             pause.set(job,true);
             codec.write(file,job);
-            var tag = NbtIo.readCompressed(file.toFile());
+            var tag = NbtIo.readCompressed(file, net.minecraft.nbt.NbtAccounter.create(256L*1024*1024));
             check(tag.getInt("version")==9 && tag.getString("placementSpeed").equals(speed.name()), "stored speed id");
             var loaded = codec.read(file);
             funded.set(loaded,true);

@@ -1,83 +1,33 @@
-buildscript {
-    repositories { maven { url = 'https://maven.minecraftforge.net' }; mavenCentral(); gradlePluginPortal() }
-    dependencies { classpath 'net.minecraftforge.gradle:ForgeGradle:6.0.54' }
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.149'
 }
-
-
-apply plugin: 'net.minecraftforge.gradle'
 group = 'com.sss.cryptoeconomy'
 version = '1.0.0'
-java.toolchain.languageVersion = JavaLanguageVersion.of(17)
-sourceSets.main.resources.srcDir 'src/generated/resources'
-// Forge loads some classes only on first interaction. A per-launch, untracked
-// snapshot remains readable even when ordinary Gradle tasks clean their outputs.
-def isolatedClientTask = gradle.startParameter.taskNames.any {
-    it.tokenize(':').last() in ['runClient', 'verifyEcoClientSnapshot']
-}
-def clientSnapshot = isolatedClientTask ? file("run/.eco-client-snapshots/${UUID.randomUUID()}") : null
-def snapshotSources
-if (isolatedClientTask) {
-    snapshotSources = sourceSets.create('ecoClientSnapshot') {
-        java.setSrcDirs([])
-        resources.setSrcDirs([])
-    }
-    snapshotSources.output.classesDirs.setFrom(file("${clientSnapshot}/classes"))
-    snapshotSources.output.resourcesDir = file("${clientSnapshot}/resources")
-    snapshotSources.runtimeClasspath = files(snapshotSources.output, sourceSets.main.runtimeClasspath - sourceSets.main.output)
-
-    def stage = tasks.register('stageEcoClientSnapshot') {
-        dependsOn('classes', 'createSrgToMcp')
-        doLast {
-            // Snapshot only the normal production classes and resources for client runs.
-            copy {
-                from sourceSets.main.output.classesDirs
-                into file("${clientSnapshot}/classes")
-                duplicatesStrategy = org.gradle.api.file.DuplicatesStrategy.FAIL
-            }
-            copy {
-                from sourceSets.main.output.resourcesDir
-                into file("${clientSnapshot}/resources")
-                duplicatesStrategy = org.gradle.api.file.DuplicatesStrategy.FAIL
-            }
-            copy { from layout.buildDirectory.file('createSrgToMcp/output.srg'); into clientSnapshot }
-            for (relative in ['classes/com/sss/cryptoeconomy/MiningPayoutMenu$Total.class',
-                    'classes/com/sss/gambling/GamblingScreen$SettingRow.class', 'resources/META-INF/mods.toml', 'output.srg']) {
-                if (!new File(clientSnapshot, relative).isFile()) throw new GradleException("Incomplete client snapshot: ${relative}")
-            }
-            logger.lifecycle("Eco client snapshot: ${clientSnapshot}")
-        }
-    }
-    tasks.configureEach { if (name == 'runClient') dependsOn(stage) }
-    tasks.register('verifyEcoClientSnapshot') { dependsOn(stage) }
-}
-minecraft {
-    mappings channel: 'official', version: '1.20.1'
+base { archivesName = 'crypto-economy' }
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+neoForge {
+    version = '21.1.148'
     runs {
-        client {
-            workingDirectory project.file('run')
-            args '--mixin.config', 'crypto_economy.mixins.json'
-            def quickWorld = project.findProperty('ecoWorld')
-            if (quickWorld) args '--quickPlaySingleplayer', quickWorld.toString()
-            // Production add-ons keep SRG targets in their embedded Mixin refmaps.
-            property 'mixin.env.remapRefMap', 'true'
-            property 'mixin.env.refMapRemappingFile', (clientSnapshot ? new File(clientSnapshot, 'output.srg') : layout.buildDirectory.file('createSrgToMcp/output.srg').get().asFile).absolutePath
-            mods { crypto_economy { source (snapshotSources ?: sourceSets.main) } }
-        }
-        server {
-            workingDirectory project.file('run-server')
-            args '--nogui', '--mixin.config', 'crypto_economy.mixins.json'
-            mods { crypto_economy { source sourceSets.main } }
-        }
+        client { client(); gameDirectory = project.file('run') }
+        server { server(); gameDirectory = project.file('run-server'); programArgument '--nogui' }
+        gameTestServer { type = 'gameTestServer'; gameDirectory = project.file('run-gametest'); systemProperty 'jdk.net.hosts.file', project.file('gradle/fixtures/realty-multiplayer/localhost.hosts').absolutePath; systemProperty 'http.proxyHost','127.0.0.1'; systemProperty 'http.proxyPort','9'; systemProperty 'https.proxyHost','127.0.0.1'; systemProperty 'https.proxyPort','9' }
+        configureEach { systemProperty 'neoforge.enabledGameTestNamespaces', 'crypto_economy' }
     }
+    mods { crypto_economy { sourceSet(sourceSets.main) } }
 }
-dependencies { minecraft 'net.minecraftforge:forge:1.20.1-47.4.28' }
-apply from: 'gradle/eco-dev-mods.gradle'
+sourceSets.main.resources.srcDir 'src/generated/resources'
 apply from: 'gradle/advanced-market-assets.gradle'
-tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
-// Include the project license and the reviewed component notices in the distributable JAR.
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.compilerArgs += ['-Xmaxerrs', '3000'] }
 jar {
-    manifest.attributes('MixinConfigs': 'crypto_economy.mixins.json')
     from('LICENSE') { into 'META-INF' }
     from('docs/upstream') { into 'META-INF/third-party/upstream' }
 }
-jar.finalizedBy('reobfJar')
+
+// Standalone executable regression tests use the same mapped Minecraft classpath.
+sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
+sourceSets.test.runtimeClasspath += sourceSets.main.runtimeClasspath
+
+tasks.register("writePortTestClasspath") {
+    doLast { file("build/port-test-classpath.txt").text = sourceSets.test.runtimeClasspath.asPath }
+}

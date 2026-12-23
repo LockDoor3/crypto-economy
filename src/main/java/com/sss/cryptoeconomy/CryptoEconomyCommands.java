@@ -15,11 +15,11 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
-import net.minecraftforge.event.RegisterCommandsEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.Mod;
 
-@Mod.EventBusSubscriber(modid = CryptoEconomy.ID)
+@net.neoforged.fml.common.EventBusSubscriber(modid = CryptoEconomy.ID)
 public final class CryptoEconomyCommands {
     public static final String CRYPTO_BRANCH = "crypto";
     public static final String CRYPTO_PATH = CryptoEconomy.ID + " " + CRYPTO_BRANCH + " ";
@@ -133,7 +133,7 @@ public final class CryptoEconomyCommands {
         }
         var player=source.getPlayerOrException();
         if(item==Items.AIR){source.sendFailure(Component.translatable(LANG+"setprice_no_item"));return 0;}
-        var id=item==null?null:net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(item);
+        var id=item==null?null:net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item);
         if(item!=null&&id==null)return 0;
         int removed=ShopResearch.revoke(player,id==null?null:id.toString());
         if(removed>0)ShopWire.invalidateShopSnapshot(player);
@@ -161,7 +161,7 @@ public final class CryptoEconomyCommands {
             source.sendFailure(Component.translatable(LANG+"setprice_invalid"));
             return 0;
         }
-        var id=net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(item);
+        var id=net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item);
         if(id==null)return 0;
         try{
             LaptopCatalog.setWorldUnitPrice(id,cents);
@@ -178,13 +178,13 @@ public final class CryptoEconomyCommands {
 
     private static int dumpMissingUsdt(CommandSourceStack source){
         var server=source.getServer();
-        var registry=net.minecraftforge.registries.ForgeRegistries.ITEMS;
+        var registry=net.minecraft.core.registries.BuiltInRegistries.ITEM;
         var priced=new java.util.HashSet<String>();
         for(var offer:LaptopCatalog.snapshot(server)){
             var id=registry.getKey(offer.stack().getItem());
             if(id!=null)priced.add(id.toString());
         }
-        var registered=registry.getKeys().stream().map(Object::toString).toList();
+        var registered=registry.keySet().stream().map(Object::toString).toList();
         var missing=MissingUsdtReport.missingIds(registered,priced);
         try{
             MissingUsdtReport.write(server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT),missing);

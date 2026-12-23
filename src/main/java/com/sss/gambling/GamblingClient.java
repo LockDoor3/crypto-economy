@@ -3,21 +3,20 @@ package com.sss.gambling;
 import com.sss.cryptoeconomy.CryptoEconomy;
 import com.sss.cryptoeconomy.LaptopGamblingMenu;
 import java.util.Locale;
-import net.minecraft.client.gui.screens.MenuScreens;
+import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.minecraft.client.gui.screens.inventory.MenuAccess;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 import net.minecraft.client.Minecraft;
 
-@Mod.EventBusSubscriber(modid = CryptoEconomy.ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
+@EventBusSubscriber(modid = CryptoEconomy.ID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
 public final class GamblingClient {
     private GamblingClient() {}
 
-    @SubscribeEvent public static void register(FMLClientSetupEvent event) {
-        event.enqueueWork(() -> MenuScreens.<LaptopGamblingMenu,AnchoredScreen>register(LaptopGamblingMenu.type(),
-                (menu, inventory, title) -> new AnchoredScreen(menu)));
+    @SubscribeEvent public static void register(RegisterMenuScreensEvent event) {
+        event.<LaptopGamblingMenu,AnchoredScreen>register(LaptopGamblingMenu.type(),
+                (menu, inventory, title) -> new AnchoredScreen(menu));
     }
 
     private static final class AnchoredScreen extends GamblingScreen implements MenuAccess<LaptopGamblingMenu> {

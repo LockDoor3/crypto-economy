@@ -45,7 +45,7 @@ final class RealtyOrderHistory {
         if (!Files.isRegularFile(file) || Files.size(file) > MAX_BYTES)
             throw new IOException("Realty history file is invalid");
         try (var input = new DataInputStream(new GZIPInputStream(Files.newInputStream(file)))) {
-            CompoundTag tag = NbtIo.read(input, new NbtAccounter(MAX_DECODED_BYTES));
+            CompoundTag tag = NbtIo.read(input, NbtAccounter.create(MAX_DECODED_BYTES));
             if (tag == null || tag.getInt("version") != 1 || !owner.equals(tag.getUUID("owner"))
                     || !tag.contains("orders", Tag.TAG_LIST)) throw new IOException("Invalid realty history header");
             ListTag items = tag.getList("orders", Tag.TAG_COMPOUND);
@@ -222,7 +222,7 @@ final class RealtyOrderHistory {
         Files.createDirectories(file.getParent());
         Path temporary = Files.createTempFile(file.getParent(), "order-history-", ".tmp");
         try {
-            NbtIo.writeCompressed(tag, temporary.toFile());
+            NbtIo.writeCompressed(tag, temporary);
             try (var channel = FileChannel.open(temporary, StandardOpenOption.WRITE)) { channel.force(true); }
             Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } finally { Files.deleteIfExists(temporary); }

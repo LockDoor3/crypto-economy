@@ -13,25 +13,25 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.ForgeRenderTypes;
-import net.minecraftforge.client.event.EntityRenderersEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.NeoForgeRenderTypes;
+import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 /** Client-only details: keyboard light, gold logo, and the laptop's screen progress strip. */
-@Mod.EventBusSubscriber(modid=CryptoEconomy.ID,bus=Mod.EventBusSubscriber.Bus.MOD,value=Dist.CLIENT)
+@EventBusSubscriber(modid=CryptoEconomy.ID,bus=EventBusSubscriber.Bus.MOD,value=Dist.CLIENT)
 public final class LaptopKeyboardLight implements BlockEntityRenderer<LaptopFinish> {
-    private static final ResourceLocation MASK=new ResourceLocation(CryptoEconomy.ID,"textures/entity/laptop_light.png");
+    private static final ResourceLocation MASK=ResourceLocation.fromNamespaceAndPath(CryptoEconomy.ID,"textures/entity/laptop_light.png");
     private static final RenderType EMISSIVE=RenderType.entityTranslucentEmissive(MASK);
     // Use the baked logo's exact silhouette on the open gold lid only.
-    private static final ResourceLocation LOGO_MASK=new ResourceLocation(
+    private static final ResourceLocation LOGO_MASK=ResourceLocation.fromNamespaceAndPath(
             CryptoEconomy.ID,"textures/block/laptop_brand_mark.png");
     // Vanilla "emissive" still applies diffuse normal lighting. The open rear face tilts
     // down, so use Forge's unlit entity shader with the full-bright lightmap for this face.
-    private static final RenderType OPEN_LOGO_UNLIT=ForgeRenderTypes.getUnlitTranslucent(LOGO_MASK);
-    private static final RenderType SCREEN_UNLIT=ForgeRenderTypes.getUnlitTranslucent(
-            new ResourceLocation(CryptoEconomy.ID,"textures/entity/laptop_screen_mask.png"));
+    private static final RenderType OPEN_LOGO_UNLIT=NeoForgeRenderTypes.getUnlitTranslucent(LOGO_MASK);
+    private static final RenderType SCREEN_UNLIT=NeoForgeRenderTypes.getUnlitTranslucent(
+            ResourceLocation.fromNamespaceAndPath(CryptoEconomy.ID,"textures/entity/laptop_screen_mask.png"));
     private static final java.util.Map<LaptopDisplayApp,RenderType> APP_DISPLAYS=appDisplays();
     private static final float UNIT=1f/16f;
     private static final float Y=.828f*UNIT; // Above the .81 deck and below the 1.015 keycaps.
@@ -58,7 +58,7 @@ public final class LaptopKeyboardLight implements BlockEntityRenderer<LaptopFini
     }
 
     private static RenderType appTexture(String namespace,String sprite){
-        return ForgeRenderTypes.getUnlitTranslucent(new ResourceLocation(namespace,"textures/gui/"+sprite+".png"));
+        return NeoForgeRenderTypes.getUnlitTranslucent(ResourceLocation.fromNamespaceAndPath(namespace,"textures/gui/"+sprite+".png"));
     }
 
     @SubscribeEvent public static void register(EntityRenderersEvent.RegisterRenderers event){
@@ -146,10 +146,10 @@ public final class LaptopKeyboardLight implements BlockEntityRenderer<LaptopFini
             boolean worldLeft=i==0||i==3, top=i<2;
             float x=LaptopDisplayGeometry.CENTER_X+(worldLeft?-halfX:halfX);
             float y=LaptopDisplayGeometry.CENTER_Y+(top?halfY:-halfY);
-            target.vertex(frame.pose(),x*UNIT,y*UNIT,z*UNIT)
-                    .color(rgb>>16&255,rgb>>8&255,rgb&255,255).uv(worldLeft?uMax:uMin,top?vMin:vMax)
-                    .overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT)
-                    .normal(frame.normal(),0,0,-1).endVertex();
+            target.addVertex(frame.pose(),x*UNIT,y*UNIT,z*UNIT)
+                    .setColor(rgb>>16&255,rgb>>8&255,rgb&255,255).setUv(worldLeft?uMax:uMin,top?vMin:vMax)
+                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT)
+                    .setNormal(frame,0,0,-1);
         }
     }
 
@@ -168,10 +168,10 @@ public final class LaptopKeyboardLight implements BlockEntityRenderer<LaptopFini
     private static void screenStrip(VertexConsumer target,PoseStack.Pose frame,float left,float right,int rgb,int a){
         for(int i=0;i<4;i++){
             float x=(i==0||i==3)?left:right,y=i<2?3.69f:3.38f;
-            target.vertex(frame.pose(),x*UNIT,y*UNIT,11.625f*UNIT)
-                    .color(rgb>>16&255,rgb>>8&255,rgb&255,a).uv(.5f,.5f)
-                    .overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT)
-                    .normal(frame.normal(),0,0,-1).endVertex();
+            target.addVertex(frame.pose(),x*UNIT,y*UNIT,11.625f*UNIT)
+                    .setColor(rgb>>16&255,rgb>>8&255,rgb&255,a).setUv(.5f,.5f)
+                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT)
+                    .setNormal(frame,0,0,-1);
         }
     }
 
@@ -245,10 +245,10 @@ public final class LaptopKeyboardLight implements BlockEntityRenderer<LaptopFini
         // highlight (255,244,213) at the peak. The closed-lid palette is unchanged.
         int green=open?Math.round(255-11*gold):Math.round(253-9*gold);
         int blue=open?Math.round(255-42*gold):Math.round(248-35*gold);
-        target.vertex(frame.pose(),x*UNIT,y*UNIT,z*UNIT)
-                .color(255,green,blue,255).uv(u,v)
-                .overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT)
-                .normal(frame.normal(),0,open?0:1,open?1:0).endVertex();
+        target.addVertex(frame.pose(),x*UNIT,y*UNIT,z*UNIT)
+                .setColor(255,green,blue,255).setUv(u,v)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT)
+                .setNormal(frame,0,open?0:1,open?1:0);
     }
 
     private static void strip(VertexConsumer target,PoseStack.Pose frame,LaptopKeyboardStrips.Key key,int rgb){
@@ -261,9 +261,9 @@ public final class LaptopKeyboardLight implements BlockEntityRenderer<LaptopFini
     }
     private static void point(VertexConsumer target,PoseStack.Pose frame,
                               float x,float z,int u,int v,int rgb,int alpha){
-        target.vertex(frame.pose(),x,Y,z)
-                .color((rgb>>>16)&255,(rgb>>>8)&255,rgb&255,alpha).uv(u,v)
-                .overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT)
-                .normal(frame.normal(),0,1,0).endVertex();
+        target.addVertex(frame.pose(),x,Y,z)
+                .setColor((rgb>>>16)&255,(rgb>>>8)&255,rgb&255,alpha).setUv(u,v)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT)
+                .setNormal(frame,0,1,0);
     }
 }

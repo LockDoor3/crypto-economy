@@ -27,6 +27,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeManager;
@@ -95,15 +96,26 @@ final class RecipePrices {
         return prices;
     }
 
+    /** NeoForge's shared tags use c:, but some compatibility datapacks still publish forge:. */
+    private static Set<Item> priceTagItems(ResourceLocation id){
+        var result=new HashSet<Item>();
+        BuiltInRegistries.ITEM.getTag(TagKey.create(Registries.ITEM,id)).ifPresent(tag->tag.forEach(h->result.add(h.value())));
+        if(id.getNamespace().equals("forge")||id.toString().equals("minecraft:music_discs")){
+            var common=ResourceLocation.fromNamespaceAndPath("c",id.getPath());
+            BuiltInRegistries.ITEM.getTag(TagKey.create(Registries.ITEM,common)).ifPresent(tag->tag.forEach(h->result.add(h.value())));
+        }
+        return result;
+    }
+
     private static Map<Item,BigInteger> solve(MinecraftServer server){
         Map<Item,Price> prices=new HashMap<>();
         SEEDS.forEach((key,value)->{
             if(!key.startsWith("#"))return;
             var id=ResourceLocation.tryParse(key.substring(1));
             if(id==null)return;
-            BuiltInRegistries.ITEM.getTag(TagKey.create(Registries.ITEM,id)).ifPresent(tag->tag.forEach(holder->
-                    prices.merge(holder.value(),new Price(Fraction.whole(value),Set.of()),
-                            (a,b)->a.value.compareTo(b.value)<=0?a:b)));
+            priceTagItems(id).forEach(item->
+                    prices.merge(item,new Price(Fraction.whole(value),Set.of()),
+                            (a,b)->a.value.compareTo(b.value)<=0?a:b));
         });
         SEEDS.forEach((key,value)->{
             if(key.startsWith("#"))return;
@@ -117,12 +129,11 @@ final class RecipePrices {
             if(!key.startsWith("#"))return;
             var id=ResourceLocation.tryParse(key.substring(1));
             if(id==null)return;
-            BuiltInRegistries.ITEM.getTag(TagKey.create(Registries.ITEM,id)).ifPresent(tag->tag.forEach(holder->{
-                Item item=holder.value();
+            priceTagItems(id).forEach(item->{
                 if(!"minecraft".equals(BuiltInRegistries.ITEM.getKey(item).getNamespace()))
                     importedTags.merge(item,new Price(Fraction.whole(value),Set.of()),
                             (a,b)->a.value.compareTo(b.value)<=0?a:b);
-            }));
+            });
         });
         REFERENCE.seeds().forEach((key,value)->{
             if(key.startsWith("#"))return;
@@ -135,7 +146,8 @@ final class RecipePrices {
         prices.keySet().removeIf(ShopPriceEligibility::unpricedItem);
         Set<Item> fixed=Set.copyOf(prices.keySet());
         var formulas=new ArrayList<Formula>();
-        server.getRecipeManager().getRecipes().stream().sorted(Comparator.comparing(recipe->recipe.getId().toString())).forEach(recipe->{
+        server.getRecipeManager().getRecipes().stream().sorted(Comparator.comparing(recipe->recipe.id().toString())).forEach(holder->{
+            var recipe=holder.value();
             try{
                 if(recipe.isSpecial()){
                     for(var coloring:ShulkerColorPriceRecipes.forRecipe(recipe)){
@@ -192,6 +204,11 @@ final class RecipePrices {
             if(known&&!choices.isEmpty())formulas.add(new Formula(result,rule.count(),List.copyOf(choices),0));
         }
         resolveFormulas(formulas,prices);
+        // Vanilla produces three plain rockets from one paper and one to three gunpowder.
+        // This special recipe has no ordinary static result; publish the base flight-1 valuation.
+        var paper=prices.get(Items.PAPER); var powder=prices.get(Items.GUNPOWDER);
+        if(paper!=null&&powder!=null&&!fixed.contains(Items.FIREWORK_ROCKET))
+            prices.put(Items.FIREWORK_ROCKET,new Price(paper.value().add(powder.value()).per(3),Set.of(Items.PAPER,Items.GUNPOWDER)));
         return cataloguePrices(prices);
     }
 
@@ -297,7 +314,7 @@ final class RecipePrices {
     static List<Ingredient> priceIngredients(Recipe<?> recipe){
         if(recipe.getClass()!=SmithingTransformRecipe.class)return recipe.getIngredients();
         var smithing=(SmithingTransformRecipe)recipe;
-        // SmithingTransformRecipe does not populate Recipe#getIngredients in 1.20.1.
+        // Resolve smithing ingredients independently of Recipe#getIngredients.
         // Match normal, untagged stacks through the recipe's three public slot predicates.
         var candidates=new ArrayList<ItemStack>();
         for(Item item:BuiltInRegistries.ITEM){
@@ -341,10 +358,11 @@ final class RecipePrices {
         if(input.getCount()!=1||!plainRecipeStack(input)||remaining==null||remaining.isEmpty()
                 ||remaining.getCount()>remaining.getMaxStackSize())return consumed;
         if(remaining.getItem()==item&&remaining.getCount()==1){
-            if(ItemStack.isSameItemSameTags(input,remaining))return new Choice(item,0,1,null,0,-1);
+            if(ItemStack.isSameItemSameComponents(input,remaining))return new Choice(item,0,1,null,0,-1);
             // Recognize only damage on a normal tool. An altered/ enchanted stack is not a priced tool remainder.
-            var tag=remaining.getTag();
-            boolean onlyDamage=tag==null||tag.size()==1&&tag.contains("Damage",Tag.TAG_INT)&&tag.getInt("Damage")>=0;
+            var withoutDamage=remaining.copy();
+            withoutDamage.setDamageValue(input.getDamageValue());
+            boolean onlyDamage=ItemStack.isSameItemSameComponents(input,withoutDamage);
             int life=input.getMaxDamage();
             if(onlyDamage&&life>0&&input.isDamageableItem()&&remaining.isDamageableItem()&&remaining.getMaxDamage()==life){
                 int wear=remaining.getDamageValue()-input.getDamageValue();
@@ -387,22 +405,22 @@ final class RecipePrices {
         var stacks=NonNullList.withSize(w*h,ItemStack.EMPTY);
         for(int i=0;i<inputs.size();i++)if(!inputs.get(i).isEmpty())stacks.set(i,inputs.get(i).get(0).copyWithCount(1));
         var before=stacks.stream().map(ItemStack::copy).toList();
-        var grid=new TransientCraftingContainer(null,w,h,stacks);
-        if(!recipe.matches(grid,server.overworld())||!ItemStack.matches(recipe.assemble(grid,server.registryAccess()),expected))
-            return List.of();
+        var positioned=CraftingInput.ofPositioned(w,h,stacks);
+        var grid=positioned.input();
+        if(!recipe.matches(grid,server.overworld())||!ItemStack.matches(recipe.assemble(grid,server.registryAccess()),expected))return List.of();
         var remaining=recipe.getRemainingItems(grid);
-        if(remaining.size()!=before.size())return List.of();
-        for(int i=0;i<before.size();i++)if(!ItemStack.matches(grid.getItem(i),before.get(i)))return List.of();
-        return remaining.stream().map(ItemStack::copy).toList();
+        if(remaining.size()!=grid.size())return List.of();
+        for(int i=0;i<before.size();i++)if(!ItemStack.matches(stacks.get(i),before.get(i)))return List.of();
+        var result=NonNullList.withSize(w*h,ItemStack.EMPTY);
+        for(int y=0;y<grid.height();y++)for(int x=0;x<grid.width();x++)
+            result.set((y+positioned.top())*w+x+positioned.left(), remaining.get(y*grid.width()+x).copy());
+        return List.copyOf(result);
     }
 
     // Vanilla writes Damage:0 even on brand-new tools. A stack with any other tag remains a variant.
     private static boolean plainRecipeStack(ItemStack stack){
         if(stack.isEmpty())return false;
-        if(!stack.hasTag())return true;
-        var tag=stack.getTag();
-        return stack.isDamageableItem()&&tag!=null&&tag.size()==1
-                &&tag.contains("Damage",net.minecraft.nbt.Tag.TAG_INT)&&tag.getInt("Damage")==0;
+        return ItemStack.isSameItemSameComponents(stack,new ItemStack(stack.getItem()));
     }
 
     private static ReferenceData readReference(){

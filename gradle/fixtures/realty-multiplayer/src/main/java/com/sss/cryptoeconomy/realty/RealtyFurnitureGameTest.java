@@ -12,7 +12,7 @@ import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.entity.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BedPart;
-import net.minecraftforge.gametest.*;
+import net.neoforged.neoforge.gametest.*;
 import java.util.*;
 import java.math.BigInteger;
 
@@ -43,7 +43,7 @@ public class RealtyFurnitureGameTest {
         var s=site(h);var l=h.getLevel();var p=s.p;var pos=s.foot;var one=s.cells.subList(0,1);
         for(var block:List.of(Blocks.NOTE_BLOCK,Blocks.REDSTONE_LAMP,Blocks.TORCH,Blocks.CRAFTING_TABLE,Blocks.ANVIL,Blocks.ENCHANTING_TABLE,Blocks.BEACON,Blocks.BELL,Blocks.DAYLIGHT_DETECTOR)){
             l.setBlock(pos,block.defaultBlockState(),FLAGS);
-            check(!q(s,one,true,true).blocked(),"Default safe "+block+": "+(l.getBlockEntity(pos)==null?"no entity":l.getBlockEntity(pos).saveWithoutMetadata()));
+            check(!q(s,one,true,true).blocked(),"Default safe "+block+": "+(l.getBlockEntity(pos)==null?"no entity":l.getBlockEntity(pos).saveWithoutMetadata(l.registryAccess())));
             check(q(s,one,false,false).blocked(),"No replacement without consent "+block);
             var tile=l.getBlockEntity(pos);if(tile!=null){
                 tile.getPersistentData().putInt("owner",7);check(q(s,one,true,true).blocked(),"Custom persistent "+block);tile.getPersistentData().remove("owner");
@@ -52,12 +52,12 @@ public class RealtyFurnitureGameTest {
         var viewer=RealtyServerGameTest.peer(h,"FurnitureViewer");viewer.setPos(p.getX(),p.getY(),p.getZ());
         for(var block:List.of(Blocks.BEACON,Blocks.ENCHANTING_TABLE)){
             l.setBlock(pos,block.defaultBlockState(),FLAGS);var be=l.getBlockEntity(pos);
-            var clean=be.saveWithoutMetadata();var named=clean.copy();named.putString("CustomName","\"Kept\"");be.load(named);
+            var clean=be.saveWithoutMetadata(l.registryAccess());var named=clean.copy();named.putString("CustomName","\"Kept\"");be.loadWithComponents(named,l.registryAccess());
             check(q(s,one,true,true).blocked(),"Named");l.setBlock(pos,Blocks.AIR.defaultBlockState(),FLAGS);l.setBlock(pos,block.defaultBlockState(),FLAGS);
             be=l.getBlockEntity(pos);
             if(block==Blocks.BEACON){
-                var effect=be.saveWithoutMetadata();effect.putInt("Primary",net.minecraft.world.effect.MobEffect.getIdFromNullable(net.minecraft.world.effect.MobEffects.MOVEMENT_SPEED));be.load(effect);
-                check(q(s,one,true,true).blocked(),"Configured beacon");be.load(clean);
+                var effect=be.saveWithoutMetadata(l.registryAccess());effect.putString("primary_effect","minecraft:speed");be.loadWithComponents(effect,l.registryAccess());
+                check(q(s,one,true,true).blocked(),"Configured beacon");be.loadWithComponents(clean,l.registryAccess());
             }
             var access=ContainerLevelAccess.create(l,pos);
             viewer.containerMenu=block==Blocks.BEACON?new BeaconMenu(222,viewer.getInventory(),new SimpleContainerData(3),access):new EnchantmentMenu(222,viewer.getInventory(),access);
@@ -72,7 +72,7 @@ public class RealtyFurnitureGameTest {
             l.setBlock(pos,block.defaultBlockState(),FLAGS);check(q(s,one,true,true).blocked(),"Protected special "+block);
         }
         for(var color:net.minecraft.world.item.DyeColor.values()){
-            var block=net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(new net.minecraft.resources.ResourceLocation("minecraft",color.getName()+"_bed"));
+            var block=net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(net.minecraft.resources.ResourceLocation.withDefaultNamespace(color.getName()+"_bed"));
             bed(l,pos,block);check(!q(s,s.cells,true,true).blocked(),"Pair "+color);
         }
         var crop=q(s,one,true,true);
@@ -118,11 +118,11 @@ public class RealtyFurnitureGameTest {
         h.succeed();
     }
 
-    @net.minecraftforge.fml.common.Mod.EventBusSubscriber(modid="crypto_economy")
+    @net.neoforged.fml.common.EventBusSubscriber(modid="crypto_economy")
     public static class Guard {
         static ServerPlayer owner;static BlockPos denied;static boolean seen;
-        @net.minecraftforge.eventbus.api.SubscribeEvent
-        public static void stop(net.minecraftforge.event.level.BlockEvent.BreakEvent e){
+        @net.neoforged.bus.api.SubscribeEvent
+        public static void stop(net.neoforged.neoforge.event.level.BlockEvent.BreakEvent e){
             if(e.getPlayer()==owner && e.getPos().equals(denied)){e.setCanceled(true);seen=true;}
         }
     }
@@ -148,7 +148,7 @@ public class RealtyFurnitureGameTest {
             if(phase==1 && row.placed()==1){
                 check(l.getBlockState(foot).is(Blocks.WATER) && l.getBlockState(head).is(Blocks.WHITE_BED),"No implicit removal of companion");
                 // Use the mod's real shutdown checkpoint and subsequent async reload, not a forged cursor.
-                RealtyBuild.stopping(new net.minecraftforge.event.server.ServerStoppingEvent(p.server));phase++;return;
+                RealtyBuild.stopping(new net.neoforged.neoforge.event.server.ServerStoppingEvent(p.server));phase++;return;
             }
             if(phase!=2 || !row.status().equals("completed"))return;
             check(row.placed()==2 && row.spentReplacement()==20 && l.getBlockState(head).is(Blocks.WATER),"Own recovered order finished second cell once");

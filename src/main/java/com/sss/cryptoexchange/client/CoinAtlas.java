@@ -10,10 +10,10 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RegisterClientReloadListenersEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 import org.lwjgl.opengl.GL11;
 
 import java.util.HashMap;
@@ -22,7 +22,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Map;
 
-@Mod.EventBusSubscriber(modid = CryptoEconomy.ID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
+@EventBusSubscriber(modid = CryptoEconomy.ID, bus = EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
 public final class CoinAtlas {
     private static final String APP_TEXTURES = "textures/gui/laptop_apps/";
     private static final Map<String, ResourceLocation> TEXTURES = textureIds();
@@ -151,7 +151,7 @@ public final class CoinAtlas {
         var pixels = readPixels(texture);
         if (!CryptoEconomy.ID.equals(texture.getNamespace()) || !(APP_TEXTURES+"realty.png").equals(texture.getPath())
                 || pixels.isEmpty()) return pixels;
-        var frame = readPixels(new ResourceLocation(CryptoEconomy.ID,APP_TEXTURES+"exchange.png"));
+        var frame = readPixels(ResourceLocation.fromNamespaceAndPath(CryptoEconomy.ID,APP_TEXTURES+"exchange.png"));
         if (frame.isEmpty() || frame.get().side != pixels.get().side) return pixels;
         var original = pixels.get();
         return Optional.of(new IconPixels(original.side,
@@ -184,6 +184,6 @@ public final class CoinAtlas {
     }
 
     private static ResourceLocation id(String path) {
-        return new ResourceLocation(CryptoExchange.RESOURCE_ID, path);
+        return ResourceLocation.fromNamespaceAndPath(CryptoExchange.RESOURCE_ID, path);
     }
 }

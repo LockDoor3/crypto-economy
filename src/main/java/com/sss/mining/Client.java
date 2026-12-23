@@ -15,18 +15,18 @@ import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.*;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.*;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import java.math.BigDecimal;
 import java.util.*;
 
-@Mod.EventBusSubscriber(modid=CryptoEconomy.ID,bus=Mod.EventBusSubscriber.Bus.MOD,value=Dist.CLIENT)
+@net.neoforged.fml.common.EventBusSubscriber(modid=CryptoEconomy.ID,bus=net.neoforged.fml.common.EventBusSubscriber.Bus.MOD,value=Dist.CLIENT)
 public final class Client {
     private static CompoundTag prices=new CompoundTag();
-    @Mod.EventBusSubscriber(modid=CryptoEconomy.ID,bus=Mod.EventBusSubscriber.Bus.FORGE,value=Dist.CLIENT)
+    @net.neoforged.fml.common.EventBusSubscriber(modid=CryptoEconomy.ID,bus=net.neoforged.fml.common.EventBusSubscriber.Bus.GAME,value=Dist.CLIENT)
     public static final class ConnectionEvents {
         @SubscribeEvent public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event){
             prices=new CompoundTag();
@@ -34,17 +34,18 @@ public final class Client {
     }
     @SubscribeEvent public static void menus(FMLClientSetupEvent e){
         e.enqueueWork(()->{
-            MenuScreens.register(Mining.MENU.get(),RigScreen::new);
+
             net.minecraft.client.renderer.item.ItemProperties.register(Mining.CONFIGURATION_CARD.get(),Mining.id("configured"),
                     (stack,level,entity,seed)->RigConfigCard.configured(stack)?1f:0f);
         });
     }
+    @SubscribeEvent public static void registerMenus(RegisterMenuScreensEvent event){event.register(Mining.MENU.get(),RigScreen::new);}
     @SubscribeEvent public static void extraModels(ModelEvent.RegisterAdditional event){
-        for(String gpu:Rules.GPUS)event.register(Mining.id("running/"+gpu));
-        event.register(Mining.id("item/gpu_module_170hx_mounted"));
-        event.register(Mining.id("item/gpu_module_170hx_mounted_on"));
-        event.register(Mining.id("block/server_cassette_off"));
-        event.register(Mining.id("block/server_cassette_on"));
+        for(String gpu:Rules.GPUS)event.register(net.minecraft.client.resources.model.ModelResourceLocation.standalone(Mining.id("running/"+gpu)));
+        event.register(net.minecraft.client.resources.model.ModelResourceLocation.standalone(Mining.id("item/gpu_module_170hx_mounted")));
+        event.register(net.minecraft.client.resources.model.ModelResourceLocation.standalone(Mining.id("item/gpu_module_170hx_mounted_on")));
+        event.register(net.minecraft.client.resources.model.ModelResourceLocation.standalone(Mining.id("block/server_cassette_off")));
+        event.register(net.minecraft.client.resources.model.ModelResourceLocation.standalone(Mining.id("block/server_cassette_on")));
     }
     @SubscribeEvent public static void bake(ModelEvent.ModifyBakingResult event){
         RackBakedModel.bake(event.getModels());
@@ -82,7 +83,7 @@ public final class Client {
     }
     static String usdForTenSeconds(int i,BigDecimal value){
         String p=prices.getString(Rules.COINS[i]);
-        return p.isEmpty()?"—":MiningRateDisplay.usdt(value.multiply(new BigDecimal(p)));
+        return p.isEmpty()?"вЂ”":MiningRateDisplay.usdt(value.multiply(new BigDecimal(p)));
     }
     static void details(List<Component> out,int mh){
         var gray=net.minecraft.ChatFormatting.GRAY;
@@ -124,9 +125,9 @@ public final class Client {
 
         private void fans(PoseStack pose,VertexConsumer consumer,int light,int overlay,
                           TextureAtlasSprite sprite,float angle){
-            float bladeU=sprite.getU(8.625),bladeV=sprite.getV(8.375);
-            float hubU=sprite.getU(8.625),hubV=sprite.getV(8.625);
-            float darkU=sprite.getU(8.375),darkV=sprite.getV(8.625);
+            float bladeU=sprite.getU(8.625f/16f),bladeV=sprite.getV(8.375f/16f);
+            float hubU=sprite.getU(8.625f/16f),hubV=sprite.getV(8.625f/16f);
+            float darkU=sprite.getU(8.375f/16f),darkV=sprite.getV(8.625f/16f);
             pose.pushPose();
             pose.scale(1/16f,1/16f,1/16f);
             for(int rotor=-1;rotor<=1;rotor+=2){
@@ -162,12 +163,12 @@ public final class Client {
 
         private void emit(VertexConsumer target,PoseStack.Pose matrix,float x,float y,float z,
                           float u,float v,int shade,int light,int overlay){
-            target.vertex(matrix.pose(),x,y,z).color(shade,shade,shade,255)
-                .uv(u,v).overlayCoords(overlay).uv2(light).normal(matrix.normal(),0,0,1).endVertex();
+            target.addVertex(matrix,x,y,z).setColor(shade,shade,shade,255)
+                .setUv(u,v).setOverlay(overlay).setLight(light).setNormal(matrix,0,0,1);
         }
 
         private void cassetteFans(PoseStack pose,VertexConsumer target,TextureAtlasSprite sprite,float angle,int light,int overlay){
-            float u=sprite.getU(7.5),v=sprite.getV(6.5);
+            float u=sprite.getU(7.5f/16f),v=sprite.getV(6.5f/16f);
             for(int fan=0;fan<2;fan++){
                 pose.pushPose();
                 pose.translate((fan==0?-2.5:2.5)/16.0,.5/16.0,1.0/512);
@@ -189,6 +190,9 @@ public final class Client {
             pose.mulPose(Axis.YP.rotationDegrees(90));
         }
 
+        @Override public net.minecraft.world.phys.AABB getRenderBoundingBox(Rig rig){
+            var box=new net.minecraft.world.phys.AABB(rig.getBlockPos());return rig.serverRack()?box.expandTowards(0,1,0):box;
+        }
         @Override public boolean shouldRender(Rig rig,Vec3 camera){
             return (rig.asic()||rig.renderedCards!=0) && BlockEntityRenderer.super.shouldRender(rig,camera);
         }

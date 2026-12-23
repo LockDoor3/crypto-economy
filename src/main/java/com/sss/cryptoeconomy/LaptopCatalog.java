@@ -8,20 +8,20 @@ import java.util.List;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraftforge.common.ForgeConfigSpec;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.neoforged.neoforge.common.ModConfigSpec;
+import net.minecraft.core.registries.BuiltInRegistries;
 
 /** Only the server sets the catalogue contents and prices. */
 final class LaptopCatalog {
-    private static final ForgeConfigSpec.Builder BUILDER=UnifiedConfig.serverBuilder();
-    private static final ForgeConfigSpec.ConfigValue<List<? extends String>> ROWS=
+    private static final ModConfigSpec.Builder BUILDER=UnifiedConfig.serverBuilder();
+    private static final ModConfigSpec.ConfigValue<List<? extends String>> ROWS=
         BUILDER.comment("Laptop shop author-defined entries: item_id|quantity|price_in_USDT_cents")
             .defineListAllowEmpty("offers",List.of(),LiteOffer::wellFormed);
     static void contributeConfig(){ ShopViewPreferences.contribute(); } // Define both the offers and view preferences before the shared specs are built.
 
     static void setWorldUnitPrice(ResourceLocation id,BigInteger cents){
         if(!ShopPriceLimits.valid(cents))throw new IllegalArgumentException("Invalid unit price");
-        if(ShopPriceEligibility.unpricedVanillaItem(id)||ShopPriceEligibility.unpricedItem(ForgeRegistries.ITEMS.getValue(id))){
+        if(ShopPriceEligibility.unpricedVanillaItem(id)||ShopPriceEligibility.unpricedItem(BuiltInRegistries.ITEM.get(id))){
             throw new IllegalArgumentException("This item has no USDT price");
         }
         var previous=List.copyOf(ROWS.get());
@@ -68,7 +68,7 @@ final class LaptopCatalog {
     /** Single-row equivalent of snapshot(), including items that cannot be traded through automation. */
     static Offer shopOffer(MinecraftServer server,ItemStack input){
         var quote=baseOffer(server,input);
-        return quote!=null&&ItemStack.isSameItemSameTags(input,quote.stack())?quote:null;
+        return quote!=null&&ItemStack.isSameItemSameComponents(input,quote.stack())?quote:null;
     }
 
     /** Selling can accept ordinary enchantments; purchasing, research, previews and sample selection remain exact. */
@@ -81,43 +81,70 @@ final class LaptopCatalog {
     private static Offer baseOffer(MinecraftServer server,ItemStack input){
         var item=input.getItem();
         if(input.isEmpty()||MiningEquipmentTrade.blocked(item)||ShopPriceEligibility.unpricedItem(item))return null;
+        if(item==Items.FIREWORK_ROCKET&&FireworkPrices.flight(input)<1)return null;
         Offer quote=null;
         for(String row:ROWS.get()){
             var rule=LiteOffer.parse(row);
-            if(rule==null||ForgeRegistries.ITEMS.getValue(ResourceLocation.tryParse(rule.id()))!=item)continue;
+            if(rule==null||BuiltInRegistries.ITEM.get(ResourceLocation.tryParse(rule.id()))!=item)continue;
             var stack=new ItemStack(item,rule.count());
             if(stack.getCount()<=stack.getMaxStackSize())quote=new Offer(stack,rule.price());
         }
         if(quote==null){
-            BigInteger cents=RecipePrices.unitPrices(server).get(item);
+            BigInteger cents=ShopPriceOverrides.snapshot(server).get(item);
+            if(cents==null)cents=RecipePrices.unitPrices(server).get(item);
             if(cents==null)return null;
             quote=new Offer(new ItemStack(item),cents);
         }
+        if(item==Items.FIREWORK_ROCKET)return rocketOffer(server,FireworkPrices.flight(input),quote);
         return quote;
+    }
+
+    /** Keep a configured base price, adding only additional gunpowder per three-rocket recipe. */
+    private static Offer rocketOffer(MinecraftServer server,int flight,Offer base){
+        if(flight<1||flight>3||base==null)return null;
+        var prices=RecipePrices.unitPrices(server);
+        var paper=prices.get(Items.PAPER); var powder=prices.get(Items.GUNPOWDER);
+        var normal=FireworkPrices.cents(paper,powder,1);
+        var variant=FireworkPrices.cents(paper,powder,flight);
+        if(flight==1)return new Offer(FireworkPrices.rocket(1).copyWithCount(base.stack().getCount()),base.cents());
+        if(normal==null||variant==null)return null;
+        var cents=base.cents().add(variant.subtract(normal).multiply(BigInteger.valueOf(base.stack().getCount())));
+        return ShopPriceLimits.valid(cents)?new Offer(FireworkPrices.rocket(flight).copyWithCount(base.stack().getCount()),cents):null;
     }
 
     static boolean samePurchasedOffer(Offer displayed,Offer live){
         return live!=null&&displayed.cents().equals(live.cents())
                 &&displayed.stack().getCount()==live.stack().getCount()
-                &&ItemStack.isSameItemSameTags(displayed.stack(),live.stack());
+                &&ItemStack.isSameItemSameComponents(displayed.stack(),live.stack());
     }
 
     static List<Offer> snapshot(MinecraftServer server){
         var offers=new LinkedHashMap<net.minecraft.world.item.Item,Offer>();
         RecipePrices.unitPrices(server).entrySet().stream()
             .filter(entry->!ShopPriceEligibility.unpricedItem(entry.getKey()))
-            .sorted(Comparator.comparing(entry->ForgeRegistries.ITEMS.getKey(entry.getKey()).toString()))
+            .sorted(Comparator.comparing(entry->BuiltInRegistries.ITEM.getKey(entry.getKey()).toString()))
+            .forEach(entry->offers.put(entry.getKey(),new Offer(new ItemStack(entry.getKey()),entry.getValue())));
+        ShopPriceOverrides.snapshot(server).entrySet().stream()
+            .sorted(Comparator.comparing(entry->BuiltInRegistries.ITEM.getKey(entry.getKey()).toString()))
             .forEach(entry->offers.put(entry.getKey(),new Offer(new ItemStack(entry.getKey()),entry.getValue())));
         for(String row:ROWS.get()){
             var offer=LiteOffer.parse(row);
             if(offer==null)continue;
-            var item=ForgeRegistries.ITEMS.getValue(ResourceLocation.tryParse(offer.id()));
+            var item=BuiltInRegistries.ITEM.get(ResourceLocation.tryParse(offer.id()));
             // Do not remove legacy authored rows from disk; ignore them only while the ore rule applies.
             if(item==null||item==Items.AIR||ShopPriceEligibility.unpricedItem(item))continue;
             var stack=new ItemStack(item,offer.count());
             if(stack.getCount()>stack.getMaxStackSize())continue;
             offers.put(item,new Offer(stack,offer.price()));
         }
-        return List.copyOf(offers.values());
+        var rows=new java.util.ArrayList<Offer>();
+        for(var offer:offers.values()){
+            if(!offer.stack().is(Items.FIREWORK_ROCKET)){rows.add(offer);continue;}
+            for(int flight=1;flight<=3;flight++){
+                var variant=rocketOffer(server,flight,offer);
+                if(variant!=null)rows.add(variant);
+            }
+        }
+        return List.copyOf(rows);
     }
 }

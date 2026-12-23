@@ -37,6 +37,7 @@ public final class ShopOrePricingTest {
         var initialized=Bootstrap.class.getDeclaredField("isBootstrapped");
         initialized.setAccessible(true);
         initialized.setBoolean(null,true);
+        PortVanillaFixtures.prepareOfflineLoader();
         BuiltInRegistries.bootStrap();
         var iron=Items.IRON_ORE;
         check(ShopPriceEligibility.unpricedItem(iron),"registered vanilla ore without Forge tags");

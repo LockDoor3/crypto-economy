@@ -15,6 +15,7 @@ public final class RealtyLargePlanTest {
     private static Field f(Class<?> c,String name)throws Exception{var v=c.getDeclaredField(name);v.setAccessible(true);return v;}
     private static Object newOne(Class<?> c,Object... args)throws Exception{var ctor=c.getDeclaredConstructors()[0];ctor.setAccessible(true);return ctor.newInstance(args);}
     public static void main(String[] args)throws Exception {
+        PortRealtyBootstrap.prepare();
         SharedConstants.tryDetectVersion();
         f(Bootstrap.class,"isBootstrapped").setBoolean(null,true); BuiltInRegistries.bootStrap();
         var stone=Blocks.STONE.defaultBlockState();var air=Blocks.AIR.defaultBlockState();var water=Blocks.WATER.defaultBlockState();

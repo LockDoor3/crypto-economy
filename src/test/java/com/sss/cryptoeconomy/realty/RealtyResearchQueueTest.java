@@ -18,6 +18,7 @@ public final class RealtyResearchQueueTest {
     private static Field field(Class<?> type,String n)throws Exception{var f=type.getDeclaredField(n);f.setAccessible(true);return f;}
     private static Method method(Class<?> type,String n,Class<?>... params)throws Exception{var f=type.getDeclaredMethod(n,params);f.setAccessible(true);return f;}
     public static void main(String[] args)throws Exception{
+        PortRealtyBootstrap.prepare();
         SharedConstants.tryDetectVersion();var flag=Bootstrap.class.getDeclaredField("isBootstrapped");flag.setAccessible(true);flag.setBoolean(null,true);BuiltInRegistries.bootStrap();
         var dir=Files.createTempDirectory("realty-study-test-");
         try{verify(dir.resolve("small"),8);verify(dir.resolve("packed"),RealtyPackedPlan.THRESHOLD);}
@@ -53,7 +54,7 @@ public final class RealtyResearchQueueTest {
         for(int i=0;i<fixed;i++)check(queue.physicalIndex(i)==released.physicalIndex(i),"placed prefix invariant");
         check(steps.get(released.physicalIndex(fixed)).after().getBlock()==b1,"studying a later block does not wait for the first locked block");
         ranks.set(job,released);advance.invoke(job);write.invoke(store,job);
-        check(NbtIo.readCompressed(file.toFile()).getInt("version")==14,"older code must reject rather than misread research ordering");
+        check(NbtIo.readCompressed(file, net.minecraft.nbt.NbtAccounter.create(256L*1024*1024)).getInt("version")==14,"older code must reject rather than misread research ordering");
         var loaded=saved.get(open.newInstance(file));check(loaded!=null,"reload researched order");
         var bill=(RealtyBuild.Order)order.invoke(loaded,"paused");
         check(bill.placed()==fixed+1&&bill.spent()==fixed*101L+334L&&bill.refund()==total-bill.spent(),"exact debit/eligible refund after restart");

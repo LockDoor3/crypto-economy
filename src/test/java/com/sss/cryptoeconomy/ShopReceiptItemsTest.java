@@ -22,7 +22,7 @@ public final class ShopReceiptItemsTest {
         data.remember(owner,sell,"minecraft:stone",1);
         data.remember(other,buy,"minecraft:stone",8);
         data.remember(owner,new UUID(0,0),"minecraft:dirt",0);
-        var restored=new ShopSaleHistory(data.save(new CompoundTag()));
+        var restored=new ShopSaleHistory(data.save(new CompoundTag(),net.minecraft.core.RegistryAccess.EMPTY));
         check(restored.recent(owner).size()==2,"Invalid or duplicate history row");
         check(restored.recent(owner).get(buy).equals(new SoldItem("minecraft:gold_ingot",16)),"Purchase lost on save");
         check(restored.recent(owner).get(sell).equals(new SoldItem("crypto_economy:cmp_170hx",3)),"Sale or old ID lost on save");

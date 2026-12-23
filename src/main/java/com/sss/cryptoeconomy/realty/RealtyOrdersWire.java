@@ -10,18 +10,14 @@ import java.util.UUID;
 import java.util.WeakHashMap;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.network.NetworkDirection;
-import net.minecraftforge.network.NetworkRegistry;
-import net.minecraftforge.network.PacketDistributor;
-import net.minecraftforge.network.simple.SimpleChannel;
+import net.minecraft.network.codec.StreamCodec;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 /** The client may name one order and one intention, but never supplies an owner, an inventory, or money. */
 public final class RealtyOrdersWire {
     private static final String VERSION="2";
-    private static final SimpleChannel NET=NetworkRegistry.newSimpleChannel(new ResourceLocation("crypto_economy","realty_orders"),
-            ()->VERSION,VERSION::equals,VERSION::equals);
     // Values must not retain their weak player keys; retained views expire even for a connected idle player.
     private static final Map<ServerPlayer,State> SESSIONS=Collections.synchronizedMap(new WeakHashMap<>());
     private static long now(){return System.nanoTime()/1_000_000L;}
@@ -54,25 +50,30 @@ public final class RealtyOrdersWire {
             if(stream!=null&&stream.expires<=n)stream=null;
         }
     }
-    public static void init(){
-        NET.messageBuilder(Request.class,0,NetworkDirection.PLAY_TO_SERVER).encoder(Request::write).decoder(Request::read)
-                .consumerMainThread((r,ctx)->onRequest(ctx.get().getSender(),r)).add();
-        NET.messageBuilder(Slice.class,1,NetworkDirection.PLAY_TO_CLIENT).encoder(Slice::write).decoder(Slice::read)
-                .consumerMainThread((s,ctx)->DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->RealtyOrdersRemote.receive(s))).add();
-        NET.messageBuilder(More.class,2,NetworkDirection.PLAY_TO_SERVER).encoder(More::write).decoder(More::read)
-                .consumerMainThread((m,ctx)->onMore(ctx.get().getSender(),m)).add();
-        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(RealtyOrdersWire::tick);
-        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(RealtyOrdersWire::logout);
+    public static void init(IEventBus modBus){
+        modBus.addListener(RealtyOrdersWire::register);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(RealtyOrdersWire::tick);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(RealtyOrdersWire::logout);
     }
-    private static void logout(net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent e){
+    private static void register(RegisterPayloadHandlersEvent e){
+        var registrar=e.registrar(VERSION);
+        registrar.playToServer(Request.TYPE,StreamCodec.ofMember(Request::write,Request::read),(m,c)->{
+            if(c.player() instanceof ServerPlayer player)onRequest(player,m);
+        });
+        registrar.playToClient(Slice.TYPE,StreamCodec.ofMember(Slice::write,Slice::read),(m,c)->RealtyOrdersRemote.receive(m));
+        registrar.playToServer(More.TYPE,StreamCodec.ofMember(More::write,More::read),(m,c)->{
+            if(c.player() instanceof ServerPlayer player)onMore(player,m);
+        });
+    }
+    private static void logout(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent e){
         if(e.getEntity() instanceof ServerPlayer p)SESSIONS.remove(p);
     }
-    private static void tick(net.minecraftforge.event.TickEvent.ServerTickEvent e){
-        long n=now();if(e.phase!=net.minecraftforge.event.TickEvent.Phase.END||n<nextSweep)return;
+    private static void tick(net.neoforged.neoforge.event.tick.ServerTickEvent.Post e){
+        long n=now();if(n<nextSweep)return;
         nextSweep=n+5_000;synchronized(SESSIONS){for(var s:SESSIONS.values())s.sweep(n);}
     }
-    static void send(Request r){NET.sendToServer(r);}
-    static void send(More m){NET.sendToServer(m);}
+    static void send(Request r){PacketDistributor.sendToServer(r);}
+    static void send(More m){PacketDistributor.sendToServer(m);}
     private static void onRequest(ServerPlayer p,Request req){
         if(p==null)return;
         var s=SESSIONS.computeIfAbsent(p,k->new State());long n=now();
@@ -142,7 +143,7 @@ public final class RealtyOrdersWire {
     }
     private static void emit(ServerPlayer p,Stream stream){
         int offset=stream.sent;stream.sent=Math.min(stream.data.length,offset+CHUNK);stream.expires=now()+15_000;
-        NET.send(PacketDistributor.PLAYER.with(()->p),new Slice(stream.nonce,stream.data.length,offset,Arrays.copyOfRange(stream.data,offset,stream.sent)));
+        PacketDistributor.sendToPlayer(p,new Slice(stream.nonce,stream.data.length,offset,Arrays.copyOfRange(stream.data,offset,stream.sent)));
     }
     private RealtyOrdersWire(){}
 }

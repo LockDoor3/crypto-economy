@@ -25,7 +25,7 @@ record RealtyBlockMaterial(Item first, Item second, Long fixedCents) {
         if (state.isAir() || state.is(Blocks.WATER) || state.is(Blocks.LAVA)) return null;
         if (state.is(Blocks.BELL)) return BELL;
         if (state.getBlock() instanceof FlowerPotBlock pot && !state.is(Blocks.FLOWER_POT)) {
-            Item content = pot.getContent().asItem();
+            Item content = pot.getPotted().asItem();
             return content == Items.AIR ? null : new RealtyBlockMaterial(Items.FLOWER_POT, content, null);
         }
         Item item = state.getBlock().asItem();

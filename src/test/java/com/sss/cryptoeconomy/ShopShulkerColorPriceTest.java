@@ -8,7 +8,9 @@ import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.Bootstrap;
-import net.minecraft.world.inventory.TransientCraftingContainer;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.DyeItem;
 import net.minecraft.world.item.Item;
@@ -27,12 +29,11 @@ public final class ShopShulkerColorPriceTest {
         var bootstrapGuard = Bootstrap.class.getDeclaredField("isBootstrapped");
         bootstrapGuard.setAccessible(true);
         bootstrapGuard.setBoolean(null, true);
+        PortVanillaFixtures.prepareOfflineLoader();
         BuiltInRegistries.bootStrap();
-        var recipe = new ShulkerBoxColoring(ResourceLocation.tryParse("minecraft:shulker_box_coloring"),
-                CraftingBookCategory.MISC);
+        var recipe = new ShulkerBoxColoring(CraftingBookCategory.MISC);
         check(ShulkerColorPriceRecipes.forRecipe(null).isEmpty(), "no registered coloring recipe");
-        check(ShulkerColorPriceRecipes.forRecipe(new ArmorDyeRecipe(
-                ResourceLocation.tryParse("minecraft:armor_dye"), CraftingBookCategory.MISC)).isEmpty(),
+        check(ShulkerColorPriceRecipes.forRecipe(new ArmorDyeRecipe(CraftingBookCategory.MISC)).isEmpty(),
                 "leather color NBT is not a separate shop item");
         var rules = ShulkerColorPriceRecipes.forRecipe(recipe);
         var outputs = new HashSet<Item>();
@@ -46,13 +47,11 @@ public final class ShopShulkerColorPriceTest {
             check(id.equals(ResourceLocation.tryParse("minecraft:" + color.getName() + "_shulker_box")),
                     "item ID matches its dye color");
             var bare = assembled(recipe, new ItemStack(rule.base()), rule.dye());
-            check(bare.is(rule.output()) && bare.getCount() == 1 && !bare.hasTag(), "actual plain recipe output");
+            check(bare.is(rule.output()) && bare.getCount() == 1 && ItemStack.isSameItemSameComponents(bare,new ItemStack(rule.output())), "actual plain recipe output");
             var full = new ItemStack(rule.base());
-            var cargo = new net.minecraft.nbt.CompoundTag();
-            cargo.put("Items", new net.minecraft.nbt.ListTag());
-            full.getOrCreateTag().put("BlockEntityTag", cargo);
+            full.set(DataComponents.CONTAINER,ItemContainerContents.fromItems(java.util.List.of(new ItemStack(Items.DIAMOND, 3))));
             var tagged = assembled(recipe, full, rule.dye());
-            check(tagged.hasTag() && !ItemStack.isSameItemSameTags(tagged, bare),
+            check(tagged.get(DataComponents.CONTAINER)!=null && !ItemStack.isSameItemSameComponents(tagged, bare),
                     "the existing exact-stack shop matcher cannot sell a tagged box as bare");
         }
         check(rules.stream().filter(rule -> rule.dye() == DyeItem.byColor(DyeColor.GREEN)).count() == 1,
@@ -68,7 +67,7 @@ public final class ShopShulkerColorPriceTest {
         var grid = NonNullList.withSize(4, ItemStack.EMPTY);
         grid.set(0, base);
         grid.set(1, new ItemStack(dye));
-        return recipe.assemble(new TransientCraftingContainer(null, 2, 2, grid), RegistryAccess.EMPTY);
+        return recipe.assemble(CraftingInput.of(2, 2, grid), PortVanillaFixtures.lookup());
     }
 
     private static void check(boolean pass, String detail) {

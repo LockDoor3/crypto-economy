@@ -9,7 +9,7 @@ final class ShopResearchCost {
     private static final int SINGLE_STACK_SURCHARGE_UNITS=4;
     private ShopResearchCost(){}
     static int required(ItemStack item){
-        var id=net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(item.getItem());
+        var id=net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item.getItem());
         int maximum=id!=null&&CryptoEconomy.ID.equals(id.getNamespace())&&switch(id.getPath()){
             case "laptop","configuration_card"->true;
             default->false;

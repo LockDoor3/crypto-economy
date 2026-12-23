@@ -24,6 +24,7 @@ import net.minecraft.world.level.block.Blocks;
 
 public final class RealtyInventorySupplyTest {
     public static void main(String[] args) throws Exception {
+        PortRealtyBootstrap.prepare();
         SharedConstants.tryDetectVersion();
         field(Bootstrap.class,"isBootstrapped").setBoolean(null,true);
         BuiltInRegistries.bootStrap();
@@ -45,7 +46,7 @@ public final class RealtyInventorySupplyTest {
         var order=UUID.randomUUID();
         var own=Items.DEEPSLATE_REDSTONE_ORE;
         check(RealtyInventoryMaterials.available(inv,own)==0 && RealtyInventoryMaterials.reserved(forge,own)==0,"missing stock waits");
-        var renamed=new ItemStack(own,3);renamed.getOrCreateTag().putBoolean("tagged",true);
+        var renamed=new ItemStack(own,3);net.minecraft.world.item.component.CustomData.update(net.minecraft.core.component.DataComponents.CUSTOM_DATA,renamed,tag->tag.putBoolean("tagged",true));
         inv.setItem(0,renamed);
         inv.setItem(1,new ItemStack(own,4));
         inv.setItem(2,new ItemStack(own,2));
@@ -67,7 +68,7 @@ public final class RealtyInventorySupplyTest {
         // Actual CompoundTag round-trip: a replay must match the material and unit count as well as the stable ID.
         var wire=new java.io.ByteArrayOutputStream();
         NbtIo.writeCompressed(savedPlayer,wire);
-        var reloaded=NbtIo.readCompressed(new java.io.ByteArrayInputStream(wire.toByteArray()));
+        var reloaded=NbtIo.readCompressed(new java.io.ByteArrayInputStream(wire.toByteArray()),net.minecraft.nbt.NbtAccounter.create(16L*1024*1024));
         int unitsBefore=RealtyInventoryMaterials.reserved(reloaded,own);
         for (var otherItem:List.of(own,Items.STONE)) {
             int claimed=otherItem==own ? 2 : 1;
@@ -219,7 +220,7 @@ public final class RealtyInventorySupplyTest {
         var file=dir.resolve("queue.dat");
         var writer=ctor(store,java.nio.file.Path.class).newInstance(file);
         method(store,"write",job).invoke(writer,order);
-        check(NbtIo.readCompressed(file.toFile()).getInt("version")==12,"multi-unit stock prevents costly downgrade");
+        check(NbtIo.readCompressed(file, net.minecraft.nbt.NbtAccounter.create(256L*1024*1024)).getInt("version")==12,"multi-unit stock prevents costly downgrade");
         var loaded=field(store,"job").get(ctor(store,java.nio.file.Path.class).newInstance(file));
         check(loaded!=null && (int)remaining.invoke(loaded,block)==50,"exact unit prefix restored");
         var budget=new java.util.HashMap<net.minecraft.world.level.block.Block,Integer>();
@@ -254,7 +255,7 @@ public final class RealtyInventorySupplyTest {
         method(job,"advance").invoke(order);
         var original=ctor(store,java.nio.file.Path.class).newInstance(file);
         method(store,"write",job).invoke(original,order);
-        check(NbtIo.readCompressed(file.toFile()).getInt("version")==8,"new queue version preserves stock terms");
+        check(NbtIo.readCompressed(file, net.minecraft.nbt.NbtAccounter.create(256L*1024*1024)).getInt("version")==8,"new queue version preserves stock terms");
         var reloaded=field(store,"job").get(ctor(store,java.nio.file.Path.class).newInstance(file));
         check(reloaded!=null && field(job,"stockItems").get(reloaded).equals(Map.of(Blocks.DEEPSLATE_REDSTONE_ORE,Items.DEEPSLATE_REDSTONE_ORE))
                 && field(job,"cursor").getInt(reloaded)==1,"stock plan and exact cursor restored");
@@ -282,7 +283,7 @@ public final class RealtyInventorySupplyTest {
                     && field(job,"holdStep").getInt(frozen)==2,"failed hold remains in memory and needs retry");
         }
         publish.invoke(null,holdStore,frozen,(java.util.function.BooleanSupplier)()->true);
-        var heldTag=NbtIo.readCompressed(file.toFile());
+        var heldTag=NbtIo.readCompressed(file, net.minecraft.nbt.NbtAccounter.create(256L*1024*1024));
         check(heldTag.getInt("version")==13 && heldTag.getInt("stockHold")==2,"quarantine rejects unsafe downgrade");
         var locked=field(store,"job").get(ctor(store,java.nio.file.Path.class).newInstance(file));
         check(locked!=null && field(job,"holdPublished").getBoolean(locked) && field(job,"holdStep").getInt(locked)==2
@@ -292,7 +293,7 @@ public final class RealtyInventorySupplyTest {
         publish.invoke(null,holdStore,locked,(java.util.function.BooleanSupplier)()->{throw new AssertionError("already durable");});
         var invalid=heldTag.copy();
         invalid.putInt("stockHold",1);
-        NbtIo.writeCompressed(invalid,file.toFile());
+        NbtIo.writeCompressed(invalid,file);
         var invalidStore=ctor(store,java.nio.file.Path.class).newInstance(file);
         check(!field(store,"healthy").getBoolean(invalidStore),"wrong disputed cursor closes the store, not the order");
         method(store,"write",job).invoke(original,order); // restore the independent ordinary test fixture
@@ -306,7 +307,7 @@ public final class RealtyInventorySupplyTest {
         var partial=(RealtyBuild.Order)method(job,"order",String.class).invoke(reloaded,"completed_partial");
         check(partial.placed()==2 && partial.spent()==209 && partial.refund()==total-209,"skip advances without consuming stock, labor or a fee");
         method(store,"write",job).invoke(original,reloaded);
-        check(NbtIo.readCompressed(file.toFile()).getInt("version")==10,"skip state has a downgrade-safe manifest");
+        check(NbtIo.readCompressed(file, net.minecraft.nbt.NbtAccounter.create(256L*1024*1024)).getInt("version")==10,"skip state has a downgrade-safe manifest");
         var resumed=field(store,"job").get(ctor(store,java.nio.file.Path.class).newInstance(file));
         check(resumed!=null && field(job,"cursor").getInt(resumed)==3,"skip history restores cursor after restart");
         check(partial.equals(method(job,"order",String.class).invoke(resumed,"completed_partial")),

@@ -15,5 +15,5 @@ final class RealtyWireView{
         b.writeVarInt(k.unstudiedCount());strings(b,k.unstudied().stream().map(Object::toString).toList());}
     static RealtyBuild.Blocker blocker(FriendlyByteBuf b){if(!b.readBoolean())return null;var reason=b.readUtf(64);var pos=b.readBoolean()?b.readBlockPos():null;
         var block=b.readBoolean()?BuiltInRegistries.BLOCK.get(b.readResourceLocation()):null;int n=b.readVarInt();
-        return new RealtyBuild.Blocker(reason,pos,block,strings(b).stream().map(ResourceLocation::new).toList(),n);}
+        return new RealtyBuild.Blocker(reason,pos,block,strings(b).stream().map(ResourceLocation::parse).toList(),n);}
 }

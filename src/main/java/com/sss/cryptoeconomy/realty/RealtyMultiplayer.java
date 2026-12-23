@@ -13,26 +13,38 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.network.*;
-import net.minecraftforge.network.simple.SimpleChannel;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.network.codec.StreamCodec;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 /** Session-scoped Forge service: requests are intents, not wallet totals or world edits. */
-@net.minecraftforge.fml.common.Mod.EventBusSubscriber(modid=CryptoEconomy.ID)
+@net.neoforged.fml.common.EventBusSubscriber(modid=CryptoEconomy.ID)
 public final class RealtyMultiplayer {
     enum Op { ACCESS,BALANCE,BEGIN,CHUNK,SEAL,QUOTE,START,END,HOME,MATERIALS,CARD,MATPAGE }
-    record Req(UUID id,Op op,byte[] body){}
-    record Reply(UUID id,boolean ok,byte[] body){}
+    record Req(UUID id,Op op,byte[] body) implements CustomPacketPayload {
+        static final Type<Req> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath(CryptoEconomy.ID,"realty_request"));
+        @Override public Type<Req> type(){return TYPE;}
+        void write(FriendlyByteBuf b){b.writeUUID(id);b.writeEnum(op);b.writeByteArray(body);}
+        static Req read(FriendlyByteBuf b){var v=new Req(b.readUUID(),b.readEnum(Op.class),b.readByteArray(CLIENT_MAX));if(b.isReadable())throw new IllegalArgumentException("Trailing realty request");return v;}
+    }
+    record Reply(UUID id,boolean ok,byte[] body) implements CustomPacketPayload {
+        static final Type<Reply> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath(CryptoEconomy.ID,"realty_reply"));
+        @Override public Type<Reply> type(){return TYPE;}
+        void write(FriendlyByteBuf b){b.writeUUID(id);b.writeBoolean(ok);b.writeByteArray(body);}
+        static Reply read(FriendlyByteBuf b){var v=new Reply(b.readUUID(),b.readBoolean(),b.readByteArray(SERVER_MAX));if(b.isReadable())throw new IllegalArgumentException("Trailing realty reply");return v;}
+    }
     record Placement(BlockPos origin,int turns,boolean mirror,RealtySpeed speed,boolean replace,boolean full,Set<ResourceLocation> hidden) {
         void write(FriendlyByteBuf b){b.writeBlockPos(origin);b.writeByte(turns);b.writeBoolean(mirror);b.writeEnum(speed);b.writeBoolean(replace);b.writeBoolean(full);
             b.writeVarInt(hidden.size());for(var k:hidden)b.writeUtf(k.toString(),180);}
         static Placement read(FriendlyByteBuf b){
             var origin=b.readBlockPos();int turn=b.readUnsignedByte();if(turn>3)throw new IllegalArgumentException();
             boolean mirror=b.readBoolean();var speed=b.readEnum(RealtySpeed.class);boolean replace=b.readBoolean(),full=b.readBoolean();
-            int n=between(b.readVarInt(),0,1024);var hidden=new HashSet<ResourceLocation>();for(int i=0;i<n;i++)hidden.add(new ResourceLocation(b.readUtf(180)));
+            int n=between(b.readVarInt(),0,1024);var hidden=new HashSet<ResourceLocation>();for(int i=0;i<n;i++)hidden.add(ResourceLocation.parse(b.readUtf(180)));
             return new Placement(origin,turn,mirror,speed,replace,full,Set.copyOf(hidden));}
     }
     private static final String V="3";
-    static SimpleChannel NET;
     static final ExecutorService IMPORT=new ThreadPoolExecutor(1,1,30,TimeUnit.SECONDS,new ArrayBlockingQueue<>(4),r->{Thread t=new Thread(r,"Eco realty grid");t.setDaemon(true);return t;});
     private static final Map<ServerPlayer,State> ACTIVE=new WeakHashMap<>();
     private static final Map<ServerPlayer,int[]> CLOCK=new WeakHashMap<>();
@@ -48,17 +60,18 @@ public final class RealtyMultiplayer {
     static int between(int x,int a,int b){if(x<a||x>b)throw new IllegalArgumentException("Invalid realty limit");return x;}
     static FriendlyByteBuf read(byte[] b){return new FriendlyByteBuf(Unpooled.wrappedBuffer(b));}
     static byte[] bytes(Consumer<FriendlyByteBuf> out,int max){var b=new FriendlyByteBuf(Unpooled.buffer(256,max));try{out.accept(b);byte[] v=new byte[b.readableBytes()];b.readBytes(v);return v;}finally{b.release();}}
-    public static void init(){
-        NET=NetworkRegistry.newSimpleChannel(new ResourceLocation(CryptoEconomy.ID,"realty"),()->V,V::equals,V::equals);
-        NET.messageBuilder(Req.class,0,NetworkDirection.PLAY_TO_SERVER).encoder((m,b)->{b.writeUUID(m.id);b.writeEnum(m.op);b.writeByteArray(m.body);})
-            .decoder(b->new Req(b.readUUID(),b.readEnum(Op.class),b.readByteArray(CLIENT_MAX))).consumerMainThread((m,c)->request(c.get().getSender(),m)).add();
-        NET.messageBuilder(Reply.class,1,NetworkDirection.PLAY_TO_CLIENT).encoder((m,b)->{b.writeUUID(m.id);b.writeBoolean(m.ok);b.writeByteArray(m.body);})
-            .decoder(b->new Reply(b.readUUID(),b.readBoolean(),b.readByteArray(SERVER_MAX))).consumerMainThread((m,c)->net.minecraftforge.fml.DistExecutor.unsafeRunWhenOn(
-                net.minecraftforge.api.distmarker.Dist.CLIENT,()->()->RealtyRemoteClient.receive(m))).add();
+    public static void init(IEventBus modBus){modBus.addListener(RealtyMultiplayer::register);}
+    private static void register(RegisterPayloadHandlersEvent e){
+        var registrar=e.registrar("3");
+        registrar.playToServer(Req.TYPE,StreamCodec.ofMember(Req::write,Req::read),(m,c)->{
+            if(c.player() instanceof ServerPlayer player)request(player,m);
+        });
+        registrar.playToClient(Reply.TYPE,StreamCodec.ofMember(Reply::write,Reply::read),(m,c)->RealtyRemoteClient.receive(m));
     }
+    static void sendRequest(Req request){PacketDistributor.sendToServer(request);}
     static void send(ServerPlayer p,UUID id,Consumer<FriendlyByteBuf> out){
         if(p.server.getPlayerList().getPlayer(p.getUUID())!=p)return;
-        try{NET.send(PacketDistributor.PLAYER.with(()->p),new Reply(id,out!=null,out==null?new byte[0]:bytes(out,SERVER_MAX)));}
+        try{PacketDistributor.sendToPlayer(p,new Reply(id,out!=null,out==null?new byte[0]:bytes(out,SERVER_MAX)));}
         catch(RuntimeException fail){if(out!=null)send(p,id,null);}
     }
     static boolean mayUseOrders(ServerPlayer p){
@@ -95,7 +108,7 @@ public final class RealtyMultiplayer {
                 if(origin==null||(existing!=null&&existing.starting))throw new IllegalStateException();
                 String title=RealtyBuild.cleanName(b.readUtf(96));int size=between(b.readVarInt(),1,RealtyGridTransfer.limit(RealtyLimits.snapshot()));
                 // Both uploaded and inflated plans are globally bounded. No client-controlled file writes.
-                if(ACTIVE.values().stream().filter(RealtyMultiplayer::occupies).count()-(occupies(existing)?1:0)>=4)throw new IllegalStateException();
+                if(ACTIVE.values().stream().filter(RealtyMultiplayer::occupies).count()-(occupies(existing)?1:0)>=RealtyGridTransfer.MAX_SESSIONS)throw new IllegalStateException();
                 remove(p);var offer=RealtyBuild.beginOffer(p,origin.realtyPreviewCenter(p.position()));if(offer==null)throw new IllegalStateException();offer.remoteOrigin=origin;
                 var s=new State(origin,offer,size,title,p.server.getTickCount());ACTIVE.put(p,s);send(p,m.id,o->{o.writeUUID(s.token);limits(o,offer.limits);});}
             case CARD->{if(!mayUseOrders(p))throw new IllegalStateException();RealtyRemoteCards.answer(p,b,o->send(p,m.id,o));}
@@ -165,14 +178,14 @@ public final class RealtyMultiplayer {
         }));
     }
     private static void remove(ServerPlayer p){var s=ACTIVE.remove(p);if(s!=null){s.live=false;RealtyBuild.endOffer(p,s.offer);}}
-    @net.minecraftforge.eventbus.api.SubscribeEvent public static void logout(net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent e){
+    @net.neoforged.bus.api.SubscribeEvent public static void logout(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent e){
         if(e.getEntity() instanceof ServerPlayer p){remove(p);CLOCK.remove(p);}}
-    @net.minecraftforge.eventbus.api.SubscribeEvent public static void stopping(net.minecraftforge.event.server.ServerStoppingEvent e){
+    @net.neoforged.bus.api.SubscribeEvent public static void stopping(net.neoforged.neoforge.event.server.ServerStoppingEvent e){
         for(var p:List.copyOf(ACTIVE.keySet()))if(p.server==e.getServer())remove(p);
         CLOCK.keySet().removeIf(p->p.server==e.getServer());
     }
-    @net.minecraftforge.eventbus.api.SubscribeEvent public static void upkeep(net.minecraftforge.event.TickEvent.ServerTickEvent e){
-        if(e.phase!=net.minecraftforge.event.TickEvent.Phase.END||e.getServer().getTickCount()%20!=0)return;
+    @net.neoforged.bus.api.SubscribeEvent public static void upkeep(net.neoforged.neoforge.event.tick.ServerTickEvent.Post e){
+        if(e.getServer().getTickCount()%20!=0)return;
         for(var p:List.copyOf(ACTIVE.keySet()))if(p.server==e.getServer()){var s=ACTIVE.get(p);
             if(s!=null&&!s.starting&&(p.isRemoved()||p.server.getTickCount()-s.expires>=0)){remove(p);}}}
 }

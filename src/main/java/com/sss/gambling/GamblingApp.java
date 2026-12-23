@@ -1,7 +1,7 @@
 package com.sss.gambling;
 
 import com.sss.cryptoeconomy.UnifiedConfig;
-import net.minecraftforge.eventbus.api.IEventBus;
+import net.neoforged.bus.api.IEventBus;
 
 /** Gambling application bootstrapped by the single Crypto Economy mod. */
 public final class GamblingApp {
@@ -20,6 +20,6 @@ public final class GamblingApp {
 
     public static void register(IEventBus bus) {
         GamblingSounds.register(bus);
-        GamblingNetwork.register();
+        bus.addListener(GamblingNetwork::register);
     }
 }

@@ -8,7 +8,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import net.minecraft.world.inventory.Slot;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.core.registries.BuiltInRegistries;
 import static com.sss.cryptoeconomy.ShopSaleRemovalProof.DEPOSIT;
 import static com.sss.cryptoeconomy.ShopSaleRemovalProof.DEPOSIT_REMAINS;
 import static com.sss.cryptoeconomy.ShopSaleRemovalProof.INVENTORY_COUNTS;
@@ -20,12 +20,12 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.Mod;
 
 /** One player-owned input slot; deposits and pending sale reservations share the inventory save. */
-@Mod.EventBusSubscriber(modid=CryptoEconomy.ID,bus=Mod.EventBusSubscriber.Bus.FORGE)
+@net.neoforged.fml.common.EventBusSubscriber(modid=CryptoEconomy.ID,bus=net.neoforged.fml.common.EventBusSubscriber.Bus.GAME)
 public final class ShopDeposit extends SimpleContainer {
     private static final String KEY=DEPOSIT;
     private static final String HOLD="RecoveryHold",CAP_WAIT="AwaitingWalletCapacity";
@@ -42,7 +42,7 @@ public final class ShopDeposit extends SimpleContainer {
     ShopDeposit(ServerPlayer owner){
         super(1);
         this.owner=owner;
-        if(owner!=null)setItem(0,ItemStack.of(state(owner).getCompound(STACK)));
+        if(owner!=null)setItem(0,ItemStack.parseOptional(owner.registryAccess(),state(owner).getCompound(STACK)));
     }
 
     @Override public void setChanged(){
@@ -50,7 +50,7 @@ public final class ShopDeposit extends SimpleContainer {
         if(owner!=null){
             CompoundTag data=state(owner);
             if(getItem(0).isEmpty())data.remove(STACK);
-            else data.put(STACK,getItem(0).save(new CompoundTag()));
+            else data.put(STACK,getItem(0).save(owner.registryAccess()));
             store(owner,data);
         }
     }
@@ -90,7 +90,7 @@ public final class ShopDeposit extends SimpleContainer {
             ItemStack expected=row.getValue();
             if(slot==null||expected==null||expected.isEmpty()||slot.container!=owner.getInventory()
                     ||!slot.mayPickup(owner)||!ItemStack.matches(slot.getItem(),expected)
-                    ||!ItemStack.isSameItemSameTags(stack,expected))return Sale.REJECTED;
+                    ||!ItemStack.isSameItemSameComponents(stack,expected))return Sale.REJECTED;
             int index=slot.getContainerSlot(),count=expected.getCount();
             if(index<0||index>=SLOTS||counts[index]!=0||count>127)return Sale.REJECTED;
             counts[index]=count;
@@ -107,7 +107,7 @@ public final class ShopDeposit extends SimpleContainer {
     }
 
     private boolean open(Reserved held){
-        var item=ForgeRegistries.ITEMS.getKey(held.stack().getItem());
+        var item=BuiltInRegistries.ITEM.getKey(held.stack().getItem());
         // Before taking ownership only; records already in escrow must still settle.
         return item!=null&&!MiningEquipmentTrade.blocked(held.stack())&&ShopRecovery.begin(owner,receipt(owner,held),ShopRecovery.Kind.SALE,
                 held.cents(),item.toString(),held.stack().getCount());
@@ -129,7 +129,7 @@ public final class ShopDeposit extends SimpleContainer {
         pending.putUUID("Owner",owner.getUUID());
         pending.putUUID("Id",held.id());
         pending.putUUID("ShopSession",held.origin());
-        pending.put(STACK,held.stack().copyWithCount(1).save(new CompoundTag()));
+        pending.put(STACK,held.stack().copyWithCount(1).save(owner.registryAccess()));
         pending.putInt("Count",held.stack().getCount());
         pending.putString("Cents",held.cents().toString());
         pending.putInt(DEPOSIT_REMAINS,remainder);
@@ -159,7 +159,7 @@ public final class ShopDeposit extends SimpleContainer {
     }
 
     private static boolean sameTerms(ServerPlayer p,Reserved held){
-        var item=ForgeRegistries.ITEMS.getKey(held.stack().getItem());
+        var item=BuiltInRegistries.ITEM.getKey(held.stack().getItem());
         return item!=null&&ShopRecovery.matches(p,receipt(p,held),ShopRecovery.Kind.SALE,
                 held.cents(),item.toString(),held.stack().getCount());
     }
@@ -210,8 +210,8 @@ public final class ShopDeposit extends SimpleContainer {
             shop.confirmedSale(held.origin(),held.id(),held.cents());
     }
 
-    @SubscribeEvent public static void update(TickEvent.PlayerTickEvent event){
-        if(event.phase!=TickEvent.Phase.END||!(event.player instanceof ServerPlayer player)
+    @SubscribeEvent public static void update(PlayerTickEvent.Post event){
+        if(!(event.getEntity() instanceof ServerPlayer player)
                 ||player.tickCount%40!=0||!live(player)||!hasPending(player))return;
         var held=readReserved(player);
         var expected=state(player).getCompound(PENDING).copy();
@@ -267,7 +267,7 @@ public final class ShopDeposit extends SimpleContainer {
     private static Reserved readReserved(ServerPlayer player){
         CompoundTag pending=state(player).getCompound(PENDING);
         if(!pending.hasUUID("Id"))return null;
-        ItemStack stack=ItemStack.of(pending.getCompound(STACK));
+        ItemStack stack=ItemStack.parseOptional(player.registryAccess(),pending.getCompound(STACK));
         int count=pending.contains("Count",net.minecraft.nbt.Tag.TAG_INT)?pending.getInt("Count"):stack.getCount();
         if(count<1||count>MAX_BULK_COUNT)return null;
         stack.setCount(count);

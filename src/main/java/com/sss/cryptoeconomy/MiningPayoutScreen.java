@@ -11,16 +11,15 @@ import java.util.List;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 
-@Mod.EventBusSubscriber(modid = CryptoEconomy.ID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
+@EventBusSubscriber(modid = CryptoEconomy.ID, bus = EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
 public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayoutMenu> {
     private static final int ROWS = 9, FIRST_ROW = 57, ROW_HEIGHT = 14;
     private static final int LIST_BOTTOM = 185, FOOTER_Y = 192;
@@ -44,8 +43,8 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
         imageHeight = 218;
     }
 
-    @SubscribeEvent public static void register(FMLClientSetupEvent event) {
-        event.enqueueWork(() -> MenuScreens.register(CryptoEconomy.PAYOUT_MENU.get(), MiningPayoutScreen::new));
+    @SubscribeEvent public static void register(RegisterMenuScreensEvent event) {
+        event.register(CryptoEconomy.PAYOUT_MENU.get(), MiningPayoutScreen::new);
     }
 
     @Override protected void init() {
@@ -170,14 +169,17 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
         return super.mouseReleased(x,y,button);
     }
 
-    @Override public boolean mouseScrolled(double x, double y, double direction) {
+    @Override public boolean mouseScrolled(double x, double y, double horizontal,double direction) {
         if (historyOpen && x >= leftPos + 9 && x < leftPos + imageWidth - 9
             && y >= topPos + FIRST_ROW - 3 && y < topPos + LIST_BOTTOM) {
             if(direction!=0)scroll((int)Math.copySign(Math.max(1,Math.min(ROWS,Math.abs(direction))),-direction));
             return true;
         }
-        return super.mouseScrolled(x, y, direction);
+        return super.mouseScrolled(x, y, horizontal, direction);
     }
+
+    // The inherited render() calls this hook before slots/widgets; skip its duplicate vanilla menu tint.
+    @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial) { renderBg(g,partial,mx,my); }
 
     @Override protected void renderBg(GuiGraphics g, float partial, int mouseX, int mouseY) {
         var p = EconomyStyle.theme();
@@ -235,7 +237,7 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
         }
         if (!historyOpen) {
             g.drawString(font,font.plainSubstrByWidth(text("this_minute","This minute").getString(),133),14,43,p.muted(),false);
-            g.drawString(font,font.plainSubstrByWidth(text("credited_lifetime","Credited · all time").getString(),133),161,43,p.muted(),false);
+            g.drawString(font,font.plainSubstrByWidth(text("credited_lifetime","Credited В· all time").getString(),133),161,43,p.muted(),false);
             var totals = snapshot.totals();
             for (int i = 0; i < Math.min(ROWS,totals.size()); i++) {
                 var total = totals.get(i);
@@ -297,6 +299,8 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
     }
 
     @Override public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
+        g.flush();
+        renderBlurredBackground(partial);
         EconomyStyle.worldBackdrop(g, width, height);
         super.render(g, mouseX, mouseY, partial);
         var lines=payoutTooltip(mouseX,mouseY);

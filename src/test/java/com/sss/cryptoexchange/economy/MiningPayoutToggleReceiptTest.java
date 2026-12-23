@@ -12,7 +12,7 @@ public final class MiningPayoutToggleReceiptTest {
     public static void main(String[] args)throws Exception{
         MiningPayoutSettings.enabled();var spec=UnifiedConfig.serverBuilder().build();
         var field=UnifiedConfig.class.getDeclaredField("serverSpec");field.setAccessible(true);field.set(null,spec);
-        var config=CommentedConfig.inMemory();spec.correct(config);spec.setConfig(config);
+        var config=CommentedConfig.inMemory();spec.correct(config);com.sss.cryptoeconomy.PortConfigFixture.bind(spec, config);
         var p=UUID.randomUUID();var file=Files.createTempDirectory("eco-mining-toggle").resolve("ledger.journal");
         var zero=BigDecimal.ZERO;var one=BigDecimal.ONE;
         try(var ledger=new UsdtLedger(file)){

@@ -19,21 +19,21 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RegisterClientTooltipComponentFactoriesEvent;
-import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
-import net.minecraftforge.client.event.RenderTooltipEvent;
-import net.minecraftforge.client.event.ScreenEvent;
-import net.minecraftforge.client.settings.KeyConflictContext;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.RegisterClientTooltipComponentFactoriesEvent;
+import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+import net.neoforged.neoforge.client.event.RenderTooltipEvent;
+import net.neoforged.neoforge.client.event.ScreenEvent;
+import net.neoforged.neoforge.client.settings.KeyConflictContext;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.ModList;
+import net.neoforged.fml.common.EventBusSubscriber;
 import org.lwjgl.glfw.GLFW;
 
 /** Standalone client-only fallback. If GuideME is installed it owns the hint, gesture and opening. */
-@Mod.EventBusSubscriber(modid="crypto_economy", value=Dist.CLIENT, bus=Mod.EventBusSubscriber.Bus.FORGE)
+@EventBusSubscriber(modid="crypto_economy", value=Dist.CLIENT, bus=EventBusSubscriber.Bus.GAME)
 public final class EcoGuideInput {
     private EcoGuideInput() {}
     private static final EcoGuideHold HOLD = new EcoGuideHold();
@@ -58,7 +58,7 @@ public final class EcoGuideInput {
         }
     }
 
-    @Mod.EventBusSubscriber(modid="crypto_economy", value=Dist.CLIENT, bus=Mod.EventBusSubscriber.Bus.MOD)
+    @EventBusSubscriber(modid="crypto_economy", value=Dist.CLIENT, bus=EventBusSubscriber.Bus.MOD)
     public static final class Registration {
         @SubscribeEvent public static void register(RegisterKeyMappingsEvent event) {
             if (ModList.get().isLoaded("guideme")) return;
@@ -181,8 +181,8 @@ public final class EcoGuideInput {
         if (binding != null && binding.matchesMouse(event.getButton())) pressed = false;
     }
 
-    @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event) {
-        if (binding == null || event.phase != TickEvent.Phase.END) return;
+    @SubscribeEvent public static void tick(ClientTickEvent.Post event) {
+        if (binding == null) return;
         Minecraft mc = Minecraft.getInstance();
         if (pressed) {
             long window = mc.getWindow().getWindow();

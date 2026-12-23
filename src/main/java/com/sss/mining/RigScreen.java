@@ -28,7 +28,7 @@ final class RigScreen extends AbstractContainerScreen<Panel> {
     float renderPartial;
     Button security;
     private static final ResourceLocation DIGITAL=localGui("button_digital");
-    private static final ResourceLocation INVENTORY_SLOTS=new ResourceLocation("minecraft","textures/gui/container/inventory.png");
+    private static final ResourceLocation INVENTORY_SLOTS=ResourceLocation.fromNamespaceAndPath("minecraft","textures/gui/container/inventory.png");
     private boolean upgradesOpen(){return menu.upgrades;}
     private static final int WINDOW_W=156, WINDOW_H=100;
     private static int rememberedWindowX=42,rememberedWindowY=24;
@@ -218,7 +218,7 @@ final class RigScreen extends AbstractContainerScreen<Panel> {
         super(m,inv,title);r=m.rig;imageWidth=240;imageHeight=218;
     }
     void request(int action){
-        Wire.NET.sendToServer(new Wire.Request(menu.containerId,action,name.getValue()));
+        Wire.request(new Wire.Request(menu.containerId,action,name.getValue()));
     }
     private static ResourceLocation localGui(String path){return Mining.id("textures/gui/compat/"+path+".png");}
     static final ResourceLocation HOLDER=localGui("holder_right"),BUTTON=localGui("button"),BASE=localGui("base");
@@ -313,7 +313,7 @@ final class RigScreen extends AbstractContainerScreen<Panel> {
         name.setEditable(!r.enabled&&!upgradesOpen());
         coin.active=apply.active=!r.enabled&&!upgradesOpen();
     }
-    protected void containerTick(){screenTicks++;name.tick();}
+    protected void containerTick(){screenTicks++;}
     public boolean keyPressed(int key,int scan,int mods){
         if(upgradesOpen()&&key==256){request(2);return true;}
         if(drop){
@@ -430,7 +430,7 @@ final class RigScreen extends AbstractContainerScreen<Panel> {
     }
     public void render(GuiGraphics g,int mx,int my,float pt){
         renderPartial=pt;
-        renderBackground(g);super.render(g,mx,my,pt);
+        super.render(g,mx,my,pt);
         if(overUpgradeWindow(mx,my)){
             // Vanilla selects the underlying slots before drawing our popup in renderLabels.
             hoveredSlot=popupSlotAt(mx,my);

@@ -10,31 +10,38 @@ import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 
 /** Bounded bidirectional grammar: requests contain only an intent; amounts exist only in replies. */
 final class RealtyOrdersCodec {
     static final int LIMIT = 48 * 1024 * 1024, CHUNK = 48 * 1024, ROWS = 300_000;
     enum Op { LIST, DELETE, PAUSE, RESUME, CANCEL, QUOTE, RETUNE, MATERIALS, MISSING, DEPOSIT, SKIP }
-    record Request(UUID nonce, Op op, UUID order, RealtySpeed target, UUID ticket) {
+    record Request(UUID nonce, Op op, UUID order, RealtySpeed target, UUID ticket) implements CustomPacketPayload {
+        static final Type<Request> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath("crypto_economy","realty_orders_req"));
+        @Override public Type<Request> type(){return TYPE;}
         void write(FriendlyByteBuf b) {
-            b.writeUUID(nonce); b.writeEnum(op); b.writeNullable(order,FriendlyByteBuf::writeUUID);
-            speed(b,target); b.writeNullable(ticket,FriendlyByteBuf::writeUUID);
+            b.writeUUID(nonce); b.writeEnum(op); b.writeNullable(order,(buf,id)->buf.writeUUID(id));
+            speed(b,target); b.writeNullable(ticket,(buf,id)->buf.writeUUID(id));
         }
         static Request read(FriendlyByteBuf b) {
-            var r=new Request(b.readUUID(),b.readEnum(Op.class),b.readNullable(FriendlyByteBuf::readUUID),
-                    speed(b),b.readNullable(FriendlyByteBuf::readUUID));
+            var r=new Request(b.readUUID(),b.readEnum(Op.class),b.readNullable(buf->buf.readUUID()),
+                    speed(b),b.readNullable(buf->buf.readUUID()));
             if(b.isReadable() || r.order==null && r.op!=Op.LIST || r.target!=null && r.op!=Op.QUOTE)throw invalid();
             return r;
         }
     }
-    record More(UUID nonce, int offset) {
+    record More(UUID nonce, int offset) implements CustomPacketPayload {
+        static final Type<More> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath("crypto_economy","realty_orders_more"));
+        @Override public Type<More> type(){return TYPE;}
         void write(FriendlyByteBuf b){b.writeUUID(nonce);b.writeVarInt(offset);}
         static More read(FriendlyByteBuf b){
             var v=new More(b.readUUID(),count(b,LIMIT));if(b.isReadable())throw invalid();return v;
         }
     }
-    record Slice(UUID nonce, int total, int offset, byte[] bytes) {
+    record Slice(UUID nonce, int total, int offset, byte[] bytes) implements CustomPacketPayload {
+        static final Type<Slice> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath("crypto_economy","realty_orders_slice"));
+        @Override public Type<Slice> type(){return TYPE;}
         void write(FriendlyByteBuf b){b.writeUUID(nonce);b.writeVarInt(total);b.writeVarInt(offset);b.writeByteArray(bytes);}
         static Slice read(FriendlyByteBuf b){
             var v=new Slice(b.readUUID(),count(b,LIMIT),count(b,LIMIT),b.readByteArray(CHUNK));
@@ -56,11 +63,11 @@ final class RealtyOrdersCodec {
     private static int count(FriendlyByteBuf b,int max){int n=b.readVarInt();if(n<0||n>max)throw invalid();return n;}
     private static void size(FriendlyByteBuf b,int n,int max){if(n<0||n>max)throw invalid();b.writeVarInt(n);}
     private static void key(FriendlyByteBuf b,ResourceLocation id){b.writeUtf(id.toString(),4096);}
-    private static ResourceLocation key(FriendlyByteBuf b){return new ResourceLocation(b.readUtf(4096));}
+    private static ResourceLocation key(FriendlyByteBuf b){return ResourceLocation.parse(b.readUtf(4096));}
     static byte[] encode(Reply r){
         var b=new FriendlyByteBuf(Unpooled.buffer(256,LIMIT));
         try{
-            b.writeBoolean(r.ok);b.writeUtf(r.code,64);b.writeNullable(r.ticket,FriendlyByteBuf::writeUUID);
+            b.writeBoolean(r.ok);b.writeUtf(r.code,64);b.writeNullable(r.ticket,(buf,id)->buf.writeUUID(id));
             b.writeBoolean(r.hasMaterials);b.writeBoolean(r.changed);
             b.writeBoolean(r.orders!=null);
             if(r.orders!=null){size(b,r.orders.size(),201);for(var o:r.orders)writeOrder(b,o);}
@@ -84,7 +91,7 @@ final class RealtyOrdersCodec {
         if(data.length>LIMIT)throw invalid();
         var b=new FriendlyByteBuf(Unpooled.wrappedBuffer(data));
         try{
-            var r=new Reply();r.ok=b.readBoolean();r.code=b.readUtf(64);r.ticket=b.readNullable(FriendlyByteBuf::readUUID);
+            var r=new Reply();r.ok=b.readBoolean();r.code=b.readUtf(64);r.ticket=b.readNullable(buf->buf.readUUID());
             r.hasMaterials=b.readBoolean();r.changed=b.readBoolean();
             if(b.readBoolean()){var list=new ArrayList<RealtyBuild.Order>();int n=count(b,201);for(int i=0;i<n;i++)list.add(readOrder(b));r.orders=List.copyOf(list);}
             r.speed=speed(b);if(b.readBoolean()){var target=speed(b);if(target==null)throw invalid();

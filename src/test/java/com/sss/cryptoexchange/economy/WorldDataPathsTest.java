@@ -3,6 +3,7 @@ package com.sss.cryptoexchange.economy;
 import com.sss.cryptoeconomy.WorldDataPaths;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.NbtAccounter;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
@@ -52,7 +53,7 @@ public final class WorldDataPathsTest {
                 Path oldClaims=world.resolve("data/project_mining_claims.dat");
                 CompoundTag wrapper=new CompoundTag(),data=new CompoundTag(),owner=new CompoundTag();
                 owner.putString("Paid_ETH","34.1200");owner.putString("ETH","57.93");data.put(a.toString(),owner);wrapper.put("data",data);
-                NbtIo.writeCompressed(wrapper,oldClaims.toFile());byte[] claimsBytes=Files.readAllBytes(oldClaims);
+                NbtIo.writeCompressed(wrapper, oldClaims);byte[] claimsBytes=Files.readAllBytes(oldClaims);
                 for(int pass=0;pass<2;pass++)check(WorldDataPaths.prepare(world).equals(target),"migration/repeated start");
                 Path actualJournal=target.resolve(WorldDataPaths.JOURNAL);
                 check(Arrays.equals(original,Files.readAllBytes(actualJournal)),"byte-exact real journal migration");
@@ -68,7 +69,7 @@ public final class WorldDataPathsTest {
                     check(Files.readString(target.resolve(f)).equals(f)&&!Files.exists(world.resolve(f)),"unrenamed owned data "+f);
                 Path newClaims=world.resolve("data/"+WorldDataPaths.MINING_CLAIMS_ID+".dat");
                 check(!Files.exists(oldClaims)&&Arrays.equals(claimsBytes,Files.readAllBytes(newClaims)),"byte-exact claims migration");
-                check(NbtIo.readCompressed(newClaims.toFile()).equals(wrapper),"actual saved NBT checkpoints preserved");
+                check(NbtIo.readCompressed(newClaims, NbtAccounter.unlimitedHeap()).equals(wrapper),"actual saved NBT checkpoints preserved");
                 check(Files.readString(target.resolve("reports/missing_usdt.json")).equals("existing report"),"existing report kept");
                 try(var paths=Files.walk(world)){
                     check(paths.noneMatch(p->p.getFileName().toString().startsWith(OLD)),"no old exchange names left");

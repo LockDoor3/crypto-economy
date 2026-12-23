@@ -129,7 +129,7 @@ final class GamblingShapes {
     }
 
     private static void vertex(VertexConsumer buffer, Matrix4f pose, float x, float y, int color) {
-        buffer.vertex(pose, x, y, 0).color(color >> 16 & 255, color >> 8 & 255, color & 255, color >>> 24).endVertex();
+        buffer.addVertex(pose, x, y, 0).setColor(color >> 16 & 255, color >> 8 & 255, color & 255, color >>> 24);
     }
 
     private GamblingShapes() {}

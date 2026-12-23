@@ -13,6 +13,8 @@ import net.minecraft.world.item.ItemStack;
 /** Exact postconditions for this transaction's native player save. These are never used
  * as a heuristic for replaying an older transaction against a later inventory. */
 final class ShopPurchaseEvidence implements Predicate<CompoundTag> {
+    private final net.minecraft.core.HolderLookup.Provider registries;
+    ShopPurchaseEvidence(net.minecraft.core.HolderLookup.Provider registries){this.registries=registries;}
     private final Map<Integer,CompoundTag> slots=new HashMap<>();
     private boolean checkDeposit;
     private CompoundTag expectedDeposit;
@@ -24,7 +26,7 @@ final class ShopPurchaseEvidence implements Predicate<CompoundTag> {
     }
     ShopPurchaseEvidence deposit(ItemStack result){checkDeposit=true;expectedDeposit=snapshot(result);return this;}
     ShopPurchaseEvidence study(String item){studied=java.util.Objects.requireNonNull(item);return this;}
-    private static CompoundTag snapshot(ItemStack stack){return stack.isEmpty()?null:stack.save(new CompoundTag());}
+    private CompoundTag snapshot(ItemStack stack){return stack.isEmpty()?null:(CompoundTag)stack.save(registries,new CompoundTag());}
 
     @Override public boolean test(CompoundTag root){
         if(root==null||(slots.isEmpty()&&studied==null)||!(root.get("Inventory") instanceof ListTag items)
@@ -41,7 +43,7 @@ final class ShopPurchaseEvidence implements Predicate<CompoundTag> {
         }
         for(var expected:slots.entrySet())if(expected.getValue()!=null&&!seen.contains(expected.getKey()))return false;
         if(studied!=null||checkDeposit){
-            var personal=root.getCompound("ForgeData").getCompound(Player.PERSISTED_NBT_TAG);
+            var personal=root.getCompound("NeoForgeData").getCompound(Player.PERSISTED_NBT_TAG);
             if(studied!=null){
                 var known=personal.getCompound(CryptoEconomy.ID+"_studied_items");
                 if(!known.contains(studied,Tag.TAG_BYTE)||!known.getBoolean(studied))return false;

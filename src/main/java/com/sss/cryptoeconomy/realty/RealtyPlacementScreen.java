@@ -22,8 +22,8 @@ import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
-@net.minecraftforge.fml.common.Mod.EventBusSubscriber(modid=com.sss.cryptoeconomy.CryptoEconomy.ID,
-        value=net.minecraftforge.api.distmarker.Dist.CLIENT)
+@net.neoforged.fml.common.EventBusSubscriber(modid=com.sss.cryptoeconomy.CryptoEconomy.ID,
+        value=net.neoforged.api.distmarker.Dist.CLIENT)
 public final class RealtyPlacementScreen extends Screen {
     private static final String[] PREVIEW_KEYS={"free","match","occupied"};
     private static final int[] PREVIEW_INKS={0xff87d1ff,0xff8fcfab,0xffff6352};
@@ -485,7 +485,7 @@ public final class RealtyPlacementScreen extends Screen {
             var missing=site.blocker();
             info.add(t("materials_unstudied_detail",missing.unstudiedCount()).copy().withStyle(ChatFormatting.GOLD));
             for(var id:missing.unstudied()){
-                var item=net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(id);
+                var item=net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(id).orElse(null);
                 info.add(Component.literal("• ").append(item==null||item==net.minecraft.world.item.Items.AIR
                         ?Component.literal(id.toString()):item.getDescription()));
             }
@@ -829,8 +829,8 @@ public final class RealtyPlacementScreen extends Screen {
         return lookWindow!=0||super.mouseDragged(x,y,button,dx,dy);
     }
 
-    @Override public boolean mouseScrolled(double x,double y,double amount){
-        return lookWindow!=0||super.mouseScrolled(x,y,amount);
+    @Override public boolean mouseScrolled(double x,double y,double horizontal, double amount){
+        return lookWindow!=0||super.mouseScrolled(x, y, horizontal, amount);
     }
 
     @Override public boolean keyPressed(int key,int scanCode,int modifiers){
@@ -848,8 +848,8 @@ public final class RealtyPlacementScreen extends Screen {
         return lookWindow!=0||super.keyReleased(key,scanCode,modifiers);
     }
 
-    @net.minecraftforge.eventbus.api.SubscribeEvent
-    public static void onPlacementMovement(net.minecraftforge.client.event.MovementInputUpdateEvent event){
+    @net.neoforged.bus.api.SubscribeEvent
+    public static void onPlacementMovement(net.neoforged.neoforge.client.event.MovementInputUpdateEvent event){
         var client=Minecraft.getInstance();
         if(client.screen instanceof RealtyPlacementScreen preview&&client.player!=null&&event.getEntity()==client.player
                 &&preview.lookWindow!=0&&preview.lookHeld())preview.applyLookMovement(event.getInput());
@@ -863,8 +863,7 @@ public final class RealtyPlacementScreen extends Screen {
         input.forwardImpulse=input.up==input.down?0f:input.up?1f:-1f;
         input.leftImpulse=input.left==input.right?0f:input.left?1f:-1f;
         if(minecraft.player.isMovingSlowly()){
-            float scale=net.minecraft.util.Mth.clamp(.3f
-                    +net.minecraft.world.item.enchantment.EnchantmentHelper.getSneakingSpeedBonus(minecraft.player),0f,1f);
+            float scale=net.minecraft.util.Mth.clamp((float)minecraft.player.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.SNEAKING_SPEED),0f,1f);
             input.forwardImpulse*=scale;
             input.leftImpulse*=scale;
         }
@@ -917,6 +916,9 @@ public final class RealtyPlacementScreen extends Screen {
         if(GLFW.glfwGetInputMode(window,GLFW.GLFW_CURSOR)==GLFW.GLFW_CURSOR_DISABLED)
             GLFW.glfwSetInputMode(window,GLFW.GLFW_CURSOR,previousCursorMode);
     }
+
+    // The custom backdrop is already drawn before foreground. Never blur the completed GUI.
+    @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial) {}
 
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
         hoverHint=null;

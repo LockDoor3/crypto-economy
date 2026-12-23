@@ -20,14 +20,14 @@ final class ShopSaleRemovalProof {
         int sold=expected.getInt("Count"),remainder=expected.getInt(DEPOSIT_REMAINS);
         if(sold<1||sold>36*127)return false;
         CompoundTag sample=expected.getCompound("Stack");
-        if(sample.getString("id").isBlank()||!sample.contains("Count",Tag.TAG_BYTE)||sample.getByte("Count")!=1)return false;
-        var deposit=root.getCompound("ForgeData").getCompound("PlayerPersisted").getCompound(DEPOSIT);
+        if(sample.getString("id").isBlank()||!sample.contains("count",Tag.TAG_INT)||sample.getInt("count")!=1)return false;
+        var deposit=root.getCompound("NeoForgeData").getCompound("PlayerPersisted").getCompound(DEPOSIT);
         if(!deposit.contains("Pending",Tag.TAG_COMPOUND)||!deposit.getCompound("Pending").equals(expected))return false;
         if(remainder>=0){
             if(remainder>127||remainder+sold>127||expected.contains(INVENTORY_COUNTS))return false;
             if(remainder==0)return !deposit.contains("Stack");
             var left=sample.copy();
-            left.putByte("Count",(byte)remainder);
+            left.putInt("count",remainder);
             return left.equals(deposit.get("Stack"));
         }
         if(remainder!=-1||!expected.contains(INVENTORY_COUNTS,Tag.TAG_INT_ARRAY))return false;

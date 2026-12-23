@@ -12,18 +12,17 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.common.extensions.IForgeMenuType;
-import net.minecraftforge.network.NetworkHooks;
-import net.minecraftforge.registries.DeferredRegister;
-import net.minecraftforge.registries.ForgeRegistries;
-import net.minecraftforge.registries.RegistryObject;
+import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
+import net.neoforged.neoforge.registries.DeferredRegister;
+import net.minecraft.core.registries.Registries;
+import net.neoforged.neoforge.registries.DeferredHolder;
 
 /** Server-owned Exchange session. There are no inventory slots or client-held balances. */
 public final class ExchangeMenu extends AbstractContainerMenu {
     public static final DeferredRegister<MenuType<?>> MENUS =
-            DeferredRegister.create(ForgeRegistries.MENU_TYPES, CryptoExchange.LEGACY_ID);
-    public static final RegistryObject<MenuType<ExchangeMenu>> TYPE =
-            MENUS.register("exchange", () -> IForgeMenuType.create((id, inventory, data) -> new ExchangeMenu(id, inventory, null, data.readBoolean())));
+            DeferredRegister.create(Registries.MENU, CryptoExchange.LEGACY_ID);
+    public static final DeferredHolder<MenuType<?>, MenuType<ExchangeMenu>> TYPE =
+            MENUS.register("exchange", () -> IMenuTypeExtension.create((id, inventory, data) -> new ExchangeMenu(id, inventory, null, data.readBoolean())));
 
     private final Player owner;
     private final LaptopOrigin origin;
@@ -44,7 +43,7 @@ public final class ExchangeMenu extends AbstractContainerMenu {
     public static boolean open(ServerPlayer player, LaptopOrigin origin) {
         if (!player.isAlive() || player.server.getPlayerList().getPlayer(player.getUUID()) != player
                 || EconomyLifecycle.get(player.server) == null || (origin != null && !origin.valid(player))) return false;
-        NetworkHooks.openScreen(player, new SimpleMenuProvider(
+        player.openMenu(new SimpleMenuProvider(
                 (id, inventory, ignored) -> new ExchangeMenu(id, inventory, origin, origin != null),
                 Component.translatable("gui.crypto_exchange.open")),
                 buffer -> buffer.writeBoolean(origin != null));

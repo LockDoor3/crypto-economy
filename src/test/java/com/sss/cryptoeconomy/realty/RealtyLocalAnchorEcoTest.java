@@ -11,6 +11,7 @@ import net.minecraft.server.Bootstrap;
 
 public final class RealtyLocalAnchorEcoTest {
     public static void main(String[] args) throws Exception {
+        PortRealtyBootstrap.prepare();
         SharedConstants.tryDetectVersion();
         var bootstrapped = Bootstrap.class.getDeclaredField("isBootstrapped");
         bootstrapped.setAccessible(true);

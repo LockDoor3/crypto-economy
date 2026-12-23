@@ -14,12 +14,12 @@ import net.minecraft.world.level.Level;
 /** Shapeless laptop dyeing and gilding, preserving the original item's data. */
 final class LaptopDyeRecipe extends CustomRecipe {
     private record Inputs(ItemStack laptop,List<DyeItem> dyes,boolean gold) {}
-    LaptopDyeRecipe(ResourceLocation id,CraftingBookCategory category){super(id,category);}
-    private Inputs inputs(CraftingContainer inv){
+    LaptopDyeRecipe(CraftingBookCategory category){super(category);}
+    private Inputs inputs(CraftingInput inv){
         ItemStack laptop=ItemStack.EMPTY;
         var dyes=new ArrayList<DyeItem>();
         boolean gold=false;
-        for(int i=0;i<inv.getContainerSize();i++){
+        for(int i=0;i<inv.size();i++){
             ItemStack stack=inv.getItem(i);
             if(stack.isEmpty())continue;
             if(stack.is(CryptoEconomy.LAPTOP.get())){
@@ -36,8 +36,8 @@ final class LaptopDyeRecipe extends CustomRecipe {
         if(gold)return dyes.isEmpty()&&!LaptopFinish.goldFromItem(laptop)?new Inputs(laptop,dyes,true):null;
         return dyes.isEmpty()?null:new Inputs(laptop,dyes,false);
     }
-    @Override public boolean matches(CraftingContainer inv,Level level){return inputs(inv)!=null;}
-    @Override public ItemStack assemble(CraftingContainer inv,RegistryAccess access){
+    @Override public boolean matches(CraftingInput inv,Level level){return inputs(inv)!=null;}
+    @Override public ItemStack assemble(CraftingInput inv,net.minecraft.core.HolderLookup.Provider access){
         var input=inputs(inv);
         if(input==null)return ItemStack.EMPTY;
         return input.gold()?LaptopFinish.goldCopy(input.laptop()):LaptopFinish.dyedCopy(input.laptop(),input.dyes());

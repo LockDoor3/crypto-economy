@@ -8,10 +8,10 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.network.NetworkDirection;
-import net.minecraftforge.network.NetworkRegistry;
-import net.minecraftforge.network.PacketDistributor;
-import net.minecraftforge.network.simple.SimpleChannel;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.network.codec.StreamCodec;
+import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 final class GamblingNetwork {
     static final int STATUS = 0, CRASH = 1, ROULETTE = 2, UPGRADER = 3, MINES = 4, CASES = 5, SLOTS = 6, LOTTERY = 7, PLINKO = 8;
@@ -27,10 +27,14 @@ final class GamblingNetwork {
     static final UUID EMPTY = PacketDefaults.NO_ROUND;
     // Roulette choice IDs 0/1 now mean red/black, not even/odd.
     private static final String PROTOCOL = "26";
-    private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            new ResourceLocation(GamblingApp.LEGACY_ID, "main"), () -> PROTOCOL, PROTOCOL::equals, PROTOCOL::equals);
+    private static <T extends CustomPacketPayload> CustomPacketPayload.Type<T> payloadType(String path) {
+        return new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(GamblingApp.LEGACY_ID, "main/" + path));
+    }
 
-    record Request(int action, int menu, UUID token, long wager, long target, int choice, UUID mineRound, LotteryScratch scratch) {
+    record Request(int action, int menu, UUID token, long wager, long target, int choice, UUID mineRound, LotteryScratch scratch) implements CustomPacketPayload {
+        static final Type<Request> TYPE = payloadType("request");
+        static final StreamCodec<FriendlyByteBuf, Request> CODEC = StreamCodec.ofMember(Request::write, Request::read);
+        @Override public Type<Request> type() { return TYPE; }
         Request(int action, int menu, UUID token, long wager, long target, int choice, UUID mineRound) {
             this(action, menu, token, wager, target, choice, mineRound, null);
         }
@@ -187,7 +191,10 @@ final class GamblingNetwork {
     record State(int menu, UUID token, String balance, Limits limits, int crashTime,
                  int cap, long wager, String status, long played, long wins, String net,
                  String turnover, String paid, boolean partialTotals, List<Result> history, MineBoard mines,
-                 List<Totals> gameTotals, CasesStatistics casesStats, boolean betReady, CompoundTag slots, CompoundTag lottery, CompoundTag plinko) {
+                 List<Totals> gameTotals, CasesStatistics casesStats, boolean betReady, CompoundTag slots, CompoundTag lottery, CompoundTag plinko) implements CustomPacketPayload {
+        static final Type<State> TYPE = payloadType("state");
+        static final StreamCodec<FriendlyByteBuf, State> CODEC = StreamCodec.ofMember(State::write, State::read);
+        @Override public Type<State> type() { return TYPE; }
         State(int menu, UUID token, String balance, Limits limits, int crashTime, int cap, long wager,
               String status, long played, long wins, String net, String turnover, String paid, boolean partialTotals,
               List<Result> history, MineBoard mines, List<Totals> gameTotals, CasesStatistics casesStats,
@@ -243,40 +250,28 @@ final class GamblingNetwork {
         }
     }
 
-    /** Read old access snapshots without using them; keep packet 2's wire layout unchanged. */
-    private record LegacyAccess() {}
-
-    static void register() {
-        CHANNEL.messageBuilder(Request.class, 0, NetworkDirection.PLAY_TO_SERVER)
-                .encoder(Request::write).decoder(Request::read)
-                .consumerMainThread((request, context) -> GamblingServer.handle(context.get().getSender(), request))
-                .add();
-        CHANNEL.messageBuilder(State.class, 1, NetworkDirection.PLAY_TO_CLIENT)
-                .encoder(State::write).decoder(State::read)
-                .consumerMainThread((state, context) -> GamblingClient.receive(state))
-                .add();
-        CHANNEL.messageBuilder(LegacyAccess.class, 2, NetworkDirection.PLAY_TO_CLIENT)
-                .encoder((legacy, buf) -> buf.writeBoolean(false).writeBoolean(false))
-                .decoder(buf -> {
+    /** Preserve the previous reserved access packet without using the values. */
+    private record LegacyAccess() implements CustomPacketPayload {
+        static final Type<LegacyAccess> TYPE = payloadType("legacy_access");
+        static final StreamCodec<FriendlyByteBuf, LegacyAccess> CODEC = StreamCodec.of(
+                (buf, ignored) -> buf.writeBoolean(false).writeBoolean(false), buf -> {
                     buf.readBoolean();
                     buf.readBoolean();
                     return new LegacyAccess();
-                })
-                .consumerMainThread((legacy, context) -> {})
-                .add();
+                });
+        @Override public Type<LegacyAccess> type() { return TYPE; }
     }
 
-    static void request(Request request) { CHANNEL.sendToServer(request); }
-    static void reply(ServerPlayer player, State state) { CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), state); }
+    static void register(RegisterPayloadHandlersEvent event) {
+        // Required and versioned, with NeoForge's default main-thread dispatch.
+        var registrar = event.registrar(PROTOCOL);
+        registrar.playToServer(Request.TYPE, Request.CODEC, (request, context) -> {
+            if (context.player() instanceof ServerPlayer player) GamblingServer.handle(player, request);
+        });
+        registrar.playToClient(State.TYPE, State.CODEC, (state, context) -> GamblingClient.receive(state));
+        registrar.playToClient(LegacyAccess.TYPE, LegacyAccess.CODEC, (legacy, context) -> {});
+    }
+
+    static void request(Request request) { PacketDistributor.sendToServer(request); }
+    static void reply(ServerPlayer player, State state) { PacketDistributor.sendToPlayer(player, state); }
 }
-
-
-
-
-
-
-
-
-
-
-

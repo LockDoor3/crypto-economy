@@ -178,12 +178,12 @@ final class RealtyMissingMaterialsScreen extends Screen {
         int travel=Math.max(0,visibleHeight()-thumbHeight());
         return layout.listTop()+Math.round(travel*(scroll/(float)Math.max(1,maxScroll())));
     }
-    @Override public boolean mouseScrolled(double x,double y,double delta){
+    @Override public boolean mouseScrolled(double x,double y,double horizontal, double delta){
         if(x>=layout.listLeft()&&x<layout.listRight()&&y>=layout.listTop()&&y<layout.listBottom()&&delta!=0){
             if(!draggingThumb)wheel.move(-delta*2*ROW,System.nanoTime(),maxScroll());
             return true;
         }
-        return super.mouseScrolled(x,y,delta);
+        return super.mouseScrolled(x, y, horizontal, delta);
     }
     @Override public boolean mouseClicked(double x,double y,int button){
         if(button==0&&maxScroll()>0&&x>=layout.trackX()&&x<layout.trackX()+RealtyScrollbar.WIDTH
@@ -208,6 +208,9 @@ final class RealtyMissingMaterialsScreen extends Screen {
         if(button==0&&draggingThumb){draggingThumb=false;return true;}
         return super.mouseReleased(x,y,button);
     }
+
+    // The custom backdrop is already drawn before foreground. Never blur the completed GUI.
+    @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial) {}
 
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
         EconomyStyle.worldBackdrop(g,width,height);

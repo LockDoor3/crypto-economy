@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
 @Mixin(BlockEntity.class)
 public abstract class MiningBlockEntityIdMixin {
-    @ModifyVariable(method = {"loadStatic", "m_155241_"}, at = @At("HEAD"), argsOnly = true, ordinal = 0, remap = false, require = 1)
+    @ModifyVariable(method = "loadStatic", at = @At("HEAD"), argsOnly = true, ordinal = 0, remap = false, require = 1)
     private static CompoundTag cryptoEconomy$migrate(CompoundTag data) {
         return MiningSaveIds.blockEntity(data);
     }

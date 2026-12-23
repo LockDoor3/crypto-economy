@@ -13,9 +13,9 @@ import net.minecraft.network.chat.Style;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
 
-/** Offline: real 1.20.1 Font/StringSplitter/StyledText with two deliberately distinct font metrics. */
+/** Offline: real 1.21.1 Font/StringSplitter/StyledText with two deliberately distinct font metrics. */
 public final class EcoGuideLabelTest {
-    private static final ResourceLocation COMPACT=new ResourceLocation("minecraft","uniform");
+    private static final ResourceLocation COMPACT=ResourceLocation.fromNamespaceAndPath("minecraft","uniform");
     private record Metric(float getAdvance) implements GlyphInfo {
         public BakedGlyph bake(Function<SheetGlyphInfo,BakedGlyph> ignored){throw new AssertionError("offline test");}
     }

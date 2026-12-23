@@ -23,8 +23,6 @@ import static com.sss.cryptoeconomy.realty.LitematicReader.TooLarge;
 
 /** Foreign schematic containers are decoded to the same immutable, inert Realty blueprint. */
 final class SchemeImports {
-    // Vanilla 1.20.2 uses the same structure/block-state fields; never assume compatibility for later versions.
-    private static final int TESTED_NEIGHBOR_VERSION = 3578;
     private static final int FLATTENED_BLOCK_STATE_VERSION = 1451;
     private static final int LEGACY_FLOWER_POT_ID = 140;
 
@@ -68,11 +66,12 @@ final class SchemeImports {
         };
     }
 
-    private static void dataVersion(CompoundTag root) throws IOException {
+    private static int dataVersion(CompoundTag root) throws IOException {
         int version = integer(root, "DataVersion");
         if (version <= 0) throw new IOException("Invalid schematic data version");
-        if (version > Math.max(SharedConstants.WORLD_VERSION, TESTED_NEIGHBOR_VERSION))
+        if (version > SharedConstants.WORLD_VERSION)
             throw new ImportIssue("Schematic uses newer Minecraft data: " + version + ".");
+        return version;
     }
 
     private static Grid importGrid(int[] offset, int[] size, RealtyLimits limits, boolean centered) throws IOException {
@@ -123,7 +122,7 @@ final class SchemeImports {
 
     private static LitematicReader.Blueprint vanilla(CompoundTag root, String fallback, boolean clear, RealtyLimits limits, boolean centered)
             throws IOException {
-        dataVersion(root);
+        int sourceDataVersion = dataVersion(root);
         var grid = importGrid(new int[3], listPoint(root, "size"), limits, centered);
         ListTag palette;
         if (root.contains("palettes")) {
@@ -151,7 +150,7 @@ final class SchemeImports {
             if (id < 0 || id >= states.length) throw new IOException("Invalid structure palette index");
             int index = (p[1] * grid.d() + p[2]) * grid.w() + p[0];
             cells.put(index, id);
-            if (states[id] == null) states[id] = LitematicReader.blockState(palette.getCompound(id));
+            if (states[id] == null) states[id] = LitematicReader.blockState(palette.getCompound(id), sourceDataVersion);
         }
         cells.seal();
         return grid.pack(fallback, clear, limits, states, cells);
@@ -164,7 +163,7 @@ final class SchemeImports {
         var root = nested ? compound(container, "Schematic") : container;
         int version = integer(root, "Version");
         if (version != 2 && version != 3) throw new ImportIssue("Unsupported Sponge schematic version: " + version + ".");
-        dataVersion(root);
+        int sourceDataVersion = dataVersion(root);
         int[] offset = root.contains("Offset") ? intArrayPoint(root, "Offset") : new int[3];
         var grid = importGrid(offset, dimensions(root), limits, centered);
         var blockData = version == 3 ? compound(root, "Blocks") : root;
@@ -185,7 +184,7 @@ final class SchemeImports {
         var blueprint = grid.pack(name(root, fallback), clear, limits, states, i -> {
             int index = varint(encoded, offsetInData);
             if (index >= ids.length) throw new IOException("Invalid Sponge schematic palette index");
-            if (states[index] == null) states[index] = LitematicReader.blockState(stateTag(ids[index]));
+            if (states[index] == null) states[index] = LitematicReader.blockState(stateTag(ids[index]), sourceDataVersion);
             return index;
         });
         if (offsetInData[0] != encoded.length) throw new IOException("Unexpected Sponge block grid data");

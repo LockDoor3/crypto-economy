@@ -7,20 +7,57 @@ import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+import net.neoforged.neoforge.network.registration.PayloadRegistrar;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
+import java.util.HashMap;
+import java.util.Map;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.network.NetworkDirection;
-import net.minecraftforge.network.NetworkRegistry;
-import net.minecraftforge.network.PacketDistributor;
-import net.minecraftforge.network.simple.SimpleChannel;
+import net.minecraft.world.item.ItemStack;
 
 /** Session-scoped shop traffic. Requests contain no client prices, stack NBT or recipient. */
 final class ShopWire {
+    private enum NetworkDirection { PLAY_TO_CLIENT, PLAY_TO_SERVER }
+    private record Envelope<T>(CustomPacketPayload.Type<Envelope<T>> type,T body) implements CustomPacketPayload {}
+    private static final class Channel {
+        PayloadRegistrar registrar;
+        private final Map<Class<?>,CustomPacketPayload.Type<?>> types=new HashMap<>();
+        <T> Builder<T> messageBuilder(Class<T> cls,int id,NetworkDirection direction){return new Builder<>(cls,id,direction);}
+        @SuppressWarnings("unchecked") private <T> Envelope<T> wrap(T body){
+            var type=(CustomPacketPayload.Type<Envelope<T>>)types.get(body.getClass());
+            if(type==null)throw new IllegalStateException("Unregistered shop payload");
+            return new Envelope<>(type,body);
+        }
+        <T> void sendToServer(T body){PacketDistributor.sendToServer(wrap(body));}
+        <T> void send(ServerPlayer player,T body){PacketDistributor.sendToPlayer(player,wrap(body));}
+        private final class Builder<T>{
+            final Class<T> cls; final int id; final NetworkDirection direction;
+            BiConsumer<T,RegistryFriendlyByteBuf> encoder; Function<RegistryFriendlyByteBuf,T> decoder; BiConsumer<T,IPayloadContext> handler;
+            Builder(Class<T> cls,int id,NetworkDirection direction){this.cls=cls;this.id=id;this.direction=direction;}
+            Builder<T> encoder(BiConsumer<T,RegistryFriendlyByteBuf> v){encoder=v;return this;}
+            Builder<T> decoder(Function<RegistryFriendlyByteBuf,T> v){decoder=v;return this;}
+            Builder<T> consumerMainThread(BiConsumer<T,IPayloadContext> v){handler=v;return this;}
+            void add(){
+                var type=new CustomPacketPayload.Type<Envelope<T>>(ResourceLocation.fromNamespaceAndPath(CryptoEconomy.ID,"shop/"+id));
+                if(types.putIfAbsent(cls,type)!=null)throw new IllegalStateException("Duplicate shop payload");
+                StreamCodec<RegistryFriendlyByteBuf,Envelope<T>> codec=StreamCodec.of((buf,payload)->encoder.accept(payload.body(),buf),buf->new Envelope<>(type,decoder.apply(buf)));
+                if(direction==NetworkDirection.PLAY_TO_SERVER)registrar.playToServer(type,codec,(payload,context)->handler.accept(payload.body(),context));
+                else registrar.playToClient(type,codec,(payload,context)->handler.accept(payload.body(),context));
+            }
+        }
+    }
     static final int CHUNK=64;
     // The HUD request now toggles an owner-scoped balance subscription.
     private static final String VERSION="17";
-    private static final SimpleChannel NET=NetworkRegistry.newSimpleChannel(
-            new ResourceLocation(CryptoEconomy.ID,"shop"),()->VERSION,VERSION::equals,VERSION::equals);
+    private static final Channel NET=new Channel();
     private record Offers(int menu,UUID session,int start,List<LaptopCatalog.Offer> entries,long learnedMask){}
     private static final int PRICE_SNAPSHOT=-1;
     private static final java.util.Set<ServerPlayer> PRICE_SENT=java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
@@ -63,12 +100,14 @@ final class ShopWire {
         }
     }
 
-    static void init(){
+    static void init(IEventBus bus){bus.addListener(ShopWire::register);}
+    private static void register(RegisterPayloadHandlersEvent event){
+        NET.registrar=event.registrar(VERSION);
         NET.messageBuilder(Offers.class,0,NetworkDirection.PLAY_TO_CLIENT)
                 .encoder((r,b)->{
                     b.writeVarInt(r.menu());b.writeUUID(r.session());b.writeVarInt(r.start());
                     b.writeVarInt(r.entries().size());b.writeLong(r.learnedMask());
-                    for(var row:r.entries()){b.writeItem(row.stack());OfferPriceCodec.write(b,row.cents());}
+                    for(var row:r.entries()){ItemStack.OPTIONAL_STREAM_CODEC.encode(b,row.stack());OfferPriceCodec.write(b,row.cents());}
                 })
                 .decoder(b->{
                     int menu=b.readVarInt();UUID session=b.readUUID();
@@ -77,7 +116,7 @@ final class ShopWire {
                     long learnedMask=b.readLong();
                     var entries=new ArrayList<LaptopCatalog.Offer>(count);
                     for(int i=0;i<count;i++){
-                        var stack=b.readItem();var cents=OfferPriceCodec.read(b);
+                        var stack=ItemStack.OPTIONAL_STREAM_CODEC.decode(b);var cents=OfferPriceCodec.read(b);
                         if(stack.isEmpty())throw new IllegalArgumentException("Invalid shop offer");
                         entries.add(new LaptopCatalog.Offer(stack,cents));
                     }
@@ -95,7 +134,7 @@ final class ShopWire {
                 })
                 .decoder(b->new Buy(b.readVarInt(),b.readUUID(),b.readVarInt(),b.readVarInt(),b.readVarInt()))
                 .consumerMainThread((r,c)->{
-                    var player=c.get().getSender();
+                    if(!(c.player() instanceof ServerPlayer player))return;
                     if(player!=null&&player.containerMenu instanceof LaptopMenu menu&&menu.containerId==r.menu())
                         menu.acceptPurchase(player,r.session(),r.sequence(),r.offer(),r.quantity());
                 }).add();
@@ -105,7 +144,7 @@ final class ShopWire {
                 })
                 .decoder(b->new Study(b.readVarInt(),b.readUUID(),b.readVarInt(),readQuote(b),b.readBoolean()))
                 .consumerMainThread((r,c)->{
-                    var player=c.get().getSender();
+                    if(!(c.player() instanceof ServerPlayer player))return;
                     if(player!=null&&player.containerMenu instanceof LaptopMenu menu&&menu.containerId==r.menu())
                         menu.acceptStudy(player,r.session(),r.sequence(),r.quote(),r.withStack());
                 }).add();
@@ -121,7 +160,7 @@ final class ShopWire {
                 .decoder(b->new Deposit(b.readVarInt(),b.readUUID(),b.readVarInt(),b.readVarInt(),
                         b.readVarInt(),b.readVarInt(),b.readInt()))
                 .consumerMainThread((r,c)->{
-                    var player=c.get().getSender();
+                    if(!(c.player() instanceof ServerPlayer player))return;
                     if(player!=null&&player.containerMenu instanceof LaptopMenu menu&&menu.containerId==r.menu())
                         menu.acceptDeposit(player,r.session(),r.sequence(),r.offer(),r.observed(),r.quantity(),r.generation());
                 }).add();
@@ -129,7 +168,7 @@ final class ShopWire {
                 .encoder((r,b)->{b.writeVarInt(r.menu());b.writeUUID(r.session());b.writeVarInt(r.sequence());b.writeBoolean(r.enabled());})
                 .decoder(b->new AutoToggle(b.readVarInt(),b.readUUID(),b.readVarInt(),b.readBoolean()))
                 .consumerMainThread((r,c)->{
-                    var player=c.get().getSender();
+                    if(!(c.player() instanceof ServerPlayer player))return;
                     if(player!=null&&player.containerMenu instanceof LaptopMenu menu&&menu.containerId==r.menu())
                         menu.setAutoDeposit(player,r.session(),r.sequence(),r.enabled());
                 }).add();
@@ -150,7 +189,7 @@ final class ShopWire {
                     b.writeVarInt(r.offer());b.writeBoolean(r.intoInventory());})
                 .decoder(b->new QuickBuy(b.readVarInt(),b.readUUID(),b.readVarInt(),b.readVarInt(),b.readBoolean()))
                 .consumerMainThread((r,c)->{
-                    var player=c.get().getSender();
+                    if(!(c.player() instanceof ServerPlayer player))return;
                     if(player!=null&&player.containerMenu instanceof LaptopMenu menu&&menu.containerId==r.menu())
                         menu.acceptQuickPurchase(player,r.session(),r.sequence(),r.offer(),r.intoInventory());
                 }).add();
@@ -173,7 +212,7 @@ final class ShopWire {
                 .decoder(b->new QuickInventorySale(b.readVarInt(),b.readUUID(),b.readVarInt(),b.readVarInt(),
                     b.readVarInt(),b.readVarInt(),b.readVarInt()))
                 .consumerMainThread((r,c)->{
-                    var player=c.get().getSender();
+                    if(!(c.player() instanceof ServerPlayer player))return;
                     if(player!=null&&player.containerMenu instanceof LaptopMenu menu&&menu.containerId==r.menu())
                         menu.acceptQuickInventorySale(player,r.session(),r.sequence(),r.slot(),r.offer(),r.count(),r.stateId());
                 }).add();
@@ -182,14 +221,14 @@ final class ShopWire {
                     b.writeVarInt(r.slot());b.writeVarInt(r.firstSequence());})
                 .decoder(b->new QuickInventorySweep(b.readVarInt(),b.readUUID(),b.readVarInt(),b.readVarInt(),b.readVarInt()))
                 .consumerMainThread((r,c)->{
-                    var player=c.get().getSender();
+                    if(!(c.player() instanceof ServerPlayer player))return;
                     if(player!=null&&player.containerMenu instanceof LaptopMenu menu&&menu.containerId==r.menu())
                         menu.acceptQuickInventorySweep(player,r.session(),r.sequence(),r.slot(),r.firstSequence());
                 }).add();
         NET.messageBuilder(HudRequest.class,15,NetworkDirection.PLAY_TO_SERVER)
                 .encoder((r,b)->{b.writeBoolean(r.watch());b.writeVarInt(r.generation());}).decoder(b->new HudRequest(b.readBoolean(),b.readVarInt()))
                 .consumerMainThread((r,c)->{
-                    var player=c.get().getSender();
+                    if(!(c.player() instanceof ServerPlayer player))return;
                     if(player==null)return;
                     if(r.watch()){
                         if(player.tickCount-LAST_HUD.getOrDefault(player,-20)<15)return;
@@ -201,7 +240,7 @@ final class ShopWire {
                     com.sss.cryptoexchange.economy.GameWallet.watchHud(player,r.watch(),amount->{
                         var current=server.getPlayerList().getPlayer(id);
                         if(current!=null&&current.connection==session&&session.isAcceptingMessages())
-                            NET.send(PacketDistributor.PLAYER.with(()->current),new HudBalance(r.generation(),amount));
+                            NET.send(current,new HudBalance(r.generation(),amount));
                     });
                 }).add();
         NET.messageBuilder(HudBalance.class,16,NetworkDirection.PLAY_TO_CLIENT)
@@ -219,7 +258,7 @@ final class ShopWire {
                 .encoder((r,b)->{})
                 .decoder(b->new PriceRequest())
                 .consumerMainThread((r,c)->{
-                    var player=c.get().getSender();
+                    if(!(c.player() instanceof ServerPlayer player))return;
                     if(player!=null&&PRICE_SENT.add(player)){
                         var rows=LaptopCatalog.snapshot(player.server);
                         UUID token=UUID.randomUUID();
@@ -248,7 +287,7 @@ final class ShopWire {
     static void invalidateShopSnapshot(ServerPlayer player){
         if(player.containerMenu instanceof LaptopMenu menu&&menu.shop)player.closeContainer();
         invalidatePriceSnapshot(player);
-        NET.send(PacketDistributor.PLAYER.with(()->player),new PriceInvalidated());
+        NET.send(player,new PriceInvalidated());
     }
 
     static void invalidatePricesAfterManualChange(net.minecraft.server.MinecraftServer server){
@@ -259,15 +298,15 @@ final class ShopWire {
     static void watchHudBalance(boolean enabled,int generation){NET.sendToServer(new HudRequest(enabled,generation));}
 
     static void quickPurchaseReceipt(ServerPlayer buyer,int menu,UUID session,int id,int quantity){
-        NET.send(PacketDistributor.PLAYER.with(()->buyer),new QuickPurchaseReceipt(menu,session,id,quantity));
+        NET.send(buyer,new QuickPurchaseReceipt(menu,session,id,quantity));
     }
 
     static void offers(ServerPlayer player,int menu,UUID session,int start,List<LaptopCatalog.Offer> rows,long learnedMask){
-        NET.send(PacketDistributor.PLAYER.with(()->player),new Offers(menu,session,start,rows,learnedMask));
+        NET.send(player,new Offers(menu,session,start,rows,learnedMask));
     }
 
     static void balance(ServerPlayer player,int menu,UUID session,BigInteger cents){
-        NET.send(PacketDistributor.PLAYER.with(()->player),new Balance(menu,session,cents));
+        NET.send(player,new Balance(menu,session,cents));
     }
 
     static void buy(int menu,UUID session,int sequence,int offer,int quantity){
@@ -292,15 +331,15 @@ final class ShopWire {
     }
 
     static void promptStudy(ServerPlayer player,int menu,UUID session,LaptopMenu.StudyQuote quote){
-        NET.send(PacketDistributor.PLAYER.with(()->player),new StudyPrompt(menu,session,quote));
+        NET.send(player,new StudyPrompt(menu,session,quote));
     }
 
     static void depositGeneration(ServerPlayer player,int menu,UUID session,int generation){
-        NET.send(PacketDistributor.PLAYER.with(()->player),new DepositGeneration(menu,session,generation));
+        NET.send(player,new DepositGeneration(menu,session,generation));
     }
 
     static void studied(ServerPlayer player,int menu,UUID session,int offer){
-        NET.send(PacketDistributor.PLAYER.with(()->player),new Studied(menu,session,offer));
+        NET.send(player,new Studied(menu,session,offer));
     }
 
     static void deposit(int menu,UUID session,int sequence,int offer,int observed,int quantity,int generation){
@@ -312,19 +351,19 @@ final class ShopWire {
     }
 
     static void syncAutoDeposit(ServerPlayer player,int menu,UUID session,boolean enabled){
-        NET.send(PacketDistributor.PLAYER.with(()->player),new AutoState(menu,session,enabled));
+        NET.send(player,new AutoState(menu,session,enabled));
     }
 
     static void creditedSale(ServerPlayer player,int menu,UUID session,UUID receipt,BigInteger cents){
-        NET.send(PacketDistributor.PLAYER.with(()->player),new CreditedSale(menu,session,receipt,cents));
+        NET.send(player,new CreditedSale(menu,session,receipt,cents));
     }
 
     static void marketTrade(ServerPlayer player,int menu,BlockPos position,BigInteger cents){
-        NET.send(PacketDistributor.PLAYER.with(()->player),new MarketTrade(menu,position,cents));
+        NET.send(player,new MarketTrade(menu,position,cents));
     }
 
     static void realtyCompleted(ServerPlayer player,UUID request,String name,long cents){
-        NET.send(PacketDistributor.PLAYER.with(()->player),new RealtyCompleted(request,name,cents));
+        NET.send(player,new RealtyCompleted(request,name,cents));
     }
 
     // Only the PLAY_TO_CLIENT callbacks load this client-only class.

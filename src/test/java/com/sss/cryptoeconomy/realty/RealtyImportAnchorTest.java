@@ -14,6 +14,7 @@ import net.minecraft.server.Bootstrap;
 
 public final class RealtyImportAnchorTest {
     public static void main(String[] args) throws Exception {
+        PortRealtyBootstrap.prepare();
         SharedConstants.tryDetectVersion();
         var bootstrapped = Bootstrap.class.getDeclaredField("isBootstrapped");
         bootstrapped.setAccessible(true);
@@ -70,7 +71,7 @@ public final class RealtyImportAnchorTest {
         regions.getCompound("b").put("Position", coordinates(Integer.MIN_VALUE, Integer.MIN_VALUE, 0));
         Path oversized = Files.createTempFile("eco-anchor-", ".litematic");
         try {
-            NbtIo.writeCompressed(litematic, oversized.toFile());
+            NbtIo.writeCompressed(litematic, oversized);
             try {
                 SchemeImports.readAnchored(oversized, RealtyLimits.HARD, true);
                 throw new AssertionError("Reanchoring cannot collapse distant regions");
@@ -93,7 +94,7 @@ public final class RealtyImportAnchorTest {
     private static void checkSimple(String suffix, CompoundTag root, List<BlockPos> solids, List<BlockPos> air) throws Exception {
         Path file = Files.createTempFile("eco-anchor-", suffix);
         try {
-            NbtIo.writeCompressed(root, file.toFile());
+            NbtIo.writeCompressed(root, file);
             var construct = SchemeImports.readAnchored(file, RealtyLimits.HARD, true);
             var catalog = SchemeImports.readAnchored(file, RealtyLimits.HARD, false);
             check(construct.cells().stream().map(LitematicReader.Cell::pos).toList().equals(solids), suffix + " anchor");

@@ -1,7 +1,7 @@
 package com.sss.cryptoeconomy.realty;
 
 import com.electronwill.nightconfig.core.file.CommentedFileConfig;
-import net.minecraftforge.common.ForgeConfigSpec;
+import net.neoforged.neoforge.common.ModConfigSpec;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -12,19 +12,19 @@ import static com.sss.cryptoeconomy.realty.RealtyListPreferences.View;
 /** Reopens an actual temporary TOML with fresh Forge config values, without a Minecraft world. */
 public final class RealtyListPreferencesTest {
     private static final class Session implements AutoCloseable {
-        final ForgeConfigSpec spec;
+        final ModConfigSpec spec;
         final CommentedFileConfig file;
         final RealtyListPreferences preferences;
         int writes;
 
         Session(Path path) {
-            var builder = new ForgeConfigSpec.Builder();
+            var builder = new ModConfigSpec.Builder();
             preferences = new RealtyListPreferences(builder, this::save);
             spec = builder.build();
             file = CommentedFileConfig.builder(path).sync().build();
             file.load();
             spec.correct(file);
-            spec.setConfig(file);
+            com.sss.cryptoeconomy.PortConfigFixture.bind(spec,file,path);
         }
         void save() { spec.save(); writes++; }
         @Override public void close() { file.close(); }

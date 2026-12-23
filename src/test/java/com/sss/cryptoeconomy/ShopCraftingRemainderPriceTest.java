@@ -24,6 +24,7 @@ public final class ShopCraftingRemainderPriceTest {
         var initialized=Bootstrap.class.getDeclaredField("isBootstrapped");
         initialized.setAccessible(true);
         initialized.setBoolean(null,true);
+        PortVanillaFixtures.prepareOfflineLoader();
         BuiltInRegistries.bootStrap();
 
         var lava=RecipePrices.standardCraftingChoice(new ItemStack(Items.LAVA_BUCKET));
@@ -46,7 +47,7 @@ public final class ShopCraftingRemainderPriceTest {
         var wears=RecipePrices.craftingChoice(tool,worn);
         var consumed=RecipePrices.standardCraftingChoice(tool);
         var changed=worn.copy();
-        changed.getOrCreateTag().putString("fixture_variant","not a normal tool");
+        PortVanillaFixtures.custom(changed,tag->tag.putString("fixture_variant","not a normal tool"));
         check(noWear.used()==0&&!noWear.dependsOnInput()&&wears.used()==1&&wears.total()==tool.getMaxDamage(),
                 "unchanged tool is free, a worn tool pays exactly one durability fraction");
         check(consumed.used()==1&&consumed.total()==1&&RecipePrices.craftingChoice(tool,changed).total()==1,

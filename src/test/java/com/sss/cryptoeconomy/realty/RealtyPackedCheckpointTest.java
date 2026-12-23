@@ -17,6 +17,7 @@ import net.minecraft.world.level.block.Blocks;
 /** A real 2.5m-cell plan through Store.write and its restart/reconciliation reader, no live world or wallet. */
 public final class RealtyPackedCheckpointTest {
     public static void main(String[] args) throws Exception {
+        PortRealtyBootstrap.prepare();
         SharedConstants.tryDetectVersion();
         Field ready=Bootstrap.class.getDeclaredField("isBootstrapped"); ready.setAccessible(true);ready.setBoolean(null,true);
         BuiltInRegistries.bootStrap();
@@ -33,7 +34,8 @@ public final class RealtyPackedCheckpointTest {
                 "default/legacy files retain their existing limit");
         check(RealtyPackedPlan.fileLimit(n+1)==original+12L
                 && RealtyPackedPlan.fileLimit(25_000_000)==original+12L*22_500_000
-                && RealtyPackedPlan.fileLimit(25_000_000)>12L*25_000_000+4096,
+                && RealtyPackedPlan.fileLimit(250_000_000)==original+12L*247_500_000
+                && RealtyPackedPlan.fileLimit(250_000_000)>Integer.MAX_VALUE,
                 "opt-in large jobs have precisely enough extra room for their step records");
         long rate=900, fee=10_000, cost=rate+50, total=10+(n-1L)*cost;
         var range=new RealtyPlacementRange(new BlockPos(0,64,0),200);
@@ -68,9 +70,9 @@ public final class RealtyPackedCheckpointTest {
         advance.invoke(job);advance.invoke(job);
         check((boolean)prove.invoke(job,1,stone),"real placement proof");
         write.invoke(store,job); check(Files.getLastModifiedTime(sidecar).equals(expectedTime),"cursor write rewrote immutable file");
-        var tag=NbtIo.readCompressed(file.toFile());check(tag.getInt("version")==6&&tag.getInt("count")==n&&tag.getInt("feePlacementProof")==1,"versioned manifest");
+        var tag=NbtIo.readCompressed(file, net.minecraft.nbt.NbtAccounter.create(256L*1024*1024));check(tag.getInt("version")==6&&tag.getInt("count")==n&&tag.getInt("feePlacementProof")==1,"versioned manifest");
         // Simulate an independently durable cursor half-way through this immutable plan without 1.25m reflection calls.
-        int progress=n/2;tag.putInt("cursor",progress);NbtIo.writeCompressed(tag,file.toFile());
+        int progress=n/2;tag.putInt("cursor",progress);NbtIo.writeCompressed(tag,file);
         job=null;plan=null;store=null;
         long read=System.nanoTime(); Object recoveredStore=storeCtor.newInstance(file);long recovered=System.nanoTime();
         Object recoveredJob=saved.get(recoveredStore);check(recoveredJob!=null,"maximum plan did not reload");
@@ -97,15 +99,15 @@ public final class RealtyPackedCheckpointTest {
         } catch(InvocationTargetException expected) {
             check(expected.getCause() instanceof java.io.IOException,"clear failure on unsuccessful flush");
         }
-        check(!terminal.getBoolean(recoveredJob) && NbtIo.readCompressed(file.toFile()).getInt("cursor")==progress,
+        check(!terminal.getBoolean(recoveredJob) && NbtIo.readCompressed(file, net.minecraft.nbt.NbtAccounter.create(256L*1024*1024)).getInt("cursor")==progress,
                 "failed flush changes neither recoverable cursor nor settlement state");
         persist.invoke(null,recoveredStore,recoveredJob,false,(java.util.function.BooleanSupplier)()->true);
-        var periodic=NbtIo.readCompressed(file.toFile());
+        var periodic=NbtIo.readCompressed(file, net.minecraft.nbt.NbtAccounter.create(256L*1024*1024));
         check(periodic.getInt("cursor")==progress+1 && !periodic.getBoolean("checkpoint"),"successful periodic save records only progress");
         persist.invoke(null,recoveredStore,recoveredJob,true,(java.util.function.BooleanSupplier)()->{
             throw new AssertionError("already durable prefix should not trigger another world save");
         });
-        var canceled=NbtIo.readCompressed(file.toFile());
+        var canceled=NbtIo.readCompressed(file, net.minecraft.nbt.NbtAccounter.create(256L*1024*1024));
         check(canceled.getBoolean("checkpoint") && canceled.getBoolean("abort") && canceled.getInt("cursor")==progress+1
                 && Files.getLastModifiedTime(sidecar).equals(expectedTime), "terminal settlement reuses exact durable prefix/immutable plan");
         try(var data=new RandomAccessFile(sidecar.toFile(),"rw")){ data.seek(data.length()-1);int v=data.read();data.seek(data.length()-1);data.write(v^1);}

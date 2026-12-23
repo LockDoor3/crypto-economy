@@ -41,19 +41,18 @@ final class RealtyContainerRemoval {
                 e->e.getSleepingPos().filter(pos::equals).isPresent()).isEmpty();
     }
     private static boolean emptyAttachment(CompoundTag data,String key){
-        return (key.equals("ForgeData") || key.equals("ForgeCaps")) && data.get(key) instanceof CompoundTag tag && tag.isEmpty();
+        return (key.equals("ForgeData") || key.equals("ForgeCaps") || key.equals("NeoForgeData") || key.equals("neoforge:attachments") || key.equals("components")) && data.get(key) instanceof CompoundTag tag && tag.isEmpty();
     }
     private static boolean plainFurnitureData(BlockState state,CompoundTag data){
         boolean beacon=state.is(Blocks.BEACON);
         if(beacon){
-            int none=net.minecraft.world.effect.MobEffect.getIdFromNullable(null);
-            if(!data.contains("Primary",Tag.TAG_INT)||data.getInt("Primary")!=none
-                    ||!data.contains("Secondary",Tag.TAG_INT)||data.getInt("Secondary")!=none
+            // Since 1.21, unset effect fields are absent. Any serialized selection is protected.
+            if(data.contains("primary_effect")||data.contains("secondary_effect")
                     ||!data.contains("Levels",Tag.TAG_INT)||data.getInt("Levels")<0||data.getInt("Levels")>4)return false;
         }
         for(var key:data.getAllKeys()){
             if(emptyAttachment(data,key))continue;
-            if(beacon && (key.equals("Levels")||key.equals("Primary")||key.equals("Secondary")))continue;
+            if(beacon && key.equals("Levels"))continue;
             return false;
         }
         return true;
@@ -114,15 +113,15 @@ final class RealtyContainerRemoval {
             if(bed(state)){
                 if(entity.getClass()!=BedBlockEntity.class || sleepingAt(level,pos) || sleepingAt(level,mate(pos,state)))return true;
             } else if(state.is(Blocks.ENCHANTING_TABLE)){
-                if(entity.getClass()!=EnchantmentTableBlockEntity.class || hasViewer(level,pos,false))return true;
+                if(entity.getClass()!=EnchantingTableBlockEntity.class || hasViewer(level,pos,false))return true;
             } else if(state.is(Blocks.BEACON)){
                 if(entity.getClass()!=BeaconBlockEntity.class || hasViewer(level,pos,true))return true;
             } else if(state.is(Blocks.BELL)){if(entity.getClass()!=BellBlockEntity.class)return true;}
             else if(state.is(Blocks.DAYLIGHT_DETECTOR)){if(entity.getClass()!=DaylightDetectorBlockEntity.class)return true;}
             else return true;
-            try{return !plainFurnitureData(state,entity.saveWithoutMetadata());}catch(RuntimeException unknownData){return true;}
+            try{return !plainFurnitureData(state,entity.saveWithoutMetadata(level.registryAccess()));}catch(RuntimeException unknownData){return true;}
         }
-        try{return !plainEmptyData(entity.saveWithoutMetadata());}
+        try{return !plainEmptyData(entity.saveWithoutMetadata(level.registryAccess()));}
         catch(RuntimeException unknownData){return true;} // a capability which cannot serialize safely is not replaceable
     }
 }

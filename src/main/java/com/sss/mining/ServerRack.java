@@ -34,16 +34,16 @@ final class ServerRack extends Rack {
     @Override public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level l,BlockState s,BlockEntityType<T> t){
         return upper(s)?null:super.getTicker(l,s,t);
     }
-    @Override public InteractionResult use(BlockState s,Level l,BlockPos p,Player player,InteractionHand hand,BlockHitResult hit){
+    @Override public InteractionResult useWithoutItem(BlockState s,Level l,BlockPos p,Player player,BlockHitResult hit){
         if(upper(s)){p=p.below();s=l.getBlockState(p);}
-        return matches(s,false)?super.use(s,l,p,player,hand,hit):InteractionResult.PASS;
+        return matches(s,false)?super.useWithoutItem(s,l,p,player,hit):InteractionResult.PASS;
     }
     @Override public BlockState updateShape(BlockState s,Direction d,BlockState neighbor,LevelAccessor l,BlockPos p,BlockPos other){
         boolean top=upper(s);
         if(d==(top?Direction.DOWN:Direction.UP)&&!matches(neighbor,!top))return Blocks.AIR.defaultBlockState();
         return super.updateShape(s,d,neighbor,l,p,other);
     }
-    @Override public void playerWillDestroy(Level l,BlockPos p,BlockState s,Player player){
+    @Override public BlockState playerWillDestroy(Level l,BlockPos p,BlockState s,Player player){
         if(!l.isClientSide&&upper(s)){
             BlockPos base=p.below();BlockState lower=l.getBlockState(base);
             if(matches(lower,false)){
@@ -52,6 +52,6 @@ final class ServerRack extends Rack {
                 l.setBlock(base,Blocks.AIR.defaultBlockState(),Block.UPDATE_CLIENTS|Block.UPDATE_KNOWN_SHAPE);
             }
         }
-        super.playerWillDestroy(l,p,s,player);
+        return super.playerWillDestroy(l,p,s,player);
     }
 }

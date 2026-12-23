@@ -15,8 +15,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.client.model.BakedModelWrapper;
-import net.minecraftforge.client.model.data.ModelData;
+import net.neoforged.neoforge.client.model.BakedModelWrapper;
+import net.neoforged.neoforge.client.model.data.ModelData;
 
 /** A single opaque face per cassette, compiled with the chunk instead of emitted every frame. */
 final class ServerCassetteModel extends BakedModelWrapper<BakedModel> {
@@ -26,7 +26,7 @@ final class ServerCassetteModel extends BakedModelWrapper<BakedModel> {
         this.slots=slots;
     }
 
-    static void bake(Map<ResourceLocation,BakedModel> models,RandomSource random) {
+    static void bake(Map<ModelResourceLocation,BakedModel> models,RandomSource random) {
         var orientations=new EnumMap<Direction,List<BakedQuad>>(Direction.class);
         var off=source(models,random,"off");
         var on=source(models,random,"on");
@@ -39,14 +39,14 @@ final class ServerCassetteModel extends BakedModelWrapper<BakedModel> {
             orientations.put(facing,List.copyOf(faces));
         }
         var immutable=Map.copyOf(orientations);
-        models.replaceAll((key,model)->key instanceof ModelResourceLocation location
-            && Mining.ID.equals(location.getNamespace()) && "server_mining_rig".equals(location.getPath())
-            && !"inventory".equals(location.getVariant()) ? new ServerCassetteModel(model,immutable) : model);
+        models.replaceAll((key,model)->true
+            && Mining.ID.equals(key.id().getNamespace()) && "server_mining_rig".equals(key.id().getPath())
+            && !"inventory".equals(key.getVariant()) ? new ServerCassetteModel(model,immutable) : model);
     }
 
-    private static BakedQuad source(Map<ResourceLocation,BakedModel> models,RandomSource random,String status){
+    private static BakedQuad source(Map<ModelResourceLocation,BakedModel> models,RandomSource random,String status){
         var id=Mining.id("block/server_cassette_"+status);
-        return Objects.requireNonNull(models.get(id),"Missing "+id).getQuads(null,null,random).get(0);
+        return Objects.requireNonNull(models.get(ModelResourceLocation.standalone(id)),"Missing "+id).getQuads(null,null,random).get(0);
     }
 
     @Override public ModelData getModelData(BlockAndTintGetter level,BlockPos pos,BlockState state,ModelData data){

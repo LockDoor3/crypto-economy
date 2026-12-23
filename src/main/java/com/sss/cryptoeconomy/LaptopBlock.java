@@ -16,10 +16,10 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.DyeItem;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.TooltipFlag;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.eventbus.api.Event;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.bus.api.Event;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.Mod;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -39,8 +39,10 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
-@Mod.EventBusSubscriber(modid=CryptoEconomy.ID,bus=Mod.EventBusSubscriber.Bus.FORGE)
+@net.neoforged.fml.common.EventBusSubscriber(modid=CryptoEconomy.ID,bus=net.neoforged.fml.common.EventBusSubscriber.Bus.GAME)
 public final class LaptopBlock extends HorizontalDirectionalBlock implements EntityBlock {
+    private static final com.mojang.serialization.MapCodec<LaptopBlock> CODEC=com.mojang.serialization.MapCodec.unit(LaptopBlock::new);
+    @Override protected com.mojang.serialization.MapCodec<? extends HorizontalDirectionalBlock> codec(){return CODEC;}
     private static final BooleanProperty OPEN=BooleanProperty.create("open");
     static final IntegerProperty POWER=IntegerProperty.create("power",0,LaptopScreenCycle.SHUTDOWN);
     // Match the physical lid in the three open baked models.
@@ -109,10 +111,16 @@ public final class LaptopBlock extends HorizontalDirectionalBlock implements Ent
     @Override public BlockEntity newBlockEntity(BlockPos pos,BlockState state){
         return new LaptopFinish(pos,state);
     }
-    @Override public ItemStack getCloneItemStack(BlockGetter level,BlockPos pos,BlockState state){
+    @Override public ItemStack getCloneItemStack(net.minecraft.world.level.LevelReader level,BlockPos pos,BlockState state){
         ItemStack picked=super.getCloneItemStack(level,pos,state);
         if(level.getBlockEntity(pos) instanceof LaptopFinish finish)finish.decorateItem(picked);
         return picked;
+    }
+    @Override protected java.util.List<ItemStack> getDrops(BlockState state,net.minecraft.world.level.storage.loot.LootParams.Builder params){
+        var drops=super.getDrops(state,params);
+        if(params.getOptionalParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.BLOCK_ENTITY) instanceof LaptopFinish finish)
+            for(var stack:drops)if(stack.is(CryptoEconomy.LAPTOP.get()))finish.decorateItem(stack);
+        return drops;
     }
     static boolean isOpen(BlockState state){
         return state.getBlock() instanceof LaptopBlock&&state.getValue(OPEN);
@@ -122,16 +130,28 @@ public final class LaptopBlock extends HorizontalDirectionalBlock implements Ent
     @SubscribeEvent public static void onSneakUseLaptop(PlayerInteractEvent.RightClickBlock event){
         if(!event.getEntity().isShiftKeyDown()||event.getHand()!=InteractionHand.MAIN_HAND
                 ||!(event.getLevel().getBlockState(event.getPos()).getBlock() instanceof LaptopBlock))return;
-        event.setUseBlock(Event.Result.ALLOW);
-        event.setUseItem(Event.Result.DENY);
+        event.setUseBlock(net.neoforged.neoforge.common.util.TriState.TRUE);
+        event.setUseItem(net.neoforged.neoforge.common.util.TriState.FALSE);
     }
 
-    @Override public void appendHoverText(ItemStack stack,BlockGetter level,List<Component> lines,TooltipFlag flags){
+    @Override public void appendHoverText(ItemStack stack,net.minecraft.world.item.Item.TooltipContext level,List<Component> lines,TooltipFlag flags){
         super.appendHoverText(stack,level,lines,flags);
         lines.add(Component.translatable("crypto_economy.laptop.open_hint").withStyle(ChatFormatting.GRAY));
     }
 
-    @Override public InteractionResult use(BlockState state,Level level,BlockPos pos,Player player,
+    @Override protected InteractionResult useWithoutItem(BlockState state,Level level,BlockPos pos,Player player,BlockHitResult hit){
+        return interact(state,level,pos,player,InteractionHand.MAIN_HAND,hit);
+    }
+    @Override protected net.minecraft.world.ItemInteractionResult useItemOn(ItemStack stack,BlockState state,Level level,BlockPos pos,Player player,InteractionHand hand,BlockHitResult hit){
+        return switch(interact(state,level,pos,player,hand,hit)){
+            case SUCCESS -> net.minecraft.world.ItemInteractionResult.SUCCESS;
+            case CONSUME -> net.minecraft.world.ItemInteractionResult.CONSUME;
+            case CONSUME_PARTIAL -> net.minecraft.world.ItemInteractionResult.CONSUME_PARTIAL;
+            case FAIL -> net.minecraft.world.ItemInteractionResult.FAIL;
+            default -> net.minecraft.world.ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
+        };
+    }
+    private InteractionResult interact(BlockState state,Level level,BlockPos pos,Player player,
                                            InteractionHand hand,BlockHitResult hit){
         if(player.isSpectator())return InteractionResult.PASS;
         if(player.isShiftKeyDown()){

@@ -17,6 +17,7 @@ import net.minecraft.world.item.Items;
 
 public final class RealtyLargeImportTest {
     public static void main(String[] args) throws Exception {
+        PortRealtyBootstrap.prepare();
         SharedConstants.tryDetectVersion();
         var bootstrapped = Bootstrap.class.getDeclaredField("isBootstrapped");
         bootstrapped.setAccessible(true);
@@ -34,7 +35,7 @@ public final class RealtyLargeImportTest {
             rejects(Path.of(args[0]), LitematicReader.Limit.CELLS); // 8,836,800 cells incl. air
             rejects(Path.of(args[1]), LitematicReader.Limit.NBT);
         }
-        check(RealtyLimits.DEFAULT.decodedBytes() == 128L * 1024 * 1024, "default NBT cap remains separate");
+        check(RealtyLimits.DEFAULT.decodedBytes() == 256L * 1024 * 1024, "default NBT cap remains separate");
         System.out.printf("Large schematic checks passed. JVM max heap %d MiB; summed memory-pool peaks %.1f MiB (not concurrent).%n",
                 Runtime.getRuntime().maxMemory() / (1024 * 1024), peakHeapMib());
     }
@@ -42,7 +43,7 @@ public final class RealtyLargeImportTest {
     private static void dense(Path path) throws Exception {
         var nbt = root();
         nbt.getCompound("Regions").put("dense", region(0, 0, 0, 250, 100, 200, true, false));
-        NbtIo.writeCompressed(nbt, path.toFile());
+        NbtIo.writeCompressed(nbt, path);
         long start = System.nanoTime();
         var actual = LitematicReader.read(path);
         check(actual.cells().size() == 5_000_000 && actual.airPositions().isEmpty(), "5m dense at inclusive max");
@@ -55,7 +56,7 @@ public final class RealtyLargeImportTest {
     private static void sparse(Path path) throws Exception {
         var nbt = root();
         nbt.getCompound("Regions").put("sparse", region(0, 0, 0, 250, 100, 200, false, true));
-        NbtIo.writeCompressed(nbt, path.toFile());
+        NbtIo.writeCompressed(nbt, path);
         long start = System.nanoTime();
         var actual = LitematicReader.read(path);
         check(actual.cells().size() == 2 && actual.airPositions().size() == 4_999_998, "5m sparse with explicit air");
@@ -84,7 +85,7 @@ public final class RealtyLargeImportTest {
         var regions = nbt.getCompound("Regions");
         regions.put("a", region(0,0,0,250,50,200,true,false));
         regions.put("b", region(1,0,0,250,50,200,true,false));
-        NbtIo.writeCompressed(nbt, path.toFile());
+        NbtIo.writeCompressed(nbt, path);
         long start = System.nanoTime();
         var merged = LitematicReader.read(path);
         check(merged.cells().size()==2_510_000 && merged.airPositions().isEmpty(), "large equal overlaps deduplicate");
@@ -99,21 +100,21 @@ public final class RealtyLargeImportTest {
         var regions = nbt.getCompound("Regions");
         regions.put("a", region(0,0,0,250,100,200,false,true));
         regions.put("b", region(0,0,0,1,1,1,true,false));
-        NbtIo.writeCompressed(nbt, path.toFile());
+        NbtIo.writeCompressed(nbt, path);
         rejects(path, LitematicReader.Limit.CELLS); // 5,000,001 region slots even if positions overlap
         nbt = root();
         nbt.getCompound("Regions").put("wide", region(0,0,0,251,100,200,false,true));
-        NbtIo.writeCompressed(nbt, path.toFile());
+        NbtIo.writeCompressed(nbt, path);
         rejects(path, LitematicReader.Limit.CELLS);
         nbt = root();
-        nbt.putInt("Version", 7);
+        nbt.putInt("Version", 8);
         nbt.getCompound("Regions").put("new", region(0,0,0,1,1,1,true,false));
-        NbtIo.writeCompressed(nbt, path.toFile());
+        NbtIo.writeCompressed(nbt, path);
         try {
             LitematicReader.read(path);
-            throw new AssertionError("format 7 must not be accepted");
+            throw new AssertionError("format 8 must not be accepted");
         } catch (java.io.IOException rejected) {
-            check(rejected.getMessage().contains("version: 7"), "readable size doesn't waive the format gate");
+            check(rejected.getMessage().contains("version: 8"), "readable size doesn't waive the format gate");
         }
     }
 

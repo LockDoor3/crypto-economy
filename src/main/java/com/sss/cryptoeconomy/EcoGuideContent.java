@@ -10,7 +10,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.core.registries.BuiltInRegistries;
 
 /** Client-side guide index. Resolve icons and recipe outputs after the item registry is ready. */
 public final class EcoGuideContent {
@@ -26,7 +26,7 @@ public final class EcoGuideContent {
     /** Return the guide article, rather than a namespace-wide shortcut on unrelated items. */
     public static String pageFor(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return null;
-        ResourceLocation id = ForgeRegistries.ITEMS.getKey(stack.getItem());
+        ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
         return id != null && MOD.equals(id.getNamespace()) ? article(id.getPath()) : null;
     }
 
@@ -48,7 +48,7 @@ public final class EcoGuideContent {
     }
 
     private static final class Index {
-        static final List<ResourceLocation> MOD_ITEMS = ForgeRegistries.ITEMS.getKeys().stream()
+        static final List<ResourceLocation> MOD_ITEMS = BuiltInRegistries.ITEM.keySet().stream()
                 .filter(key -> MOD.equals(key.getNamespace()))
                 .sorted(Comparator.comparing(ResourceLocation::getPath)).toList();
         static final List<Page> PAGES = List.of(
@@ -85,7 +85,7 @@ public final class EcoGuideContent {
                 .filter(key -> id.equals(article(key.getPath())))
                 .sorted(Comparator.comparingInt((ResourceLocation key) -> recipeOrder(id,key.getPath()))
                         .thenComparing(ResourceLocation::getPath)).toList();
-        Item icon = itemIds.isEmpty() ? null : ForgeRegistries.ITEMS.getValue(itemIds.get(0));
+        Item icon = itemIds.isEmpty() ? null : BuiltInRegistries.ITEM.getOptional(itemIds.get(0)).orElse(null);
         ArrayList<Component> text = new ArrayList<>();
         for (int i = 1; i <= n; i++) text.add(Component.translatable(PREFIX + id + ".p" + i));
         for (String target : related) {

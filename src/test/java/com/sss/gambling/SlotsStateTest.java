@@ -103,7 +103,7 @@ public final class SlotsStateTest {
         var id = UUID.randomUUID();
         var bytes = new ByteArrayOutputStream();
         NbtIo.writeCompressed(SlotsState.save(id, superRound, spin), bytes);
-        var persisted = NbtIo.readCompressed(new ByteArrayInputStream(bytes.toByteArray()));
+        var persisted = NbtIo.readCompressed(new ByteArrayInputStream(bytes.toByteArray()), net.minecraft.nbt.NbtAccounter.create(16 * 1024 * 1024));
         require(SlotsState.steps(persisted).get(0).getInt("activated") == step.activated(), "Consumed cells serialized");
         superRound = SlotsState.load(persisted);
         require(superRound.superMultiplier == 10, "Super product survives disk serialization");
@@ -190,7 +190,7 @@ public final class SlotsStateTest {
     private static Round reload(CompoundTag state) throws IOException {
         var bytes = new ByteArrayOutputStream();
         NbtIo.writeCompressed(state, bytes);
-        return SlotsState.load(NbtIo.readCompressed(new ByteArrayInputStream(bytes.toByteArray())));
+        return SlotsState.load(NbtIo.readCompressed(new ByteArrayInputStream(bytes.toByteArray()), net.minecraft.nbt.NbtAccounter.create(16 * 1024 * 1024)));
     }
 
     private static void verifyFreeSpinCounter() {
@@ -427,7 +427,7 @@ public final class SlotsStateTest {
         player.put("history", new net.minecraft.nbt.ListTag());
         var bytes = new ByteArrayOutputStream();
         NbtIo.writeCompressed(player, bytes);
-        var reloaded = NbtIo.readCompressed(new ByteArrayInputStream(bytes.toByteArray()));
+        var reloaded = NbtIo.readCompressed(new ByteArrayInputStream(bytes.toByteArray()), net.minecraft.nbt.NbtAccounter.create(16 * 1024 * 1024));
         var restored = SlotsState.snapshot(reloaded).getCompound(SlotsRankings.KEY);
         var multiplier = SlotsRankings.read(restored, false);
         var payout = SlotsRankings.read(restored, true);

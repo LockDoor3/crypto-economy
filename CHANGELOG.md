@@ -4,7 +4,7 @@
 
 ### English
 
-- Standalone Minecraft 1.20.1 / Forge 47.4.28+ mod with a laptop launcher for Crypto Exchange, Gambling, Mining Payouts, Shop and Realty.
+- Standalone Minecraft 1.21.1 / NeoForge 21.1.148+ / Java 21 mod with a laptop launcher for Crypto Exchange, Gambling, Mining Payouts, Shop and Realty.
 - Simple and advanced exchange views share the same virtual wallet; coin information, trading controls, history and portfolio statistics; settings persist. Click the selected coin in the simple chart header to open its existing information window.
 - Mining rigs, ASIC and server miners; component automation with slot restrictions and safe extraction, research progression, global mining switch and payout multiplier.
 - Item research, recipe-derived pricing, inventory purchasing and sale eligibility checks; regular and advanced market interfaces.
@@ -14,7 +14,7 @@
 
 ### Русский
 
-- Самостоятельный мод для Minecraft 1.20.1 / Forge 47.4.28+ с ноутбуком и пятью приложениями: биржа, игры, выплаты майнинга, магазин и недвижимость.
+- Самостоятельный мод для Minecraft 1.21.1 / NeoForge 21.1.148+ / Java 21 с ноутбуком и пятью приложениями: биржа, игры, выплаты майнинга, магазин и недвижимость.
 - Упрощённая и продвинутая биржа используют общий виртуальный кошелёк; информация о монетах, торговые операции, история и статистика портфеля; сохранение настроек. Нажатие на выбранную монету в заголовке графика открывает окно информации.
 - Майнинг-фермы, ASIC и серверные майнеры; автоматизация компонентов с ограничениями слотов и безопасным извлечением, изучение оборудования, выключатель майнинга и множитель выплаты сервера.
 - Изучение предметов, цены на основе рецептов, покупки в инвентарь и проверка допустимости продажи; обычный и продвинутый рыночные интерфейсы.

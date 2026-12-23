@@ -21,7 +21,7 @@ import net.minecraft.world.level.block.LecternBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.Property;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.core.registries.BuiltInRegistries;
 
 import java.io.BufferedInputStream;
 import java.io.DataInputStream;
@@ -283,9 +283,12 @@ public final class LitematicReader {
     }
 
     static Blueprint readBlueprint(Path file, boolean includeAir, RealtyLimits limits, boolean centered) throws IOException {
-        GridBlueprint<BlockState> grid = readGrid(file, tag -> RealtyTechnicalBlocks.importState(blockState(tag)),
+        String fallback = litematicName(file);
+        CompoundTag root = readNbt(file, limits, false);
+        int dataVersion = litematicDataVersion(root);
+        GridBlueprint<BlockState> grid = decodeGrid(root, fallback, tag -> RealtyTechnicalBlocks.importState(blockState(tag, dataVersion)),
                 state -> state.isAir() || RealtyTechnicalBlocks.unsupportedOutput(state),
-                includeAir ? state -> state.is(Blocks.AIR) || state.is(Blocks.CAVE_AIR) || state.is(Blocks.VOID_AIR) : null, limits, centered);
+                includeAir ? state -> state.is(Blocks.AIR) || state.is(Blocks.CAVE_AIR) || state.is(Blocks.VOID_AIR) : null, limits.schemeCells(), centered);
         // All decoded grids are the compact immutable implementation.
         return new Blueprint(grid.name(), new PackedCells((PackedGridCells<BlockState>) grid.cells()), grid.airPositions());
     }
@@ -301,13 +304,17 @@ public final class LitematicReader {
 
     private static <S> GridBlueprint<S> readGrid(Path file, StateReader<S> reader, Predicate<S> skip,
                                                  Predicate<S> explicitAir, RealtyLimits limits, boolean centered) throws IOException {
+        return decodeGrid(readNbt(file, limits, false), litematicName(file),
+                reader, skip, explicitAir, limits.schemeCells(), centered);
+    }
+
+    private static String litematicName(Path file) throws IOException {
         String filename = file.getFileName() == null ? "" : file.getFileName().toString();
         if (!filename.toLowerCase(Locale.ROOT).endsWith(".litematic")
                 || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
             throw new IOException("Expected a regular .litematic file");
         }
-        return decodeGrid(readNbt(file, limits, false), filename.substring(0, filename.length() - ".litematic".length()),
-                reader, skip, explicitAir, limits.schemeCells(), centered);
+        return filename.substring(0, filename.length() - ".litematic".length());
     }
 
     /** File-size and decoded/in-memory NBT bounds apply uniformly to every imported format. */
@@ -330,12 +337,17 @@ public final class LitematicReader {
             try (var input = new DataInputStream(new BufferedInputStream(new BoundedInput(
                     gzip ? new GZIPInputStream(source) : source, decoded, Limit.NBT)))) {
                 CompoundTag data;
-                var quota = new NbtAccounter(decoded);
+                var quota = NbtAccounter.create(decoded);
                 try {
                     data = NbtIo.read(input, quota);
                 } catch (RuntimeException badNbt) {
-                    if (quota.getUsage() > decoded)
-                        throw byteLimit(Limit.NBT, decoded, "Schematic exceeds its NBT size limit");
+                    // 1.21 checks the proposed allocation BEFORE increasing usage; the old
+                    // quota.getUsage() > decoded test can never detect its rejected allocation.
+                    for(Throwable cause=badNbt;cause!=null;cause=cause.getCause()) {
+                        if(cause instanceof net.minecraft.nbt.NbtAccounterException)
+                            throw byteLimit(Limit.NBT, decoded, "Schematic exceeds its NBT size limit");
+                        if(cause.getCause()==cause)break;
+                    }
                     throw new IOException("Invalid schematic NBT", badNbt);
                 }
                 // Validate trailing gzip metadata and don't allow another NBT payload.
@@ -444,14 +456,7 @@ public final class LitematicReader {
     private static <S> GridBlueprint<S> decodeGrid(CompoundTag root, String fallbackName, StateReader<S> reader,
                                                    Predicate<S> skip, Predicate<S> explicitAir, int maxCells, boolean centered)
             throws IOException {
-        int version = integer(root, "Version");
-        if (version < 4 || version > 6) throw new SchemeImports.ImportIssue("Unsupported .litematic version: " + version);
-        if (root.contains("MinecraftDataVersion", Tag.TAG_ANY_NUMERIC)) {
-            int dataVersion = integer(root, "MinecraftDataVersion");
-            if (dataVersion > SharedConstants.WORLD_VERSION) {
-                throw new SchemeImports.ImportIssue("Schematic uses newer Minecraft data: " + dataVersion + ".");
-            }
-        }
+        litematicDataVersion(root);
 
         CompoundTag regions = compound(root, "Regions");
         if (regions.getAllKeys().isEmpty()) throw new IOException("Invalid schematic region count");
@@ -510,6 +515,27 @@ public final class LitematicReader {
         if (name.isBlank()) name = "Schematic";
         return new GridBlueprint<>(name, new PackedGridCells<>(blocks, palette),
                 air == null || air.size == 0 ? List.of() : new PackedPositions(air));
+    }
+
+    private static int litematicDataVersion(CompoundTag root) throws IOException {
+        int version = integer(root, "Version");
+        // Litematica 1.21.1 writes format 7/subversion 1. Its grid packing is unchanged;
+        // changed entity/tile/tick payloads are intentionally never read into a Realty blueprint.
+        if (version < 4 || version > 7) throw new SchemeImports.ImportIssue("Unsupported .litematic version: " + version);
+        if (version == 7 && root.contains("SubVersion")) {
+            int subVersion = integer(root, "SubVersion");
+            if (subVersion < 0 || subVersion > 1)
+                throw new SchemeImports.ImportIssue("Unsupported .litematic subversion: " + subVersion);
+        }
+        if (!root.contains("MinecraftDataVersion")) {
+            if (version == 7) throw new IOException("Missing Minecraft data version");
+            return SharedConstants.WORLD_VERSION; // No trustworthy version for legacy files; retain strict decoding.
+        }
+        int dataVersion = integer(root, "MinecraftDataVersion");
+        if (dataVersion <= 0) throw new IOException("Invalid schematic data version");
+        if (dataVersion > SharedConstants.WORLD_VERSION)
+            throw new SchemeImports.ImportIssue("Schematic uses newer Minecraft data: " + dataVersion + ".");
+        return dataVersion;
     }
 
     private static <S> void retain(long key, int code, PackedWords blocks, PackedWords air, PaletteIndex<S> palette) {
@@ -623,13 +649,33 @@ public final class LitematicReader {
         }
     }
 
+    static BlockState blockState(CompoundTag tag, int sourceDataVersion) throws IOException {
+        // DataFixer operates on the isolated vanilla palette entry, never block/entity NBT or inventories.
+        // Unknown modded ids retain the exact normal validation rather than being silently reinterpreted.
+        String name = tag.getString("Name");
+        if (sourceDataVersion >= 1451 && sourceDataVersion < SharedConstants.WORLD_VERSION
+                && name.startsWith("minecraft:")) {
+            try {
+                var fixed = net.minecraft.util.datafix.DataFixers.getDataFixer().update(
+                        net.minecraft.util.datafix.fixes.References.BLOCK_STATE,
+                        new com.mojang.serialization.Dynamic<>(net.minecraft.nbt.NbtOps.INSTANCE, tag),
+                        sourceDataVersion, SharedConstants.WORLD_VERSION).getValue();
+                if (!(fixed instanceof CompoundTag state)) throw new IOException("Invalid upgraded schematic block state");
+                return blockState(state);
+            } catch (RuntimeException invalid) {
+                throw new SchemeImports.ImportIssue("Cannot upgrade schematic block: " + displayName(name));
+            }
+        }
+        return blockState(tag);
+    }
+
     static BlockState blockState(CompoundTag tag) throws IOException {
         String name = tag.getString("Name");
         ResourceLocation id = name.length() <= 256 ? ResourceLocation.tryParse(name) : null;
-        if (id == null || !ForgeRegistries.BLOCKS.containsKey(id)) {
+        if (id == null || !BuiltInRegistries.BLOCK.containsKey(id)) {
             throw new SchemeImports.ImportIssue("Unknown schematic block: " + displayName(name));
         }
-        Block block = ForgeRegistries.BLOCKS.getValue(id);
+        Block block = BuiltInRegistries.BLOCK.get(id);
         if (block == null) throw new SchemeImports.ImportIssue("Unavailable schematic block: " + displayName(id.toString()));
         BlockState state = block.defaultBlockState();
         if (!tag.contains("Properties")) return state;

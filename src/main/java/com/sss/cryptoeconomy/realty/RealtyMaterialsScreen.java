@@ -456,6 +456,9 @@ final class RealtyMaterialsScreen extends Screen {
         };
     }
 
+    // The custom backdrop is already drawn before foreground. Never blur the completed GUI.
+    @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial) {}
+
     @Override public void render(GuiGraphics g, int mx, int my, float partialTick) {
         var theme = EconomyStyle.theme();
         scroll = wheel.sample(System.nanoTime(), maxScroll());
@@ -811,10 +814,10 @@ final class RealtyMaterialsScreen extends Screen {
                 draggingThumb || over);
     }
 
-    @Override public boolean mouseScrolled(double x, double y, double delta) {
-        if (!fits()) return super.mouseScrolled(x, y, delta);
+    @Override public boolean mouseScrolled(double x, double y, double horizontal, double delta) {
+        if (!fits()) return super.mouseScrolled(x, y, horizontal, delta);
         if (x < tableX || x >= tableX + tableWidth + GUTTER || y < listTop || y >= listBottom) {
-            return super.mouseScrolled(x, y, delta);
+            return super.mouseScrolled(x, y, horizontal, delta);
         }
         if (delta != 0 && !draggingThumb) wheel.move(-delta * 2 * ROW_HEIGHT, System.nanoTime(), maxScroll());
         return true;

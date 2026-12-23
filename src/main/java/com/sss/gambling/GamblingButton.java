@@ -422,14 +422,14 @@ class GamblingButton extends Button {
     }
 
     private static final net.minecraft.resources.ResourceLocation[] GAME_CARD_ICONS={null,
-        new net.minecraft.resources.ResourceLocation(GamblingApp.RESOURCE_ID,"textures/gui/game_cards/crash.png"),
-        new net.minecraft.resources.ResourceLocation(GamblingApp.RESOURCE_ID,"textures/gui/game_cards/roulette.png"),
-        new net.minecraft.resources.ResourceLocation(GamblingApp.RESOURCE_ID,"textures/gui/game_cards/upgrader.png"),
-        new net.minecraft.resources.ResourceLocation(GamblingApp.RESOURCE_ID,"textures/gui/game_cards/mines.png"),
-        new net.minecraft.resources.ResourceLocation(GamblingApp.RESOURCE_ID,"textures/gui/game_cards/cases.png"),
-        new net.minecraft.resources.ResourceLocation(GamblingApp.RESOURCE_ID,"textures/gui/game_cards/slots.png"),
-        new net.minecraft.resources.ResourceLocation(GamblingApp.RESOURCE_ID,"textures/gui/game_cards/lottery.png"),
-        new net.minecraft.resources.ResourceLocation(GamblingApp.RESOURCE_ID,"textures/gui/game_cards/plinko.png")
+        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(GamblingApp.RESOURCE_ID,"textures/gui/game_cards/crash.png"),
+        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(GamblingApp.RESOURCE_ID,"textures/gui/game_cards/roulette.png"),
+        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(GamblingApp.RESOURCE_ID,"textures/gui/game_cards/upgrader.png"),
+        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(GamblingApp.RESOURCE_ID,"textures/gui/game_cards/mines.png"),
+        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(GamblingApp.RESOURCE_ID,"textures/gui/game_cards/cases.png"),
+        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(GamblingApp.RESOURCE_ID,"textures/gui/game_cards/slots.png"),
+        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(GamblingApp.RESOURCE_ID,"textures/gui/game_cards/lottery.png"),
+        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(GamblingApp.RESOURCE_ID,"textures/gui/game_cards/plinko.png")
     };
 
     static void gameIcon(GuiGraphics g, int game, int x, int y, int size) {

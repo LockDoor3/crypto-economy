@@ -14,6 +14,7 @@ import net.minecraft.world.phys.Vec3;
 /** The real GUI's compact line and detail text, without creating an OS window or using a player save. */
 public class RealtyPairedBedReasonTest {
     public static void main(String[] args)throws Exception{
+        PortRealtyBootstrap.prepare();
         net.minecraft.SharedConstants.tryDetectVersion();
         var boot=net.minecraft.server.Bootstrap.class.getDeclaredField("isBootstrapped");boot.setAccessible(true);boot.setBoolean(null,true);
         net.minecraft.core.registries.BuiltInRegistries.bootStrap();

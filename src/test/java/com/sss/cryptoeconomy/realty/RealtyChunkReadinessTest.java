@@ -16,6 +16,7 @@ import net.minecraft.world.level.chunk.storage.ChunkScanAccess;
 
 public final class RealtyChunkReadinessTest {
     public static void main(String[] args) throws Exception {
+        PortRealtyBootstrap.prepare();
         try { verify(); }
         finally { Util.shutdownExecutors(); }
     }

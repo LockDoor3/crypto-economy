@@ -2,6 +2,9 @@ package com.sss.cryptoeconomy;
 
 import com.sss.mining.MiningItemWear;
 import java.util.Objects;
+import java.util.HashSet;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.nbt.*;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.EnchantedBookItem;
@@ -14,7 +17,7 @@ final class ShopSaleEligibility {
 
     static boolean damaged(ItemStack stack){
         if(stack==null||stack.isEmpty())return false;
-        var tag=stack.getTag();
+        var tag=customTag(stack);
         // Vanilla isDamaged ignores Unbreakable; Forge items can also report damage from capabilities.
         if(stack.isDamaged()||stack.getDamageValue()!=0)return true;
         if(tag!=null&&tag.contains("Damage")&&!(tag.get("Damage") instanceof IntTag d&&d.getAsInt()==0))return true;
@@ -24,9 +27,23 @@ final class ShopSaleEligibility {
     static boolean matches(ItemStack actual,ItemStack canonical){
         if(actual==null||canonical==null||actual.isEmpty()||canonical.isEmpty()||!actual.is(canonical.getItem())
                 ||damaged(actual)||damaged(canonical))return false;
-        if(ItemStack.isSameItemSameTags(actual,canonical))return true;
-        if(!actual.areCapsCompatible(canonical))return false;
-        CompoundTag a=actual.getTag(),b=canonical.getTag();
+        if(ItemStack.isSameItemSameComponents(actual,canonical))return true;
+        var components=new HashSet<>(actual.getComponents().keySet());
+        components.addAll(canonical.getComponents().keySet());
+        var defaults=new ItemStack(actual.getItem());
+        for(var type:components){
+            if(type==DataComponents.CUSTOM_DATA)continue; // compare custom content field by field below
+            var value=actual.get(type);var wanted=canonical.get(type);
+            if(Objects.equals(value,wanted))continue;
+            // An explicitly priced component variant is never normalized to the base item.
+            if(!Objects.equals(wanted,defaults.get(type)))return false;
+            if(type==DataComponents.REPAIR_COST&&value instanceof Integer cost&&cost>=0)continue;
+            if(type==DataComponents.DAMAGE&&value instanceof Integer damage&&damage==0)continue;
+            if((type==DataComponents.ENCHANTMENTS||type==DataComponents.STORED_ENCHANTMENTS&&actual.getItem() instanceof EnchantedBookItem)
+                    &&value instanceof ItemEnchantments ench&&validEnchantments(ench))continue;
+            return false;
+        }
+        CompoundTag a=customTag(actual),b=customTag(canonical);
         if(a!=null)for(String key:a.getAllKeys()){
             Tag v=a.get(key),want=b==null?null:b.get(key);
             if(Objects.equals(v,want))continue;
@@ -37,6 +54,15 @@ final class ShopSaleEligibility {
             if(a!=null&&a.contains(key))continue;
             if(!zeroWear(canonical,key,b.get(key)))return false;
         }
+        return true;
+    }
+    private static CompoundTag customTag(ItemStack stack){
+        var data=stack.get(DataComponents.CUSTOM_DATA);
+        return data==null?null:data.copyTag();
+    }
+    private static boolean validEnchantments(ItemEnchantments enchantments){
+        if(enchantments.size()>256)return false;
+        for(var entry:enchantments.entrySet())if(entry.getIntValue()<1||entry.getIntValue()>32767)return false;
         return true;
     }
     private static boolean unpricedMetadata(ItemStack stack,String key,Tag value){

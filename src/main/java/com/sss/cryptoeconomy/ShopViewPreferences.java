@@ -2,7 +2,7 @@ package com.sss.cryptoeconomy;
 
 import com.mojang.logging.LogUtils;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraftforge.common.ForgeConfigSpec;
+import net.neoforged.neoforge.common.ModConfigSpec;
 
 /** Durable local catalogue controls only. Never stores item stacks, quotes, buy quantities or confirmations. */
 final class ShopViewPreferences {
@@ -13,10 +13,10 @@ final class ShopViewPreferences {
     record View(int sort, boolean studiedOnly, String category) {}
 
     static final class Store {
-        private final ForgeConfigSpec.IntValue sort;
-        private final ForgeConfigSpec.BooleanValue studiedOnly;
-        private final ForgeConfigSpec.ConfigValue<String> category;
-        Store(ForgeConfigSpec.Builder builder) {
+        private final ModConfigSpec.IntValue sort;
+        private final ModConfigSpec.BooleanValue studiedOnly;
+        private final ModConfigSpec.ConfigValue<String> category;
+        Store(ModConfigSpec.Builder builder) {
             sort = builder.defineInRange("shopCatalogueSort", 2, 0, 2);
             studiedOnly = builder.define("shopCatalogueStudiedOnly", false);
             category = builder.define("shopCatalogueCategory", "", value -> value instanceof String key

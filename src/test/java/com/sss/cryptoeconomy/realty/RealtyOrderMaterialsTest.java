@@ -13,13 +13,14 @@ import net.minecraft.world.level.block.Blocks;
 
 /** Frozen accounting, mixed placement/clear receipts, and optional detail archive on an isolated fixture. */
 public final class RealtyOrderMaterialsTest {
-    private static final ResourceLocation STONE = new ResourceLocation("minecraft:stone");
-    private static final ResourceLocation PLANKS = new ResourceLocation("minecraft:oak_planks");
-    private static final ResourceLocation LADDER = new ResourceLocation("minecraft:ladder");
+    private static final ResourceLocation STONE = ResourceLocation.parse("minecraft:stone");
+    private static final ResourceLocation PLANKS = ResourceLocation.parse("minecraft:oak_planks");
+    private static final ResourceLocation LADDER = ResourceLocation.parse("minecraft:ladder");
     private static final UUID OWNER = UUID.fromString("65bb2b54-50c5-432a-abd0-b2a71c897509");
     private static final UUID ORDER = UUID.fromString("12345678-9abc-4def-9123-456789abcdef");
 
     public static void main(String[] args) throws Exception {
+        PortRealtyBootstrap.prepare();
         SharedConstants.tryDetectVersion();
         var bootstrapped = Bootstrap.class.getDeclaredField("isBootstrapped");
         bootstrapped.setAccessible(true);

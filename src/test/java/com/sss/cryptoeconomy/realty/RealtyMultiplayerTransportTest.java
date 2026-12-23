@@ -13,6 +13,7 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 /** Offline transport fixture: real block grids, real estimate DTOs, no game window or user's save. */
 public final class RealtyMultiplayerTransportTest {
     public static void main(String[] args)throws Exception {
+        PortRealtyBootstrap.prepare();
         SharedConstants.tryDetectVersion();var boot=Bootstrap.class.getDeclaredField("isBootstrapped");boot.setAccessible(true);boot.setBoolean(null,true);
         BuiltInRegistries.bootStrap();
         var stone=Blocks.STONE.defaultBlockState();var wire=Blocks.REDSTONE_WIRE.defaultBlockState().setValue(BlockStateProperties.POWER,13);

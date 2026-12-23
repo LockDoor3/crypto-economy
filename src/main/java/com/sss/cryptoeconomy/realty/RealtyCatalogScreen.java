@@ -183,6 +183,9 @@ public final class RealtyCatalogScreen extends Screen {
         if (!started) reload();
     }
 
+    // The custom backdrop is already drawn before foreground. Never blur the completed GUI.
+    @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial) {}
+
     @Override public void render(GuiGraphics g, int mx, int my, float partial) {
         EconomyStyle.worldBackdrop(g, width, height);
         if (w < 148 || h < 128) {
@@ -531,12 +534,12 @@ public final class RealtyCatalogScreen extends Screen {
         });
     }
 
-    @Override public boolean mouseScrolled(double mx, double my, double amount) {
+    @Override public boolean mouseScrolled(double mx, double my, double horizontal, double amount) {
         if (amount != 0 && insideGrid(mx, my) && maxScroll() > 0) {
             scrollTo(scrollPixels - amount * Math.max(16, rowStep() / 2.0));
             return true;
         }
-        return super.mouseScrolled(mx, my, amount);
+        return super.mouseScrolled(mx, my, horizontal, amount);
     }
 
     @Override public boolean mouseClicked(double mx, double my, int button) {
@@ -1270,7 +1273,7 @@ public final class RealtyCatalogScreen extends Screen {
         }
 
         private static void vertex(VertexConsumer out, Matrix4f matrix, float x, float y, int color) {
-            out.vertex(matrix, x, y, 0).color(color >> 16 & 255, color >> 8 & 255, color & 255, 255).endVertex();
+            out.addVertex(matrix, x, y, 0).setColor(color >> 16 & 255, color >> 8 & 255, color & 255, 255);
         }
     }
 

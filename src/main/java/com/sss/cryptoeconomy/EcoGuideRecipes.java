@@ -26,20 +26,21 @@ import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.crafting.ShapelessRecipe;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.client.event.RecipesUpdatedEvent;
-import net.minecraftforge.common.crafting.IShapedRecipe;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.player.ItemTooltipEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.RecipesUpdatedEvent;
+import net.minecraft.world.item.crafting.ShapedRecipe;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
+import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.ModList;
+import net.neoforged.fml.common.EventBusSubscriber;
 import org.slf4j.Logger;
 
 /** Read-only, live recipe cards. Recipe data and tags come from the connected world, not a copied recipe list. */
-@Mod.EventBusSubscriber(modid="crypto_economy", bus=Mod.EventBusSubscriber.Bus.FORGE, value=Dist.CLIENT)
+@EventBusSubscriber(modid="crypto_economy", bus=EventBusSubscriber.Bus.GAME, value=Dist.CLIENT)
 public final class EcoGuideRecipes {
     private EcoGuideRecipes() {}
 
@@ -85,7 +86,7 @@ public final class EcoGuideRecipes {
     /** Optional GuideME 20.1.x public interfaces only. No GuideME symbols in the JVM class signature. */
     private static final class NativeGuideRefresh {
         private record Api(Class<?> hostType, Class<?> guideType, Method getGuide, Method getId, Method reloadPage) {}
-        private static final ResourceLocation ECO = new ResourceLocation("crypto_economy", "guide");
+        private static final ResourceLocation ECO = ResourceLocation.fromNamespaceAndPath("crypto_economy", "guide");
         private static final Api API = discover();
 
         private static Api discover() {
@@ -125,8 +126,8 @@ public final class EcoGuideRecipes {
     @SubscribeEvent public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) { clear(); }
 
     // One choice per frame even on the exact animation boundary, in a paused single-player screen too.
-    @SubscribeEvent public static void onRenderStart(TickEvent.RenderTickEvent event) {
-        if (event.phase == TickEvent.Phase.START && Minecraft.getInstance().screen instanceof EcoGuideScreen)
+    @SubscribeEvent public static void onRenderStart(RenderFrameEvent.Pre event) {
+        if (Minecraft.getInstance().screen instanceof EcoGuideScreen)
             variantStep = Util.getMillis() / 1000L;
     }
 
@@ -141,27 +142,31 @@ public final class EcoGuideRecipes {
         RecipeManager manager = mc.level.getRecipeManager();
         if (manager != indexedManager) {
             RegistryAccess access = mc.level.registryAccess();
-            Map<ResourceLocation, List<Recipe<?>>> next = new HashMap<>();
-            for (Recipe<?> recipe : manager.getRecipes()) {
+            Map<ResourceLocation, List<RecipeHolder<?>>> next = new HashMap<>();
+            for (RecipeHolder<?> entry : manager.getRecipes()) {
+                Recipe<?> recipe = entry.value();
                 try {
                     if (kind(recipe) == null) continue;
                     ItemStack output = recipe.getResultItem(access);
                     if (output.isEmpty()) continue;
                     ResourceLocation id = BuiltInRegistries.ITEM.getKey(output.getItem());
-                    next.computeIfAbsent(id, key -> new ArrayList<>()).add(recipe);
+                    next.computeIfAbsent(id, key -> new ArrayList<>()).add(entry);
                 } catch (RuntimeException badRecipe) {
                     // A third-party display implementation must not prevent unrelated documentation opening.
-                    LOG.debug("Skipping unreadable recipe in guide: {}", recipe.getId(), badRecipe);
+                    LOG.debug("Skipping unreadable recipe in guide: {}", entry.id(), badRecipe);
                 }
             }
-            next.replaceAll((id, recipes) -> {
+            Map<ResourceLocation, List<Recipe<?>>> sorted = new HashMap<>();
+            next.forEach((id, recipes) -> {
                 // Prefer this mod's own recipe when a pack adds alternatives, then order by stable ID.
-                recipes.sort(Comparator.comparingInt((Recipe<?> r) ->
-                        r.getId().getNamespace().equals(id.getNamespace()) ? 0 : 1)
-                        .thenComparing(r -> r.getId().toString()));
-                return List.copyOf(recipes);
+                recipes.sort(Comparator.comparingInt((RecipeHolder<?> r) ->
+                        r.id().getNamespace().equals(id.getNamespace()) ? 0 : 1)
+                        .thenComparing(r -> r.id().toString()));
+                List<Recipe<?>> values = new ArrayList<>();
+                for (RecipeHolder<?> holder : recipes) values.add(holder.value());
+                sorted.put(id,List.copyOf(values));
             });
-            byOutput = next;
+            byOutput = sorted;
             indexedManager = manager;
         }
         return byOutput.getOrDefault(outputItemId, List.of());
@@ -183,8 +188,8 @@ public final class EcoGuideRecipes {
     private static Kind kind(Recipe<?> r) {
         if (r == null || r.isSpecial()) return null;
         if (r.getType() == RecipeType.CRAFTING) {
-            if (r instanceof IShapedRecipe<?> s) {
-                int w = s.getRecipeWidth(), h = s.getRecipeHeight();
+            if (r instanceof ShapedRecipe s) {
+                int w = s.getWidth(), h = s.getHeight();
                 return w >= 1 && w <= 3 && h >= 1 && h <= 3 && r.getIngredients().size() == w*h ? Kind.SHAPED : null;
             }
             if (r instanceof ShapelessRecipe && !r.getIngredients().isEmpty() && r.getIngredients().size() <= 9)
@@ -199,12 +204,12 @@ public final class EcoGuideRecipes {
     }
 
     private static int columns(Recipe<?> r) {
-        if (r instanceof IShapedRecipe<?> s) return s.getRecipeWidth();
+        if (r instanceof ShapedRecipe s) return s.getWidth();
         return Math.min(3, Math.max(1, r.getIngredients().size()));
     }
 
     private static int rows(Recipe<?> r, int columns) {
-        if (r instanceof IShapedRecipe<?> s) return s.getRecipeHeight();
+        if (r instanceof ShapedRecipe s) return s.getHeight();
         return (r.getIngredients().size() + columns - 1) / columns;
     }
 

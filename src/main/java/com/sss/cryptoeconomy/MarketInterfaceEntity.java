@@ -23,11 +23,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.common.capabilities.Capability;
-import net.minecraftforge.common.capabilities.ForgeCapabilities;
-import net.minecraftforge.common.util.LazyOptional;
-import net.minecraftforge.items.IItemHandler;
-import net.minecraftforge.items.ItemStackHandler;
+import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.ItemStackHandler;
 
 final class MarketInterfaceEntity extends BlockEntity {
     static final int SELL=0, BUY=1, LESS=2, MORE=3, MAX_STOCK=4, MIN_STOCK=5;
@@ -78,7 +75,7 @@ final class MarketInterfaceEntity extends BlockEntity {
     private boolean sell=true,buy=false;
     private int buyStatus,saleCursor;
     final ItemStackHandler items;
-    private LazyOptional<IItemHandler> automation;
+    private IItemHandler automation;
     MarketInterfaceEntity(BlockPos pos,BlockState state){
         super(CryptoEconomy.MARKET_ENTITY.get(),pos,state);
         advanced=state.is(CryptoEconomy.ADVANCED_MARKET_BLOCK.get());
@@ -98,7 +95,7 @@ final class MarketInterfaceEntity extends BlockEntity {
     private int lanes(){return MarketSlotLayout.lanes(advanced);}
     private boolean reservedInput(int slot){return advanced?advancedSales[slot]!=null:pendingSale!=null&&pendingSale.slot()==slot;}
     private void makePorts(){
-        automation=LazyOptional.of(Port::new);
+        automation=new Port();
     }
     private final class Port implements IItemHandler {
         @Override public int getSlots(){return lanes()*2;}
@@ -153,7 +150,7 @@ final class MarketInterfaceEntity extends BlockEntity {
         var budget=SALE_BUDGETS.get(minecraft);
         if(budget!=null&&!budget.available(tick))return stack;
         var staged=items.getStackInSlot(INPUT);
-        if(!staged.isEmpty()&&!ItemStack.isSameItemSameTags(staged,stack))return stack;
+        if(!staged.isEmpty()&&!ItemStack.isSameItemSameComponents(staged,stack))return stack;
         int maximum=Math.min(items.getSlotLimit(INPUT),stack.getMaxStackSize());
         int accepted=Math.min(stack.getCount(),maximum-staged.getCount());
         if(accepted<=0)return stack;
@@ -176,7 +173,7 @@ final class MarketInterfaceEntity extends BlockEntity {
         long now=server.getGameTime();
         if(reservedInput(slot)||now<advancedSaleRetry[slot])return stack;
         var staged=items.getStackInSlot(slot);
-        if(!staged.isEmpty()&&!ItemStack.isSameItemSameTags(staged,stack))return stack;
+        if(!staged.isEmpty()&&!ItemStack.isSameItemSameComponents(staged,stack))return stack;
         int maximum=Math.min(items.getSlotLimit(slot),stack.getMaxStackSize());
         int accepted=Math.min(stack.getCount(),maximum-staged.getCount());
         if(accepted<=0)return stack;
@@ -189,12 +186,9 @@ final class MarketInterfaceEntity extends BlockEntity {
         return accepted==stack.getCount()?ItemStack.EMPTY:stack.copyWithCount(stack.getCount()-accepted);
     }
 
-    @Override public <T> LazyOptional<T> getCapability(Capability<T> cap,Direction side){
-        if(cap==ForgeCapabilities.ITEM_HANDLER&&!isRemoved())return automation.cast();
-        return super.getCapability(cap,side);
+    static void registerCapabilities(net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent event){
+        event.registerBlockEntity(net.neoforged.neoforge.capabilities.Capabilities.ItemHandler.BLOCK,CryptoEconomy.MARKET_ENTITY.get(),(entity,side)->entity.isRemoved()?null:entity.automation);
     }
-    @Override public void invalidateCaps(){super.invalidateCaps();automation.invalidate();}
-    @Override public void reviveCaps(){super.reviveCaps();makePorts();}
 
     void setOwner(ServerPlayer player){
         if(owner==null){
@@ -274,7 +268,7 @@ final class MarketInterfaceEntity extends BlockEntity {
             var selection=MarketSampleSelection.forItem(quote!=null,()->ShopResearch.knowsMarket(server,owner,sample));
             if(selection!=MarketSampleSelection.ACCEPTED)return selection;
             var old=items.getStackInSlot(TEMPLATE);
-            if(ItemStack.isSameItemSameTags(old,sample))return selection;
+            if(ItemStack.isSameItemSameComponents(old,sample))return selection;
             items.setStackInSlot(TEMPLATE,sample.copyWithCount(1));
             // Selecting a sample is not spending authorization.
             buy=false;target=quote.stack().getCount();buyStatus=0;
@@ -284,8 +278,8 @@ final class MarketInterfaceEntity extends BlockEntity {
 
     MarketCardData cardSnapshot(){
         var template=items.getStackInSlot(TEMPLATE);
-        var id=template.isEmpty()?null:net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(template.getItem());
-        return new MarketCardData(advanced,id==null?"":id.toString(),target,sell,buy&&!template.isEmpty());
+        var id=template.isEmpty()?null:net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(template.getItem());
+        return new MarketCardData(advanced,id==null?"":id.toString(),target,sell,buy&&!template.isEmpty(),template.is(net.minecraft.world.item.Items.FIREWORK_ROCKET)?Math.max(0,FireworkPrices.flight(template)):0);
     }
 
     boolean applyCard(MarketCardData settings,ItemStack template){
@@ -506,7 +500,7 @@ final class MarketInterfaceEntity extends BlockEntity {
     private int outputRoom(int lane,ItemStack goods){
         int slot=MarketSlotLayout.output(lane);
         var stock=items.getStackInSlot(slot);
-        if(!stock.isEmpty()&&!ItemStack.isSameItemSameTags(stock,goods))return 0;
+        if(!stock.isEmpty()&&!ItemStack.isSameItemSameComponents(stock,goods))return 0;
         return Math.max(0,Math.min(items.getSlotLimit(slot),goods.getMaxStackSize())-stock.getCount());
     }
     private int outputRoom(ItemStack goods){
@@ -518,7 +512,7 @@ final class MarketInterfaceEntity extends BlockEntity {
         int count=0;
         for(int lane=0;lane<lanes();lane++){
             var stack=items.getStackInSlot(MarketSlotLayout.output(lane));
-            if(!stack.isEmpty()&&ItemStack.isSameItemSameTags(stack,template))count+=stack.getCount();
+            if(!stack.isEmpty()&&ItemStack.isSameItemSameComponents(stack,template))count+=stack.getCount();
         }
         return count;
     }
@@ -653,15 +647,15 @@ final class MarketInterfaceEntity extends BlockEntity {
             }
         }
     }
-    @Override protected void saveAdditional(CompoundTag tag){
-        super.saveAdditional(tag);
+    @Override protected void saveAdditional(CompoundTag tag,net.minecraft.core.HolderLookup.Provider lookup){
+        super.saveAdditional(tag,lookup);
         if(owner!=null){
             tag.putUUID("Owner",owner);
             if(!ownerName.isBlank())tag.putString("OwnerName",ownerName);
         }
         tag.putUUID("Machine",machine);tag.putInt("Next",nextOperation);
         tag.putInt("Target",target);tag.putBoolean("Sell",sell);tag.putBoolean("Buy",buy);
-        CompoundTag stored=items.serializeNBT();
+        CompoundTag stored=items.serializeNBT(lookup);
         if(advanced){
             var sales=new ListTag();
             for(var order:advancedSales){
@@ -670,7 +664,7 @@ final class MarketInterfaceEntity extends BlockEntity {
                 saved.putInt("Slot",order.slot());
                 saved.putUUID("Receipt",order.receipt());
                 if(order.held())saved.putBoolean("RecoveryHold",true);
-                saved.put("Goods",order.goods().save(new CompoundTag()));
+                saved.put("Goods",order.goods().save(lookup,new CompoundTag()));
                 writeCents(saved,"Cents",order.cents());
                 sales.add(saved);
             }
@@ -678,7 +672,7 @@ final class MarketInterfaceEntity extends BlockEntity {
         }else if(pendingSale!=null){
             // Keep the 0.1.13 disk format for lane zero; extra lanes record the reserved input index.
             // While loaded, the reserved stack is held separately from the visible intake.
-            var stack=pendingSale.goods().save(new CompoundTag());
+            var stack=(CompoundTag)pendingSale.goods().save(lookup,new CompoundTag());
             stack.putInt("Slot",pendingSale.slot());
             if(pendingSale.slot()!=INPUT)tag.putInt("PendingSaleSlot",pendingSale.slot());
             stored.getList("Items",Tag.TAG_COMPOUND).add(stack);
@@ -690,11 +684,11 @@ final class MarketInterfaceEntity extends BlockEntity {
             var order=new CompoundTag();
             if(buyHeld)order.putBoolean("RecoveryHold",true);
             order.putUUID("Machine",pendingBuy.machine());order.putInt("Sequence",pendingBuy.sequence());
-            // Minecraft 1.20.1 saves ItemStack.Count in one byte. Keep large counts in an int field.
+            // Keep the extra order quantity in a separate int field for the legacy-compatible order format.
             int count=pendingBuy.quantity();
             int stackCount=Math.min(count,Math.min(64,pendingBuy.goods().getMaxStackSize()));
             if(count!=stackCount)order.putInt("Quantity",count);
-            order.put("Goods",pendingBuy.goods().copyWithCount(stackCount).save(new CompoundTag()));
+            order.put("Goods",pendingBuy.goods().copyWithCount(stackCount).save(lookup,new CompoundTag()));
             writeCents(order,"Cents",pendingBuy.cents());
             tag.put("PendingPurchase",order);
         }
@@ -718,8 +712,8 @@ final class MarketInterfaceEntity extends BlockEntity {
         return value.compareTo(maximum)<=0?value:BigInteger.ZERO;
     }
 
-    @Override public void load(CompoundTag tag){
-        super.load(tag);
+    @Override protected void loadAdditional(CompoundTag tag,net.minecraft.core.HolderLookup.Provider lookup){
+        super.loadAdditional(tag,lookup);
         saleResult=null;buyResult=null;buyBudgetRequest=null;checkBuyBudget=false;nextSaleTick=nextBuyTick=0;
         advancedSaleResult=null;advancedInFlight=List.of();
         if(advanced){
@@ -737,7 +731,7 @@ final class MarketInterfaceEntity extends BlockEntity {
         // (including advanced blocks saved with the previous three-slot layout).
         var stored=tag.getCompound("MarketItems").copy();
         stored.putInt("Size",MarketSlotLayout.size(advanced));
-        items.deserializeNBT(stored);
+        items.deserializeNBT(lookup,stored);
         var sample=items.getStackInSlot(TEMPLATE);
         target=Math.max(1,Math.min(MarketSlotLayout.limit(sample.isEmpty()?64:sample.getMaxStackSize(),advanced),tag.getInt("Target")));
         int savedSlot=tag.contains("PendingSaleSlot",Tag.TAG_INT)?tag.getInt("PendingSaleSlot"):INPUT;
@@ -758,7 +752,7 @@ final class MarketInterfaceEntity extends BlockEntity {
                 int slot=saved.getInt("Slot");
                 if(!saved.contains("Slot",Tag.TAG_INT)||!MarketSlotLayout.isInput(slot,true)
                         ||reservedInput(slot)||!items.getStackInSlot(slot).isEmpty()||!saved.hasUUID("Receipt"))continue;
-                var saleGoods=ItemStack.of(saved.getCompound("Goods"));
+                var saleGoods=ItemStack.parseOptional(lookup,saved.getCompound("Goods"));
                 var saleCents=readCents(saved,"Cents",saleGoods.getCount());
                 if(saleGoods.isEmpty()||saleGoods.getCount()>saleGoods.getMaxStackSize()||saleCents.signum()<=0)continue;
                 UUID receipt=saved.getUUID("Receipt");
@@ -766,7 +760,7 @@ final class MarketInterfaceEntity extends BlockEntity {
             }
         }
         var order=tag.getCompound("PendingPurchase");
-        var goods=ItemStack.of(order.getCompound("Goods"));
+        var goods=ItemStack.parseOptional(lookup,order.getCompound("Goods"));
         int sequence=order.getInt("Sequence");
         int count=order.contains("Quantity",Tag.TAG_INT)?order.getInt("Quantity"):goods.getCount();
         int max=goods.isEmpty()?0:MarketSlotLayout.limit(goods.getMaxStackSize(),advanced);

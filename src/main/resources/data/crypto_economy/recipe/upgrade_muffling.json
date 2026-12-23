@@ -3,7 +3,7 @@
   "category": "misc",
   "pattern": [
     "ICI",
-    "NDN",
+    "SAS",
     "GGG"
   ],
   "key": {
@@ -13,18 +13,18 @@
     "C": {
       "item": "crypto_economy:laptop_processor"
     },
-    "N": {
-      "item": "minecraft:netherite_ingot"
+    "S": {
+      "item": "minecraft:netherite_scrap"
     },
-    "D": {
-      "item": "minecraft:diamond"
+    "A": {
+      "item": "minecraft:amethyst_shard"
     },
     "G": {
       "item": "minecraft:gold_nugget"
     }
   },
   "result": {
-    "item": "crypto_economy:upgrade_speed",
-    "count": 1
+    "count": 1,
+    "id": "crypto_economy:upgrade_muffling"
   }
 }

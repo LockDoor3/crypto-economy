@@ -1,10 +1,8 @@
 package com.sss.mining;
 
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.common.capabilities.*;
-import net.minecraftforge.common.util.LazyOptional;
-import net.minecraftforge.energy.IEnergyStorage;
-import net.minecraftforge.items.*;
+import net.neoforged.neoforge.energy.IEnergyStorage;
+import net.neoforged.neoforge.items.*;
 
 final class Ports implements ComputeItemPort.Endpoint {
     final Rig rig;
@@ -33,7 +31,7 @@ final class Ports implements ComputeItemPort.Endpoint {
         int slot=UpgradeCard.slotOf(held);
         if(slot<UpgradeCard.FIRST||slot>=UpgradeCard.END)return 0;
         ItemStack existing=slots.getStackInSlot(slot);
-        if(!existing.isEmpty()&&!ItemStack.isSameItemSameTags(existing,held))return 0;
+        if(!existing.isEmpty()&&!ItemStack.isSameItemSameComponents(existing,held))return 0;
         int limit=rig.upgradeLimit(slot);
         if(!(slot==UpgradeCard.FIRST&&rig.serverRack()))limit=Math.min(limit,held.getMaxStackSize());
         int count=UpgradeInventory.handInstallCount(held.getCount(),existing.getCount(),limit);
@@ -46,8 +44,8 @@ final class Ports implements ComputeItemPort.Endpoint {
     private boolean valid=true;
     boolean live(){return valid&&!rig.isRemoved()&&rig.getLevel()!=null&&!rig.getLevel().isClientSide
             &&rig.getLevel().getServer()!=null&&rig.getLevel().getServer().isSameThread();}
-    final LazyOptional<IItemHandler> compute=LazyOptional.of(()->new ComputeItemPort(()->live()?this:null));
-    final LazyOptional<IEnergyStorage> power=LazyOptional.of(()->new IEnergyStorage(){
+    final IItemHandler compute=new ComputeItemPort(()->live()?this:null);
+    final IEnergyStorage power=new IEnergyStorage(){
         public int receiveEnergy(int n,boolean simulate){
             if(!live()||n<=0)return 0;
             int accept=Math.max(0,Math.min(n,getMaxEnergyStored()-energy));
@@ -59,6 +57,6 @@ final class Ports implements ComputeItemPort.Endpoint {
         public int getMaxEnergyStored(){return rig.capacity();}
         public boolean canExtract(){return false;}
         public boolean canReceive(){return true;}
-    });
-    void invalidate(){valid=false;power.invalidate();compute.invalidate();}
+    };
+    void invalidate(){valid=false;}
 }

@@ -23,11 +23,11 @@ import java.util.UUID;
 import java.util.function.Function;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.storage.LevelResource;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.common.ForgeConfigSpec;
-import net.minecraftforge.fml.loading.FMLConfig;
-import net.minecraftforge.fml.loading.FMLEnvironment;
-import net.minecraftforge.fml.loading.FMLPaths;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.common.ModConfigSpec;
+import net.neoforged.fml.loading.FMLConfig;
+import net.neoforged.fml.loading.FMLEnvironment;
+import net.neoforged.fml.loading.FMLPaths;
 import org.slf4j.Logger;
 
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
@@ -54,6 +54,9 @@ public final class ConfigMigration {
         var templates = templateDirectory();
         run(templates, null, true, "default-server", UnifiedConfig.serverSpec());
         run(templates, null, false, "default-client", UnifiedConfig.clientSpec());
+        // NeoForge 1.21.1 loads the instance SERVER config by default; a world file overrides it.
+        // Move only our unified file here, not legacy files of other mods.
+        prepareLayout(FMLPaths.CONFIGDIR.get(), true, "global-server", UnifiedConfig.serverSpec());
         if (FMLEnvironment.dist == Dist.CLIENT)
             run(FMLPaths.CONFIGDIR.get(), templates, false, "client", UnifiedConfig.clientSpec());
     }
@@ -61,7 +64,7 @@ public final class ConfigMigration {
     /** Called at the head of Forge's shared integrated/dedicated server config loading hook. */
     public static void beforeServerConfigLoad(MinecraftServer server) {
         // Move old world data (including old config rollback archives) before a new archive can be written.
-        try { WorldDataPaths.prepare(server.getWorldPath(LevelResource.ROOT),net.minecraftforge.fml.ModList.get()::isLoaded); }
+        try { WorldDataPaths.prepare(server.getWorldPath(LevelResource.ROOT),net.neoforged.fml.ModList.get()::isLoaded); }
         catch (IOException failure) {
             throw new java.io.UncheckedIOException("Cannot safely prepare Crypto Economy world data", failure);
         }
@@ -72,31 +75,129 @@ public final class ConfigMigration {
         return FMLPaths.GAMEDIR.get().resolve(FMLConfig.getConfigValue(FMLConfig.ConfigValue.DEFAULT_CONFIG_PATH));
     }
 
-    private static void run(Path directory, Path template, boolean server, String scope, ForgeConfigSpec spec) {
+    private static void prepareLayout(Path directory, boolean server, String scope, ModConfigSpec spec) {
+        try { migrateLayout(directory, server, scope, spec); }
+        catch (IOException | RuntimeException fault) {
+            // Fail closed rather than let the loader create defaults over unresolved/symlinked settings.
+            throw new IllegalStateException("Cannot safely migrate Crypto Economy " + scope + " config in " + directory, fault);
+        }
+    }
+
+    private static void run(Path directory, Path template, boolean server, String scope, ModConfigSpec spec) {
+        prepareLayout(directory, server, scope, spec);
         try {
-            migrateAt(directory, template, server, scope, spec, UI_READER);
+            migratePrepared(directory, template, server, scope, spec, UI_READER);
         } catch (IOException | RuntimeException fault) {
             LOG.warn("Could not migrate Crypto Economy {} config in {}; legacy inputs were not replaced",
                     scope, directory, fault);
         }
     }
 
+    /** Do not follow symlinks or junctions, including redirected nested directories. */
+    private static void checkDirectory(Path dir) throws IOException {
+        if (Files.notExists(dir, NOFOLLOW_LINKS)) return;
+        if (!Files.isDirectory(dir, NOFOLLOW_LINKS) || Files.isSymbolicLink(dir))
+            throw new IOException("Not a safe config directory: " + dir);
+        Path parent=dir.getParent();
+        if (parent!=null && !dir.toRealPath().equals(parent.toRealPath().resolve(dir.getFileName())))
+            throw new IOException("Redirected config directory: " + dir);
+    }
+
+    public static Path safeConfigDirectory(Path root) throws IOException {
+        Path dir=root.toAbsolutePath().normalize();
+        checkDirectory(dir);
+        Path nested=dir.resolve(UnifiedConfig.DIRECTORY);
+        checkDirectory(nested);
+        return nested;
+    }
+
+    private static void regularOrMissing(Path path) throws IOException {
+        if (!Files.notExists(path,NOFOLLOW_LINKS) && !Files.isRegularFile(path,NOFOLLOW_LINKS))
+            throw new IOException("Not a regular Crypto Economy config file: " + path);
+    }
+
+    /** Relocate only exact unified config names and NeoForge-generated backups. No default file is created here. */
+    static void migrateLayout(Path root, boolean server, String scope, ModConfigSpec spec) throws IOException {
+        Path dir=root.toAbsolutePath().normalize();
+        Path targetDir=safeConfigDirectory(dir);
+        if (Files.notExists(dir,NOFOLLOW_LINKS)) return;
+        String fileName=Path.of(server?UnifiedConfig.SERVER_FILE:UnifiedConfig.CLIENT_FILE).getFileName().toString();
+        Path flat=dir.resolve(fileName), target=targetDir.resolve(fileName);
+        regularOrMissing(flat);regularOrMissing(target);
+        byte[] source=readOptional(flat), destination=readOptional(target);
+        if(source!=null) {
+            // Parse before moving. Malformed old settings remain recoverable in the original path.
+            CommentedConfig old=parse(source);
+            Files.createDirectories(targetDir);checkDirectory(targetDir);
+            if(destination==null) {
+                // A same-volume move without REPLACE_EXISTING retains every byte and cannot clobber a winner.
+                if(!Arrays.equals(source,readOptional(flat)))throw new IOException("Source config changed while migrating");
+                Files.move(flat,target);
+                if(!Arrays.equals(source,readOptional(target)))throw new IOException("Moved config did not verify");
+            } else {
+                CommentedConfig merged=parse(destination);
+                if(fillMissing(merged,accepted(old,spec))) {
+                    Path backup=rollbackDir(dir,scope).resolve("before-layout-"+UUID.randomUUID()+"-"+fileName);
+                    Files.write(backup,destination,java.nio.file.StandardOpenOption.CREATE_NEW,WRITE);
+                    commit(target,destination,merged);
+                }
+                if(!Arrays.equals(source,readOptional(flat)))throw new IOException("Source config changed while archiving");
+                archive(flat,rollbackDir(dir,scope));
+            }
+        }
+        // NeoForge backup filenames: crypto_economy-client-1.toml.bak, etc. Do not touch other mods.
+        String prefix=fileName.substring(0,fileName.length()-5);
+        var backupName=java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(prefix)+"-[0-9]+\\.toml\\.bak");
+        if(Files.isDirectory(targetDir,NOFOLLOW_LINKS))try(var files=Files.list(targetDir)) {
+            for(Path existing:files.filter(p->backupName.matcher(p.getFileName().toString()).matches()).toList())regularOrMissing(existing);
+        }
+        try(var files=Files.list(dir)) {
+            for(Path old:files.filter(p->backupName.matcher(p.getFileName().toString()).matches()).toList()) {
+                if(!Files.isRegularFile(old,NOFOLLOW_LINKS))continue;
+                Files.createDirectories(targetDir);checkDirectory(targetDir);
+                Path next=targetDir.resolve(old.getFileName());
+                if(Files.exists(next,NOFOLLOW_LINKS))archive(old,rollbackDir(dir,scope));
+                else Files.move(old,next);
+            }
+        }
+    }
+
+    private static void archive(Path source,Path archive) throws IOException {
+        Path preserved=archive.resolve(source.getFileName());
+        if(Files.exists(preserved,NOFOLLOW_LINKS))preserved=archive.resolve(UUID.randomUUID()+"-"+source.getFileName());
+        Files.move(source,preserved);
+    }
+
+    private static boolean legacyOwnerLoaded(String file) {
+        String id=file.startsWith("projecte_gambling")?"projecte_gambling":file.startsWith("projecte_crypto")?"projecte_crypto":"project_mining";
+        var mods=net.neoforged.fml.ModList.get();
+        return mods!=null && mods.isLoaded(id);
+    }
+
     private record Leaf(List<String> path, Object value, String comment) {}
 
     /** Package-private, pure filesystem entry point for isolated fixture tests. */
     static void migrateAt(Path directory, Path template, boolean server, String scope,
-                         ForgeConfigSpec spec, Function<Path,String> uiReader) throws IOException {
+                         ModConfigSpec spec, Function<Path,String> uiReader) throws IOException {
+        migrateLayout(directory,server,scope,spec);
+        migratePrepared(directory,template,server,scope,spec,uiReader);
+    }
+
+    private static void migratePrepared(Path directory, Path template, boolean server, String scope,
+                         ModConfigSpec spec, Function<Path,String> uiReader) throws IOException {
         final String fileName = server ? UnifiedConfig.SERVER_FILE : UnifiedConfig.CLIENT_FILE;
         Path dir = directory.toAbsolutePath().normalize();
         if (!Files.exists(dir, NOFOLLOW_LINKS)) return; // No old inputs; let Forge create/copy defaults.
         if (!Files.isDirectory(dir, NOFOLLOW_LINKS)) throw new IOException("Not a config directory: " + dir);
+        Path targetDir=safeConfigDirectory(dir);
         Path file = dir.resolve(fileName);
         final byte[] original = readOptional(file);
         CommentedConfig result = original == null ? CommentedConfig.inMemory() : parse(original);
-        var legacyToArchive = new ArrayList<Path>();
         boolean changed = false;
 
+        // Separate old mods may still be installed or disabled. Runtime migration never moves their files.
         for (String legacyName : server ? SERVER_INPUT : CLIENT_INPUT) {
+            if(legacyOwnerLoaded(legacyName))continue;
             Path legacy = dir.resolve(legacyName);
             try {
                 byte[] contents = readOptional(legacy);
@@ -104,23 +205,21 @@ public final class ConfigMigration {
                 List<Leaf> valid = accepted(parse(contents), spec);
                 if (valid.isEmpty()) continue; // An unsupported file is not ours to archive.
                 changed |= fillMissing(result, valid);
-                legacyToArchive.add(legacy);
             } catch (IOException | RuntimeException fault) {
                 LOG.warn("Leaving unreadable or invalid legacy config {} untouched", legacy, fault);
             }
         }
 
-        if (!server) {
+        if (!server && !legacyOwnerLoaded(EXCHANGE_UI)) {
             Path legacyUi = dir.resolve(EXCHANGE_UI);
             if (Files.isRegularFile(legacyUi, NOFOLLOW_LINKS)) {
                 try {
                     String savedUi = uiReader.apply(legacyUi);
                     if (savedUi != null) {
                         var key = List.of(ExchangeConfig.UI_PREFERENCES_KEY);
-                        if (!(spec.getSpec().get(key) instanceof ForgeConfigSpec.ValueSpec valueSpec)
+                        if (!(spec.getSpec().get(key) instanceof ModConfigSpec.ValueSpec valueSpec)
                                 || !valueSpec.test(savedUi)) throw new IOException("Legacy exchange UI key is not valid");
                         changed |= fillMissing(result, List.of(new Leaf(key, savedUi, null)));
-                        legacyToArchive.add(legacyUi);
                     }
                 } catch (IOException | RuntimeException fault) {
                     LOG.warn("Leaving unreadable or invalid legacy exchange UI config {} untouched", legacyUi, fault);
@@ -145,29 +244,20 @@ public final class ConfigMigration {
         // If a valid canonical file already had all affected values, it is the verified commit.
         // Do not repeatedly rewrite its contents just because a legacy neighbor exists.
         if (changed) {
-            commit(file, original, result);
+            Files.createDirectories(targetDir);checkDirectory(targetDir);
             if (original != null) {
-                Path backup = rollbackDir(dir, scope).resolve("before-migration-" + UUID.randomUUID() + "-" + fileName);
+                Path backup = rollbackDir(dir, scope).resolve("before-migration-" + UUID.randomUUID() + "-" + file.getFileName());
                 Files.write(backup, original, java.nio.file.StandardOpenOption.CREATE_NEW, WRITE);
             }
-        } else if (!legacyToArchive.isEmpty() && !Arrays.equals(original, readOptional(file))) {
-            throw new IOException("Canonical config changed before legacy archive: " + file);
+            commit(file, original, result);
         }
-        if (!legacyToArchive.isEmpty()) {
-            Path archive = rollbackDir(dir, scope);
-            for (Path legacy : legacyToArchive) {
-                Path preserved = archive.resolve(legacy.getFileName());
-                if (Files.exists(preserved, NOFOLLOW_LINKS))
-                    preserved = archive.resolve(UUID.randomUUID() + "-" + legacy.getFileName());
-                Files.move(legacy, preserved); // Move intact to rollback; never replace an older backup.
-            }
-            LOG.info("Migrated {} legacy Crypto Economy {} file(s) to {}", legacyToArchive.size(), scope, file);
-        }
+        // Legacy source files are intentionally left exactly where they were. A separate mod
+        // may be disabled now but re-enabled later; canonical values win any repeat migration.
     }
 
-    static boolean migrateMiningUpgradeDefaults(CommentedConfig config, ForgeConfigSpec spec) {
+    static boolean migrateMiningUpgradeDefaults(CommentedConfig config, ModConfigSpec spec) {
         var revision = List.of("miningUpgradeBalanceRevision");
-        if (!(spec.getSpec().get(revision) instanceof ForgeConfigSpec.ValueSpec) || config.contains(revision)) return false;
+        if (!(spec.getSpec().get(revision) instanceof ModConfigSpec.ValueSpec) || config.contains(revision)) return false;
         for (String key : List.of("speedPercent", "savingPercent")) {
             var path = List.of(key);
             if (Integer.valueOf(1).equals(config.get(path))) config.set(path, 2);
@@ -186,12 +276,13 @@ public final class ConfigMigration {
         return true;
     }
     private static Path rollbackDir(Path dir, String scope) throws IOException {
-        var parent = "server".equals(scope) ? WorldDataPaths.directory(dir.getParent()) : dir.getParent();
-        var root = parent.resolve(ROLLBACK);
-        Path backup = root.resolve(scope);
-        if (Files.isSymbolicLink(parent) || Files.isSymbolicLink(root) || Files.isSymbolicLink(backup))
-            throw new IOException("Refusing to use symbolic-link rollback directory " + backup);
-        return Files.createDirectories(backup);
+        var nested=safeConfigDirectory(dir);
+        Files.createDirectories(nested);checkDirectory(nested);
+        var root=nested.resolve(ROLLBACK);
+        checkDirectory(root);Files.createDirectories(root);checkDirectory(root);
+        Path backup=root.resolve(scope);
+        checkDirectory(backup);Files.createDirectories(backup);checkDirectory(backup);
+        return backup;
     }
 
     private static byte[] readOptional(Path file) throws IOException {
@@ -208,7 +299,7 @@ public final class ConfigMigration {
         return new TomlParser().parse(new InputStreamReader(new ByteArrayInputStream(bytes), StandardCharsets.UTF_8.newDecoder()));
     }
 
-    private static List<Leaf> accepted(CommentedConfig source, ForgeConfigSpec spec) throws IOException {
+    private static List<Leaf> accepted(CommentedConfig source, ModConfigSpec spec) throws IOException {
         var found = new ArrayList<Leaf>();
         collect(source, source, spec.getSpec(), List.of(), found);
         return found;
@@ -222,7 +313,7 @@ public final class ConfigMigration {
             path.add(entry.getKey());
             Object data = entry.getValue();
             Object rule = schema.get(path);
-            if (rule instanceof ForgeConfigSpec.ValueSpec valueSpec) {
+            if (rule instanceof ModConfigSpec.ValueSpec valueSpec) {
                 if (!valueSpec.test(data)) throw new IOException("Config value outside current spec at " + path);
                 into.add(new Leaf(List.copyOf(path), data, source.getComment(path)));
             } else if (rule instanceof UnmodifiableConfig) {

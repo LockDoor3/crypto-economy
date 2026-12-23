@@ -1,6 +1,6 @@
 package com.sss.cryptoeconomy.realty;
 
-import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -33,14 +33,14 @@ import net.minecraft.world.level.lighting.LevelLightEngine;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RenderLevelStageEvent;
-import net.minecraftforge.client.model.data.ModelData;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.model.data.ModelData;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 /** Client-only hologram. Never writes to ClientLevel or spawns fake block entities. */
-@Mod.EventBusSubscriber(modid = CryptoEconomy.ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = CryptoEconomy.ID, value = Dist.CLIENT)
 public final class RealtyPreview {
     private static final int MAX_CELLS_PER_FRAME = 8_192;
     private static final int MAX_COVERAGE_BOXES = 4_096;
@@ -48,7 +48,7 @@ public final class RealtyPreview {
     private static final int MAX_CONFLICT_MARKERS = 192;
     private static final int MAX_MATCH_MARKERS = 96;
     private static final RandomSource RANDOM = RandomSource.create(0);
-    private static final MultiBufferSource.BufferSource BUFFERS = MultiBufferSource.immediate(new BufferBuilder(32768));
+    private static final MultiBufferSource.BufferSource BUFFERS = MultiBufferSource.immediate(new ByteBufferBuilder(32768));
     private static final BlockState EMPTY = Blocks.AIR.defaultBlockState();
     private static Snapshot current;
     private static volatile java.lang.ref.WeakReference<Blueprint> extentSource = new java.lang.ref.WeakReference<>(null);
@@ -357,23 +357,20 @@ public final class RealtyPreview {
         private org.joml.Matrix4f fluidPose;
         GhostVertices(VertexConsumer actual) { this.actual = actual; }
 
-        @Override public VertexConsumer vertex(double x, double y, double z) {
-            if (fluidPose == null) actual.vertex(x, y, z);
-            else actual.vertex(fluidPose, (float) x, (float) y, (float) z);
+        @Override public VertexConsumer addVertex(float x, float y, float z) {
+            if (fluidPose == null) actual.addVertex(x, y, z);
+            else actual.addVertex(fluidPose, (float) x, (float) y, (float) z);
             return this;
         }
-        @Override public VertexConsumer color(int r, int g, int b, int a) {
-            actual.color(r, g, b, a * 157 / 255);
+        @Override public VertexConsumer setColor(int r, int g, int b, int a) {
+            actual.setColor(r, g, b, a * 157 / 255);
             return this;
         }
-        @Override public VertexConsumer uv(float u, float v) { actual.uv(u, v); return this; }
+        @Override public VertexConsumer setUv(float u, float v) { actual.setUv(u, v); return this; }
         // BLOCK does not include UV1 (overlay).
-        @Override public VertexConsumer overlayCoords(int u, int v) { return this; }
-        @Override public VertexConsumer uv2(int u, int v) { actual.uv2(u, v); return this; }
-        @Override public VertexConsumer normal(float x, float y, float z) { actual.normal(x, y, z); return this; }
-        @Override public void endVertex() { actual.endVertex(); }
-        @Override public void defaultColor(int r, int g, int b, int a) { actual.defaultColor(r, g, b, a * 157 / 255); }
-        @Override public void unsetDefaultColor() { actual.unsetDefaultColor(); }
+        @Override public VertexConsumer setUv1(int u, int v) { return this; }
+        @Override public VertexConsumer setUv2(int u, int v) { actual.setUv2(u, v); return this; }
+        @Override public VertexConsumer setNormal(float x, float y, float z) { actual.setNormal(x, y, z); return this; }
     }
 
     private static final class Layer extends RenderType {

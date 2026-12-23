@@ -31,8 +31,8 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.TooltipFlag;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.neoforged.fml.ModList;
+import net.minecraft.core.registries.BuiltInRegistries;
 import org.lwjgl.glfw.GLFW;
 
 /** The catalogue occupies square tiles; only the quantity overlay can confirm a purchase. */
@@ -245,7 +245,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
         for(int id=0;id<offersSeen.size();id++){
             var offer=offersSeen.get(id);
             ItemStack stack=offer.stack();
-            var key=ForgeRegistries.ITEMS.getKey(stack.getItem());
+            var key=BuiltInRegistries.ITEM.getKey(stack.getItem());
             String namespace=key==null?"":key.getNamespace();
             String modName=switch(namespace){
                 case com.sss.cryptoexchange.CryptoExchange.RESOURCE_ID, com.sss.cryptoexchange.CryptoExchange.LEGACY_ID -> "Crypto Economy: Exchange";
@@ -257,7 +257,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
                     .map(tag->tag.location().toString()).collect(Collectors.joining("\n"))));
             Supplier<String> tooltip=once(()->{
                 try{
-                    return ShopSearch.normalize(stack.getTooltipLines(minecraft==null?null:minecraft.player,
+                    return ShopSearch.normalize(stack.getTooltipLines(net.minecraft.world.item.Item.TooltipContext.of(minecraft==null?null:minecraft.level),minecraft==null?null:minecraft.player,
                             TooltipFlag.Default.NORMAL).stream().map(Component::getString).collect(Collectors.joining("\n")));
                 }catch(RuntimeException malformedModTooltip){return "";}
             });
@@ -1041,7 +1041,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
         return super.mouseReleased(x,y,button);
     }
 
-    @Override public boolean mouseScrolled(double x,double y,double delta){
+    @Override public boolean mouseScrolled(double x,double y,double horizontal,double delta){
         if(hasDialog())return true;
         if(categoryWidth()>0&&categoryRailVisible()&&categoryArea().has(x,y)&&delta!=0){
             scrollCategories(delta>0?-1:1);
@@ -1051,7 +1051,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
             changeScroll(scrollRow+(delta>0?-1:1));
             return true;
         }
-        return super.mouseScrolled(x,y,delta);
+        return super.mouseScrolled(x, y, horizontal, delta);
     }
 
     @Override public boolean keyReleased(int key,int scan,int mods){
@@ -1230,7 +1230,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
         }finally{g.pose().popPose();}
     }
 
-    @SuppressWarnings("deprecation") // Forge 1.20.1 GuiGraphics exposes its managed batch here.
+    @SuppressWarnings("deprecation") // GuiGraphics exposes its managed batch here.
     private void drawTiles(GuiGraphics g,EconomyStyle.Palette theme,int count,int mx,int my){
         int first=firstVisible();
         BigInteger balance=menu.balance();
@@ -1301,6 +1301,9 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
             }finally{g.pose().popPose();}
         });
     }
+
+    // The inherited render() calls this hook before slots/widgets; skip its duplicate vanilla menu tint.
+    @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial) { renderBg(g,partial,mx,my); }
 
     @Override protected void renderBg(GuiGraphics g,float partial,int mx,int my){
         var theme=EconomyStyle.theme();
@@ -1704,6 +1707,8 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
             studyFilterButton.active=!modal;
             studyFilterButton.setTooltip(modal?null:studyFilterTooltip);
         }
+        g.flush();
+        renderBlurredBackground(partial);
         EconomyStyle.worldBackdrop(g,width,height);
         super.render(g,x,y,partial);
         var balanceBounds=drawHeader(g);

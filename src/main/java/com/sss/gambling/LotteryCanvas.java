@@ -21,7 +21,7 @@ import static com.sss.gambling.GamblingCards.Box;
 final class LotteryCanvas {
     private static final int FOIL_SIZE = 128, TEXT_LIMIT = 48;
     private static final int[][] FOIL_COLORS = new int[4][];
-    private static final ResourceLocation FONT = new ResourceLocation(GamblingApp.RESOURCE_ID, "font/nunito.ttf");
+    private static final ResourceLocation FONT = ResourceLocation.fromNamespaceAndPath(GamblingApp.RESOURCE_ID, "font/nunito.ttf");
     private record Texture(ResourceLocation id, int width, int height) {}
     private record Foil(LotteryScratch mask, Texture texture, DynamicTexture image, boolean disabled) {}
     private record TextKey(String text, int height) {}

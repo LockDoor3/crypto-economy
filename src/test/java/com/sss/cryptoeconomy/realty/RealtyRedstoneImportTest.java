@@ -20,6 +20,7 @@ import static net.minecraft.world.level.block.state.properties.BlockStatePropert
 
 public final class RealtyRedstoneImportTest {
     public static void main(String[] args) throws Exception {
+        PortRealtyBootstrap.prepare();
         SharedConstants.tryDetectVersion();
         var bootstrapped = Bootstrap.class.getDeclaredField("isBootstrapped");
         bootstrapped.setAccessible(true);
@@ -72,7 +73,7 @@ public final class RealtyRedstoneImportTest {
                     case ".schem" -> sponge();
                     default -> classic();
                 };
-                NbtIo.writeCompressed(data, file.toFile());
+                NbtIo.writeCompressed(data, file);
                 var built = SchemeImports.read(file, RealtyLimits.HARD);
                 var preview = SchemeImports.readForCatalog(file, RealtyLimits.HARD);
                 check(built.cells().size() == 1 && preview.cells().equals(built.cells()), "same wire across paths: " + extension);

@@ -28,15 +28,15 @@ import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.neoforged.fml.ModList;
+import net.minecraft.core.registries.BuiltInRegistries;
 import org.lwjgl.glfw.GLFW;
 
 /** Standalone client guide. Reads only guide text, items and the current world's recipes. */
 public final class EcoGuideScreen extends Screen {
     private static final int BAR=18, TOOL=17, ROW=11, PAD=5, SCROLL_BAR=4;
     private static final int NAV=150, TAB=15, READING=420, WIDE=READING+NAV;
-    private static final ResourceLocation COMPACT_FONT = new ResourceLocation("minecraft","uniform");
+    private static final ResourceLocation COMPACT_FONT = ResourceLocation.fromNamespaceAndPath("minecraft","uniform");
     private static final int TEXT=0xFFCECFD1, DIM=0xFFA8ADB2, LINK=0xFF48D8E6, BRIGHT=0xFFF3F5F6;
     private static final String HOME="home";
     private enum Tool { SEARCH, BACK, FORWARD, WIDTH, CLOSE }
@@ -596,7 +596,7 @@ public final class EcoGuideScreen extends Screen {
     /** Keep vanilla/modded tooltip lines and image; add guide metadata even with F3+H off. */
     private void renderRecipeTooltip(GuiGraphics g,ItemStack stack,int x,int y){
         List<Component> lines=new ArrayList<>(Screen.getTooltipFromItem(minecraft,stack));
-        ResourceLocation id=ForgeRegistries.ITEMS.getKey(stack.getItem());
+        ResourceLocation id=BuiltInRegistries.ITEM.getKey(stack.getItem());
         if(id!=null){
             String key=id.toString();
             if(lines.stream().noneMatch(line->key.equalsIgnoreCase(line.getString().strip())))
@@ -645,7 +645,7 @@ public final class EcoGuideScreen extends Screen {
         if(button==0&&drag!=Drag.NONE){drag=Drag.NONE;return true;}
         return super.mouseReleased(x,y,button);
     }
-    @Override public boolean mouseScrolled(double x,double y,double amount){
+    @Override public boolean mouseScrolled(double x,double y,double horizontal,double amount){
         if(y<BAR||x<frameLeft()||x>=frameRight())return false;
         int delta=(int)Math.round(-amount*ROW*3);
         if(x<navRight())indexScroll=clampScroll(indexScroll+delta,maxIndex());
@@ -796,7 +796,7 @@ public final class EcoGuideScreen extends Screen {
     @Override public boolean charTyped(char c,int modifiers){
         return searching&&search!=null&&search.isFocused()&&search.charTyped(c,modifiers);
     }
-    @Override public void tick(){if(searching&&search!=null)search.tick();}
+    // EditBox cursors now animate using wall time; no tick hook needed.
     @Override public boolean isPauseScreen(){return false;}
     @Override public void onClose(){
         if(minecraft==null)return;

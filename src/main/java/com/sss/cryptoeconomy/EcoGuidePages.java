@@ -11,7 +11,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.core.registries.BuiltInRegistries;
 
 /** Reads the small Markdown subset used by the bundled guide, without requiring GuideME. */
 final class EcoGuidePages {
@@ -43,7 +43,7 @@ final class EcoGuidePages {
     }
 
     private static Article read(Minecraft mc,String path) {
-        var resource=mc.getResourceManager().getResource(new ResourceLocation("crypto_economy",ROOT+path));
+        var resource=mc.getResourceManager().getResource(ResourceLocation.fromNamespaceAndPath("crypto_economy",ROOT+path));
         if(resource.isEmpty())return null;
         try(var reader=resource.get().openAsReader()) {
             List<String> lines=new ArrayList<>();
@@ -153,7 +153,7 @@ final class EcoGuidePages {
     }
 
     private static ItemStack stack(ResourceLocation id) {
-        var item=id==null?null:ForgeRegistries.ITEMS.getValue(id);
+        var item=id==null?null:BuiltInRegistries.ITEM.getOptional(id).orElse(null);
         return item==null?ItemStack.EMPTY:new ItemStack(item);
     }
 }

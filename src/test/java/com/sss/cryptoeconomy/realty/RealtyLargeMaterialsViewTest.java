@@ -17,6 +17,7 @@ import net.minecraft.world.level.block.Blocks;
 /** Use a real 5m-slot import, then run the very same filters and material pricing as the placement panel. */
 public final class RealtyLargeMaterialsViewTest {
     public static void main(String[] args) throws Exception {
+        PortRealtyBootstrap.prepare();
         SharedConstants.tryDetectVersion();
         var boot=Bootstrap.class.getDeclaredField("isBootstrapped");boot.setAccessible(true);boot.setBoolean(null,true);
         BuiltInRegistries.bootStrap();
@@ -30,9 +31,9 @@ public final class RealtyLargeMaterialsViewTest {
             }
             var data=new long[5_000_000/32];java.util.Arrays.fill(data,0xe4e4e4e4e4e4e4e4L);
             a.put("BlockStatePalette",palette);a.putLongArray("BlockStates",data);regions.put("main",a);root.put("Regions",regions);
-            NbtIo.writeCompressed(root,path.toFile());
+            NbtIo.writeCompressed(root,path);
             var src=LitematicReader.read(path);
-            var stone=new ResourceLocation("minecraft:stone");var lava=new ResourceLocation("minecraft:lava");var dirt=new ResourceLocation("minecraft:dirt");
+            var stone=ResourceLocation.parse("minecraft:stone");var lava=ResourceLocation.parse("minecraft:lava");var dirt=ResourceLocation.parse("minecraft:dirt");
             check(src.cells().size()==3_750_000&&src.airPositions().size()==1_250_000,"fixture");
             var snapshot=RealtyPaletteRows.summarize(src);
             check(snapshot.size()==3&&snapshot.get(stone).count==1_250_000,"original palette");

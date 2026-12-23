@@ -6,10 +6,12 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvent;
-import net.minecraftforge.common.extensions.IForgeMenuType;
-import net.minecraftforge.eventbus.api.IEventBus;
-import net.minecraftforge.registries.*;
+import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.registries.*;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.neoforged.neoforge.capabilities.*;
 import java.util.*;
 
 /** Mining module; the Crypto Economy mod container owns its Forge lifecycle. */
@@ -18,30 +20,30 @@ public final class Mining {
     static final String LEGACY_ID=MiningIds.LEGACY_ID;
     private static final Set<String> REMOVED_HOUSINGS=Set.of(
             "rtx_20_housing","rtx_30_housing","rtx_40_housing","rtx_50_housing","cmp_housing");
-    static ResourceLocation id(String key){return new ResourceLocation(ID,key);}
+    static ResourceLocation id(String key){return ResourceLocation.fromNamespaceAndPath(ID,key);}
     static Component tr(String key,Object... values){return Component.translatable("crypto_mining."+key,values);}
-    static final DeferredRegister<Item> ITEMS=DeferredRegister.create(ForgeRegistries.ITEMS,ID);
-    static final DeferredRegister<net.minecraft.world.level.block.Block> BLOCKS=DeferredRegister.create(ForgeRegistries.BLOCKS,ID);
-    static final DeferredRegister<BlockEntityType<?>> TYPES=DeferredRegister.create(ForgeRegistries.BLOCK_ENTITY_TYPES,ID);
-    static final DeferredRegister<MenuType<?>> MENUS=DeferredRegister.create(ForgeRegistries.MENU_TYPES,ID);
-    static final DeferredRegister<net.minecraft.world.item.crafting.RecipeSerializer<?>> RECIPES=DeferredRegister.create(ForgeRegistries.RECIPE_SERIALIZERS,ID);
-    static final RegistryObject<net.minecraft.world.item.crafting.SimpleCraftingRecipeSerializer<ModuleRecipe>> MODULE_RECIPE=
+    static final DeferredRegister<Item> ITEMS=DeferredRegister.create(Registries.ITEM,ID);
+    static final DeferredRegister<net.minecraft.world.level.block.Block> BLOCKS=DeferredRegister.create(Registries.BLOCK,ID);
+    static final DeferredRegister<BlockEntityType<?>> TYPES=DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE,ID);
+    static final DeferredRegister<MenuType<?>> MENUS=DeferredRegister.create(Registries.MENU,ID);
+    static final DeferredRegister<net.minecraft.world.item.crafting.RecipeSerializer<?>> RECIPES=DeferredRegister.create(Registries.RECIPE_SERIALIZER,ID);
+    static final DeferredHolder<net.minecraft.world.item.crafting.RecipeSerializer<?>,net.minecraft.world.item.crafting.SimpleCraftingRecipeSerializer<ModuleRecipe>> MODULE_RECIPE=
         RECIPES.register("gpu_module_170hx",()->new net.minecraft.world.item.crafting.SimpleCraftingRecipeSerializer<>(ModuleRecipe::new));
-    static final DeferredRegister<SoundEvent> SOUNDS=DeferredRegister.create(ForgeRegistries.SOUND_EVENTS,ID);
-    static final RegistryObject<Rack> RACK=BLOCKS.register("basic_mining_rig",Rack::new);
-    static final RegistryObject<ServerRack> SERVER_RACK=BLOCKS.register("server_mining_rig",ServerRack::new);
-    static final RegistryObject<Gpu> MODULE=ITEMS.register("gpu_module_170hx",()->new Gpu(5,3,true));
-    static final RegistryObject<RigConfigCard> CONFIGURATION_CARD=ITEMS.register("configuration_card",RigConfigCard::new);
-    static final RegistryObject<Rack> ASIC=BLOCKS.register("asic_rock",()->new Rack(true));
-    static final RegistryObject<BlockEntityType<Rig>> TYPE=TYPES.register("basic_mining_rig",
+    static final DeferredRegister<SoundEvent> SOUNDS=DeferredRegister.create(Registries.SOUND_EVENT,ID);
+    static final DeferredHolder<net.minecraft.world.level.block.Block,Rack> RACK=BLOCKS.register("basic_mining_rig",()->new Rack());
+    static final DeferredHolder<net.minecraft.world.level.block.Block,ServerRack> SERVER_RACK=BLOCKS.register("server_mining_rig",()->new ServerRack());
+    static final DeferredHolder<Item,Gpu> MODULE=ITEMS.register("gpu_module_170hx",()->new Gpu(5,3,true));
+    static final DeferredHolder<Item,RigConfigCard> CONFIGURATION_CARD=ITEMS.register("configuration_card",()->new RigConfigCard());
+    static final DeferredHolder<net.minecraft.world.level.block.Block,Rack> ASIC=BLOCKS.register("asic_rock",()->new Rack(true));
+    static final DeferredHolder<BlockEntityType<?>,BlockEntityType<Rig>> TYPE=TYPES.register("basic_mining_rig",
         ()->BlockEntityType.Builder.of(Rig::new,RACK.get(),ASIC.get(),SERVER_RACK.get()).build(null));
-    static final RegistryObject<BlockEntityType<ServerRackTop>> SERVER_TOP=TYPES.register("server_miner_item_port",
+    static final DeferredHolder<BlockEntityType<?>,BlockEntityType<ServerRackTop>> SERVER_TOP=TYPES.register("server_miner_item_port",
         ()->BlockEntityType.Builder.of(ServerRackTop::new,SERVER_RACK.get()).build(null));
-    static final RegistryObject<MenuType<Panel>> MENU=MENUS.register("rig",()->IForgeMenuType.create((id,inv,b)->new Panel(id,inv,(Rig)inv.player.level().getBlockEntity(b.readBlockPos()))));
-    static final RegistryObject<SoundEvent> HUM=SOUNDS.register("hum",()->SoundEvent.createVariableRangeEvent(id("hum")));
-    private static final List<RegistryObject<UpgradeCard>> UPGRADE_CARDS=registerUpgradeCards();
-    private static List<RegistryObject<UpgradeCard>> registerUpgradeCards(){
-        var cards=new ArrayList<RegistryObject<UpgradeCard>>();
+    static final DeferredHolder<MenuType<?>,MenuType<Panel>> MENU=MENUS.register("rig",()->IMenuTypeExtension.create((id,inv,b)->new Panel(id,inv,(Rig)inv.player.level().getBlockEntity(b.readBlockPos()))));
+    static final DeferredHolder<SoundEvent,SoundEvent> HUM=SOUNDS.register("hum",()->SoundEvent.createVariableRangeEvent(id("hum")));
+    private static final List<DeferredHolder<Item,UpgradeCard>> UPGRADE_CARDS=registerUpgradeCards();
+    private static List<DeferredHolder<Item,UpgradeCard>> registerUpgradeCards(){
+        var cards=new ArrayList<DeferredHolder<Item,UpgradeCard>>();
         for(int slot=UpgradeCard.FIRST;slot<UpgradeCard.END;slot++){
             int index=slot;
             cards.add(ITEMS.register(UpgradeInventory.path(index),()->new UpgradeCard(index)));
@@ -56,38 +58,32 @@ public final class Mining {
             int index=i;
             ITEMS.register(Rules.GPUS[i],()->new Gpu(index));
         }
-        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(Mining::remapLegacyRegistries);
+        bus.addListener(Mining::registerCapabilities);
+        registerLegacyAliases();
         ITEMS.register("basic_mining_rig",()->rackItem(RACK.get()));
         ITEMS.register("server_mining_rig",()->rackItem(SERVER_RACK.get()));
         ITEMS.register("asic_rock",()->rackItem(ASIC.get()));
         List.of(ITEMS,BLOCKS,TYPES,MENUS,SOUNDS,RECIPES).forEach(r->r.register(bus));
-        Wire.init();
+        Wire.init(bus);
     }
-    private static void remapLegacyRegistries(MissingMappingsEvent event) {
-        for (var mapping : event.getMappings(Registries.ITEM, ID))
-            if(!mapping.getKey().getPath().equals(MiningIds.canonicalGpuPath(mapping.getKey().getPath())))
-                remap(ForgeRegistries.ITEMS,mapping);
-        for (var mapping : event.getMappings(Registries.ITEM, LEGACY_ID)) {
-            String path = mapping.getKey().getPath();
-            if (REMOVED_HOUSINGS.contains(path)) mapping.ignore();
-            else if (MiningIds.miningItemPath(path)) remap(ForgeRegistries.ITEMS, mapping);
+    private static void registerLegacyAliases(){
+        for (String gpu:MiningIds.GPUS) for(String old:MiningIds.savedItemIds(ID+":"+gpu)) {
+            var legacy=ResourceLocation.parse(old);var canonical=id(gpu);
+            if(!legacy.equals(canonical))ITEMS.addAlias(legacy,canonical);
         }
-        for (var mapping : event.getMappings(Registries.BLOCK, LEGACY_ID))
-            if (Set.of("basic_mining_rig", "server_mining_rig", "asic_rock").contains(mapping.getKey().getPath()))
-                remap(ForgeRegistries.BLOCKS, mapping);
-        for (var mapping : event.getMappings(Registries.BLOCK_ENTITY_TYPE, LEGACY_ID))
-            if ("basic_mining_rig".equals(mapping.getKey().getPath())) remap(ForgeRegistries.BLOCK_ENTITY_TYPES, mapping);
-        for (var mapping : event.getMappings(Registries.MENU, LEGACY_ID))
-            if ("rig".equals(mapping.getKey().getPath())) remap(ForgeRegistries.MENU_TYPES, mapping);
-        for (var mapping : event.getMappings(Registries.SOUND_EVENT, LEGACY_ID))
-            if ("hum".equals(mapping.getKey().getPath())) remap(ForgeRegistries.SOUND_EVENTS, mapping);
-        for (var mapping : event.getMappings(Registries.RECIPE_SERIALIZER, LEGACY_ID))
-            if ("gpu_module_170hx".equals(mapping.getKey().getPath())) remap(ForgeRegistries.RECIPE_SERIALIZERS, mapping);
+        for(String path:Set.of("basic_mining_rig","server_mining_rig","asic_rock","configuration_card","gpu_module_170hx","upgrade_speed","upgrade_energy","upgrade_muffling"))
+            ITEMS.addAlias(ResourceLocation.fromNamespaceAndPath(LEGACY_ID,path),id(path));
+        for(String path:Set.of("basic_mining_rig","server_mining_rig","asic_rock"))
+            BLOCKS.addAlias(ResourceLocation.fromNamespaceAndPath(LEGACY_ID,path),id(path));
+        TYPES.addAlias(ResourceLocation.fromNamespaceAndPath(LEGACY_ID,"basic_mining_rig"),id("basic_mining_rig"));
+        MENUS.addAlias(ResourceLocation.fromNamespaceAndPath(LEGACY_ID,"rig"),id("rig"));
+        SOUNDS.addAlias(ResourceLocation.fromNamespaceAndPath(LEGACY_ID,"hum"),id("hum"));
+        RECIPES.addAlias(ResourceLocation.fromNamespaceAndPath(LEGACY_ID,"gpu_module_170hx"),id("gpu_module_170hx"));
     }
-
-    private static <T> void remap(IForgeRegistry<T> registry, MissingMappingsEvent.Mapping<T> mapping) {
-        var key = id(MiningIds.canonicalGpuPath(mapping.getKey().getPath()));
-        if (registry.containsKey(key)) mapping.remap(Objects.requireNonNull(registry.getValue(key)));
+    private static void registerCapabilities(RegisterCapabilitiesEvent event){
+        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK,TYPE.get(),Rig::computePort);
+        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK,SERVER_TOP.get(),ServerRackTop::computePort);
+        event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK,TYPE.get(),Rig::energyPort);
     }
 
     public static void appendCreativeItems(CreativeModeTab.Output output){

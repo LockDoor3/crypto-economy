@@ -3,20 +3,20 @@ package com.sss.cryptoexchange;
 import com.sss.cryptoeconomy.UnifiedConfig;
 import com.sss.cryptoexchange.client.ExchangePreferences;
 import com.sss.cryptoexchange.market.MarketData;
-import net.minecraftforge.common.ForgeConfigSpec;
+import net.neoforged.neoforge.common.ModConfigSpec;
 
 
 public final class ExchangeConfig {
-    private static final ForgeConfigSpec.IntValue QUOTE_UPDATE_INTERVAL;
-    public static final ForgeConfigSpec.BooleanValue LIVE_CRYPTO;
-    private static final ForgeConfigSpec.IntValue QUOTE_STALE_TIMEOUT;
-    private static final ForgeConfigSpec.IntValue SUPPLY_UPDATE_INTERVAL;
-    private static final ForgeConfigSpec.IntValue CANDLE_COUNT;
+    private static final ModConfigSpec.IntValue QUOTE_UPDATE_INTERVAL;
+    public static final ModConfigSpec.BooleanValue LIVE_CRYPTO;
+    private static final ModConfigSpec.IntValue QUOTE_STALE_TIMEOUT;
+    private static final ModConfigSpec.IntValue SUPPLY_UPDATE_INTERVAL;
+    private static final ModConfigSpec.IntValue CANDLE_COUNT;
     public static final String UI_PREFERENCES_KEY = "exchangeUiPreferences";
-    private static final ForgeConfigSpec.ConfigValue<String> UI_PREFERENCES;
+    private static final ModConfigSpec.ConfigValue<String> UI_PREFERENCES;
 
     static {
-        ForgeConfigSpec.Builder builder = UnifiedConfig.serverBuilder();
+        ModConfigSpec.Builder builder = UnifiedConfig.serverBuilder();
         builder.push("market_data");
         LIVE_CRYPTO=builder.comment("Use live public market feeds; off uses the bundled fixed spot prices.")
                 .define("liveCrypto",true);

@@ -22,7 +22,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.ChunkAccess;
-import net.minecraft.world.level.chunk.ChunkStatus;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.storage.ChunkScanAccess;
 import net.minecraft.world.level.dimension.DimensionType;
@@ -55,7 +55,7 @@ final class RealtyChunkReadiness {
             // This consults only already-completed futures, including a partially generated in-memory chunk.
             var lightChunk = level.getChunkSource().getChunkForLighting(chunk.x, chunk.z);
             if (lightChunk instanceof ChunkAccess access)
-                return access.getStatus().isOrAfter(ChunkStatus.FULL) ? UNLOADED : NOT_GENERATED;
+                return access.getPersistedStatus().isOrAfter(ChunkStatus.FULL) ? UNLOADED : NOT_GENERATED;
         } catch (RuntimeException unavailable) {
             return UNLOADED;
         }

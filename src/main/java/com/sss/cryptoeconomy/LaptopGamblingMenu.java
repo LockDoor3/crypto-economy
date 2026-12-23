@@ -11,7 +11,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.network.NetworkHooks;
 
 /** Real container identity for a laptop-hosted Gambling screen; bets retain their own network protocol. */
 public final class LaptopGamblingMenu extends AbstractContainerMenu {
@@ -36,7 +35,7 @@ public final class LaptopGamblingMenu extends AbstractContainerMenu {
 
     public static LaptopGamblingMenu open(ServerPlayer player, LaptopOrigin origin) {
         if (origin == null || !origin.valid(player)) return null;
-        NetworkHooks.openScreen(player, new SimpleMenuProvider(
+        player.openMenu(new SimpleMenuProvider(
                 (id, inventory, ignored) -> new LaptopGamblingMenu(id, inventory, origin),
                 Component.translatable("gambling.open")));
         if (player.containerMenu instanceof LaptopGamblingMenu menu && menu.origin == origin) {

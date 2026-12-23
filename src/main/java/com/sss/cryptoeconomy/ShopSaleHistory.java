@@ -12,7 +12,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.saveddata.SavedData;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.core.registries.BuiltInRegistries;
 
 /** Bounded, display-only item details; the USDT journal remains authoritative. */
 public final class ShopSaleHistory extends SavedData {
@@ -24,13 +24,13 @@ public final class ShopSaleHistory extends SavedData {
     private ShopSaleHistory(){this(new CompoundTag());}
 
     private static ShopSaleHistory get(MinecraftServer server){
-        return server.overworld().getDataStorage().computeIfAbsent(ShopSaleHistory::new,ShopSaleHistory::new,
+        return server.overworld().getDataStorage().computeIfAbsent(new SavedData.Factory<>(ShopSaleHistory::new,(tag,lookup)->new ShopSaleHistory(tag),null),
                 "crypto_economy_shop_receipt_items");
     }
 
     static void record(MinecraftServer server,UUID owner,UUID receipt,ItemStack item,int count){
         if(owner==null||item.isEmpty())return;
-        var id=ForgeRegistries.ITEMS.getKey(item.getItem());
+        var id=BuiltInRegistries.ITEM.getKey(item.getItem());
         if(id!=null)get(server).remember(owner,receipt,id.toString(),count);
     }
 
@@ -52,7 +52,7 @@ public final class ShopSaleHistory extends SavedData {
         setDirty();
     }
 
-    @Override public CompoundTag save(CompoundTag tag){tag.put("Players",players.copy());return tag;}
+    @Override public CompoundTag save(CompoundTag tag,net.minecraft.core.HolderLookup.Provider lookup){tag.put("Players",players.copy());return tag;}
 
     /** Called on the server thread before the journal query crosses to its worker. */
     public static Map<UUID,SoldItem> snapshot(ServerPlayer player){

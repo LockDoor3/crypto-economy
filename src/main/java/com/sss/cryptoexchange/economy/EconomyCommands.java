@@ -260,18 +260,18 @@ final class EconomyCommands {
         if (online != null) {
             offerTransfer(source, sender, economy, online.getUUID(), online.getGameProfile().getName(), asset, amount);
         } else {
-            server.getProfileCache().getAsync(name, profile -> profile.ifPresentOrElse(value -> {
-                var file = server.getWorldPath(LevelResource.PLAYER_DATA_DIR).resolve(value.getId() + ".dat");
-                economy.submit(ledger -> Files.isRegularFile(file)).whenComplete((known, error) ->
-                        server.execute(() -> {
-                            if (error == null && known) {
-                                offerTransfer(source, sender, economy, value.getId(), value.getName(), asset, amount);
-                            } else {
-                                source.sendFailure(Component.translatable("chat.crypto_exchange.transfer_unknown"));
-                            }
-                        }));
-            }, () -> server.execute(() ->
-                    source.sendFailure(Component.translatable("chat.crypto_exchange.transfer_unknown")))));
+            var playerDirectory = server.getWorldPath(LevelResource.PLAYER_DATA_DIR);
+            server.getProfileCache().getAsync(name).thenCompose(profile -> {
+                if (profile.isEmpty()) return java.util.concurrent.CompletableFuture.completedFuture(profile);
+                var file = playerDirectory.resolve(profile.orElseThrow().getId() + ".dat");
+                return economy.submit(ledger -> Files.isRegularFile(file))
+                        .thenApply(known -> profile.filter(ignored -> known));
+            }).whenCompleteAsync((recipient, error) -> {
+                if (error == null && recipient.isPresent()) {
+                    var value = recipient.orElseThrow();
+                    offerTransfer(source, sender, economy, value.getId(), value.getName(), asset, amount);
+                } else source.sendFailure(Component.translatable("chat.crypto_exchange.transfer_unknown"));
+            }, server);
         }
         return 1;
     }

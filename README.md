@@ -6,9 +6,9 @@
 <p align="center">Build a mining setup, automate your item shop, and manage an in-game economy from a laptop.</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Minecraft-1.20.1-4D7C36?style=flat-square" alt="Minecraft 1.20.1">
-  <img src="https://img.shields.io/badge/Forge-47.4.28%2B-E09542?style=flat-square" alt="Forge 47.4.28+">
-  <img src="https://img.shields.io/badge/Java-17-C55530?style=flat-square" alt="Java 17">
+  <img src="https://img.shields.io/badge/Minecraft-1.21.1-4D7C36?style=flat-square" alt="Minecraft 1.21.1">
+  <img src="https://img.shields.io/badge/NeoForge-21.1.148%2B-E09542?style=flat-square" alt="NeoForge 21.1.148+">
+  <img src="https://img.shields.io/badge/Java-21-C55530?style=flat-square" alt="Java 21">
   <img src="https://img.shields.io/badge/Version-1.0.0-8652C7?style=flat-square" alt="1.0.0">
 </p>
 
@@ -41,17 +41,32 @@
 
 ## Install
 
+> This is a separate Minecraft 1.21.1 NeoForge port. Do not load an existing 1.20.1 world in this build until cross-version save migration has been explicitly tested on a copy.
+
 With fresh client settings, the balance HUD and prices outside the shop are enabled. Existing saved preferences are preserved. The four appearance themes are Blue, Gray, Purple and Green; a previously saved White selection falls back to Gray. The separate white glow effect remains available.
 
 To produce a JAR from this checkout, see [Build from source](#build-from-source).
 
-1. Use **Minecraft Java Edition 1.20.1**, **Java 17** and **Forge 47.4.28 or later in the 47.x series**.
+1. Use **Minecraft Java Edition 1.21.1**, **Java 21** and **NeoForge 21.1.148 or later in the 21.1.x series**.
 2. Put `crypto-economy-1.0.0.jar` in the profile’s `mods/` directory.
 3. For multiplayer, install the **same JAR** on the server and every client. Two development builds can show the same version but use different network protocols.
 
+### Configuration files
+
+Crypto Economy keeps its configuration together in `config/crypto_economy/`: `crypto_economy-client.toml` (client preferences), `crypto_economy-server.toml` (server settings), and `shop_prices.toml` (optional custom item prices). NeoForge 1.21.1 uses the instance server config by default; an existing `<world>/serverconfig/crypto_economy/crypto_economy-server.toml` overrides it for that world. Default templates use the same subfolder under `defaultconfigs/` (or the configured template directory). Existing flat Crypto Economy files and its own generated backups are migrated to these folders without replacing newer canonical values. Other mods' files stay untouched.
+
+The server creates `shop_prices.toml` with commented examples. To change one item's price, remove the leading `#` or add an entry in the existing `[prices]` table:
+
+```toml
+[prices]
+"minecraft:carrot" = "0.64"
+```
+
+Restart the server/world or use `/reload` to apply the file. Values are positive decimal USDT per single item (quoted, up to two decimals); existing server-config `/setprice` offers take priority. Custom item overrides do not recalculate other recipe prices. An invalid edit is rejected atomically; previous valid overrides remain until restart. A client cannot set a server's prices.
+
 ### Back up or move a world
 
-With the game or server stopped, back up the **whole world**, not just its wallet. Crypto Economy keeps its own wallet journal, market files, portfolio snapshots and Realty orders under `<world>/crypto_economy/`. On first load after updating, the mod moves its known loose files from older saves into that folder. Minecraft player data, SavedData and Forge configuration stay in their normal locations. If an old file and its destination both exist, migration stops rather than guessing which to keep. Restore a complete pre-update backup to roll back. [Storage details](docs/INTEGRATION.md#world-storage)
+With the game or server stopped, back up the **whole world**, not just its wallet. Crypto Economy keeps its own wallet journal, market files, portfolio snapshots and Realty orders under `<world>/crypto_economy/`. On first load after updating, the mod moves its known loose files from older saves into that folder. Minecraft player data and SavedData stay in their normal locations; mod configs are grouped as described above. If an old file and its destination both exist, migration stops rather than guessing which to keep. Restore a complete pre-update backup to roll back. [Storage details](docs/INTEGRATION.md#world-storage)
 
 ## First steps
 
@@ -104,9 +119,9 @@ This is the in-game roster, not a promise that a quote or a futures market is av
 
 ## Schematic construction
 
-**Where it works:** choose **Realty** in the laptop launcher in singleplayer, a LAN world or a dedicated Forge server with matching Crypto Economy client/server JARs. The client imports a local schematic; in shared worlds it sends bounded canonical block geometry rather than the file itself or stored block entities. The server verifies the laptop, owner, site and actual price before starting. The server keeps the existing one-active-construction-per-world limit; each player sees only their own orders.
+**Where it works:** choose **Realty** in the laptop launcher in singleplayer, a LAN world or a dedicated NeoForge server with matching Crypto Economy client/server JARs. The client imports a local schematic; in shared worlds it sends bounded canonical block geometry rather than the file itself or stored block entities. The server verifies the laptop, owner, site and actual price before starting. The server keeps the existing one-active-construction-per-world limit; each player sees only their own orders.
 
-1. **Import.** Choose **Folder**, copy an unpacked `.litematic`, `.schem` (Sponge), legacy `.schematic` or Java structure `.nbt` into `schematics/crypto_economy/`, then **Refresh**. A ZIP is not a schematic. The catalogue shows dimensions, format and a miniature.
+1. **Import.** Choose **Folder**, copy an unpacked `.litematic`, `.schem` (Sponge), legacy `.schematic` or Java structure `.nbt` into `schematics/crypto_economy/`, then **Refresh**. A ZIP is not a schematic. The catalogue shows dimensions, format and a miniature. Compatible schematics from Minecraft 1.20.1 can also be imported; this does not imply compatibility with a complete 1.20.1 world save.
 2. **Preview.** **Buy** opens placement without charging you. The bottom centre of the imported area is anchored above the laptop, rather than at distant coordinates saved by the exporter. Regions of one `.litematic` keep their spacing. Move, rotate or mirror the preview before confirming. A placement arrow moves the schematic by one block; **Shift + click** moves it ten in the same direction. Both use the same placement limits. Hold the middle mouse button to look around and use your movement keys. Beyond 500 blocks from the laptop or menu-opening point, the preview closes; after moving, **Back** closes it instead of reopening the laptop remotely.
 3. **Read the estimate.** Closing the material list opened from placement returns to the same placement preview, not to the laptop launcher. The catalogue uses Normal labour; placement uses the chosen speed and actual site. Materials and labour are separate. **Green** means the estimate is complete and affordable, **orange** means incomplete, and **red** means the known cost already exceeds the available balance. **To place** includes replacements; **To remove** leaves air; **To replace** swaps one block for another. Do not add all three numbers together. The time estimate excludes waits for materials and server delays.
 4. **Build.** Check the final price and replacement mode. **Replace blocks** changes occupied cells only where the schematic needs a new block. **Full replacement** can also clear cells where the schematic explicitly contains air. In full replacement, each existing block removed or swapped adds **0.10 USDT**; matching cells do not count. For orders that place blocks, the **100 USDT order fee** is reserved on confirmation and kept only after the first actual placement. The separate one-time **app access** fee is enabled by default at **5,000 USDT** and is configurable. Both replacement options permit removing a plain, empty single chest or barrel only after the server checks that it has no items, loot table, custom name, lock or other stored data. Unoccupied vanilla beds may be removed when both halves are included in the confirmed plan and permitted by the server. Plain enchanting tables, unconfigured beacons, bells and daylight detectors also qualify if they have no protected data and are not in use. Double chests and other unapproved block entities remain protected. The check is repeated before removal; protected positions remain protected.
@@ -130,13 +145,13 @@ In the placement preview, an eligible unpriced row reads **Available** in green 
 
 | What is limited | Default | Highest setting |
 | --- | ---: | ---: |
-| Actual world changes per order (including clearing) | 2,500,000 | 25,000,000 |
-| Cells checked on site | 5,000,000 | 50,000,000 |
+| Actual world changes per order (including clearing) | 5,000,000 | 250,000,000 |
+| Cells checked on site | 10,000,000 | 500,000,000 |
 | Schematic cells, including air | 5,000,000 | 50,000,000 |
-| Compressed file size | 8 MiB | 512 MiB |
-| Decoded NBT budget | 128 MiB | 8,192 MiB |
+| Compressed file size | 16 MiB | 1,024 MiB |
+| Decoded NBT budget | 256 MiB | 16,384 MiB |
 
-In multiplayer, the separate transport safety limits are at most 5 million cells and 16 MiB of canonical geometry (or the lower configured server limits); singleplayer retains its existing local-file limits. A small compressed file can still exceed the decoded NBT or cell limit. Raising one limit does not raise the others. Above the defaults, the effective limits for decoding, scanning, importing and construction also depend on the JVM heap. Placement reach has a separate maximum of **500 blocks**.
+In multiplayer, the separate transport safety limits are 32 MiB compressed and 256 MiB decoded canonical geometry, with at most 16,777,216 cells after the decoded-memory allowance (or lower server and heap limits). Singleplayer uses the separate local-file limits. The imported schematic limit of 50 million cells still bounds work in a single schematic, regardless of higher configured operation and site limits. A small compressed file can still exceed the decoded NBT or cell limit. Raising one limit does not raise the others. The effective limits for decoding, scanning, importing and construction also depend on the JVM heap. Placement reach has a separate maximum of **500 blocks**.
 
 World administrators can toggle Realty under **Server settings**, or use `/crypto_economy settings realty on` and `/crypto_economy settings realty off`. When disabled, the laptop tile stays visible but cannot open new orders. Existing orders are not cancelled.
 
@@ -176,7 +191,7 @@ If the block cannot reconcile a restored purchase or sale with the wallet receip
 
 In **Server settings → Mining**, mining is enabled by default and the payout multiplier is 1× (range 0.1–100×; up to six decimal places). The multiplier affects only newly accrued coins, not hashrate hardware, FE use, wear or already-earned credits. The server switch pauses all rigs without consuming FE or wear and temporarily disables new shop/market trades and research for mining equipment; researched items, installed equipment and unpaid accrued production remain stored. Re-enabling resumes the normal payout and trade paths. On a dedicated server, a permitted operator can use `/crypto_economy settings mining on|off` and `/crypto_economy settings mining payout_multiplier <value|reset>`.
 
-The basic rig accepts only graphics cards and the server miner accepts only compute cassettes through Forge item automation, from every side. Supported hoppers or pipes can insert these components while the switch is on or off, but may extract them only when the rig's own switch is off. Both halves of the server miner expose the same six slots; upgrades are not accessible through this component port.
+The basic rig accepts only graphics cards and the server miner accepts only compute cassettes through NeoForge item automation, from every side. Supported hoppers or pipes can insert these components while the switch is on or off, but may extract them only when the rig's own switch is off. Both halves of the server miner expose the same six slots; upgrades are not accessible through this component port.
 
 Copied or pasted rigs receive independent mining identities; equipment, wear and settings are retained, but copied unpublished production is not credited again. A verified ordinary pickup and placement retains the original rig's pending production. Previously credited amounts are not recalculated.
 
@@ -238,7 +253,7 @@ The **Gambling** app spends virtual USDT from the same world wallet. Check the s
 
 ## Item guide
 
-Hover over a supported item and hold **G** to open its page. Crypto Economy includes a built-in guide; installing **GuideME** is optional and enables the illustrated handbook with tables and categories. Where a recipe card is shown, it uses recipes from the current world, not a screenshot. Hover over an ingredient or result to inspect it.
+Hover over a supported item and hold **G** to open its page. Crypto Economy includes a built-in guide; installing **GuideME** for Minecraft 1.21.1 / NeoForge (for example 21.1.22) is optional and enables the illustrated handbook with tables and categories. Where a recipe card is shown, it uses recipes from the current world, not a screenshot. Hover over an ingredient or result to inspect it.
 
 The native 170HX cassette page describes how to obtain the cassette; it does not display a recipe card.
 
@@ -255,11 +270,11 @@ Start with [Using the laptop](src/main/resources/assets/crypto_economy/guides/cr
 
 **Author: SSS_Loc.** The [Crypto Economy license](LICENSE) reserves rights in the project's own code and assets. You may make independent add-ons and include the official, unmodified JAR in modpacks, with credit to **SSS_Loc** and a [link to the official repository](https://github.com/LockDoor3/crypto-economy). These permissions do not extend to reusing project code, sounds or textures in another project, or distributing a modified version, without separate permission. The [full terms](LICENSE) govern; included third-party material retains its own terms.
 
-The [build metadata](src/main/resources/META-INF/mods.toml) refers to bundled component notices. See [upstream notices](docs/upstream) and the [artwork credits by ticker](src/main/resources/META-INF/third-party/coin-artwork.md). The [Web3 Icons notice](src/main/resources/META-INF/third-party/web3icons.LICENCE) covers the listed SHIB, SUI and PEPE artwork, not every coin icon. A component's license is not a blanket license for the whole mod, its textures or its sounds.
+The [build metadata](src/main/resources/META-INF/neoforge.mods.toml) refers to bundled component notices. See [upstream notices](docs/upstream) and the [artwork credits by ticker](src/main/resources/META-INF/third-party/coin-artwork.md). The [Web3 Icons notice](src/main/resources/META-INF/third-party/web3icons.LICENCE) covers the listed SHIB, SUI and PEPE artwork, not every coin icon. A component's license is not a blanket license for the whole mod, its textures or its sounds.
 
 ## Build from source
 
-Use JDK 17 and the checked-in Gradle Wrapper. The first build needs internet access to download Gradle, Forge and their dependencies:
+Use JDK 21 and the checked-in Gradle Wrapper. The first build needs internet access to download Gradle, NeoForge and their dependencies:
 
 ```bash
 ./gradlew build
@@ -267,4 +282,4 @@ Use JDK 17 and the checked-in Gradle Wrapper. The first build needs internet acc
 
 On Windows, run `gradlew.bat build`. The build runs the configured checks and produces `build/libs/crypto-economy-1.0.0.jar`. To run just the checks, use `./gradlew check` (Windows: `gradlew.bat check`).
 
-See [Issues](https://github.com/LockDoor3/crypto-economy/issues) to report bugs. Include the mod and Forge versions, the expected result and the shortest steps to reproduce it, but remove any private details from logs.
+See [Issues](https://github.com/LockDoor3/crypto-economy/issues) to report bugs. Include the mod and NeoForge versions, the expected result and the shortest steps to reproduce it, but remove any private details from logs.

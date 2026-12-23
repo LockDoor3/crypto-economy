@@ -2,24 +2,24 @@ package com.sss.cryptoeconomy;
 
 import com.electronwill.nightconfig.core.Config;
 import com.electronwill.nightconfig.core.UnmodifiableConfig;
-import net.minecraftforge.common.ForgeConfigSpec;
+import net.neoforged.neoforge.common.ModConfigSpec;
 
 /** Per-world server settings for Realty. Hard ceilings are also used to read old accepted jobs. */
 public final class RealtyAccessSettings {
     public static final long DEFAULT_PRICE_CENTS = 500_000L, MAX_PRICE_CENTS = 100_000_000_000L;
     public static final int MIB = 1024 * 1024;
-    public static final int DEFAULT_CHANGES=2_500_000, DEFAULT_SCAN_CELLS=5_000_000, DEFAULT_SCHEME_CELLS=5_000_000;
-    public static final int MAX_CHANGES = 10*DEFAULT_CHANGES, MAX_SCAN_CELLS = 10*DEFAULT_SCAN_CELLS,
+    public static final int DEFAULT_CHANGES=5_000_000, DEFAULT_SCAN_CELLS=10_000_000, DEFAULT_SCHEME_CELLS=5_000_000;
+    public static final int MAX_CHANGES = 250_000_000, MAX_SCAN_CELLS = 500_000_000,
             MAX_SCHEME_CELLS = 10*DEFAULT_SCHEME_CELLS;
-    public static final int DEFAULT_COMPRESSED_MIB=8, DEFAULT_DECODED_MIB=128;
+    public static final int DEFAULT_COMPRESSED_MIB=16, DEFAULT_DECODED_MIB=256;
     public static final int MAX_COMPRESSED_MIB=64*DEFAULT_COMPRESSED_MIB, MAX_DECODED_MIB=64*DEFAULT_DECODED_MIB;
     public static final long MAX_COMPRESSED_BYTES=(long)MAX_COMPRESSED_MIB*MIB, MAX_DECODED_BYTES=(long)MAX_DECODED_MIB*MIB;
     public static final int MAX_RADIUS = 500;
 
-    public static final ForgeConfigSpec.BooleanValue APP_ENABLED;
-    public static final ForgeConfigSpec.BooleanValue FEE_ENABLED;
-    private static final ForgeConfigSpec.LongValue PRICE;
-    private static final ForgeConfigSpec.IntValue CHANGES, SCAN, SCHEME, COMPRESSED, DECODED, RADIUS;
+    public static final ModConfigSpec.BooleanValue APP_ENABLED;
+    public static final ModConfigSpec.BooleanValue FEE_ENABLED;
+    private static final ModConfigSpec.LongValue PRICE;
+    private static final ModConfigSpec.IntValue CHANGES, SCAN, SCHEME, COMPRESSED, DECODED, RADIUS;
 
     static {
         var builder = UnifiedConfig.serverBuilder();
@@ -136,7 +136,7 @@ public final class RealtyAccessSettings {
                 !Boolean.FALSE.equals(config.get(APP_ENABLED.getPath())));
     }
 
-    private static long readBounded(UnmodifiableConfig config, ForgeConfigSpec.ConfigValue<?> value, long fallback, long max) {
+    private static long readBounded(UnmodifiableConfig config, ModConfigSpec.ConfigValue<?> value, long fallback, long max) {
         Object raw = config.get(value.getPath());
         if (raw instanceof Integer || raw instanceof Long) {
             long number = ((Number) raw).longValue();

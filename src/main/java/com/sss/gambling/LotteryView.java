@@ -16,7 +16,7 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraftforge.registries.RegistryObject;
+import net.neoforged.neoforge.registries.DeferredHolder;
 import org.lwjgl.opengl.GL11;
 
 import static com.sss.gambling.GamblingCards.Box;
@@ -31,7 +31,7 @@ final class LotteryView {
 
     record Stroke(int cell, LotteryScratch mask) {}
     private record Dust(float x, float y, float vx, float vy, float size, int color, long born, int life, int cell) {}
-    private record Cue(RegistryObject<SoundEvent> sound, float volume, long at) {}
+    private record Cue(DeferredHolder<SoundEvent, SoundEvent> sound, float volume, long at) {}
 
     static final int BLUE = 0xff81c4f6, PURPLE = 0xffd5a5fb, GOLD = 0xffffd477;
     private static final int[] CONFETTI = {GOLD, 0xff7be5ab, PURPLE, 0xffffffff, 0xffff777a};
@@ -366,11 +366,11 @@ final class LotteryView {
         scratchSound = null;
     }
 
-    private void cue(RegistryObject<SoundEvent> sound, float volume, long at) {
+    private void cue(DeferredHolder<SoundEvent, SoundEvent> sound, float volume, long at) {
         if (cues.size() < 12) cues.add(new Cue(sound, volume, at));
     }
 
-    private SimpleSoundInstance play(RegistryObject<SoundEvent> sound, float volume) {
+    private SimpleSoundInstance play(DeferredHolder<SoundEvent, SoundEvent> sound, float volume) {
         if (sound == null || !GamblingConfig.RESULT_SOUNDS.get() || GamblingConfig.RESULT_VOLUME.get() == 0) return null;
         var manager = Minecraft.getInstance().getSoundManager();
         sounds.removeIf(clip -> !manager.isActive(clip));

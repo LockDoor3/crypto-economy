@@ -16,7 +16,7 @@ public final class MarketBlockAccessTest {
         var java=root.resolve("java/com/sss/cryptoeconomy");
         var block=Files.readString(java.resolve("MarketInterfaceBlock.java"));
         var entity=Files.readString(java.resolve("MarketInterfaceEntity.java"));
-        var tags=Files.readString(root.resolve("resources/data/minecraft/tags/blocks/mineable/pickaxe.json"));
+        var tags=Files.readString(root.resolve("resources/data/minecraft/tags/block/mineable/pickaxe.json"));
         var mod=Files.readString(java.resolve("CryptoEconomy.java"));
         check(block.contains("market.isOwner(user)")&&block.contains("market.hasPendingTrade()||!market.canBreak(player)"),"owner checks");
         check(block.contains("displayClientMessage(ownerLine(market,player),true)"),"show owner before mining");

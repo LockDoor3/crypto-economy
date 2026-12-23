@@ -8,7 +8,10 @@ import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.DyeItem;
-import net.minecraft.world.item.DyeableLeatherItem;
+import net.minecraft.world.item.component.DyedItemColor;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
@@ -112,15 +115,18 @@ final class LaptopFinish extends BlockEntity {
 
     private static int blendDyes(int previous,List<DyeItem> dyes){
         ItemStack sample=new ItemStack(Items.LEATHER_CHESTPLATE);
-        DyeableLeatherItem leather=(DyeableLeatherItem)sample.getItem();
-        if(previous!=UNDYED)leather.setColor(sample,previous);
-        return leather.getColor(DyeableLeatherItem.dyeArmor(sample,dyes))&0xffffff;
+        if(previous!=UNDYED)sample.set(DataComponents.DYED_COLOR,new DyedItemColor(previous,true));
+        return DyedItemColor.getOrDefault(DyedItemColor.applyDyes(sample,dyes),DyedItemColor.LEATHER_COLOR)&0xffffff;
     }
 
+    private static CompoundTag blockEntityData(ItemStack stack){
+        var data=stack.get(DataComponents.BLOCK_ENTITY_DATA);
+        return data==null?null:data.copyTag();
+    }
     static ItemStack dyedCopy(ItemStack input,List<DyeItem> dyes){
         ItemStack result=input.copy();
         result.setCount(1);
-        CompoundTag current=BlockItem.getBlockEntityData(result);
+        CompoundTag current=blockEntityData(result);
         CompoundTag data=current==null?new CompoundTag():current.copy();
         data.putInt(COLOR,blendDyes(readColor(data),dyes));
         data.remove(GOLD);
@@ -131,7 +137,7 @@ final class LaptopFinish extends BlockEntity {
     static ItemStack goldCopy(ItemStack input){
         ItemStack result=input.copy();
         result.setCount(1);
-        CompoundTag current=BlockItem.getBlockEntityData(result);
+        CompoundTag current=blockEntityData(result);
         CompoundTag data=current==null?new CompoundTag():current.copy();
         data.remove(COLOR);
         data.putBoolean(GOLD,true);
@@ -144,18 +150,18 @@ final class LaptopFinish extends BlockEntity {
         int value=data.getInt(COLOR);
         return (value&0xff000000)==0?value:UNDYED;
     }
-    static int fromItem(ItemStack stack){return readColor(BlockItem.getBlockEntityData(stack));}
+    static int fromItem(ItemStack stack){return readColor(blockEntityData(stack));}
     static boolean rgbFromItem(ItemStack stack){
-        CompoundTag tag=BlockItem.getBlockEntityData(stack);
+        CompoundTag tag=blockEntityData(stack);
         return tag!=null&&tag.getBoolean(RGB);
     }
     static boolean goldFromItem(ItemStack stack){
-        CompoundTag tag=BlockItem.getBlockEntityData(stack);
+        CompoundTag tag=blockEntityData(stack);
         return tag!=null&&tag.getBoolean(GOLD);
     }
     void decorateItem(ItemStack stack){
         if((color==UNDYED&&!backlight&&!gold)||stack.isEmpty())return;
-        CompoundTag tag=BlockItem.getBlockEntityData(stack);
+        CompoundTag tag=blockEntityData(stack);
         if(tag==null)tag=new CompoundTag();
         if(color!=UNDYED)tag.putInt(COLOR,color);
         if(backlight)tag.putBoolean(RGB,true);
@@ -163,20 +169,20 @@ final class LaptopFinish extends BlockEntity {
         BlockItem.setBlockEntityData(stack,CryptoEconomy.LAPTOP_FINISH.get(),tag);
     }
 
-    @Override protected void saveAdditional(CompoundTag tag){
-        super.saveAdditional(tag);
+    @Override protected void saveAdditional(CompoundTag tag,HolderLookup.Provider lookup){
+        super.saveAdditional(tag,lookup);
         if(color!=UNDYED)tag.putInt(COLOR,color);
         if(backlight)tag.putBoolean(RGB,true);
         if(gold)tag.putBoolean(GOLD,true);
     }
-    @Override public void load(CompoundTag tag){
-        super.load(tag);
+    @Override protected void loadAdditional(CompoundTag tag,HolderLookup.Provider lookup){
+        super.loadAdditional(tag,lookup);
         color=readColor(tag);
         backlight=tag.getBoolean(RGB);
         gold=tag.getBoolean(GOLD);
     }
-    @Override public CompoundTag getUpdateTag(){
-        CompoundTag tag=saveWithoutMetadata();
+    @Override public CompoundTag getUpdateTag(HolderLookup.Provider lookup){
+        CompoundTag tag=saveWithoutMetadata(lookup);
         // Vanilla drops empty block-entity packets; send the reset values explicitly.
         tag.putInt(COLOR,color);
         tag.putBoolean(RGB,backlight);
@@ -185,15 +191,15 @@ final class LaptopFinish extends BlockEntity {
         return tag;
     }
     @Override public ClientboundBlockEntityDataPacket getUpdatePacket(){return ClientboundBlockEntityDataPacket.create(this);}
-    @Override public void handleUpdateTag(CompoundTag tag){
+    @Override public void handleUpdateTag(CompoundTag tag,HolderLookup.Provider lookup){
         int previous=color;
         boolean previousLight=backlight,previousGold=gold;
-        load(tag);
+        loadAdditional(tag,lookup);
         displayApp=LaptopDisplayApp.read(tag.getString(DISPLAY_APP));
         if(color!=previous||backlight!=previousLight||gold!=previousGold)updateAppearance();
     }
-    @Override public void onDataPacket(Connection connection,ClientboundBlockEntityDataPacket packet){
-        if(packet.getTag()!=null)handleUpdateTag(packet.getTag());
+    @Override public void onDataPacket(Connection connection,ClientboundBlockEntityDataPacket packet,HolderLookup.Provider lookup){
+        if(packet.getTag()!=null)handleUpdateTag(packet.getTag(),lookup);
     }
     private void updateAppearance(){
         if(level==null)return;

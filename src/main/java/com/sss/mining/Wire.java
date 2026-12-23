@@ -3,62 +3,68 @@ package com.sss.mining;
 import com.sss.cryptoeconomy.CryptoEconomy;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.network.*;
-import net.minecraftforge.network.simple.SimpleChannel;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.neoforged.neoforge.network.*;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.network.codec.StreamCodec;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.bus.api.SubscribeEvent;
 import java.util.*;
 
-@Mod.EventBusSubscriber(modid=CryptoEconomy.ID)
+@net.neoforged.fml.common.EventBusSubscriber(modid=CryptoEconomy.ID)
 public final class Wire {
-    record Request(int menu,int action,String name){}
-    record Update(int menu,CompoundTag data){}
-    record MiningRules(boolean enabled,int micros){
+    record Request(int menu,int action,String name) implements CustomPacketPayload {
+        static final Type<Request> TYPE=new Type<>(Mining.id("mining_request"));
+        @Override public Type<Request> type(){return TYPE;}
+    }
+    record Update(int menu,CompoundTag data) implements CustomPacketPayload {
+        static final Type<Update> TYPE=new Type<>(Mining.id("mining_update"));
+        @Override public Type<Update> type(){return TYPE;}
+    }
+    record MiningRules(boolean enabled,int micros) implements CustomPacketPayload {
+        static final Type<MiningRules> TYPE=new Type<>(Mining.id("mining_rules"));
+        @Override public Type<MiningRules> type(){return TYPE;}
         static MiningRules current(){
             return new MiningRules(com.sss.cryptoeconomy.MiningPayoutSettings.enabled(),
                 com.sss.cryptoeconomy.MiningPayoutSettings.multiplier().movePointRight(6).intValueExact());
         }
     }
     private static final Map<net.minecraft.server.MinecraftServer,MiningRules> sentRules=new WeakHashMap<>();
-    static final SimpleChannel NET=NetworkRegistry.newSimpleChannel(Mining.id("control"),()->"5","5"::equals,"5"::equals);
-    static void init(){
-        NET.messageBuilder(Request.class,0,NetworkDirection.PLAY_TO_SERVER)
-            .encoder((r,b)->{b.writeInt(r.menu);b.writeInt(r.action);b.writeUtf(r.name,16);})
-            .decoder(b->new Request(b.readInt(),b.readInt(),b.readUtf(16)))
-            .consumerMainThread((r,c)->handle(c.get().getSender(),r)).add();
-        NET.messageBuilder(Update.class,1,NetworkDirection.PLAY_TO_CLIENT)
-            .encoder((r,b)->{b.writeInt(r.menu);b.writeNbt(r.data);})
-            .decoder(b->new Update(b.readInt(),b.readNbt()))
-            .consumerMainThread((r,c)->Client.receive(r)).add();
-        NET.messageBuilder(MiningRules.class,2,NetworkDirection.PLAY_TO_CLIENT)
-            .encoder((r,b)->{b.writeBoolean(r.enabled());b.writeVarInt(r.micros());})
-            .decoder(b->new MiningRules(b.readBoolean(),b.readVarInt()))
-            .consumerMainThread((r,c)->Client.receiveRules(r,c.get().getNetworkManager())).add();
+    static void init(IEventBus bus){bus.addListener(Wire::register);}
+    private static void register(RegisterPayloadHandlersEvent event){
+        var registrar=event.registrar("mining-6");
+        registrar.playToServer(Request.TYPE,StreamCodec.ofMember((r,b)->{b.writeInt(r.menu);b.writeInt(r.action);b.writeUtf(r.name,16);},
+            b->new Request(b.readInt(),b.readInt(),b.readUtf(16))), (r,c)->{if(c.player() instanceof ServerPlayer p)handle(p,r);});
+        registrar.playToClient(Update.TYPE,StreamCodec.ofMember((r,b)->{b.writeInt(r.menu);b.writeNbt(r.data);},
+            b->new Update(b.readInt(),b.readNbt())),(r,c)->Client.receive(r));
+        registrar.playToClient(MiningRules.TYPE,StreamCodec.ofMember((r,b)->{b.writeBoolean(r.enabled());b.writeVarInt(r.micros());},
+            b->new MiningRules(b.readBoolean(),b.readVarInt())),(r,c)->Client.receiveRules(r,c.connection()));
     }
-    static void send(ServerPlayer p,int menu,CompoundTag data){
-        NET.send(PacketDistributor.PLAYER.with(()->p),new Update(menu,data));
-    }
+    static void request(Request req){PacketDistributor.sendToServer(req);}
+    static void send(ServerPlayer p,int menu,CompoundTag data){PacketDistributor.sendToPlayer(p,new Update(menu,data));}
     public static void sendPayout(ServerPlayer p,int menu,CompoundTag data){
         send(p,menu,data);
     }
-    @SubscribeEvent public static void tick(TickEvent.PlayerTickEvent event){
-        if(event.phase==TickEvent.Phase.END&&event.player instanceof ServerPlayer p&&p.tickCount%200==10)
+    @SubscribeEvent public static void tick(PlayerTickEvent.Post event){
+        if(event.getEntity() instanceof ServerPlayer p&&p.tickCount%200==10)
             send(p,-2,Exchange.prices(p.server));
     }
-    @SubscribeEvent public static void login(net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent e){
+    @SubscribeEvent public static void login(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent e){
         if(e.getEntity() instanceof ServerPlayer p){
             Claims.get(p.server).remember(p.getGameProfile());
-            NET.send(PacketDistributor.PLAYER.with(()->p),MiningRules.current());
+            PacketDistributor.sendToPlayer(p,MiningRules.current());
         }
     }
-    @SubscribeEvent public static void payouts(TickEvent.ServerTickEvent event){
-        if(event.phase==TickEvent.Phase.END&&event.getServer().getTickCount()%20==0){
+    @SubscribeEvent public static void payouts(ServerTickEvent.Post event){
+        if(event.getServer().getTickCount()%20==0){
             var server=event.getServer();
             var rules=MiningRules.current();
             var previous=sentRules.put(server,rules);
             if(!rules.equals(previous))for(var player:server.getPlayerList().getPlayers())
-                NET.send(PacketDistributor.PLAYER.with(()->player),rules);
+                PacketDistributor.sendToPlayer(player,rules);
             Claims.get(server).flush(server);
         }
     }

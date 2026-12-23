@@ -19,7 +19,7 @@ public final class ConfigOwnershipSourceTest {
             "\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'|//[^\\r\\n]*|/\\*[\\s\\S]*?\\*/"
                     + "|\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*|\\S");
     private static final Pattern MOD_TABLE = Pattern.compile("(?m)^\\h*\\[\\[mods]]\\h*$");
-    private static final Pattern BUILDER_INSTANCE = Pattern.compile("new(?:[\\w$]+\\.)*ForgeConfigSpec\\.Builder\\(");
+    private static final Pattern BUILDER_INSTANCE = Pattern.compile("new(?:[\\w$]+\\.)*ModConfigSpec\\.Builder\\(");
 
     private ConfigOwnershipSourceTest() {}
 
@@ -34,7 +34,7 @@ public final class ConfigOwnershipSourceTest {
             }
         }
 
-        String metadata = Files.readString(root.resolve("src/main/resources/META-INF/mods.toml"));
+        String metadata = Files.readString(root.resolve("src/main/resources/META-INF/neoforge.mods.toml"));
         var table = MOD_TABLE.matcher(metadata);
         check(table.find(), "Missing Forge mod owner in mods.toml");
         String ownerSection = metadata.substring(table.end()).split("(?m)^\\h*\\[\\[", 2)[0];
@@ -69,11 +69,11 @@ public final class ConfigOwnershipSourceTest {
         require(core, "UnifiedConfig.clientBuilder()", "Core client settings must use shared spec");
         for (String module : List.of("CryptoExchange", "Mining", "GamblingApp"))
             require(core, module + ".register(bus);", "Core runtime bootstrap for " + module);
-        require(core, "UnifiedConfig.register();", "Core constructor must invoke unified registration");
+        require(core, "UnifiedConfig.register(container);", "Core constructor must invoke unified registration");
 
         String unified = compact(sources, shared);
-        require(unified, "StringCLIENT_FILE=CryptoEconomy.ID+\"-client.toml\";", "crypto_economy-client.toml");
-        require(unified, "StringSERVER_FILE=CryptoEconomy.ID+\"-server.toml\";", "crypto_economy-server.toml");
+        require(unified, "StringCLIENT_FILE=DIRECTORY+\"/\"+CryptoEconomy.ID+\"-client.toml\";", "crypto_economy-client.toml");
+        require(unified, "StringSERVER_FILE=DIRECTORY+\"/\"+CryptoEconomy.ID+\"-server.toml\";", "crypto_economy-server.toml");
         requireOrder(unified, "clientSpec=CLIENT.build();", "loading.registerConfig(ModConfig.Type.CLIENT,clientSpec,CLIENT_FILE);");
         requireOrder(unified, "serverSpec=SERVER.build();", "loading.registerConfig(ModConfig.Type.SERVER,serverSpec,SERVER_FILE);");
         for (String contribution : List.of("LaptopCatalog.contributeConfig();", "Mining.contributeConfigs();",
@@ -97,7 +97,7 @@ public final class ConfigOwnershipSourceTest {
         require(gambling, "StringLEGACY_ID=\"projecte_gambling\";", "Existing Gambling sound and packet IDs");
         require(gambling, "GamblingConfig.contribute();", "Gambling config entry point");
         require(compact(sources, GAMBLING + "GamblingNetwork.java"),
-                "newResourceLocation(GamblingApp.LEGACY_ID,\"main\")", "Gambling channel name");
+                "ResourceLocation.fromNamespaceAndPath(GamblingApp.LEGACY_ID,\"main/\"+path)", "Gambling channel name");
         String gamesConfig = compact(sources, GAMBLING + "GamblingConfig.java");
         require(gamesConfig, "UnifiedConfig.serverBuilder()", "Gambling world settings shared config");
         require(gamesConfig, "UnifiedConfig.clientBuilder()", "Gambling client settings shared config");
@@ -107,7 +107,7 @@ public final class ConfigOwnershipSourceTest {
         require(exchange, "StringLEGACY_ID=\"projecte_crypto\";", "Existing Exchange menu and packet IDs");
         require(exchange, "ExchangeConfig.contributeConfigs();", "Exchange config entry point");
         require(compact(sources, EXCHANGE + "network/ExchangeWire.java"),
-                "newResourceLocation(CryptoExchange.LEGACY_ID,\"exchange\")", "Exchange channel name");
+                "ResourceLocation.fromNamespaceAndPath(CryptoExchange.LEGACY_ID,\"exchange_request\")", "Exchange channel name");
         String exchangeConfig = compact(sources, EXCHANGE + "ExchangeConfig.java");
         require(exchangeConfig, "UnifiedConfig.serverBuilder()", "Exchange world settings shared config");
         require(exchangeConfig, "UnifiedConfig.clientBuilder()", "Exchange client settings shared config");

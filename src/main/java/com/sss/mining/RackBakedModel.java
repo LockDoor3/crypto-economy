@@ -13,8 +13,8 @@ import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.client.model.BakedModelWrapper;
-import net.minecraftforge.client.model.data.ModelData;
+import net.neoforged.neoforge.client.model.BakedModelWrapper;
+import net.neoforged.neoforge.client.model.data.ModelData;
 
 final class RackBakedModel extends BakedModelWrapper<BakedModel> {
     private static volatile TextureAtlasSprite[] fanTextures = new TextureAtlasSprite[0];
@@ -25,12 +25,12 @@ final class RackBakedModel extends BakedModelWrapper<BakedModel> {
         this.cardQuads = cardQuads;
     }
 
-    static void bake(Map<ResourceLocation, BakedModel> models) {
+    static void bake(Map<ModelResourceLocation, BakedModel> models) {
         List<List<BakedQuad>> sources = new ArrayList<>();
         TextureAtlasSprite[] sprites = new TextureAtlasSprite[Rules.GPUS.length];
         RandomSource random = RandomSource.create(0);
         for (int i = 0; i < Rules.GPUS.length; i++) {
-            var key = new ModelResourceLocation(Mining.id(Rules.GPUS[i]), "inventory");
+            var key = ModelResourceLocation.inventory(Mining.id(Rules.GPUS[i]));
             BakedModel model = Objects.requireNonNull(models.get(key), "Missing model " + key);
             sprites[i] = model.getParticleIcon();
                 // Share the item casing with the rig; its front fans animate separately.
@@ -54,10 +54,10 @@ final class RackBakedModel extends BakedModelWrapper<BakedModel> {
         }
         var immutable = Map.copyOf(orientations);
         models.replaceAll((key, model) ->
-            key instanceof ModelResourceLocation location
-                && Mining.ID.equals(location.getNamespace())
-                && "basic_mining_rig".equals(location.getPath())
-                && !"inventory".equals(location.getVariant())
+            true
+                && Mining.ID.equals(key.id().getNamespace())
+                && "basic_mining_rig".equals(key.id().getPath())
+                && !"inventory".equals(key.getVariant())
             ? new RackBakedModel(model, immutable) : model);
         ServerCassetteModel.bake(models,random);
         fanTextures = sprites;

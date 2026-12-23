@@ -3,7 +3,7 @@
   "category": "misc",
   "pattern": [
     "ICI",
-    "SAS",
+    "SES",
     "GGG"
   ],
   "key": {
@@ -16,15 +16,15 @@
     "S": {
       "item": "minecraft:netherite_scrap"
     },
-    "A": {
-      "item": "minecraft:amethyst_shard"
+    "E": {
+      "item": "minecraft:emerald"
     },
     "G": {
       "item": "minecraft:gold_nugget"
     }
   },
   "result": {
-    "item": "crypto_economy:upgrade_muffling",
-    "count": 1
+    "count": 1,
+    "id": "crypto_economy:upgrade_energy"
   }
 }

@@ -2,7 +2,7 @@ package com.sss.gambling;
 
 import com.sss.cryptoeconomy.UnifiedConfig;
 import java.util.List;
-import net.minecraftforge.common.ForgeConfigSpec;
+import net.neoforged.neoforge.common.ModConfigSpec;
 
 final class GamblingConfig {
     enum CasesSpeed {
@@ -14,19 +14,19 @@ final class GamblingConfig {
 
     enum CasesQuality { LOW, NORMAL, HIGH }
 
-    static final ForgeConfigSpec.IntValue RTP, MULTIPLIER, COOLDOWN;
-    static final ForgeConfigSpec.LongValue MIN, MAX;
-    static final ForgeConfigSpec.BooleanValue CRASH, ROULETTE, UPGRADER, MINES, CASES, SLOTS, LOTTERY, PLINKO;
-    static final ForgeConfigSpec.BooleanValue LAPTOP_APP, PUBLIC_GUI;
-    static final ForgeConfigSpec.BooleanValue RESULT_SOUNDS, CASES_SPIN_SOUND, FULLSCREEN_UI;
-    static final ForgeConfigSpec.EnumValue<GamblingPalette> GUI_THEME;
-    static final ForgeConfigSpec.EnumValue<CasesSpeed> CASES_SPEED;
-    static final ForgeConfigSpec.EnumValue<CasesQuality> CASES_QUALITY;
-    static final ForgeConfigSpec.IntValue RESULT_VOLUME, LOTTERY_TYPE, PLINKO_ROWS, PLINKO_DIFFICULTY;
-    static final ForgeConfigSpec.IntValue ROULETTE_DURATION, UPGRADE_DURATION;
-    static final ForgeConfigSpec.BooleanValue CRASH_AUTO, CASES_FAST, ROULETTE_FAST, UPGRADER_FAST;
-    static final ForgeConfigSpec.IntValue CRASH_AUTO_TARGET;
-    static final ForgeConfigSpec.BooleanValue SERVER_IMPORTED, CLIENT_IMPORTED;
+    static final ModConfigSpec.IntValue RTP, MULTIPLIER, COOLDOWN;
+    static final ModConfigSpec.LongValue MIN, MAX;
+    static final ModConfigSpec.BooleanValue CRASH, ROULETTE, UPGRADER, MINES, CASES, SLOTS, LOTTERY, PLINKO;
+    static final ModConfigSpec.BooleanValue LAPTOP_APP, PUBLIC_GUI;
+    static final ModConfigSpec.BooleanValue RESULT_SOUNDS, CASES_SPIN_SOUND, FULLSCREEN_UI;
+    static final ModConfigSpec.EnumValue<GamblingPalette> GUI_THEME;
+    static final ModConfigSpec.EnumValue<CasesSpeed> CASES_SPEED;
+    static final ModConfigSpec.EnumValue<CasesQuality> CASES_QUALITY;
+    static final ModConfigSpec.IntValue RESULT_VOLUME, LOTTERY_TYPE, PLINKO_ROWS, PLINKO_DIFFICULTY;
+    static final ModConfigSpec.IntValue ROULETTE_DURATION, UPGRADE_DURATION;
+    static final ModConfigSpec.BooleanValue CRASH_AUTO, CASES_FAST, ROULETTE_FAST, UPGRADER_FAST;
+    static final ModConfigSpec.IntValue CRASH_AUTO_TARGET;
+    static final ModConfigSpec.BooleanValue SERVER_IMPORTED, CLIENT_IMPORTED;
 
     static {
         var b = UnifiedConfig.serverBuilder();
@@ -82,7 +82,7 @@ final class GamblingConfig {
     static void saveServer() { UnifiedConfig.serverSpec().save(); }
     static void saveClient() { UnifiedConfig.clientSpec().save(); }
 
-    static List<ForgeConfigSpec.BooleanValue> gameToggles() {
+    static List<ModConfigSpec.BooleanValue> gameToggles() {
         return List.of(CRASH, ROULETTE, UPGRADER, MINES, CASES, SLOTS, LOTTERY, PLINKO);
     }
 
@@ -96,11 +96,11 @@ final class GamblingConfig {
         MAX.set(max);
     }
 
-    static List<ForgeConfigSpec.ConfigValue<?>> serverValues() {
+    static List<ModConfigSpec.ConfigValue<?>> serverValues() {
         return List.of(RTP, MIN, MAX, MULTIPLIER, COOLDOWN, CRASH, ROULETTE, UPGRADER, MINES);
     }
 
-    static List<ForgeConfigSpec.ConfigValue<?>> clientValues() {
+    static List<ModConfigSpec.ConfigValue<?>> clientValues() {
         return List.of(RESULT_SOUNDS, RESULT_VOLUME, ROULETTE_DURATION, UPGRADE_DURATION, CRASH_AUTO, CRASH_AUTO_TARGET);
     }
 

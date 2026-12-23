@@ -6,11 +6,11 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.storage.LevelResource;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.event.server.ServerStartingEvent;
-import net.minecraftforge.event.server.ServerStoppingEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.server.ServerStartingEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -18,7 +18,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.UUID;
 
-@Mod.EventBusSubscriber(modid = CryptoEconomy.ID)
+@EventBusSubscriber(modid = CryptoEconomy.ID)
 public final class EconomyLifecycle {
     private static final Map<MinecraftServer, WorldEconomy> WORLDS = new IdentityHashMap<>();
 
@@ -28,7 +28,7 @@ public final class EconomyLifecycle {
     public static void start(ServerStartingEvent event) {
         MinecraftServer server = event.getServer();
         try {
-            var directory = com.sss.cryptoeconomy.WorldDataPaths.prepare(server.getWorldPath(LevelResource.ROOT),net.minecraftforge.fml.ModList.get()::isLoaded);
+            var directory = com.sss.cryptoeconomy.WorldDataPaths.prepare(server.getWorldPath(LevelResource.ROOT),net.neoforged.fml.ModList.get()::isLoaded);
             WORLDS.put(server, new WorldEconomy(server, directory.resolve(com.sss.cryptoeconomy.WorldDataPaths.JOURNAL)));
         } catch (IOException failure) {
             // Do not open an empty economy if existing data could not be moved safely.
@@ -49,8 +49,7 @@ public final class EconomyLifecycle {
     }
 
     @SubscribeEvent
-    public static void serverTick(net.minecraftforge.event.TickEvent.ServerTickEvent event) {
-        if (event.phase != net.minecraftforge.event.TickEvent.Phase.END) return;
+    public static void serverTick(net.neoforged.neoforge.event.tick.ServerTickEvent.Post event) {
         MinecraftServer server = event.getServer();
         if (server.getTickCount() % 20 != 0) return;
         WorldEconomy economy = get(server);

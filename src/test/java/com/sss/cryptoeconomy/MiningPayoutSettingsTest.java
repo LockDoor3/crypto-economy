@@ -22,7 +22,7 @@ public final class MiningPayoutSettingsTest{
         try{
             field.set(null,spec);
             try(var config=CommentedFileConfig.builder(file).sync().build()){
-                config.load();spec.setConfig(config);
+                config.load();PortConfigFixture.bind(spec,config,file);
                 check(MiningPayoutSettings.enabled()&&MiningPayoutSettings.multiplier().compareTo(BigDecimal.ONE)==0,"old world defaults");
                 MiningPayoutSettings.save(d("2.123456"),false,spec::save);
                 var value=MiningPayoutSettings.multiplier();
@@ -36,7 +36,7 @@ public final class MiningPayoutSettingsTest{
                 check(!MiningPayoutSettings.enabled()&&MiningPayoutSettings.multiplier()==value,"rollback");
             }
             try(var config=CommentedFileConfig.builder(file).sync().build()){
-                config.load();spec.setConfig(config);
+                config.load();PortConfigFixture.bind(spec,config,file);
                 check(!MiningPayoutSettings.enabled()&&MiningPayoutSettings.multiplier().equals(d("2.123456")),"reload actual TOML");
                 MiningPayoutSettings.save(null,true,spec::save);
                 check(MiningPayoutSettings.enabled()&&MiningPayoutSettings.multiplier().equals(d("2.123456")),"toggle preserves multiplier");
@@ -46,7 +46,7 @@ public final class MiningPayoutSettingsTest{
             var template=CommentedConfig.inMemory();
             MiningPayoutSettings.writeEnabled(template,false);MiningPayoutSettings.writeTemplate(template,d("0.100001"));
             check(!MiningPayoutSettings.templateEnabled(template)&&MiningPayoutSettings.readTemplate(template).equals(d("0.100001")),"new world template");
-            spec.setConfig(template);
+            PortConfigFixture.bind(spec,template);
             MiningPayoutSettings.acceptRemoteMicros(1_250_000,true);
             check(MiningPayoutSettings.enabled()&&MiningPayoutSettings.multiplier().equals(d("1.25")),"remote mirror");
             MiningPayoutSettings.acceptRemoteMicros(-10,false);
@@ -56,6 +56,6 @@ public final class MiningPayoutSettingsTest{
             String commands=Files.readString(Path.of("src/main/java/com/sss/cryptoeconomy/CryptoEconomyCommands.java"));
             check(commands.contains("literal(\"mining\").requires(source->source.hasPermission(2))"),"server admin only command registration");
             System.out.println("Mining server settings: ranges, command guard, save/rollback, toggle, template, reload, mirror and reset passed.");
-        }finally{spec.setConfig(null);field.set(null,previous);Files.deleteIfExists(file);}
+        }finally{spec.acceptConfig(null);field.set(null,previous);Files.deleteIfExists(file);}
     }
 }

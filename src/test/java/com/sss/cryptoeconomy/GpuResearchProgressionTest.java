@@ -45,7 +45,7 @@ public final class GpuResearchProgressionTest {
             }
             persistent.put(CryptoEconomy.ID+"_studied_items",learned);
             forge.put(Player.PERSISTED_NBT_TAG,persistent);
-            check(ShopResearch.missingMaterialIds(forge,List.of(new ResourceLocation(current))).count()==0,
+            check(ShopResearch.missingMaterialIds(forge,List.of(ResourceLocation.parse(current))).count()==0,
                     "an already studied old GPU counts as the new ID");
             check(ShopResearch.revokeIds(forge,current)==1&&ShopResearch.revokeIds(forge,current)==0,
                     "unlearn removes both historical aliases once");

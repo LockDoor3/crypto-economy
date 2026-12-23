@@ -10,6 +10,7 @@ import net.minecraft.world.phys.AABB;
 
 public final class RealtyPoseBoundsTest {
     public static void main(String[] args) throws Exception {
+        PortRealtyBootstrap.prepare();
         SharedConstants.tryDetectVersion();
         var bootstrapped = Bootstrap.class.getDeclaredField("isBootstrapped");
         bootstrapped.setAccessible(true);

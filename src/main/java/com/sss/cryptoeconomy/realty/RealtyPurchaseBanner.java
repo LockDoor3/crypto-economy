@@ -13,15 +13,15 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RenderGuiEvent;
-import net.minecraftforge.client.event.ScreenEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.RenderGuiEvent;
+import net.neoforged.neoforge.client.event.ScreenEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 /** Local HUD acknowledgment of a completed construction; never sends or changes payments. */
-@Mod.EventBusSubscriber(modid = CryptoEconomy.ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.FORGE)
+@EventBusSubscriber(modid = CryptoEconomy.ID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.GAME)
 public final class RealtyPurchaseBanner {
     private static ClientPacketListener connection;
     private static final LinkedHashSet<UUID> RECEIVED = new LinkedHashSet<>();
@@ -47,8 +47,8 @@ public final class RealtyPurchaseBanner {
     }
 
     @SubscribeEvent
-    public static void clearOnDisconnect(TickEvent.ClientTickEvent event) {
-        if (event.phase == TickEvent.Phase.END) syncConnection(Minecraft.getInstance());
+    public static void clearOnDisconnect(ClientTickEvent.Post event) {
+        syncConnection(Minecraft.getInstance());
     }
 
     @SubscribeEvent

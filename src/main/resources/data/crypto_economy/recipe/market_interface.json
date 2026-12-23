@@ -8,13 +8,13 @@
   ],
   "key": {
     "I": {
-      "tag": "forge:ingots/iron"
+      "tag": "c:ingots/iron"
     },
     "G": {
       "item": "minecraft:diamond"
     },
     "R": {
-      "tag": "forge:chests"
+      "tag": "c:chests"
     },
     "C": {
       "item": "minecraft:comparator"
@@ -24,6 +24,6 @@
     }
   },
   "result": {
-    "item": "crypto_economy:market_interface"
+    "id": "crypto_economy:market_interface"
   }
 }

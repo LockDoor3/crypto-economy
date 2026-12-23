@@ -96,7 +96,7 @@ final class RealtyResearchQueue {
         int last=-1;
         for(var tag:rows){
             var t=(CompoundTag)tag;
-            var block=BuiltInRegistries.BLOCK.getOptional(new ResourceLocation(t.getString("block"))).orElseThrow();
+            var block=BuiltInRegistries.BLOCK.getOptional(ResourceLocation.parse(t.getString("block"))).orElseThrow();
             int from=t.getInt("from"),end=t.getInt("end"),rank=t.getInt("release");
             if(!t.contains("from",Tag.TAG_INT)||!t.contains("end",Tag.TAG_INT)||!t.contains("release",Tag.TAG_INT)||
                     from<0||last>=0&&last!=from||end<=from||end>size||rank<0||rank>rows.size()||!seen.add(block))

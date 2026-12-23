@@ -50,12 +50,10 @@ final class RealtyInventoryMaterials {
     }
 
     static boolean matching(ItemStack stack, Item item) {
-        if (stack.isEmpty() || !stack.is(item) || stack.hasTag()) return false;
-        try {
-            return !stack.save(new CompoundTag()).contains("ForgeCaps",Tag.TAG_COMPOUND);
-        } catch (RuntimeException invalidCapabilities) {
-            return false; // a modded stack that cannot be represented safely is not depositable
-        }
+        // A 1.21 stack carries per-stack data in its component patch. Only an untouched
+        // default stack is eligible; a name, enchantment, custom data or changed component is protected.
+        try { return !stack.isEmpty() && stack.is(item) && stack.isComponentsPatchEmpty(); }
+        catch (RuntimeException invalidComponents) { return false; }
     }
 
     static int available(Inventory inventory, Item item) {

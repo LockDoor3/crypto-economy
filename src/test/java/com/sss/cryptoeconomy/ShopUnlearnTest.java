@@ -24,7 +24,7 @@ public final class ShopUnlearnTest {
         var unlocks=first.getCompound(Player.PERSISTED_NBT_TAG).getCompound(key);
         check(!unlocks.contains(canonical)&&!unlocks.contains(legacy)&&unlocks.getBoolean("minecraft:stone"),"only selected item removed");
         check(ShopResearch.updateMarketMirror(index,"first",unlocks)&&!index.getCompound("first").contains(legacy),"revocation reaches offline mirror");
-        check(ShopResearch.missingMaterialIds(first,List.of(new ResourceLocation(canonical))).count()==1,"construction reads the revocation");
+        check(ShopResearch.missingMaterialIds(first,List.of(ResourceLocation.parse(canonical))).count()==1,"construction reads the revocation");
         check(ShopResearch.revokeIds(first,null)==2&&ShopResearch.revokeIds(first,null)==0,"wildcard clears current and old catalogue records");
         check(first.getCompound(Player.PERSISTED_NBT_TAG).getInt("other_data")==42
                 &&other.getCompound(Player.PERSISTED_NBT_TAG).getCompound(key).getBoolean(canonical),"unrelated data and players stay intact");

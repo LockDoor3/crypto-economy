@@ -3,15 +3,15 @@ package com.sss.cryptoeconomy;
 import com.electronwill.nightconfig.core.Config;
 import com.electronwill.nightconfig.core.UnmodifiableConfig;
 import java.math.BigDecimal;
-import net.minecraftforge.common.ForgeConfigSpec;
+import net.neoforged.neoforge.common.ModConfigSpec;
 
 /** Per-world production multiplier; applies to newly generated work, never to existing credits. */
 public final class MiningPayoutSettings {
     public static final BigDecimal DEFAULT=BigDecimal.ONE, MIN=new BigDecimal("0.1"), MAX=new BigDecimal("100");
-    private static final ForgeConfigSpec.ConfigValue<Number> RATE=UnifiedConfig.serverBuilder()
+    private static final ModConfigSpec.ConfigValue<Number> RATE=UnifiedConfig.serverBuilder()
             .comment("Multiplier for newly generated mining payouts (0.1 through 100, up to 6 decimal places).")
             .define(java.util.List.of("mining","payoutMultiplier"),(Number)1.0,raw->number(raw)!=null);
-    private static final ForgeConfigSpec.BooleanValue ENABLED=UnifiedConfig.serverBuilder()
+    private static final ModConfigSpec.BooleanValue ENABLED=UnifiedConfig.serverBuilder()
             .comment("Enable mining without deleting stored equipment, research or balances.")
             .define(java.util.List.of("mining","enabled"),true);
     private record Reading(double raw,BigDecimal value){}

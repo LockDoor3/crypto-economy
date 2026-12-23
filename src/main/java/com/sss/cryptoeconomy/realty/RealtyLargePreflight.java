@@ -15,14 +15,14 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
 /** Server-owned slices for large surveys. The background stage sees only frozen arrays, never a world or wallet. */
-@net.minecraftforge.fml.common.Mod.EventBusSubscriber(modid=com.sss.cryptoeconomy.CryptoEconomy.ID)
+@net.neoforged.fml.common.EventBusSubscriber(modid=com.sss.cryptoeconomy.CryptoEconomy.ID)
 public final class RealtyLargePreflight {
-    @net.minecraftforge.eventbus.api.SubscribeEvent
-    public static void onTick(net.minecraftforge.event.TickEvent.ServerTickEvent event){
-        if(event.phase==net.minecraftforge.event.TickEvent.Phase.END)tick(event.getServer());
+    @net.neoforged.bus.api.SubscribeEvent
+    public static void onTick(net.neoforged.neoforge.event.tick.ServerTickEvent.Post event){
+        tick(event.getServer());
     }
-    @net.minecraftforge.eventbus.api.SubscribeEvent
-    public static void onStop(net.minecraftforge.event.server.ServerStoppingEvent event){stop(event.getServer());}
+    @net.neoforged.bus.api.SubscribeEvent
+    public static void onStop(net.neoforged.neoforge.event.server.ServerStoppingEvent event){stop(event.getServer());}
     static final int SLICE_CELLS = 8192;
     static final long SLICE_NS = 3_000_000;
     private static final Map<MinecraftServer,ArrayDeque<Scan>> QUEUES = new WeakHashMap<>();

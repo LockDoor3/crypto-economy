@@ -26,16 +26,15 @@ import net.minecraft.world.inventory.DataSlot;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.network.NetworkHooks;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.core.registries.BuiltInRegistries;
 
 final class LaptopMenu extends AbstractContainerMenu {
     static final int EXCHANGE=102, GAMES=103, PAYOUT=104, SHOP=105, BACK=106, REALTY_DISPLAY=107, DESKTOP_DISPLAY=108, MAX_QUANTITY=64;
     static final int INVENTORY_WIDTH=176, INVENTORY_HEIGHT=84, INVENTORY_ITEM_X=8, INVENTORY_MAIN_Y=7, INVENTORY_HOTBAR_Y=65;
     static final int SALE_SLOT_X=80, SALE_SLOT_Y=-25;
-    private static final net.minecraft.resources.ResourceLocation BASIC_RIG_ID=new net.minecraft.resources.ResourceLocation(CryptoEconomy.ID,"basic_mining_rig");
-    private static final net.minecraft.resources.ResourceLocation ASIC_ID=new net.minecraft.resources.ResourceLocation(CryptoEconomy.ID,"asic_rock");
-    private static final net.minecraft.resources.ResourceLocation SERVER_RIG_ID=new net.minecraft.resources.ResourceLocation(CryptoEconomy.ID,"server_mining_rig");
+    private static final net.minecraft.resources.ResourceLocation BASIC_RIG_ID=net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CryptoEconomy.ID,"basic_mining_rig");
+    private static final net.minecraft.resources.ResourceLocation ASIC_ID=net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CryptoEconomy.ID,"asic_rock");
+    private static final net.minecraft.resources.ResourceLocation SERVER_RIG_ID=net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CryptoEconomy.ID,"server_mining_rig");
     private static final BigInteger SERVER_RIG_STUDY_CENTS=BigInteger.valueOf(500_000);
     private static final BigInteger BASIC_RIG_STUDY_CENTS=BigInteger.valueOf(50_000);
     private static final BigInteger ASIC_STUDY_CENTS=BigInteger.valueOf(500_000);
@@ -53,7 +52,7 @@ final class LaptopMenu extends AbstractContainerMenu {
     private final BitSet studied=new BitSet();
     private final Inventory inventory;
     private final ShopDeposit deposit;
-    private final Map<Item,Integer> offerIndex=new IdentityHashMap<>();
+    private final Map<FireworkPrices.Key,Integer> offerIndex=new java.util.HashMap<>();
     private final LinkedHashSet<UUID> saleReceipts=new LinkedHashSet<>();
     private final ArrayDeque<BigInteger> creditedSales=new ArrayDeque<>();
     private BigInteger balance;
@@ -158,7 +157,7 @@ final class LaptopMenu extends AbstractContainerMenu {
     List<LaptopCatalog.Offer> offers(){return displayOffers;}
 
     private void indexOffers(List<LaptopCatalog.Offer> rows){
-        for(int i=0;i<rows.size();i++)offerIndex.put(rows.get(i).stack().getItem(),i);
+        for(int i=0;i<rows.size();i++)offerIndex.put(FireworkPrices.key(rows.get(i).stack()),i);
     }
 
     ItemStack deposited(){return deposit==null?ItemStack.EMPTY:deposit.getItem(0);}
@@ -169,11 +168,11 @@ final class LaptopMenu extends AbstractContainerMenu {
     private int depositStudyId(){return matchingOfferId(deposited(),false);}
     private int matchingOfferId(ItemStack stack,boolean sale){
         if(stack.isEmpty()||MiningEquipmentTrade.blocked(stack))return -1;
-        int id=offerIndex.getOrDefault(stack.getItem(),-1);
+        int id=offerIndex.getOrDefault(FireworkPrices.key(stack),-1);
         if(id<0)return -1;
         var rows=viewer==null?displayOffers:catalogue;
         return (sale?ShopSaleEligibility.matches(stack,rows.get(id).stack()):
-                ItemStack.isSameItemSameTags(stack,rows.get(id).stack()))?id:-1;
+                ItemStack.isSameItemSameComponents(stack,rows.get(id).stack()))?id:-1;
     }
 
     boolean depositStudied(){
@@ -372,7 +371,7 @@ final class LaptopMenu extends AbstractContainerMenu {
             if(i==index)continue;
             Slot other=slots.get(i);
             ItemStack held=other.getItem();
-            if(other.mayPickup(buyer)&&ItemStack.isSameItemSameTags(chosen,held))
+            if(other.mayPickup(buyer)&&ItemStack.isSameItemSameComponents(chosen,held))
                 eligible.add(new SaleSlot(i,held,held.copy()));
         }
         var anchor=new QuickSaleAnchor(UUID.randomUUID(),index,sequence,id,chosen.copyWithCount(1),unit,eligible);
@@ -469,15 +468,15 @@ final class LaptopMenu extends AbstractContainerMenu {
     int studyRequired(int id){return validDisplayOffer(id)&&!isCashStudyOffer(id)?1:0;}
 
     private static boolean isBasicRig(ItemStack stack){
-        return !stack.isEmpty()&&BASIC_RIG_ID.equals(ForgeRegistries.ITEMS.getKey(stack.getItem()));
+        return !stack.isEmpty()&&BASIC_RIG_ID.equals(BuiltInRegistries.ITEM.getKey(stack.getItem()));
     }
 
     private static boolean isServerRig(ItemStack stack){
-        return !stack.isEmpty()&&SERVER_RIG_ID.equals(ForgeRegistries.ITEMS.getKey(stack.getItem()));
+        return !stack.isEmpty()&&SERVER_RIG_ID.equals(BuiltInRegistries.ITEM.getKey(stack.getItem()));
     }
 
     static Component studyPrerequisiteMessage(ItemStack prerequisite,boolean compact){
-        var id=ForgeRegistries.ITEMS.getKey(prerequisite.getItem());
+        var id=BuiltInRegistries.ITEM.getKey(prerequisite.getItem());
         if(id!=null&&CryptoEconomy.ID.equals(id.getNamespace())&&com.sss.mining.MiningIds.gpuPath(id.getPath()))
             return Component.translatable("crypto_economy.shop.study_gpu_requires"+(compact?"_short":""),prerequisite.getHoverName());
         String key=isBasicRig(prerequisite)?"study_server_requires_basic":"study_rig_requires_asic";
@@ -492,14 +491,14 @@ final class LaptopMenu extends AbstractContainerMenu {
     static Item studyPrerequisiteItem(ItemStack sample){
         var requiredId=isBasicRig(sample)?ASIC_ID:isServerRig(sample)?BASIC_RIG_ID:null;
         if(requiredId==null&&!sample.isEmpty()){
-            var id=ForgeRegistries.ITEMS.getKey(sample.getItem());
+            var id=BuiltInRegistries.ITEM.getKey(sample.getItem());
             if(id!=null&&CryptoEconomy.ID.equals(id.getNamespace())){
                 String prev=com.sss.mining.MiningIds.gpuPrerequisitePath(id.getPath());
-                if(prev!=null)requiredId=new net.minecraft.resources.ResourceLocation(CryptoEconomy.ID,prev);
+                if(prev!=null)requiredId=net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CryptoEconomy.ID,prev);
             }
         }
         if(requiredId==null)return null;
-        Item item=ForgeRegistries.ITEMS.getValue(requiredId);
+        Item item=BuiltInRegistries.ITEM.get(requiredId);
         if(item==null||item==net.minecraft.world.item.Items.AIR)
             throw new IllegalStateException("Mining research prerequisite is not registered: "+requiredId);
         return item;
@@ -510,12 +509,12 @@ final class LaptopMenu extends AbstractContainerMenu {
         if(item==null)return ItemStack.EMPTY;
         ItemStack required=new ItemStack(item);
         if(viewer!=null)return ShopResearch.knows(viewer,required)?ItemStack.EMPTY:required;
-        int offer=offerIndex.getOrDefault(item,-1);
+        int offer=offerIndex.getOrDefault(FireworkPrices.key(new ItemStack(item)),-1);
         return isPriceOfferStudied(offer)?ItemStack.EMPTY:required;
     }
 
     private static boolean cashOnlyStudy(ItemStack stack){
-        return isBasicRig(stack)||isServerRig(stack)||ASIC_ID.equals(ForgeRegistries.ITEMS.getKey(stack.getItem()))||GpuShopPolicy.researchUnits(stack)>0;
+        return isBasicRig(stack)||isServerRig(stack)||ASIC_ID.equals(BuiltInRegistries.ITEM.getKey(stack.getItem()))||GpuShopPolicy.researchUnits(stack)>0;
     }
 
     boolean isCashStudyOffer(int id){
@@ -535,7 +534,7 @@ final class LaptopMenu extends AbstractContainerMenu {
         if(bundle<=0||offer.cents().signum()<=0)return BigInteger.ZERO;
         if(isBasicRig(offer.stack()))return BASIC_RIG_STUDY_CENTS;
         if(isServerRig(offer.stack()))return SERVER_RIG_STUDY_CENTS;
-        if(ASIC_ID.equals(ForgeRegistries.ITEMS.getKey(offer.stack().getItem())))return ASIC_STUDY_CENTS;
+        if(ASIC_ID.equals(BuiltInRegistries.ITEM.getKey(offer.stack().getItem())))return ASIC_STUDY_CENTS;
         var gpuFee=GpuShopPolicy.researchFee(offer.stack(),offer.cents(),bundle);
         if(gpuFee!=null)return gpuFee;
         int units=ShopResearchCost.surchargeUnits(
@@ -582,7 +581,7 @@ final class LaptopMenu extends AbstractContainerMenu {
         if(!canUse(player,pos))return;
         UUID token=UUID.randomUUID();
         var balance=shop?GameWallet.balance(player.server,player.getUUID()):BigInteger.ZERO;
-        NetworkHooks.openScreen(player,new SimpleMenuProvider(
+        player.openMenu(new SimpleMenuProvider(
                 (id,inventory,ignored)->new LaptopMenu(id,pos,token,shop,startup,player,inventory,catalogue,catalogue.size(),balance),
                 Component.translatable(shop?"crypto_economy.shop.title":"crypto_economy.laptop.title")),
                 buffer->{
@@ -615,7 +614,7 @@ final class LaptopMenu extends AbstractContainerMenu {
         UUID session=buffer.readUUID();
         BigInteger balance=shop?new BigInteger(buffer.readUtf(32)):BigInteger.ZERO;
         int n=buffer.readVarInt();
-        if(balance.signum()<0||n<0||n>ForgeRegistries.ITEMS.getValues().size())
+        if(balance.signum()<0||n<0||n>BuiltInRegistries.ITEM.stream().toList().size())
             throw new IllegalArgumentException("Invalid laptop catalogue header");
         return new LaptopMenu(id,pos,session,shop,startup,null,inventory,List.of(),n,balance);
     }
@@ -664,7 +663,11 @@ final class LaptopMenu extends AbstractContainerMenu {
     }
 
     void acceptStudied(UUID token,int id){
-        if(viewer==null&&session.equals(token)&&validDisplayOffer(id))studied.set(id);
+        if(viewer==null&&session.equals(token)&&validDisplayOffer(id)){
+            // Research remains item-based, including all lengths of the same plain rocket.
+            Item item=displayOffers.get(id).stack().getItem();
+            for(int i=0;i<displayOffers.size();i++)if(displayOffers.get(i).stack().is(item))studied.set(i);
+        }
     }
 
     void requestPurchase(int offer,int quantity){
@@ -733,7 +736,7 @@ final class LaptopMenu extends AbstractContainerMenu {
         // move cannot mistakenly stage one while the client is still syncing.
         if(learned||isCashStudyOffer(id)||studyPrice(id).signum()<=0)return false;
         ItemStack current=deposited();
-        return current.isEmpty()||ItemStack.isSameItemSameTags(stack,current)
+        return current.isEmpty()||ItemStack.isSameItemSameComponents(stack,current)
                 &&current.getCount()<Math.min(slots.get(DEPOSIT_SLOT).getMaxStackSize(stack),stack.getMaxStackSize());
     }
 
@@ -760,7 +763,7 @@ final class LaptopMenu extends AbstractContainerMenu {
         super.clicked(index,button,type,player);
         if(!observe||viewer.containerMenu!=this)return;
         ItemStack after=deposited();
-        boolean same=ItemStack.isSameItemSameTags(before,after);
+        boolean same=ItemStack.isSameItemSameComponents(before,after);
         if(same&&before.getCount()==after.getCount())return;
         // Observe only deliberate vanilla slot mutations; withdrawal cancels, and research itself is not a click.
         depositGeneration++;
@@ -845,10 +848,10 @@ final class LaptopMenu extends AbstractContainerMenu {
                 notify(buyer,"study_price_unavailable");
                 return;
             }
-            var proof=new ShopPurchaseEvidence().study(itemId(canonical));
+            var proof=new ShopPurchaseEvidence(buyer.registryAccess()).study(itemId(canonical));
             if(!applyPaid(buyer,sequence,canonical,1,fee,true,proof,()->ShopResearch.mark(buyer,canonical)))return;
             // Unlocking via the catalogue must not trigger sale of a GPU left in the manual slot.
-            if(ItemStack.isSameItemSameTags(queuedAuto,canonical))queuedAuto=ItemStack.EMPTY;
+            if(ItemStack.isSameItemSameComponents(queuedAuto,canonical))queuedAuto=ItemStack.EMPTY;
             finishStudy(buyer,id,canonical,false);
             return;
         }
@@ -897,7 +900,7 @@ final class LaptopMenu extends AbstractContainerMenu {
         }
         ItemStack remains=source.getCount()==1?ItemStack.EMPTY:source.copyWithCount(source.getCount()-1);
         int inventorySlot=slot;
-        var proof=new ShopPurchaseEvidence().study(itemId(canonical));
+        var proof=new ShopPurchaseEvidence(buyer.registryAccess()).study(itemId(canonical));
         if(quote.deposit())proof.deposit(remains);else proof.slot(inventorySlot,remains);
         if(!applyPaid(buyer,sequence,canonical,1,fee,true,proof,()->{
             if(quote.deposit()){
@@ -937,7 +940,7 @@ final class LaptopMenu extends AbstractContainerMenu {
                 ||!stillValid(viewer)||viewer.tickCount==queuedAutoTick||viewer.tickCount==lastAcceptedTick)return;
         ItemStack expected=queuedAuto;
         ItemStack stack=deposited();
-        if(stack.isEmpty()||stack.getCount()!=expected.getCount()||!ItemStack.isSameItemSameTags(stack,expected)){
+        if(stack.isEmpty()||stack.getCount()!=expected.getCount()||!ItemStack.isSameItemSameComponents(stack,expected)){
             queuedAuto=ItemStack.EMPTY;
             return;
         }
@@ -1040,11 +1043,11 @@ final class LaptopMenu extends AbstractContainerMenu {
     }
 
     private static String itemId(ItemStack stack){
-        return java.util.Objects.requireNonNull(ForgeRegistries.ITEMS.getKey(stack.getItem())).toString();
+        return java.util.Objects.requireNonNull(BuiltInRegistries.ITEM.getKey(stack.getItem())).toString();
     }
 
     private boolean deliverPurchase(ServerPlayer buyer,int sequence,ItemStack item,int count,BigInteger cents,List<Delivery> delivery){
-        var proof=new ShopPurchaseEvidence();
+        var proof=new ShopPurchaseEvidence(buyer.registryAccess());
         for(var slot:delivery)proof.slot(slot.index(),slot.stack());
         return applyPaid(buyer,sequence,item,count,cents,false,proof,()->{
             for(var slot:delivery)buyer.getInventory().setItem(slot.index(),slot.stack());
@@ -1098,7 +1101,7 @@ final class LaptopMenu extends AbstractContainerMenu {
         for(int i=0;i<inv.items.size();i++){
             ItemStack current=inv.getItem(i);
             if(current.isEmpty())capacity+=max;
-            else if(ItemStack.isSameItemSameTags(current,item))
+            else if(ItemStack.isSameItemSameComponents(current,item))
                 capacity+=Math.max(0,Math.min(max,current.getMaxStackSize())-current.getCount());
         }
         return capacity;
@@ -1113,7 +1116,7 @@ final class LaptopMenu extends AbstractContainerMenu {
         for(int pass=0;pass<2&&count>0;pass++){
             for(int i=0;i<inv.items.size()&&count>0;i++){
                 ItemStack current=inv.getItem(i);
-                if(pass==0&&(current.isEmpty()||!ItemStack.isSameItemSameTags(current,item)))continue;
+                if(pass==0&&(current.isEmpty()||!ItemStack.isSameItemSameComponents(current,item)))continue;
                 if(pass==1&&!current.isEmpty())continue;
                 int cap=current.isEmpty()?max:Math.min(max,current.getMaxStackSize());
                 int add=Math.min(count,cap-current.getCount());

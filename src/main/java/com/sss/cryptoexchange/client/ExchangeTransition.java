@@ -13,10 +13,10 @@ import com.sss.cryptoeconomy.CryptoEconomy;
 import com.sss.cryptoexchange.CryptoExchange;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RegisterShadersEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.RegisterShadersEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL14;
 import org.lwjgl.opengl.GL30;
@@ -24,14 +24,14 @@ import org.lwjgl.opengl.GL30;
 import java.io.IOException;
 
 /** Composites the GUI as one layer, including chart clipping, icons and both fonts. */
-@Mod.EventBusSubscriber(modid = CryptoEconomy.ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
+@EventBusSubscriber(modid = CryptoEconomy.ID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
 public final class ExchangeTransition {
     private static ShaderInstance fadeShader;
 
     @SubscribeEvent
     public static void registerShader(RegisterShadersEvent event) throws IOException {
         event.registerShader(new ShaderInstance(event.getResourceProvider(),
-                new ResourceLocation(CryptoExchange.RESOURCE_ID, "exchange_fade"), DefaultVertexFormat.POSITION_TEX),
+                ResourceLocation.fromNamespaceAndPath(CryptoExchange.RESOURCE_ID, "exchange_fade"), DefaultVertexFormat.POSITION_TEX),
                 shader -> fadeShader = shader);
     }
     private long started = System.nanoTime();
@@ -98,13 +98,12 @@ public final class ExchangeTransition {
             RenderSystem.setShader(() -> fadeShader);
             RenderSystem.setShaderTexture(0, frame.getColorTextureId());
             RenderSystem.setShaderColor(1, 1, 1, opacity);
-            var buffer = Tesselator.getInstance().getBuilder();
-            buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
-            buffer.vertex(-1, -1, 0).uv(0, 0).endVertex();
-            buffer.vertex(1, -1, 0).uv(1, 0).endVertex();
-            buffer.vertex(1, 1, 0).uv(1, 1).endVertex();
-            buffer.vertex(-1, 1, 0).uv(0, 1).endVertex();
-            BufferUploader.drawWithShader(buffer.end());
+            var buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
+            buffer.addVertex(-1, -1, 0).setUv(0, 0);
+            buffer.addVertex(1, -1, 0).setUv(1, 0);
+            buffer.addVertex(1, 1, 0).setUv(1, 1);
+            buffer.addVertex(-1, 1, 0).setUv(0, 1);
+            BufferUploader.drawWithShader(buffer.buildOrThrow());
         } finally {
             main.bindWrite(true);
             RenderSystem.setShader(() -> previousShader);

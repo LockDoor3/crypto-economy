@@ -7,7 +7,7 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
 
-@net.minecraftforge.fml.common.Mod.EventBusSubscriber(modid="crypto_economy",value=net.minecraftforge.api.distmarker.Dist.CLIENT)
+@net.neoforged.fml.common.EventBusSubscriber(modid="crypto_economy",value=net.neoforged.api.distmarker.Dist.CLIENT)
 final class RealtyRemoteClient{
     record Handle(UUID id,RealtyBuild.Offer view,BlockPos target){}
     record Begun(UUID token,RealtyLimits limits){}
@@ -21,15 +21,15 @@ final class RealtyRemoteClient{
         if(c.getConnection()==null||waiting.size()>=48)return CompletableFuture.failedFuture(new IllegalStateException("Realty unavailable"));
         var id=UUID.randomUUID();var future=new CompletableFuture<byte[]>();
         try{var data=RealtyMultiplayer.bytes(out,RealtyMultiplayer.CLIENT_MAX);waiting.put(id,new Pending(c.getConnection(),System.nanoTime()+180_000_000_000L,future));
-            RealtyMultiplayer.NET.sendToServer(new RealtyMultiplayer.Req(id,op,data));}
+            RealtyMultiplayer.sendRequest(new RealtyMultiplayer.Req(id,op,data));}
         catch(RuntimeException e){waiting.remove(id);future.completeExceptionally(e);}
         return future.thenApply(data->{var b=RealtyMultiplayer.read(data);try{return in.apply(b);}finally{b.release();}});
     }
     static void receive(RealtyMultiplayer.Reply r){var p=waiting.remove(r.id());if(p==null)return;
         if(!r.ok()||p.connection()!=Minecraft.getInstance().getConnection())p.result().completeExceptionally(new IllegalStateException("Request unavailable"));
         else p.result().complete(r.body());}
-    @net.minecraftforge.eventbus.api.SubscribeEvent public static void tick(net.minecraftforge.event.TickEvent.ClientTickEvent e){
-        if(e.phase!=net.minecraftforge.event.TickEvent.Phase.END)return;var c=Minecraft.getInstance().getConnection();long now=System.nanoTime();
+    @net.neoforged.bus.api.SubscribeEvent public static void tick(net.neoforged.neoforge.client.event.ClientTickEvent.Post e){
+        var c=Minecraft.getInstance().getConnection();long now=System.nanoTime();
         if(c==null)limits=RealtyLimits.DEFAULT;
         for(var id:List.copyOf(waiting.keySet())){var p=waiting.get(id);if(p!=null&&(p.connection()!=c||now-p.until()>0)){waiting.remove(id);p.result.completeExceptionally(new IllegalStateException("Session expired"));}}
     }

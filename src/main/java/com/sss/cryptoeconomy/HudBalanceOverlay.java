@@ -8,14 +8,14 @@ import net.minecraft.Util;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RenderGuiEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.RenderGuiEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 /** Optional local HUD showing only this connection's server-authoritative available balance. */
-@Mod.EventBusSubscriber(modid=CryptoEconomy.ID,value=Dist.CLIENT,bus=Mod.EventBusSubscriber.Bus.FORGE)
+@EventBusSubscriber(modid=CryptoEconomy.ID,value=Dist.CLIENT,bus=EventBusSubscriber.Bus.GAME)
 final class HudBalanceOverlay {
     private static final int FLAT_PAD_X=3, FLAT_PAD_Y=2, ROUNDED_PAD_X=7, ROUNDED_PAD_Y=4;
     private static final int BACKDROP=0x66000000, LABEL=0xff70dca0, TEXT=0xfff5f5f5;
@@ -25,9 +25,9 @@ final class HudBalanceOverlay {
     private static final HudWorkBudget.LayoutCache<Layout> LAYOUT=new HudWorkBudget.LayoutCache<>();
     private static final Component LABEL_TEXT=Component.translatable("crypto_economy.laptop.hud_balance_label");
 
-    @Mod.EventBusSubscriber(modid=CryptoEconomy.ID,value=Dist.CLIENT,bus=Mod.EventBusSubscriber.Bus.MOD)
+    @EventBusSubscriber(modid=CryptoEconomy.ID,value=Dist.CLIENT,bus=EventBusSubscriber.Bus.MOD)
     public static final class Resources {
-        @SubscribeEvent public static void register(net.minecraftforge.client.event.RegisterClientReloadListenersEvent event){
+        @SubscribeEvent public static void register(net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent event){
             event.registerReloadListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener) manager->LAYOUT.clear());
         }
     }
@@ -41,8 +41,8 @@ final class HudBalanceOverlay {
         }
     }
 
-    @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event){
-        if(event.phase!=TickEvent.Phase.END)return;
+    @SubscribeEvent public static void tick(ClientTickEvent.Post event){
+
         var mc=Minecraft.getInstance();
         boolean show=CryptoEconomy.SHOW_BALANCE_HUD.get();
         if(connection!=mc.getConnection()||show!=enabled){

@@ -12,20 +12,21 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.*;
-import net.minecraftforge.registries.*;
+import net.minecraft.core.Registry;
 
 /** Actual Forge config, registry items, quotes, normal/advanced handlers and pre-existing batch: no world or wallet. */
 public final class MiningEquipmentTradeTest {
     private static void check(boolean ok,String label){if(!ok)throw new AssertionError(label);}
-    private static Item item(String key,ForgeRegistry<Item> reg){
-        Item item=new Item(new Item.Properties());reg.register(new ResourceLocation(key),item);return item;
+    private static Item item(String key,MappedRegistry<Item> reg){
+        Item item=new Item(new Item.Properties());Registry.register(reg,ResourceLocation.parse(key),item);return item;
     }
     public static void main(String[] args)throws Exception{
         SharedConstants.tryDetectVersion();
         var boot=Bootstrap.class.getDeclaredField("isBootstrapped");boot.setAccessible(true);boot.setBoolean(null,true);
+        PortVanillaFixtures.prepareOfflineLoader();
         BuiltInRegistries.bootStrap();
-        var reg=(ForgeRegistry<Item>)ForgeRegistries.ITEMS;
-        reg.unfreeze();((MappedRegistry<Item>)BuiltInRegistries.ITEM).unfreeze();
+        var reg=(MappedRegistry<Item>)BuiltInRegistries.ITEM;
+        reg.unfreeze();
         var owned=new ArrayList<Item>();
         for(String path:List.of("basic_mining_rig","server_mining_rig","asic_rock","rtx_2060_super","rtx_3060_ti","rtx_3090_ti",
                 "rtx_4090","rtx_5090","cmp_170hx","gpu_module_170hx","configuration_card","upgrade_energy","upgrade_speed","upgrade_muffling"))
@@ -34,16 +35,15 @@ public final class MiningEquipmentTradeTest {
         for(String key:List.of("crypto_economy:laptop_processor","crypto_economy:processed_silicon","other:cmp_170hx",
                 "crypto_economy:future_unrelated"))unrelated.add(item(key,reg));
         unrelated.add(Items.STONE);
-        var bind=RegistryObject.class.getDeclaredField("value");bind.setAccessible(true);
-        bind.set(CryptoEconomy.LAPTOP,item("crypto_economy:laptop",reg));
-        bind.set(CryptoEconomy.MARKET_ITEM,item("crypto_economy:market_interface",reg));
+        item("crypto_economy:laptop",reg);
+        item("crypto_economy:market_interface",reg);
         LaptopCatalog.contributeConfig();MiningPayoutSettings.contributeConfig();
         var spec=UnifiedConfig.serverBuilder().build();var memory=CommentedConfig.inMemory();spec.correct(memory);
         var prices=new ArrayList<String>();var all=new ArrayList<>(owned);all.addAll(unrelated);
         var offers=new HashMap<Item,LaptopCatalog.Offer>();
         var cents=BigInteger.valueOf(500);var ten=cents.multiply(BigInteger.TEN);
         for(Item i:all){prices.add(reg.getKey(i)+"|1|500");offers.put(i,new LaptopCatalog.Offer(new ItemStack(i),cents));}
-        memory.set("offers",List.copyOf(prices));spec.setConfig(memory);
+        memory.set("offers",List.copyOf(prices));PortConfigFixture.bind(spec,memory);
         var active=UnifiedConfig.class.getDeclaredField("serverSpec");active.setAccessible(true);active.set(null,spec);
         var tableClass=Class.forName("com.sss.cryptoeconomy.ShopMaterialPrice$PriceTable");
         var ctor=tableClass.getDeclaredConstructor(long.class,Map.class);ctor.setAccessible(true);

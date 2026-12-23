@@ -10,7 +10,7 @@ navigation:
 
 <ItemImage id="minecraft:paper" scale="2" />
 
-Open **Realty** on the laptop in singleplayer, LAN or a dedicated server running the same mod version. Select **Folder** to open `schematics/crypto_economy` on your client. For shared worlds, only bounded canonical block geometry is sent; the server validates your access, site and price. Remote transfers are limited to at most 5 million cells and 16 MiB (or smaller server limits).
+Open **Realty** on the laptop in singleplayer, LAN or a dedicated server running the same mod version. Select **Folder** to open `schematics/crypto_economy` on your client. For shared worlds, only bounded canonical block geometry is sent; the server validates your access, site and price. Remote transfers are limited to 32 MiB compressed and 256 MiB decoded, at most 16,777,216 cells after the memory allowance (or smaller server/heap limits).
 
 Copy the unpacked file into that folder and select **Refresh**. Supported files: `.litematic`, `.schem` (Sponge), `.schematic` (legacy Java MCEdit Alpha) and `.nbt` (Java structure). A ZIP file is not imported.
 

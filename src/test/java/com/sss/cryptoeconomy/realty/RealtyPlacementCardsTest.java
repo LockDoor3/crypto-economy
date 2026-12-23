@@ -10,6 +10,7 @@ import net.minecraft.world.level.block.Blocks;
 
 public final class RealtyPlacementCardsTest {
     public static void main(String[] args) throws Exception {
+        PortRealtyBootstrap.prepare();
         for(int w=136;w<=194;w++)for(int h=190;h<=640;h++){
             var layout=RealtyPanelLayout.forHeight(h);
             int top=layout.panelTop(h);

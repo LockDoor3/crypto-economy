@@ -1,6 +1,6 @@
 # Integration boundaries
 
-Crypto Economy is one Forge 1.20.1 / Java 17 mod. Optional integrations such as GuideME do not replace the Minecraft save or own its balances.
+Crypto Economy is one NeoForge 1.21.1 / Java 21 mod. Optional integrations such as GuideME do not replace the Minecraft save or own its balances.
 
 ## World storage
 
@@ -13,10 +13,10 @@ The mod's own files live in `<world>/crypto_economy/`. They are created as neede
 | Market supply and last spot quotes | `crypto_exchange-market-supply.json`, `crypto_exchange-last-spot.json` |
 | Portfolio snapshots | `crypto_exchange-portfolio/` |
 | Running construction job, optional plan and history | `crypto_economy-realty-job.dat`, `crypto_economy-realty-job.dat.plan`, `crypto_economy-realty-history/` |
-| Server configuration migration backups, when present | `crypto-economy-config-rollback/` |
+| Historical server configuration migration backups, when present | `crypto-economy-config-rollback/` |
 | Generated reports | `reports/` |
 
-These are the current names. Earlier filenames remain recognized only as migration inputs. Native mining claims are stored at `<world>/data/crypto_economy_mining_claims.dat`; the original receipt IDs remain compatible. The storage change is not a conversion from an unrelated mod. The game still owns its level, player NBT, regions and SavedData, and Forge still owns `serverconfig/`. Copy the whole stopped world if you need a backup or want to move it to another machine; the mod folder alone does not include player inventories, research and claims.
+These are the current names. Earlier filenames remain recognized only as migration inputs. Native mining claims are stored at `<world>/data/crypto_economy_mining_claims.dat`; the original receipt IDs remain compatible. The storage change is not a conversion from an unrelated mod. The game still owns its level, player NBT, regions and SavedData, and NeoForge still owns `serverconfig/`. Current mod configuration files are grouped beneath `config/crypto_economy/`; an existing per-world override stays under `<world>/serverconfig/crypto_economy/`. New migration archives stay alongside the migrated configuration in that scope, under `crypto-economy-config-rollback/`. Copy the whole stopped world if you need a backup or want to move it to another machine; the mod folder alone does not include player inventories, research and claims.
 
 When opening a world from an earlier build, the mod checks the known old and new paths before moving each legacy entry within the save. An interrupted series of moves can resume on the next launch. If both copies of a known entry exist, the mod stops rather than merging, overwriting or opening an empty wallet. Keep both copies for diagnosis. To downgrade, restore the complete world backup made **before** the update; do not point an older JAR at the migrated save.
 

@@ -18,7 +18,7 @@ import net.minecraft.resources.ResourceLocation;
 
 /** Local-world entry check. Only the dedicated confirmation control can request a payment. */
 public final class RealtyAccessScreen extends Screen {
-    private static final ResourceLocation HOUSE = new ResourceLocation(CryptoEconomy.ID,
+    private static final ResourceLocation HOUSE = ResourceLocation.fromNamespaceAndPath(CryptoEconomy.ID,
             "textures/gui/laptop_apps/realty.png");
     private static final int GOLD = 0xffdfbd57, POLL_TICKS = 40, TIMEOUT_TICKS = 240;
     private final Screen laptop;
@@ -201,6 +201,9 @@ public final class RealtyAccessScreen extends Screen {
         checking=confirming=false;
         super.removed();
     }
+
+    // The custom backdrop is already drawn before foreground. Never blur the completed GUI.
+    @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial) {}
 
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
         EconomyStyle.worldBackdrop(g,width,height);

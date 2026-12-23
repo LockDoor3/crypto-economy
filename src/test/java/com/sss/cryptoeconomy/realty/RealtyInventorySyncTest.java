@@ -12,6 +12,7 @@ import net.minecraft.world.item.Items;
 /** Simulated server and client inventories; vanilla -2 packet addresses the raw inventory. */
 public final class RealtyInventorySyncTest {
     public static void main(String[] args) throws Exception {
+        PortRealtyBootstrap.prepare();
         SharedConstants.tryDetectVersion();
         var field=Bootstrap.class.getDeclaredField("isBootstrapped");field.setAccessible(true);field.setBoolean(null,true);
         BuiltInRegistries.bootStrap();

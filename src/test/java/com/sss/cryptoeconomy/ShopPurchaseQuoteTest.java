@@ -14,6 +14,7 @@ public final class ShopPurchaseQuoteTest {
     public static void main(String[] args) throws Exception {
         SharedConstants.tryDetectVersion();
         var field=Bootstrap.class.getDeclaredField("isBootstrapped");field.setAccessible(true);field.setBoolean(null,true);
+        PortVanillaFixtures.prepareOfflineLoader();
         BuiltInRegistries.bootStrap();
         var original=offer(Items.STONE,3,BigInteger.valueOf(4));
         check(LaptopCatalog.samePurchasedOffer(original,offer(Items.STONE,3,BigInteger.valueOf(4))),"exact duplicate offer");
@@ -21,7 +22,7 @@ public final class ShopPurchaseQuoteTest {
         check(!LaptopCatalog.samePurchasedOffer(original,offer(Items.STONE,4,BigInteger.valueOf(4))),"bundle changed at same price");
         check(!LaptopCatalog.samePurchasedOffer(original,offer(Items.DIRT,3,BigInteger.valueOf(4))),"different item");
         var tagged=offer(Items.STONE,3,BigInteger.valueOf(4));
-        tagged.stack().getOrCreateTag().putBoolean("tagged",true);
+        PortVanillaFixtures.custom(tagged.stack(),tag->tag.putBoolean("tagged",true));
         check(!LaptopCatalog.samePurchasedOffer(original,tagged),"NBT change rejected");
         check(!LaptopCatalog.samePurchasedOffer(original,null),"removed current offer");
         var large=offer(Items.STONE,64,ShopPriceLimits.MAX_CENTS);

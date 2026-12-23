@@ -1,11 +1,11 @@
 package com.sss.cryptoeconomy;
 
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RegisterColorHandlersEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.Mod;
 
-@Mod.EventBusSubscriber(modid=CryptoEconomy.ID,bus=Mod.EventBusSubscriber.Bus.MOD,value=Dist.CLIENT)
+@net.neoforged.fml.common.EventBusSubscriber(modid=CryptoEconomy.ID,bus=net.neoforged.fml.common.EventBusSubscriber.Bus.MOD,value=Dist.CLIENT)
 public final class LaptopFinishColors {
     private static final int CASING=0, ACCENT=1, FIRST_METAL=2, FIRST_DETAIL=16;
     static final int KEYCAP_FACE=FIRST_DETAIL+7, ACCENT_KEYCAP_FACE=FIRST_DETAIL+10;
@@ -44,11 +44,20 @@ public final class LaptopFinishColors {
         },CryptoEconomy.LAPTOP_BLOCK.get());
     }
     @SubscribeEvent public static void itemColors(RegisterColorHandlersEvent.Item event){
-        event.register((stack,index)->LaptopItemLighting.isLightTint(index)?LaptopItemLighting.lightTint(index):
-                        tint(LaptopFinish.fromItem(stack),LaptopFinish.goldFromItem(stack),index),
-                CryptoEconomy.LAPTOP.get());
-        event.register((stack,index)->tint(LaptopFinish.UNDYED,false,index),
+        event.register(LaptopFinishColors::laptopItemTint,CryptoEconomy.LAPTOP.get());
+        event.register(LaptopFinishColors::componentItemTint,
                 CryptoEconomy.LAPTOP_MONITOR.get(),CryptoEconomy.LAPTOP_KEYBOARD.get());
+    }
+
+    // Since 1.21 the item renderer extracts alpha from the returned ARGB tint, unlike
+    // the block renderer which still consumes RGB. Keep the established finish palette
+    // and make all item tints opaque; the texture itself retains its own transparency.
+    static int laptopItemTint(net.minecraft.world.item.ItemStack stack,int index){
+        return net.minecraft.util.FastColor.ARGB32.opaque(LaptopItemLighting.isLightTint(index)
+                ?LaptopItemLighting.lightTint(index):tint(LaptopFinish.fromItem(stack),LaptopFinish.goldFromItem(stack),index));
+    }
+    static int componentItemTint(net.minecraft.world.item.ItemStack stack,int index){
+        return net.minecraft.util.FastColor.ARGB32.opaque(tint(LaptopFinish.UNDYED,false,index));
     }
 
     /** The closed gold lid keeps its normal baked white mark, never the emissive overlay. */

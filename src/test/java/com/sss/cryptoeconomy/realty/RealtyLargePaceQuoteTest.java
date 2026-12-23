@@ -15,6 +15,7 @@ import net.minecraft.world.item.Items;
 /** Large-tariff integration: a real .litematic, the same counted cells and quote functions as Buy. */
 public final class RealtyLargePaceQuoteTest {
     public static void main(String[] args) throws Exception {
+        PortRealtyBootstrap.prepare();
         SharedConstants.tryDetectVersion();
         var bootstrapped=Bootstrap.class.getDeclaredField("isBootstrapped");
         bootstrapped.setAccessible(true); bootstrapped.setBoolean(null,true);
@@ -40,7 +41,7 @@ public final class RealtyLargePaceQuoteTest {
                 if(occupied<1_000_000)packed[packed.length-1]&=0x3fffffffffffffffL;
                 region.putLongArray("BlockStates",packed); var regions=new CompoundTag();
                 regions.put("Test",region); root.put("Regions",regions);
-                NbtIo.writeCompressed(root,file.toFile());
+                NbtIo.writeCompressed(root,file);
                 var original=LitematicReader.read(file);
                 check(original.cells().size()==occupied,"real solid count");
                 var labor=RealtyLabor.forOriginalBlocks(original.cells().size());

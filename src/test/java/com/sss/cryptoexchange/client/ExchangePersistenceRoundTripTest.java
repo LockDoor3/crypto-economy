@@ -3,7 +3,7 @@ package com.sss.cryptoexchange.client;
 import com.electronwill.nightconfig.core.file.CommentedFileConfig;
 import com.sss.cryptoeconomy.UnifiedConfig;
 import com.sss.cryptoexchange.ExchangeConfig;
-import net.minecraftforge.common.ForgeConfigSpec;
+import com.sss.cryptoeconomy.PortConfigFixture;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import static com.sss.cryptoexchange.client.ExchangePreferences.*;
@@ -21,7 +21,7 @@ public final class ExchangePersistenceRoundTripTest {
         Path path=Files.createTempFile("exchange-client-persistence-", ".toml");
         try {
             try(var cfg=CommentedFileConfig.builder(path).sync().build()) {
-                cfg.load(); spec.setConfig(cfg);
+                cfg.load(); PortConfigFixture.bind(spec, cfg, path);
                 var p=ExchangePreferences.load();
                 check(!p.advancedView && p.currentTab()==Tab.PORTFOLIO,"fresh simple wallet");
                 p.visit(Tab.HISTORY); p.historyFilter=HistoryFilter.REALTY; p.visit(Tab.SETTINGS);
@@ -35,7 +35,7 @@ public final class ExchangePersistenceRoundTripTest {
                 p.visit(Tab.HISTORY); p.save();
             }
             try(var cfg=CommentedFileConfig.builder(path).sync().build()) {
-                cfg.load(); spec.setConfig(cfg);
+                cfg.load(); PortConfigFixture.bind(spec, cfg, path);
                 var q=ExchangePreferences.load();
                 check(!q.advancedView && q.currentTab()==Tab.HISTORY && q.historyFilter==HistoryFilter.REALTY,"reopen persisted simple history");
                 check(q.switchMode()==Tab.FUTURES && !q.futuresBuying && q.futuresKind.equals("limit"),"reopen advanced workspace");
@@ -45,7 +45,7 @@ public final class ExchangePersistenceRoundTripTest {
                 q.visit(Tab.FUTURES); q.save();
             }
             try(var cfg=CommentedFileConfig.builder(path).sync().build()) {
-                cfg.load(); spec.setConfig(cfg);
+                cfg.load(); PortConfigFixture.bind(spec, cfg, path);
                 var q=ExchangePreferences.load();
                 check(q.advancedView && q.currentTab()==Tab.FUTURES,"reopen advanced futures");
                 ExchangeConfig.writeUiPreferences("{\"simpleTab\":\"FUTURES\",\"simpleWorkspace\":\"SETTINGS\",\"advancedTab\":\"bad\",\"futuresKind\":\"take_profit\",\"statisticsPeriod\":99,\"sort\":\"bad\"}");

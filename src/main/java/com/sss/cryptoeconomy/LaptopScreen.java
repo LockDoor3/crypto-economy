@@ -8,24 +8,23 @@ import java.util.List;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import org.lwjgl.glfw.GLFW;
 
-@Mod.EventBusSubscriber(modid=CryptoEconomy.ID,bus=Mod.EventBusSubscriber.Bus.MOD,value=Dist.CLIENT)
+@EventBusSubscriber(modid=CryptoEconomy.ID,bus=EventBusSubscriber.Bus.MOD,value=Dist.CLIENT)
 public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> {
     private static final net.minecraft.resources.ResourceLocation[] APP_ICONS={
-        new net.minecraft.resources.ResourceLocation(CryptoEconomy.ID,"textures/gui/laptop_apps/exchange.png"),
-        new net.minecraft.resources.ResourceLocation(CryptoEconomy.ID,"textures/gui/laptop_apps/gambling.png"),
-        new net.minecraft.resources.ResourceLocation(CryptoEconomy.ID,"textures/gui/laptop_apps/mining_payouts.png"),
-        new net.minecraft.resources.ResourceLocation(CryptoEconomy.ID,"textures/gui/laptop_apps/shop.png"),
-        new net.minecraft.resources.ResourceLocation(CryptoEconomy.ID,"textures/gui/laptop_apps/realty.png")
+        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CryptoEconomy.ID,"textures/gui/laptop_apps/exchange.png"),
+        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CryptoEconomy.ID,"textures/gui/laptop_apps/gambling.png"),
+        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CryptoEconomy.ID,"textures/gui/laptop_apps/mining_payouts.png"),
+        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CryptoEconomy.ID,"textures/gui/laptop_apps/shop.png"),
+        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CryptoEconomy.ID,"textures/gui/laptop_apps/realty.png")
     };
     private static final int PANEL_WIDTH=440,PANEL_HEIGHT=312,SUBTITLE_OFFSET=14;
     // Match the accent family of the Gambling home cards.
@@ -48,10 +47,10 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> {
         imageWidth=PANEL_WIDTH;imageHeight=PANEL_HEIGHT;
     }
 
-    @SubscribeEvent public static void register(FMLClientSetupEvent event){
-        event.enqueueWork(()->MenuScreens.<LaptopMenu,AbstractContainerScreen<LaptopMenu>>register(
+    @SubscribeEvent public static void register(RegisterMenuScreensEvent event){
+        event.<LaptopMenu,AbstractContainerScreen<LaptopMenu>>register(
                 CryptoEconomy.LAPTOP_MENU.get(),(menu,inventory,title)->menu.shop
-                        ?new LaptopShopScreen(menu,inventory,title):new LaptopScreen(menu,inventory,title)));
+                        ?new LaptopShopScreen(menu,inventory,title):new LaptopScreen(menu,inventory,title));
     }
 
     @Override protected void init(){
@@ -300,6 +299,9 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> {
         g.pose().popPose();
     }
 
+    // The inherited render() calls this hook before slots/widgets; skip its duplicate vanilla menu tint.
+    @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial) { renderBg(g,partial,mx,my); }
+
     @Override protected void renderBg(GuiGraphics g,float partial,int mouseX,int mouseY){
         if(balancePositionOpen&&balancePosition!=null){balancePosition.render(g);return;}
         if(imageWidth<4||imageHeight<4)return;
@@ -413,6 +415,8 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> {
     }
 
     @Override public void render(GuiGraphics g,int x,int y,float partial){
+        g.flush();
+        renderBlurredBackground(partial);
         EconomyStyle.worldBackdrop(g,width,height);
         syncControls();
         if(!balancePositionOpen&&getFocused() instanceof Button focused&&!focused.visible){

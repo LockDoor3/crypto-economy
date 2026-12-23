@@ -21,6 +21,7 @@ public final class RealtySignalPlacementTest {
         check(!RealtyBuild.placementMatches(a,b)&&!RealtyBuild.placementMatches(b,a),"geometry/setting: "+a+" / "+b);
     }
     public static void main(String[] args)throws Exception{
+        PortRealtyBootstrap.prepare();
         SharedConstants.tryDetectVersion();var boot=Bootstrap.class.getDeclaredField("isBootstrapped");boot.setAccessible(true);boot.setBoolean(null,true);BuiltInRegistries.bootStrap();
         var east=Blocks.HOPPER.defaultBlockState().setValue(HopperBlock.FACING,Direction.EAST);
         var locked=east.setValue(HopperBlock.ENABLED,false);
@@ -69,11 +70,11 @@ public final class RealtySignalPlacementTest {
             var palette=new ListTag();palette.add(paletteState);var region=new CompoundTag();
             region.put("BlockStatePalette",palette);region.putLongArray("BlockStates",new long[]{0});region.put("Position",point(0));region.put("Size",point(1));
             var regions=new CompoundTag();regions.put("Hopper",region);var root=new CompoundTag();root.putInt("Version",6);
-            root.putInt("MinecraftDataVersion",SharedConstants.WORLD_VERSION);root.put("Regions",regions);NbtIo.writeCompressed(root,fixture.toFile());
+            root.putInt("MinecraftDataVersion",SharedConstants.WORLD_VERSION);root.put("Regions",regions);NbtIo.writeCompressed(root,fixture);
             check(read(fixture).getOrDefault(east,0L)==1L,"placement entry point");
         }finally{Files.deleteIfExists(fixture);}
         if(args.length>0){
-            Path f=Path.of(args[0]);var raw=NbtIo.readCompressed(f.toFile());var regions=raw.getCompound("Regions");int states=0,lockedEastStates=0;
+            Path f=Path.of(args[0]);var raw=NbtIo.readCompressed(f, net.minecraft.nbt.NbtAccounter.create(256L*1024*1024));var regions=raw.getCompound("Regions");int states=0,lockedEastStates=0;
             for(var key:regions.getAllKeys())for(var t:regions.getCompound(key).getList("BlockStatePalette",Tag.TAG_COMPOUND)){
                 var c=(CompoundTag)t;states++;var pr=c.getCompound("Properties");
                 if(c.getString("Name").equals("minecraft:hopper")&&"false".equals(pr.getString("enabled"))&&"east".equals(pr.getString("facing")))lockedEastStates++;

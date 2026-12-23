@@ -43,7 +43,7 @@ public final class LitematicReaderTest {
 
         var file = Files.createTempFile("eco-schematic-test-", ".litematic");
         try {
-            NbtIo.writeCompressed(root, file.toFile());
+            NbtIo.writeCompressed(root, file);
             require(blueprint.equals(LitematicReader.readGrid(file, LitematicReaderTest::id, AIR::equals)), "gzip file import");
         } finally {
             Files.deleteIfExists(file);
@@ -62,6 +62,18 @@ public final class LitematicReaderTest {
         var newer = root.copy();
         newer.putInt("MinecraftDataVersion", SharedConstants.WORLD_VERSION + 1);
         rejects(newer, "newer Minecraft");
+        var v7 = root.copy();
+        v7.putInt("Version", 7);
+        v7.putInt("SubVersion", 1);
+        require(decode(v7).equals(blueprint), "1.21.1 v7/sub1 grid unchanged");
+        v7.putInt("SubVersion", 2);
+        rejects(v7, "Unsupported .litematic subversion");
+        v7.putInt("SubVersion", 1);
+        v7.putInt("MinecraftDataVersion", SharedConstants.WORLD_VERSION + 1);
+        rejects(v7, "newer Minecraft");
+        v7.putInt("MinecraftDataVersion", SharedConstants.WORLD_VERSION);
+        v7.putInt("Version", 8);
+        rejects(v7, "Unsupported .litematic version");
         explicitAirRegions();
         containerDataIsIgnored();
         if (args.length == 1) {
@@ -124,7 +136,7 @@ public final class LitematicReaderTest {
         regions.put("g_max", region(palette, point(0,2048,1), point(1,1,1), pack(new int[] {0},3)));
         var source = Files.createTempFile("eco-full-replace-", ".litematic");
         try {
-            NbtIo.writeCompressed(tag, source.toFile());
+            NbtIo.writeCompressed(tag, source);
             var grid = LitematicReader.readGrid(source, LitematicReaderTest::id,
                     LitematicReaderTest::skipForClearing, LitematicReaderTest::isAir);
             require(grid.cells().size() == 2, "solid material counts stay unchanged");

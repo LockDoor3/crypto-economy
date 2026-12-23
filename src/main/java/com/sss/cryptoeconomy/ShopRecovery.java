@@ -18,16 +18,15 @@ import net.minecraft.server.players.PlayerList;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.level.storage.LevelStorageSource;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.util.ObfuscationReflectionHelper;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.Mod;
 import org.slf4j.Logger;
 import static com.sss.cryptoeconomy.ShopRecoveryJournal.Phase;
 
 /** Coordinates only player-owned shop custody. This never loads another player snapshot, issues
  * money/items, removes ambiguous intents, or treats a menu cursor as persisted inventory. */
-@Mod.EventBusSubscriber(modid=CryptoEconomy.ID,bus=Mod.EventBusSubscriber.Bus.FORGE)
+@net.neoforged.fml.common.EventBusSubscriber(modid=CryptoEconomy.ID,bus=net.neoforged.fml.common.EventBusSubscriber.Bus.GAME)
 public final class ShopRecovery {
     public enum Kind { BUY, STUDY, SALE }
     private static final String MARK="crypto_economy_shop_checkpoint";
@@ -56,7 +55,7 @@ public final class ShopRecovery {
     }
     static boolean proof(CompoundTag nativeTag,UUID owner,UUID id,Predicate<CompoundTag> verifiedState){
         return nativeTag!=null&&nativeTag.hasUUID("UUID")&&owner.equals(nativeTag.getUUID("UUID"))
-                &&Objects.equals(id,getMark(nativeTag.getCompound("ForgeData").getCompound(Player.PERSISTED_NBT_TAG)))
+                &&Objects.equals(id,getMark(nativeTag.getCompound("NeoForgeData").getCompound(Player.PERSISTED_NBT_TAG)))
                 &&verifiedState.test(nativeTag);
     }
     @FunctionalInterface private interface Check{boolean get()throws Exception;}
@@ -105,14 +104,13 @@ public final class ShopRecovery {
     }
     public static boolean finish(ServerPlayer p,UUID receipt){return checked(p,()->journal(p).finish(loaded(p),receipt));}
 
-    // PlayerList.save is protected in Forge 1.20.1. Use Forge's runtime SRG remapper, rather
-    // than a mapping-dependent raw method string or saveAll(), which would save every player.
+    // NeoForge 1.21.1 uses Mojang names at runtime. Target only PlayerList.save, not saveAll(), which would save every player.
     private static void nativeSave(ServerPlayer p)throws ReflectiveOperationException{
-        if(targetedSave==null)targetedSave=ObfuscationReflectionHelper.findMethod(PlayerList.class,"m_6765_",ServerPlayer.class);
+        if(targetedSave==null){targetedSave=PlayerList.class.getDeclaredMethod("save",ServerPlayer.class);targetedSave.setAccessible(true);}
         targetedSave.invoke(p.server.getPlayerList(),p);
     }
     private static void saveOwnerMeta(ServerPlayer p,CompoundTag freshlySaved)throws ReflectiveOperationException{
-        if(levelStorage==null)levelStorage=ObfuscationReflectionHelper.findField(MinecraftServer.class,"f_129744_");
+        if(levelStorage==null){levelStorage=MinecraftServer.class.getDeclaredField("storageSource");levelStorage.setAccessible(true);}
         var access=(LevelStorageSource.LevelStorageAccess)levelStorage.get(p.server);
         // Same metadata writer as vanilla, using CURRENT world data, never an older level.dat.
         // No chunk/world flush or saveAll; verify the result below because vanilla catches IO errors.
@@ -123,7 +121,7 @@ public final class ShopRecovery {
             throw new IOException("Missing, oversized or nonregular player checkpoint");
         try(var raw=Files.newInputStream(file,StandardOpenOption.READ,LinkOption.NOFOLLOW_LINKS);
             var zipped=new GZIPInputStream(raw);var input=new DataInputStream(new BufferedInputStream(zipped))){
-            return NbtIo.read(input,new NbtAccounter(limit));
+            return NbtIo.read(input,NbtAccounter.create(limit));
         }
     }
     public static boolean seal(ServerPlayer p,UUID receipt,Predicate<CompoundTag> verifiedNativeState){
@@ -181,9 +179,9 @@ public final class ShopRecovery {
                             boolean done=j.finish(mark,e.id());
                             if(done&&e.kind()==ShopRecoveryJournal.Kind.BUY){
                                 var key=net.minecraft.resources.ResourceLocation.tryParse(e.item());
-                                var registry=net.minecraftforge.registries.ForgeRegistries.ITEMS;
+                                var registry=net.minecraft.core.registries.BuiltInRegistries.ITEM;
                                 if(key!=null&&registry.containsKey(key)){
-                                    var item=registry.getValue(key);
+                                    var item=registry.get(key);
                                     if(item!=null)ShopSaleHistory.record(p.server,p.getUUID(),e.id(),
                                             new net.minecraft.world.item.ItemStack(item),e.count());
                                 }

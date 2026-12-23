@@ -13,8 +13,8 @@ import static com.sss.cryptoeconomy.ShopSaleRemovalProof.*;
 public final class ShopSaleRemovalProofTest {
     private static final UUID OWNER=new UUID(21,8), OP=new UUID(31,9);
     private static CompoundTag item(int count){
-        var t=new CompoundTag();t.putString("id","minecraft:granite");t.putByte("Count",(byte)count);
-        var tag=new CompoundTag();tag.putString("variant","fixture");t.put("tag",tag);return t;
+        var t=new CompoundTag();t.putString("id","minecraft:granite");t.putInt("count",count);
+        var tag=new CompoundTag();tag.putString("variant","fixture");var components=new CompoundTag();components.put("minecraft:custom_data",tag);t.put("components",components);return t;
     }
     private static CompoundTag sale(int count,int remainder){
         var s=new CompoundTag();
@@ -26,7 +26,7 @@ public final class ShopSaleRemovalProofTest {
         var root=new CompoundTag();root.putUUID("UUID",OWNER);root.put("Inventory",new ListTag());
         var forge=new CompoundTag();var persistent=new CompoundTag();var deposit=new CompoundTag();
         deposit.put("Pending",pending.copy());if(left!=null)deposit.put("Stack",left);
-        persistent.put(DEPOSIT,deposit);forge.put("PlayerPersisted",persistent);root.put("ForgeData",forge);return root;
+        persistent.put(DEPOSIT,deposit);forge.put("PlayerPersisted",persistent);root.put("NeoForgeData",forge);return root;
     }
     private static void addSlot(CompoundTag root,int index){
         var s=item(7);s.putByte("Slot",(byte)index);((ListTag)root.get("Inventory")).add(s);
@@ -37,10 +37,10 @@ public final class ShopSaleRemovalProofTest {
         try{
             var dep=sale(5,2);
             var nativeSave=save(dep,item(2));
-            NbtIo.writeCompressed(nativeSave,file.toFile());
-            check(matches(NbtIo.readCompressed(file.toFile()),OWNER,dep),"exact deposit/escrow after native round trip");
+            NbtIo.writeCompressed(nativeSave,file);
+            check(matches(NbtIo.readCompressed(file,net.minecraft.nbt.NbtAccounter.create(1024*1024)),OWNER,dep),"exact deposit/escrow after native round trip");
             check(!matches(save(dep,item(7)),OWNER,dep),"old deposit not sealed");
-            var renamed=item(2);renamed.remove("tag");
+            var renamed=item(2);renamed.remove("components");
             check(!matches(save(dep,renamed),OWNER,dep),"stack NBT identity not just count");
             check(!matches(nativeSave,UUID.randomUUID(),dep),"different owner");
             var other=dep.copy();other.putString("Cents","124");
@@ -51,8 +51,8 @@ public final class ShopSaleRemovalProofTest {
             var bulk=sale(67,-1);int[] counts=new int[SLOTS];counts[35]=64;counts[3]=3;
             bulk.putIntArray(INVENTORY_COUNTS,counts);
             var bulkSave=save(bulk,null);addSlot(bulkSave,4);addSlot(bulkSave,150); // unrelated item, offhand
-            NbtIo.writeCompressed(bulkSave,file.toFile());
-            check(matches(NbtIo.readCompressed(file.toFile()),OWNER,bulk),"bulk after removal, unrelated slots untouched");
+            NbtIo.writeCompressed(bulkSave,file);
+            check(matches(NbtIo.readCompressed(file,net.minecraft.nbt.NbtAccounter.create(1024*1024)),OWNER,bulk),"bulk after removal, unrelated slots untouched");
             addSlot(bulkSave,35);
             check(!matches(bulkSave,OWNER,bulk),"one selected slot still occupied");
             var lost=save(bulk,null);lost.remove("Inventory");check(!matches(lost,OWNER,bulk),"missing inventory not empty");

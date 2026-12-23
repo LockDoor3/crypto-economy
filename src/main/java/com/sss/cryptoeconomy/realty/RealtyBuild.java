@@ -49,17 +49,17 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.AABB;
-import net.minecraftforge.common.util.BlockSnapshot;
-import net.minecraftforge.event.ForgeEventFactory;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.server.ServerStoppingEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.common.util.BlockSnapshot;
+import net.neoforged.neoforge.event.EventHooks;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 import org.slf4j.Logger;
 
 /** Integrated-world queue. No packets, custom prices or dimensions are accepted from the client. */
-@Mod.EventBusSubscriber(modid = CryptoEconomy.ID)
+@EventBusSubscriber(modid = CryptoEconomy.ID)
 public final class RealtyBuild {
     /** Technical ceiling for accepted job recovery/history, not the current world's admission policy. */
     public static final int MAX_BLOCKS = RealtyAccessSettings.MAX_CHANGES;
@@ -1479,9 +1479,9 @@ public final class RealtyBuild {
     }
 
     @SubscribeEvent
-    public static void tick(TickEvent.ServerTickEvent event) {
+    public static void tick(ServerTickEvent.Post event) {
         MinecraftServer server = event.getServer();
-        if (event.phase != TickEvent.Phase.END) return;
+
         Store store = store(server);
         Job job = store.job;
         if (!store.healthy || job == null) return;
@@ -1635,9 +1635,9 @@ public final class RealtyBuild {
                         if(mate==null){pauseObstruction(job,player,current,tick);return;}
                         if(!job.mateDone(mate)){
                             var mateEntity=level.getBlockEntity(mate.pos());
-                            boolean partnerDenied=net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(
-                                    new net.minecraftforge.event.level.BlockEvent.BreakEvent(level,mate.pos(),mate.before(),player));
-                            if(!partnerDenied && !mate.after().isAir())partnerDenied=ForgeEventFactory.onBlockPlace(player,
+                            boolean partnerDenied=net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(
+                                    new net.neoforged.neoforge.event.level.BlockEvent.BreakEvent(level,mate.pos(),mate.before(),player)).isCanceled();
+                            if(!partnerDenied && !mate.after().isAir())partnerDenied=EventHooks.onBlockPlace(player,
                                     BlockSnapshot.create(level.dimension(),level,mate.pos()),Direction.UP);
                             if(partnerDenied || level.getBlockEntity(mate.pos())!=mateEntity || !bedMateValid(player,job,step)
                                     || changedDuringHook(level,step.pos(),current,existingDevice,approvedRemoval)){
@@ -1645,8 +1645,8 @@ public final class RealtyBuild {
                             }
                         }
                     }
-                    boolean breakDenied=net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(
-                            new net.minecraftforge.event.level.BlockEvent.BreakEvent(level,step.pos(),current,player));
+                    boolean breakDenied=net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(
+                            new net.neoforged.neoforge.event.level.BlockEvent.BreakEvent(level,step.pos(),current,player)).isCanceled();
                     // A protection hook may have changed the block or given the container new value.
                     if(changedDuringHook(level,step.pos(),current,existingDevice,approvedRemoval) || !bedMateValid(player,job,step)){
                         pauseObstruction(job,player,level.getBlockState(step.pos()),tick);return;
@@ -1654,7 +1654,7 @@ public final class RealtyBuild {
                     if(breakDenied){job.abort=true;break;}
                 }
                 var snapshot = BlockSnapshot.create(level.dimension(), level, step.pos());
-                boolean denied=!step.after().isAir() && ForgeEventFactory.onBlockPlace(player,snapshot,Direction.UP);
+                boolean denied=!step.after().isAir() && EventHooks.onBlockPlace(player,snapshot,Direction.UP);
                 // Protection hooks can synchronously populate, open or replace a formerly empty container.
                 if(changedDuringHook(level,step.pos(),current,existingDevice,approvedRemoval) || !bedMateValid(player,job,step)){
                     pauseObstruction(job,player,level.getBlockState(step.pos()),tick);return;
@@ -2071,7 +2071,7 @@ public final class RealtyBuild {
                         || (packed ? !steps.isEmpty() || !tag.contains("exact",Tag.TAG_BYTE)
                         : steps.isEmpty() || steps.size() > 300_000))
                     throw new IOException("Invalid realty placement checkpoint");
-                var dimension = ResourceKey.create(Registries.DIMENSION, new ResourceLocation(tag.getString("dimension")));
+                var dimension = ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(tag.getString("dimension")));
                 long laborRate = tag.contains("laborRate", Tag.TAG_LONG) ? tag.getLong("laborRate") : -1;
                 List<Step> plan = packed ? RealtyPackedPlan.read(planFile(),tag.getUUID("request"),range,full,laborRate)
                         : new ArrayList<Step>(steps.size());
@@ -2181,7 +2181,7 @@ public final class RealtyBuild {
                     var budget=tag.getCompound("skipStockBudget");
                     for(String id:budget.getAllKeys()){
                         if(!loaded.stockIds.contains(id)||!budget.contains(id,Tag.TAG_INT))throw new IOException("Invalid stock budget");
-                        Block block=BuiltInRegistries.BLOCK.get(new ResourceLocation(id));
+                        Block block=BuiltInRegistries.BLOCK.get(ResourceLocation.parse(id));
                         int amount=budget.getInt(id);
                         if(amount<=0||amount>loaded.materials.plannedUnits(BuiltInRegistries.BLOCK.getKey(block)))
                             throw new IOException("Invalid skip quantity");
@@ -2380,7 +2380,7 @@ public final class RealtyBuild {
             }
             Path tmp = Files.createTempFile(file.getParent(), "crypto_economy-realty-", ".tmp");
             try {
-                NbtIo.writeCompressed(tag, tmp.toFile());
+                NbtIo.writeCompressed(tag, tmp);
                 ensureCheckpointSize(tmp); // A file that cannot be read back is never published or billed.
                 try (var channel = java.nio.channels.FileChannel.open(tmp, java.nio.file.StandardOpenOption.WRITE)) {
                     channel.force(true);

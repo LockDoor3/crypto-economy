@@ -2,7 +2,7 @@ package com.sss.mining;
 
 import java.util.function.Supplier;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.items.IItemHandler;
+import net.neoforged.neoforge.items.IItemHandler;
 
 /** All faces expose the same six compute bays, never the upgrade or staging inventory. */
 final class ComputeItemPort implements IItemHandler {

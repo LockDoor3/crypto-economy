@@ -1,7 +1,7 @@
 package com.sss.mining;
 
 import com.sss.cryptoeconomy.UnifiedConfig;
-import net.minecraftforge.common.ForgeConfigSpec;
+import net.neoforged.neoforge.common.ModConfigSpec;
 import java.math.*;
 
 final class Rules {
@@ -9,11 +9,11 @@ final class Rules {
     static int asicHash(){return 96;}
     static final String[] GPUS=MiningIds.GPUS;
     static final String[] COINS={"BTC","ETH","BNB","SOL","XRP","DOGE","TRX","ADA","AVAX"};
-    private static final ForgeConfigSpec.Builder B=UnifiedConfig.serverBuilder();
-    static final ForgeConfigSpec.IntValue[] hash=new ForgeConfigSpec.IntValue[6],fe=hash.clone(),life=hash.clone();
-    static final ForgeConfigSpec.ConfigValue<?>[] rates=new ForgeConfigSpec.ConfigValue<?>[9];
-    static ForgeConfigSpec.IntValue val(String k,int d,int min,int max){return B.defineInRange(k,d,min,max);}
-    static final ForgeConfigSpec.IntValue buffer=val("buffer",25000,1,1000000000),
+    private static final ModConfigSpec.Builder B=UnifiedConfig.serverBuilder();
+    static final ModConfigSpec.IntValue[] hash=new ModConfigSpec.IntValue[6],fe=hash.clone(),life=hash.clone();
+    static final ModConfigSpec.ConfigValue<?>[] rates=new ModConfigSpec.ConfigValue<?>[9];
+    static ModConfigSpec.IntValue val(String k,int d,int min,int max){return B.defineInRange(k,d,min,max);}
+    static final ModConfigSpec.IntValue buffer=val("buffer",25000,1,1000000000),
         serverBufferBase=val("serverBufferBase",10000,1,1000000000),
         asicBuffer=val("asicBuffer",15000,1,1000000000),base=val("rigFE",20,0,100000),
         seconds=val("intervalSeconds",10,1,3600),spread=val("variationPercent",5,0,50),
@@ -21,7 +21,7 @@ final class Rules {
         maxSpeed=val("speedLimit",64,0,64),serverMaxSpeed=val("serverSpeedLimit",96,0,96),
         maxEnergy=val("energyLimit",16,0,16);
     // Marks server TOMLs that already received the mining upgrade and buffer rebalance.
-    static final ForgeConfigSpec.IntValue upgradeBalanceRevision=val("miningUpgradeBalanceRevision",1,1,1);
+    static final ModConfigSpec.IntValue upgradeBalanceRevision=val("miningUpgradeBalanceRevision",1,1,1);
     static {
         int[] h={32,48,72,108,162,243},w={100,150,225,330,550,750},hours={6,12,24,48,72,168};
         for(int i=0;i<6;i++){

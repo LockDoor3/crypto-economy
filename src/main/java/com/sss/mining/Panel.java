@@ -4,7 +4,7 @@ import net.minecraft.world.inventory.*;
 import net.minecraft.world.entity.player.*;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.items.SlotItemHandler;
+import net.neoforged.neoforge.items.SlotItemHandler;
 
 final class Panel extends AbstractContainerMenu {
     final Rig rig;
@@ -19,7 +19,7 @@ final class Panel extends AbstractContainerMenu {
     void uninstall(int index,boolean all){
         if(!upgrades||!rig.canChangeUpgrades()||index<UpgradeCard.FIRST||index>=UpgradeCard.END)return;
         ItemStack installed=rig.slot(index),out=staging.getItem(1);
-        if(installed.isEmpty()||!out.isEmpty()&&!ItemStack.isSameItemSameTags(out,installed))return;
+        if(installed.isEmpty()||!out.isEmpty()&&!ItemStack.isSameItemSameComponents(out,installed))return;
         int n=Math.min(all?installed.getCount():1,installed.getMaxStackSize()-out.getCount());
         if(n<=0)return;
         var stack=rig.io.slots.extractItem(index,n,false);

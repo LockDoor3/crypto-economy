@@ -25,16 +25,19 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.phys.BlockHitResult;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.network.NetworkHooks;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.Mod;
 
-@Mod.EventBusSubscriber(modid=CryptoEconomy.ID)
+@net.neoforged.fml.common.EventBusSubscriber(modid=CryptoEconomy.ID)
 public final class MarketInterfaceBlock extends HorizontalDirectionalBlock implements EntityBlock {
+    private final float hardness;
+    private static final com.mojang.serialization.MapCodec<MarketInterfaceBlock> CODEC=com.mojang.serialization.Codec.FLOAT.fieldOf("hardness").xmap(MarketInterfaceBlock::new,b->b.hardness);
+    @Override protected com.mojang.serialization.MapCodec<? extends HorizontalDirectionalBlock> codec(){return CODEC;}
     MarketInterfaceBlock(){this(3f);}
     MarketInterfaceBlock(float hardness){
         super(Properties.of().strength(hardness,6).sound(SoundType.METAL));
+        this.hardness=hardness;
         registerDefaultState(stateDefinition.any().setValue(FACING,Direction.NORTH));
     }
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> builder){builder.add(FACING);}
@@ -57,7 +60,19 @@ public final class MarketInterfaceBlock extends HorizontalDirectionalBlock imple
         if(placer instanceof ServerPlayer player&&level.getBlockEntity(pos) instanceof MarketInterfaceEntity market)
             market.setOwner(player);
     }
-    @Override public InteractionResult use(BlockState state,Level level,BlockPos pos,Player player,
+    @Override protected InteractionResult useWithoutItem(BlockState state,Level level,BlockPos pos,Player player,BlockHitResult hit){
+        return interact(state,level,pos,player,InteractionHand.MAIN_HAND,hit);
+    }
+    @Override protected net.minecraft.world.ItemInteractionResult useItemOn(ItemStack stack,BlockState state,Level level,BlockPos pos,Player player,InteractionHand hand,BlockHitResult hit){
+        return switch(interact(state,level,pos,player,hand,hit)){
+            case SUCCESS -> net.minecraft.world.ItemInteractionResult.SUCCESS;
+            case CONSUME -> net.minecraft.world.ItemInteractionResult.CONSUME;
+            case CONSUME_PARTIAL -> net.minecraft.world.ItemInteractionResult.CONSUME_PARTIAL;
+            case FAIL -> net.minecraft.world.ItemInteractionResult.FAIL;
+            default -> net.minecraft.world.ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
+        };
+    }
+    private InteractionResult interact(BlockState state,Level level,BlockPos pos,Player player,
                                            InteractionHand hand,BlockHitResult hit){
         if(player.isSpectator())return InteractionResult.PASS;
         if(player instanceof ServerPlayer user&&level.getBlockEntity(pos) instanceof MarketInterfaceEntity market){
@@ -66,7 +81,7 @@ public final class MarketInterfaceBlock extends HorizontalDirectionalBlock imple
                         market.ownerDisplay(user)),true);
                 return InteractionResult.CONSUME;
             }
-            NetworkHooks.openScreen(user,new SimpleMenuProvider((id,inv,p)->new MarketInterfaceMenu(id,inv,market),
+            user.openMenu(new SimpleMenuProvider((id,inv,p)->new MarketInterfaceMenu(id,inv,market),
                     getName()),pos);
         }
         return InteractionResult.sidedSuccess(level.isClientSide);

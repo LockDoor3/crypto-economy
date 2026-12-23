@@ -17,7 +17,6 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.network.NetworkHooks;
 
 /** Read-only, server-authenticated report for the current player at this laptop. */
 public final class MiningPayoutMenu extends AbstractContainerMenu {
@@ -54,7 +53,7 @@ public final class MiningPayoutMenu extends AbstractContainerMenu {
         BlockPos anchor = laptop == null ? null : laptop.immutable();
         UUID session = UUID.randomUUID();
         Snapshot snapshot = ownSnapshot(Mining.payoutView(player));
-        NetworkHooks.openScreen(player, new SimpleMenuProvider(
+        player.openMenu(new SimpleMenuProvider(
             (id, inventory, ignored) -> new MiningPayoutMenu(id, anchor, session, player, snapshot),
             Component.translatableWithFallback("crypto_economy.mining_payout.title", "Mining payouts")),
             buffer -> write(buffer, anchor, session, snapshot));

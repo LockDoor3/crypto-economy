@@ -18,17 +18,17 @@ import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.HitResult;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.Mod;
 
 /** Mine-owned card containing settings only, never inventory, energy, work, or an owner. */
-@Mod.EventBusSubscriber(modid=CryptoEconomy.ID)
+@net.neoforged.fml.common.EventBusSubscriber(modid=CryptoEconomy.ID)
 public final class RigConfigCard extends Item {
     RigConfigCard(){super(new Item.Properties());}
 
-    @Override public void appendHoverText(ItemStack card,Level level,List<Component> lines,TooltipFlag flags){
-        super.appendHoverText(card,level,lines,flags);
+    @Override public void appendHoverText(ItemStack card,TooltipContext context,List<Component> lines,TooltipFlag flags){
+        super.appendHoverText(card,context,lines,flags);
         var settings=read(card);
         Component market=MarketConfigurationCard.description(card);
         Component label=settings==null?market:Component.translatable(settings.kind().descriptionId());
@@ -43,24 +43,24 @@ public final class RigConfigCard extends Item {
         // Vanilla can call Item.use after a targeted block returns PASS.
         // Confirm a miss on both sides before changing the held card server-side.
         if(player.isSpectator()||!player.isShiftKeyDown()||!hasPayload(card)
-                ||player.pick(player.getBlockReach(),1.0F,false).getType()!=HitResult.Type.MISS)
+                ||player.pick(player.blockInteractionRange(),1.0F,false).getType()!=HitResult.Type.MISS)
             return InteractionResultHolder.pass(card);
         if(player instanceof ServerPlayer serverPlayer){
             var updated=card.copyWithCount(1);
-            updated.removeTagKey(RigConfigData.TAG);
-            updated.removeTagKey(MarketConfigurationCard.TAG);
+            MiningStackData.remove(updated,RigConfigData.TAG);
+            MiningStackData.remove(updated,MarketConfigurationCard.TAG);
             if(writeOne(serverPlayer,card,updated))message(serverPlayer,"configuration_card.reset");
         }
         return InteractionResultHolder.sidedSuccess(card,level.isClientSide);
     }
 
     private static boolean hasPayload(ItemStack card){
-        var tag=card.getTag();
+        var tag=MiningStackData.tag(card);
         return tag!=null&&(tag.contains(RigConfigData.TAG)||tag.contains(MarketConfigurationCard.TAG));
     }
     static boolean configured(ItemStack card){return read(card)!=null||MarketConfigurationCard.description(card)!=null;}
     private static RigConfigData.Settings read(ItemStack card){
-        return RigConfigData.read(card.getTagElement(RigConfigData.TAG),Rules.COINS.length);
+        return RigConfigData.read(MiningStackData.tag(card).getCompound(RigConfigData.TAG),Rules.COINS.length);
     }
 
     @SubscribeEvent public static void interact(PlayerInteractEvent.RightClickBlock event){
@@ -78,7 +78,7 @@ public final class RigConfigCard extends Item {
         if(market){
             var candidate=player.isShiftKeyDown()?card.copyWithCount(1):card;
             if(MarketConfigurationCard.interact(player,pos,candidate)){
-                candidate.removeTagKey(RigConfigData.TAG);
+                MiningStackData.remove(candidate,RigConfigData.TAG);
                 if(writeOne(player,card,candidate))message(player,"configuration_card.saved");
             }
             return;
@@ -95,18 +95,18 @@ public final class RigConfigCard extends Item {
                 return;
             }
             var updated=card.copyWithCount(1);
-            updated.removeTagKey(MarketConfigurationCard.TAG);
-            updated.addTagElement(RigConfigData.TAG,settings.encode());
+            MiningStackData.remove(updated,MarketConfigurationCard.TAG);
+            MiningStackData.update(updated,t->t.put(RigConfigData.TAG,settings.encode()));
             if(writeOne(player,card,updated))message(player,"configuration_card.saved",rig.getDisplayName());
         }else apply(card,rig,player);
     }
 
     // Programming and clearing change one physical card, not each item in its stack.
     private static boolean writeOne(ServerPlayer player,ItemStack held,ItemStack updated){
-        if(ItemStack.isSameItemSameTags(held,updated))return true;
+        if(ItemStack.isSameItemSameComponents(held,updated))return true;
         var inventory=player.getInventory();
         if(held.getCount()==1){
-            held.setTag(updated.getTag());
+            MiningStackData.copyCustom(updated,held);
         }else{
             int free=inventory.getFreeSlot();
             if(free<0){

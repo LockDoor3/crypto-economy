@@ -701,7 +701,7 @@ public final class RealtyOrdersScreen extends Screen {
         return super.mouseReleased(mx, my, button);
     }
 
-    @Override public boolean mouseScrolled(double mx, double my, double amount) {
+    @Override public boolean mouseScrolled(double mx, double my, double horizontal, double amount) {
         if (speedDialog || deleteDialog) return true;
         if (selected == null && maxOrderScroll() > 0 && amount != 0 && orderViewportContains(mx, my)) {
             changeOrderScroll(firstRow + (amount < 0 ? 1 : -1));
@@ -713,7 +713,7 @@ public final class RealtyOrdersScreen extends Screen {
             if (order != null) scrollDetail(order, amount > 0 ? -1 : 1);
             return true;
         }
-        return super.mouseScrolled(mx, my, amount);
+        return super.mouseScrolled(mx, my, horizontal, amount);
     }
 
     private void refresh() {
@@ -800,6 +800,9 @@ public final class RealtyOrdersScreen extends Screen {
             refresh();
         });
     }
+
+    // The custom backdrop is already drawn before foreground. Never blur the completed GUI.
+    @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial) {}
 
     @Override public void render(GuiGraphics g, int mx, int my, float partialTick) {
         pointerTooltip=List.of();

@@ -1,41 +1,37 @@
-buildscript {
-    repositories { maven { url = 'https://maven.minecraftforge.net' }; mavenCentral(); gradlePluginPortal() }
-    dependencies { classpath 'net.minecraftforge.gradle:ForgeGradle:6.0.54' }
-}
-apply plugin: 'net.minecraftforge.gradle'
-group='com.sss.fixture';version='1.0'
-java.toolchain.languageVersion=JavaLanguageVersion.of(17)
+plugins { id 'java-library'; id 'net.neoforged.moddev' version '2.0.149' }
+group='com.sss.fixture'; version='1.0'; java.toolchain.languageVersion=JavaLanguageVersion.of(21)
 def modRoot = new File(projectDir,'../../..').canonicalFile
-def fixtureWorld = new File(modRoot,'build/realty-mp-fixture-server')
+def overrideFixture = providers.gradleProperty('ecoConfigWorldOverride').isPresent()
+def fixtureWorld = new File(modRoot,overrideFixture?'build/realty-mp-fixture-server-world-override':'build/realty-mp-fixture-server')
 layout.buildDirectory.set(new File(modRoot,'build/realty-mp-fixture-output'))
 sourceSets.main.java.srcDir new File(modRoot,'src/main/java')
 sourceSets.main.resources.srcDir new File(modRoot,'src/main/resources')
 sourceSets.main.resources.srcDir new File(modRoot,'src/generated/resources')
 tasks.withType(JavaCompile).configureEach{options.encoding='UTF-8'}
-minecraft {
-    mappings channel:'official',version:'1.20.1'
+neoForge {
+    version = '21.1.148'
     runs { gameTestServer {
-        workingDirectory fixtureWorld
-        property 'jdk.net.hosts.file',project.file('localhost.hosts').absolutePath
-        property 'http.proxyHost','127.0.0.1'
-        property 'http.proxyPort','9'
-        property 'https.proxyHost','127.0.0.1'
-        property 'https.proxyPort','9'
-        property 'forge.enabledGameTestNamespaces','crypto_economy'
-        property 'forge.logging.console.level','warn'
-        args '--mixin.config','crypto_economy.mixins.json'
-        mods { crypto_economy {source sourceSets.main} }
+        type = 'gameTestServer'; gameDirectory = fixtureWorld
+        systemProperty 'jdk.net.hosts.file',project.file('localhost.hosts').absolutePath
+        systemProperty 'http.proxyHost','127.0.0.1'; systemProperty 'http.proxyPort','9'
+        systemProperty 'https.proxyHost','127.0.0.1'; systemProperty 'https.proxyPort','9'
+        systemProperty 'neoforge.enabledGameTestNamespaces','crypto_economy'
+        systemProperty 'eco.fixture.worldConfigOverride',overrideFixture.toString()
     }}
+    mods { crypto_economy {sourceSet(sourceSets.main)} }
 }
-dependencies {minecraft 'net.minecraftforge:forge:1.20.1-47.4.28'}
-
 tasks.register('prepareLocalRealtyServer') {
     doLast {
         fixtureWorld.mkdirs()
         new File(fixtureWorld,'server.properties').text='server-ip=127.0.0.1\nserver-port=0\nonline-mode=false\n'
-        def defaults=new File(fixtureWorld,'defaultconfigs')
-        defaults.mkdirs()
+        def defaults=new File(fixtureWorld,'defaultconfigs/crypto_economy'); defaults.mkdirs()
         new File(defaults,'crypto_economy-server.toml').text='[market_data]\nliveCrypto=false\n'
+        if (overrideFixture) {
+            // Deliberately seed an old flat per-world file; production migration must move it before NeoForge loads.
+            def oldOverride=new File(fixtureWorld,'world/serverconfig'); oldOverride.mkdirs()
+            def canonical=new File(oldOverride,'crypto_economy/crypto_economy-server.toml')
+            if(!canonical.exists())new File(oldOverride,'crypto_economy-server.toml').text='[market_data]\nliveCrypto=false\n[realty]\nmaxSchemeCells=4999999\n'
+        }
     }
 }
 tasks.matching {it.name=='runGameTestServer'}.configureEach { dependsOn 'prepareLocalRealtyServer' }

@@ -14,21 +14,21 @@ public final class ShopNativeCheckpointTest {
             UUID owner=UUID.randomUUID(),id=UUID.randomUUID();
             CompoundTag node=new CompoundTag(),data=new CompoundTag(),persist=new CompoundTag();
             node.putUUID("UUID",owner);persist.putUUID("crypto_economy_shop_checkpoint",id);
-            data.put(Player.PERSISTED_NBT_TAG,persist);node.put("ForgeData",data);
-            CompoundTag stack=new CompoundTag();stack.putString("id","minecraft:stone");stack.putByte("Slot",(byte)1);stack.putByte("Count",(byte)12);
+            data.put(Player.PERSISTED_NBT_TAG,persist);node.put("NeoForgeData",data);
+            CompoundTag stack=new CompoundTag();stack.putString("id","minecraft:stone");stack.putByte("Slot",(byte)1);stack.putInt("count",12);
             ListTag items=new ListTag();items.add(stack);node.put("Inventory",items);
             java.util.function.Predicate<CompoundTag> delivered=n->{var ls=n.getList("Inventory",Tag.TAG_COMPOUND);return ls.size()==1&&stack.equals(ls.getCompound(0));};
-            NbtIo.writeCompressed(node,player.toFile());
+            NbtIo.writeCompressed(node,player);
             ok(ShopRecovery.proof(ShopRecovery.readNative(player,1024*1024),owner,id,delivered));
             ok(!ShopRecovery.proof(ShopRecovery.readNative(player,1024*1024),UUID.randomUUID(),id,delivered));
             CompoundTag world=new CompoundTag(),meta=new CompoundTag(),old=node.copy();
-            old.getCompound("ForgeData").getCompound(Player.PERSISTED_NBT_TAG).remove("crypto_economy_shop_checkpoint");
-            meta.put("Player",old);world.put("Data",meta);NbtIo.writeCompressed(world,level.toFile());
+            old.getCompound("NeoForgeData").getCompound(Player.PERSISTED_NBT_TAG).remove("crypto_economy_shop_checkpoint");
+            meta.put("Player",old);world.put("Data",meta);NbtIo.writeCompressed(world,level);
             ok(!ShopRecovery.proof(ShopRecovery.readNative(level,1024*1024).getCompound("Data").getCompound("Player"),owner,id,delivered));
-            meta.put("Player",node);NbtIo.writeCompressed(world,level.toFile());
+            meta.put("Player",node);NbtIo.writeCompressed(world,level);
             ok(ShopRecovery.proof(ShopRecovery.readNative(level,1024*1024).getCompound("Data").getCompound("Player"),owner,id,delivered));
-            node.getList("Inventory",Tag.TAG_COMPOUND).getCompound(0).putByte("Count",(byte)11);
-            ok(!ShopRecovery.proof(node,owner,id,n->n.getList("Inventory",Tag.TAG_COMPOUND).getCompound(0).getByte("Count")==12));
+            node.getList("Inventory",Tag.TAG_COMPOUND).getCompound(0).putInt("count",11);
+            ok(!ShopRecovery.proof(node,owner,id,n->n.getList("Inventory",Tag.TAG_COMPOUND).getCompound(0).getInt("count")==12));
             try{ShopRecovery.readNative(player,2);throw new AssertionError();}catch(java.io.IOException expected){}
             for(var k:ShopRecoveryJournal.Kind.values())for(var phase:ShopRecoveryJournal.Phase.values())
                 for(var wallet:com.sss.cryptoexchange.economy.ShopWallet.ReceiptState.values())

@@ -15,6 +15,7 @@ import com.sss.cryptoexchange.economy.RealtyWallet.UpgradePayment;
 
 public final class RealtyRetuneTest {
     public static void main(String[] args) throws Exception {
+        PortRealtyBootstrap.prepare();
         SharedConstants.tryDetectVersion();
         field(Bootstrap.class,"isBootstrapped").setBoolean(null,true);
         BuiltInRegistries.bootStrap();

@@ -1,5 +1,5 @@
 modLoader="javafml"
-loaderVersion="[47,48)"
+loaderVersion="[4,)"
 license="All Rights Reserved with add-on and modpack permissions; see META-INF/LICENSE and third-party notices"
 
 [[mods]]
@@ -12,14 +12,17 @@ description="Standalone virtual economy for Minecraft."
 
 [[dependencies.crypto_economy]]
 modId="minecraft"
-mandatory=true
-versionRange="[1.20.1]"
+type="required"
+versionRange="[1.21.1]"
 ordering="NONE"
 side="BOTH"
 
 [[dependencies.crypto_economy]]
-modId="forge"
-mandatory=true
-versionRange="[47.4.28,48)"
+modId="neoforge"
+type="required"
+versionRange="[21.1.148,21.2)"
 ordering="NONE"
 side="BOTH"
+
+[[mixins]]
+config="crypto_economy.mixins.json"

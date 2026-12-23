@@ -140,9 +140,9 @@ final class Claims extends SavedData {
         }
     }
     static Claims get(MinecraftServer s){
-        return s.overworld().getDataStorage().computeIfAbsent(Claims::new,()->new Claims(new CompoundTag()),com.sss.cryptoeconomy.WorldDataPaths.MINING_CLAIMS_ID);
+        return s.overworld().getDataStorage().computeIfAbsent(new SavedData.Factory<>(()->new Claims(new CompoundTag()),(tag,lookup)->new Claims(tag)),com.sss.cryptoeconomy.WorldDataPaths.MINING_CLAIMS_ID);
     }
-    @Override public CompoundTag save(CompoundTag out){return out.merge(data);}
+    @Override public CompoundTag save(CompoundTag out,net.minecraft.core.HolderLookup.Provider lookup){return out.merge(data);}
     void remember(com.mojang.authlib.GameProfile p){
         data.putUUID("user_"+p.getName().toLowerCase(java.util.Locale.ROOT),p.getId());setDirty();
     }

@@ -15,8 +15,8 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.client.model.BakedModelWrapper;
-import net.minecraftforge.client.model.data.ModelData;
+import net.neoforged.neoforge.client.model.BakedModelWrapper;
+import net.neoforged.neoforge.client.model.data.ModelData;
 
 /** Bakes the loose GPU's rotors once, for hand, dropped item, inventory and frame rendering. */
 final class GpuItemRotorModel extends BakedModelWrapper<BakedModel> {
@@ -49,19 +49,19 @@ final class GpuItemRotorModel extends BakedModelWrapper<BakedModel> {
         this.rotors=List.copyOf(rotors);
     }
 
-    static void install(Map<ResourceLocation,BakedModel> models){
+    static void install(Map<ModelResourceLocation,BakedModel> models){
         for(String gpu:Rules.GPUS){
-            models.computeIfPresent(new ModelResourceLocation(Mining.id(gpu),"inventory"),(key,base)->new GpuItemRotorModel(base));
-            models.computeIfPresent(Mining.id("running/"+gpu),(key,base)->new GpuItemRotorModel(base));
+            models.computeIfPresent(ModelResourceLocation.inventory(Mining.id(gpu)),(key,base)->new GpuItemRotorModel(base));
+            models.computeIfPresent(ModelResourceLocation.standalone(Mining.id("running/"+gpu)),(key,base)->new GpuItemRotorModel(base));
         }
-        var mounted=models.get(Mining.id("item/gpu_module_170hx_mounted"));
+        var mounted=models.get(ModelResourceLocation.standalone(Mining.id("item/gpu_module_170hx_mounted")));
         if(mounted!=null){
-            var moduleKey=new ModelResourceLocation(Mining.id("gpu_module_170hx"),"inventory");
+            var moduleKey=ModelResourceLocation.inventory(Mining.id("gpu_module_170hx"));
             models.computeIfPresent(moduleKey,(key,base)->new GpuItemRotorModel(base,cassetteRotors(mounted.getParticleIcon())));
         }
         var asicSprite=RackBakedModel.fanTexture(6);
         if(asicSprite!=null){
-            var asicKey=new ModelResourceLocation(Mining.id("asic_rock"),"inventory");
+            var asicKey=ModelResourceLocation.inventory(Mining.id("asic_rock"));
             models.computeIfPresent(asicKey,(key,base)->new GpuItemRotorModel(base,asicRotors(asicSprite)));
         }
     }
@@ -108,8 +108,8 @@ final class GpuItemRotorModel extends BakedModelWrapper<BakedModel> {
             data[p+1]=Float.floatToRawIntBits((centerY+points[j+1])/16f);
             data[p+2]=Float.floatToRawIntBits(z/16f);
             data[p+3]=0xff000000|shade*0x010101;
-            data[p+4]=Float.floatToRawIntBits(sprite.getU(u));
-            data[p+5]=Float.floatToRawIntBits(sprite.getV(v));
+            data[p+4]=Float.floatToRawIntBits(sprite.getU(u/16f));
+            data[p+5]=Float.floatToRawIntBits(sprite.getV(v/16f));
             data[p+7]=0x00810000;
         }
         return new BakedQuad(data,-1,Direction.NORTH,sprite,true,false);
@@ -124,8 +124,8 @@ final class GpuItemRotorModel extends BakedModelWrapper<BakedModel> {
             data[p+1]=Float.floatToRawIntBits((CENTER_Y+points[j+1])/16f);
             data[p+2]=Float.floatToRawIntBits(z/16f);
             data[p+3]=0xff000000|shade*0x010101;
-            data[p+4]=Float.floatToRawIntBits(sprite.getU(u));
-            data[p+5]=Float.floatToRawIntBits(sprite.getV(v));
+            data[p+4]=Float.floatToRawIntBits(sprite.getU(u/16f));
+            data[p+5]=Float.floatToRawIntBits(sprite.getV(v/16f));
             data[p+7]=0x007f0000; // +Z
         }
         return new BakedQuad(data,-1,Direction.SOUTH,sprite,true,false);

@@ -181,7 +181,7 @@ final class PlinkoTest {
         try {
             var bytes = new ByteArrayOutputStream();
             NbtIo.writeCompressed(state, bytes);
-            return NbtIo.readCompressed(new ByteArrayInputStream(bytes.toByteArray()));
+            return NbtIo.readCompressed(new ByteArrayInputStream(bytes.toByteArray()), net.minecraft.nbt.NbtAccounter.create(16 * 1024 * 1024));
         } catch (IOException e) {
             throw new AssertionError("Cannot round-trip paid Plinko state", e);
         }

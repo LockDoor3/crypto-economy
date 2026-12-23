@@ -2,6 +2,7 @@ package com.sss.cryptoexchange.economy;
 
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 
@@ -64,7 +65,7 @@ final class EmcCheckpoint {
 
     private static CompoundTag read(Path file) throws IOException {
         try (var input = Files.newInputStream(file)) {
-            return NbtIo.readCompressed(input);
+            return NbtIo.readCompressed(input, NbtAccounter.unlimitedHeap());
         } catch (NoSuchFileException missing) {
             return null;
         }
@@ -75,7 +76,7 @@ final class EmcCheckpoint {
     }
 
     static UUID diskMarker(CompoundTag player) {
-        return marker(player.getCompound("ForgeData").getCompound(Player.PERSISTED_NBT_TAG));
+        return marker(player.getCompound("NeoForgeData").getCompound(Player.PERSISTED_NBT_TAG));
     }
 
     private static UUID marker(CompoundTag tag) {

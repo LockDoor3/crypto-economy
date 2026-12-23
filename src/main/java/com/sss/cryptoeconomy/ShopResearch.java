@@ -9,23 +9,23 @@ import net.minecraft.world.item.Item;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.saveddata.SavedData;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.Mod;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.core.registries.BuiltInRegistries;
 
 /** One-time item unlocks, saved in the same player record as the consumed inventory.
  *  Forge copies the PlayerPersisted tag when replacing a player on death or respawn. */
-@Mod.EventBusSubscriber(modid=CryptoEconomy.ID,bus=Mod.EventBusSubscriber.Bus.FORGE)
+@net.neoforged.fml.common.EventBusSubscriber(modid=CryptoEconomy.ID,bus=net.neoforged.fml.common.EventBusSubscriber.Bus.GAME)
 public final class ShopResearch {
     private static final String KEY=CryptoEconomy.ID+"_studied_items";
 
     private static String key(ItemStack item){
-        var id=ForgeRegistries.ITEMS.getKey(item.getItem());
+        var id=BuiltInRegistries.ITEM.getKey(item.getItem());
         if(item.isEmpty()||id==null)throw new IllegalArgumentException("Invalid research item");
         return id.toString();
     }
@@ -37,7 +37,7 @@ public final class ShopResearch {
     /** Read-only query used by construction before placing a purchased ingredient. */
     public static boolean knowsMaterial(ServerPlayer player,Item item){
         if(item==null)return false;
-        var id=ForgeRegistries.ITEMS.getKey(item);
+        var id=BuiltInRegistries.ITEM.getKey(item);
         return id!=null&&knownId(player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG).getCompound(KEY),id.toString());
     }
 
@@ -53,7 +53,7 @@ public final class ShopResearch {
     /** Apply exactly the shop's persisted unlock and legacy aliases to distinct blueprint ingredients. */
     public static MissingMaterials missingMaterials(ServerPlayer player, Set<Item> items) {
         var ids = items.stream().map(item -> {
-            var id=ForgeRegistries.ITEMS.getKey(item);
+            var id=BuiltInRegistries.ITEM.getKey(item);
             if(id==null)throw new IllegalArgumentException("Unregistered research item");
             return id;
         }).toList();
@@ -161,14 +161,14 @@ public final class ShopResearch {
         private MarketUnlocks(CompoundTag data){players=data.getCompound("Players");}
         static MarketUnlocks get(ServerLevel level){
             return level.getServer().overworld().getDataStorage().computeIfAbsent(
-                    MarketUnlocks::new,MarketUnlocks::new,"crypto_economy_market_unlocks");
+                    new SavedData.Factory<>(MarketUnlocks::new,(tag,lookup)->new MarketUnlocks(tag),null),"crypto_economy_market_unlocks");
         }
-        @Override public CompoundTag save(CompoundTag tag){tag.put("Players",players.copy());return tag;}
+        @Override public CompoundTag save(CompoundTag tag,net.minecraft.core.HolderLookup.Provider lookup){tag.put("Players",players.copy());return tag;}
     }
 
     static int count(Inventory inventory,ItemStack item){
         int total=0;
-        for(ItemStack slot:inventory.items)if(!slot.isEmpty()&&ItemStack.isSameItemSameTags(slot,item))total+=slot.getCount();
+        for(ItemStack slot:inventory.items)if(!slot.isEmpty()&&ItemStack.isSameItemSameComponents(slot,item))total+=slot.getCount();
         return total;
     }
 
@@ -177,7 +177,7 @@ public final class ShopResearch {
         if(amount==0)return true;
         for(int i=0;i<inventory.items.size()&&amount>0;i++){
             ItemStack slot=inventory.getItem(i);
-            if(slot.isEmpty()||!ItemStack.isSameItemSameTags(slot,item))continue;
+            if(slot.isEmpty()||!ItemStack.isSameItemSameComponents(slot,item))continue;
             int used=Math.min(amount,slot.getCount());
             inventory.setItem(i,slot.copyWithCount(slot.getCount()-used));
             amount-=used;
@@ -189,7 +189,7 @@ public final class ShopResearch {
     static int find(Inventory inventory,ItemStack item){
         for(int i=0;i<inventory.items.size();i++){
             ItemStack slot=inventory.getItem(i);
-            if(!slot.isEmpty()&&ItemStack.isSameItemSameTags(slot,item))return i;
+            if(!slot.isEmpty()&&ItemStack.isSameItemSameComponents(slot,item))return i;
         }
         return -1;
     }

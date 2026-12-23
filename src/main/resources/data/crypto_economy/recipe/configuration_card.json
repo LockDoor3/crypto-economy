@@ -21,7 +21,7 @@
     }
   },
   "result": {
-    "item": "crypto_economy:configuration_card",
-    "count": 1
+    "count": 1,
+    "id": "crypto_economy:configuration_card"
   }
 }

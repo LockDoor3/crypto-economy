@@ -11,8 +11,8 @@ import net.minecraft.world.level.block.entity.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
-import net.minecraftforge.common.capabilities.*;
-import net.minecraftforge.common.util.LazyOptional;
+import net.neoforged.neoforge.energy.IEnergyStorage;
+import net.neoforged.neoforge.items.IItemHandler;
 
 final class Rig extends BlockEntity implements MenuProvider {
     Ports io=new Ports(this);
@@ -41,20 +41,17 @@ final class Rig extends BlockEntity implements MenuProvider {
         }
     }
     // The energy port remains directional; the six compute bays are the same from every side.
-    LazyOptional<net.minecraftforge.items.IItemHandler> computePort(Direction side){return asic()?LazyOptional.empty():io.compute;}
-    public <T> LazyOptional<T> getCapability(Capability<T> cap,Direction side){
-        if(cap==ForgeCapabilities.ENERGY)return side==getBlockState().getValue(Rack.FACE).getOpposite()?io.power.cast():LazyOptional.empty();
-        if(cap==ForgeCapabilities.ITEM_HANDLER)return computePort(side).cast();
-        return super.getCapability(cap,side);
-    }
-    public void invalidateCaps(){super.invalidateCaps();io.invalidate();}
-    public void reviveCaps(){super.reviveCaps();resetPorts();}
+    IItemHandler computePort(Direction side){return asic()?null:io.compute;}
+    IEnergyStorage energyPort(Direction side){return side==getBlockState().getValue(Rack.FACE).getOpposite()?io.power:null;}
+    @Override public void setRemoved(){super.setRemoved();io.invalidate();}
+    @Override public void clearRemoved(){super.clearRemoved();resetPorts();}
     void resetPorts(){
         Ports old=io;
         old.invalidate();
         io=new Ports(this);
         io.energy=old.energy;
-        io.slots.deserializeNBT(old.slots.serializeNBT());
+        for(int i=0;i<old.slots.getSlots();i++)io.slots.setStackInSlot(i,old.slots.getStackInSlot(i));
+        if(level!=null&&!level.isClientSide)level.invalidateCapabilities(worldPosition);
         dirty=true;
     }
     @Override public void setBlockState(BlockState state){
@@ -73,10 +70,6 @@ final class Rig extends BlockEntity implements MenuProvider {
     }
     boolean serverRack(){return getBlockState().is(Mining.SERVER_RACK.get());}
     boolean accepts(ItemStack stack){return !asic()&&stack.getItem() instanceof Gpu gpu&&gpu.module==serverRack();}
-    @Override public net.minecraft.world.phys.AABB getRenderBoundingBox(){
-        if(serverRack())return new net.minecraft.world.phys.AABB(getBlockPos()).expandTowards(0,1,0);
-        return super.getRenderBoundingBox();
-    }
     ItemStack slot(int i){return io.slots.getStackInSlot(i);}
     int upgradeLimit(int slot){return Rules.limit(slot,serverRack());}
     int upgrades(int i){
@@ -123,7 +116,7 @@ final class Rig extends BlockEntity implements MenuProvider {
         int target=upgradeType(in);
         if(target!=installTarget){installTicks=0;installTarget=target;}
         if(target<6||slot(target).getCount()>=upgradeLimit(target)
-                ||!slot(target).isEmpty()&&!ItemStack.isSameItemSameTags(slot(target),in)){
+                ||!slot(target).isEmpty()&&!ItemStack.isSameItemSameComponents(slot(target),in)){
             installTicks=0;return;
         }
         if(++installTicks>=20){
@@ -189,7 +182,7 @@ final class Rig extends BlockEntity implements MenuProvider {
                 if(worn>=limit)continue;
                 long delta=Math.min(speed,limit-worn);
                 actual+=g.hashRate()*delta;
-                s.getOrCreateTag().putLong("Work",worn+delta);
+                MiningStackData.update(s,tag->tag.putLong("Work",worn+delta));
                 if(worn+delta>=limit)changed();
             }
         }
@@ -230,16 +223,16 @@ final class Rig extends BlockEntity implements MenuProvider {
     }
     private ListTag dormantUpgrades=new ListTag();
 
-    protected void saveAdditional(CompoundTag t){
-        super.saveAdditional(t);
-        t.put("UpgradeInput",staging.getItem(0).save(new CompoundTag()));
-        t.put("UpgradeOutput",staging.getItem(1).save(new CompoundTag()));
+    protected void saveAdditional(CompoundTag t,HolderLookup.Provider lookup){
+        super.saveAdditional(t,lookup);
+        t.put("UpgradeInput",staging.getItem(0).saveOptional(lookup));
+        t.put("UpgradeOutput",staging.getItem(1).saveOptional(lookup));
         t.putInt("Install",installTicks);
         t.putBoolean("Public",publicAccess);t.putUUID("Serial",serial);t.putLong("Seq",sequence);
         if(owner!=null)t.putUUID("Owner",owner);
         if(recipient!=null)t.putUUID("To",recipient);
         t.putString("OwnerName",ownerName);t.putString("Name",name);
-        CompoundTag contents=io.slots.serializeNBT();
+        CompoundTag contents=io.slots.serializeNBT(lookup);
         // Keep unavailable item data separate from active slots; rack drops copy the whole envelope.
         if(!dormantUpgrades.isEmpty())contents.put(UpgradeInventory.DORMANT,dormantUpgrades.copy());
         t.put("Items",contents);t.putInt("Energy",io.energy);
@@ -249,13 +242,13 @@ final class Rig extends BlockEntity implements MenuProvider {
         fractions.forEach((k,v)->f.putString(k,v.toPlainString()));t.put("Remainders",f);t.put("Paused",paused.copy());
     }
     static BigDecimal decimal(String s){return s.matches("[0-9]{1,40}([.][0-9]{1,24})?")?new BigDecimal(s):BigDecimal.ZERO;}
-    public void load(CompoundTag t){
-        super.load(t);
+    protected void loadAdditional(CompoundTag t,HolderLookup.Provider lookup){
+        super.loadAdditional(t,lookup);
         identityVerified=false;
-        var load=UpgradeInventory.load(t,stack->!ItemStack.of(stack).isEmpty());
+        var load=UpgradeInventory.load(t,stack->!MiningStackData.parse(lookup,stack).isEmpty());
         dormantUpgrades=load.dormant();
-        staging.setItem(0,ItemStack.of(load.input()));
-        staging.setItem(1,ItemStack.of(load.output()));
+        staging.setItem(0,MiningStackData.parse(lookup,load.input()));
+        staging.setItem(1,MiningStackData.parse(lookup,load.output()));
         installTarget=upgradeType(staging.getItem(0));
         installTicks=Math.min(19,Math.max(0,t.getInt("Install")));
         publicAccess=t.getBoolean("Public");
@@ -265,7 +258,7 @@ final class Rig extends BlockEntity implements MenuProvider {
         recipient=t.hasUUID("To")?t.getUUID("To"):null;
         ownerName=t.getString("OwnerName");name=t.getString("Name");
         if(load.installed().getInt("Size")==9){
-            io.slots.deserializeNBT(load.installed());
+            io.slots.deserializeNBT(lookup,MiningStackData.inventory(load.installed()));
             if(asic())for(int i=0;i<6;i++)io.slots.setStackInSlot(i,ItemStack.EMPTY);
         }
         io.energy=Math.max(0,Math.min(capacity(),t.getInt("Energy")));
@@ -276,7 +269,7 @@ final class Rig extends BlockEntity implements MenuProvider {
         for(String k:f.getAllKeys())fractions.put(k,decimal(f.getString(k)));
         dirty=true;
     }
-    public CompoundTag getUpdateTag(){
+    public CompoundTag getUpdateTag(HolderLookup.Provider lookup){
         var t=new CompoundTag();t.putInt("Volume",volume);
         t.putInt("FanSpeedPct",speedPercent());
         for(int i=0;i<6;i++)if(slot(i).getItem() instanceof Gpu g){t.putInt("G"+i,g.module?7:g.index+1);t.putBoolean("Run"+i,status==5&&g.good(slot(i)));}
@@ -287,13 +280,13 @@ final class Rig extends BlockEntity implements MenuProvider {
     final float[] fanAngles=new float[6];
     double fanClock=-1;
     float fanSpeedMultiplier=1;
-    private volatile net.minecraftforge.client.model.data.ModelData rackModelData = net.minecraftforge.client.model.data.ModelData.EMPTY;
+    private volatile net.neoforged.neoforge.client.model.data.ModelData rackModelData = net.neoforged.neoforge.client.model.data.ModelData.EMPTY;
 
-    @Override public net.minecraftforge.client.model.data.ModelData getModelData(){
+    @Override public net.neoforged.neoforge.client.model.data.ModelData getModelData(){
         return rackModelData;
     }
 
-    public void handleUpdateTag(CompoundTag t){
+    public void handleUpdateTag(CompoundTag t,HolderLookup.Provider lookup){
         volume=t.getInt("Volume");
         fanSpeedMultiplier=t.contains("FanSpeedPct")?Math.max(100,t.getInt("FanSpeedPct"))/100f:1;
         int packed=0;
@@ -308,7 +301,7 @@ final class Rig extends BlockEntity implements MenuProvider {
         }
         if(packed!=renderedCards || (serverRack() && previousFans!=runningFans)){
             renderedCards=packed;
-            rackModelData=net.minecraftforge.client.model.data.ModelData.builder()
+            rackModelData=net.neoforged.neoforge.client.model.data.ModelData.builder()
                 .with(RackModelData.CARDS,packed).with(RackModelData.RUNNING,runningFans).build();
             if(level!=null&&level.isClientSide){
                 requestModelDataUpdate();
@@ -325,12 +318,13 @@ final class Rig extends BlockEntity implements MenuProvider {
         if(level!=null)return;
         for(int i=0;i<6;i++){
             int n=t.getInt("G"+i);
-            display[i]=n==7?new ItemStack(Mining.MODULE.get()):n>0&&n<=6?new ItemStack(net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(Mining.id(Rules.GPUS[n-1]))):ItemStack.EMPTY;
+            display[i]=n==7?new ItemStack(Mining.MODULE.get()):n>0&&n<=6?new ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(Mining.id(Rules.GPUS[n-1]))):ItemStack.EMPTY;
             if(!display[i].isEmpty()&&n!=7){
-                display[i].getOrCreateTag().putBoolean("Mounted",true);
-                display[i].getOrCreateTag().putBoolean("Spinning",t.getBoolean("Run"+i));
+                MiningStackData.update(display[i],tag->tag.putBoolean("Mounted",true));
+                boolean spinning=t.getBoolean("Run"+i);
+                MiningStackData.update(display[i],tag->tag.putBoolean("Spinning",spinning));
             }
         }
     }
-    public void onDataPacket(net.minecraft.network.Connection c,ClientboundBlockEntityDataPacket p){if(p.getTag()!=null)handleUpdateTag(p.getTag());}
+    public void onDataPacket(net.minecraft.network.Connection c,ClientboundBlockEntityDataPacket p,HolderLookup.Provider lookup){if(p.getTag()!=null)handleUpdateTag(p.getTag(),lookup);}
 }

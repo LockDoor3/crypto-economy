@@ -16,8 +16,8 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.client.model.BakedModelWrapper;
-import net.minecraftforge.client.model.data.ModelData;
+import net.neoforged.neoforge.client.model.BakedModelWrapper;
+import net.neoforged.neoforge.client.model.data.ModelData;
 
 /** Reuses the stopped block's parts, positioned inside the block item's existing casing. */
 final class RackItemContentsModel extends BakedModelWrapper<BakedModel> {
@@ -31,7 +31,7 @@ final class RackItemContentsModel extends BakedModelWrapper<BakedModel> {
         this.parts=parts;
     }
 
-    static void install(Map<ResourceLocation,BakedModel> models){
+    static void install(Map<ModelResourceLocation,BakedModel> models){
         var random=RandomSource.create(0);
         var gpuModels=new ArrayList<List<BakedQuad>>();
         for(String gpu:Rules.GPUS){
@@ -53,7 +53,7 @@ final class RackItemContentsModel extends BakedModelWrapper<BakedModel> {
         }
         List<List<BakedQuad>> basic=List.copyOf(gpuParts);
         models.computeIfPresent(key(BASIC),(id,base)->new RackItemContentsModel(base,false,basic));
-        var cassette=models.get(Mining.id("block/server_cassette_off"));
+        var cassette=models.get(ModelResourceLocation.standalone(Mining.id("block/server_cassette_off")));
         if(cassette==null)return;
         var source=cassette.getQuads(null,null,random);
         if(source.isEmpty())return;
@@ -66,7 +66,7 @@ final class RackItemContentsModel extends BakedModelWrapper<BakedModel> {
         models.computeIfPresent(key(SERVER),(id,base)->new RackItemContentsModel(base,true,server));
     }
 
-    private static ModelResourceLocation key(String path){return new ModelResourceLocation(Mining.id(path),"inventory");}
+    private static ModelResourceLocation key(String path){return ModelResourceLocation.inventory(Mining.id(path));}
 
     private static BakedQuad serverItemFace(BakedQuad face,boolean upper){
         int[] points=face.getVertices().clone();
@@ -85,7 +85,7 @@ final class RackItemContentsModel extends BakedModelWrapper<BakedModel> {
     }
 
     @Override public List<BakedModel> getRenderPasses(ItemStack stack,boolean fabulous){
-        var tag=BlockItem.getBlockEntityData(stack);
+        var tag=MiningStackData.blockEntity(stack);
         if(tag==null)return originalModel.getRenderPasses(stack,fabulous);
         var rows=tag.getCompound("Items").getList("Items",Tag.TAG_COMPOUND);
         var contents=new ArrayList<BakedQuad>();
@@ -93,7 +93,7 @@ final class RackItemContentsModel extends BakedModelWrapper<BakedModel> {
         for(int i=0;i<rows.size();i++){
             var row=rows.getCompound(i);
             int slot=row.getInt("Slot");
-            if(slot<0||slot>=6||(used&(1<<slot))!=0||row.getByte("Count")<=0)continue;
+            if(slot<0||slot>=6||(used&(1<<slot))!=0||(row.contains("count")?row.getInt("count"):row.getInt("Count"))<=0)continue;
             String id=MiningIds.canonicalSavedItemId(row.getString("id"));
             if(server){
                 if(!id.equals(Mining.ID+":"+CASSETTE))continue;

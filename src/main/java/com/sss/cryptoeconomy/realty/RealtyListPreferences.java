@@ -1,7 +1,7 @@
 package com.sss.cryptoeconomy.realty;
 
 import com.sss.cryptoeconomy.UnifiedConfig;
-import net.minecraftforge.common.ForgeConfigSpec;
+import net.neoforged.neoforge.common.ModConfigSpec;
 
 /** Local display settings only: never persist an order, schematic, hidden blocks or an action. */
 public final class RealtyListPreferences {
@@ -9,12 +9,12 @@ public final class RealtyListPreferences {
     enum Study { ALL, LEARNED, UNLEARNED }
     record View(Sort sort, boolean ascending, Study study) {}
     private static RealtyListPreferences local;
-    private final ForgeConfigSpec.EnumValue<Sort> planSort, orderSort;
-    private final ForgeConfigSpec.BooleanValue planAscending, orderAscending;
-    private final ForgeConfigSpec.EnumValue<Study> study;
+    private final ModConfigSpec.EnumValue<Sort> planSort, orderSort;
+    private final ModConfigSpec.BooleanValue planAscending, orderAscending;
+    private final ModConfigSpec.EnumValue<Study> study;
     private final Runnable save;
 
-    RealtyListPreferences(ForgeConfigSpec.Builder builder, Runnable save) {
+    RealtyListPreferences(ModConfigSpec.Builder builder, Runnable save) {
         this.save = save;
         builder.push("realtyMaterialView");
         planSort = builder.defineEnum("planSort", Sort.NAME);
@@ -25,7 +25,7 @@ public final class RealtyListPreferences {
         builder.pop();
     }
 
-    public static void register(ForgeConfigSpec.Builder builder) {
+    public static void register(ModConfigSpec.Builder builder) {
         local = new RealtyListPreferences(builder, () -> UnifiedConfig.clientSpec().save());
     }
 

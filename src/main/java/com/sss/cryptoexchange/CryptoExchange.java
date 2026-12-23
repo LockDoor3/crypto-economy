@@ -4,7 +4,7 @@ import com.sss.cryptoexchange.client.ExchangePreferences;
 import com.sss.cryptoexchange.network.ExchangeWire;
 
 import java.nio.file.Path;
-import net.minecraftforge.eventbus.api.IEventBus;
+import net.neoforged.bus.api.IEventBus;
 
 
 public final class CryptoExchange {
@@ -15,7 +15,7 @@ public final class CryptoExchange {
 
     public static void register(IEventBus bus) {
         com.sss.cryptoexchange.economy.ExchangeMenu.MENUS.register(bus);
-        ExchangeWire.register();
+        bus.addListener(ExchangeWire::register);
     }
 
     public static void contributeConfigs() {

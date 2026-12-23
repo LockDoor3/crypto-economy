@@ -21,16 +21,16 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.event.server.ServerStoppedEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 import org.slf4j.Logger;
 
 import static com.sss.gambling.GamblingNetwork.*;
 
-@Mod.EventBusSubscriber(modid = CryptoEconomy.ID)
+@EventBusSubscriber(modid = CryptoEconomy.ID)
 public final class GamblingServer {
     private static final Logger LOG = LogUtils.getLogger();
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -759,8 +759,8 @@ public final class GamblingServer {
     }
 
     @SubscribeEvent
-    public static void tick(TickEvent.PlayerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer p)) return;
+    public static void tick(PlayerTickEvent.Post event) {
+        if (!(event.getEntity() instanceof ServerPlayer p)) return;
         Session s = SESSIONS.get(p.getUUID());
         if (s == null) return;
         if (p.tickCount % 10 == 0) updateAccess(p, s);

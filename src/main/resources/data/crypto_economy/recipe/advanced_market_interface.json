@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    "MIM",
+    "INI",
+    "MIM"
+  ],
+  "key": {
+    "M": {
+      "item": "crypto_economy:market_interface"
+    },
+    "I": {
+      "item": "minecraft:iron_ingot"
+    },
+    "N": {
+      "item": "minecraft:netherite_scrap"
+    }
+  },
+  "result": {
+    "count": 1,
+    "id": "crypto_economy:advanced_market_interface"
+  }
+}

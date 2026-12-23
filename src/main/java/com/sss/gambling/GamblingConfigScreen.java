@@ -24,17 +24,17 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.ConfigScreenHandler;
-import net.minecraftforge.common.ForgeConfigSpec;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.ModLoadingContext;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
-import net.minecraftforge.fml.loading.FMLConfig;
-import net.minecraftforge.fml.loading.FMLPaths;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
+import net.neoforged.neoforge.common.ModConfigSpec;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.ModList;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+import net.neoforged.fml.loading.FMLConfig;
+import net.neoforged.fml.loading.FMLPaths;
 
-@Mod.EventBusSubscriber(modid = CryptoEconomy.ID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
+@EventBusSubscriber(modid = CryptoEconomy.ID, bus = EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
 public final class GamblingConfigScreen extends Screen {
     private static final String[] GAMES = {"crash", "roulette", "upgrader", "mines", "cases", "slots", "lottery", "plinko"};
     private static final int ROW = 25, TOP = 45, SECTION_GAP = 12;
@@ -50,7 +50,7 @@ public final class GamblingConfigScreen extends Screen {
     private final IntegratedServer server;
     private final Path template;
     private final boolean remote;
-    private final List<ForgeConfigSpec.BooleanValue> options = serverToggles();
+    private final List<ModConfigSpec.BooleanValue> options = serverToggles();
     private final boolean[] toggles = new boolean[options.size()];
     private String min, max, miningRate="1";
     private boolean miningEnabled=true;
@@ -127,8 +127,8 @@ public final class GamblingConfigScreen extends Screen {
 
     @SubscribeEvent
     public static void register(FMLClientSetupEvent event) {
-        ModLoadingContext.get().registerExtensionPoint(ConfigScreenHandler.ConfigScreenFactory.class,
-                () -> new ConfigScreenHandler.ConfigScreenFactory((client, parent) -> new GamblingConfigPicker(parent)));
+        ModList.get().getModContainerById(CryptoEconomy.ID).orElseThrow().registerExtensionPoint(IConfigScreenFactory.class,
+                (IConfigScreenFactory) (container, parent) -> new GamblingConfigPicker(parent));
     }
 
     GamblingConfigScreen(Minecraft client, Screen parent) {
@@ -167,7 +167,7 @@ public final class GamblingConfigScreen extends Screen {
             min = defaultWagerText(false);
             max = defaultWagerText(true);
             readRealty(RealtyAccessSettings.defaults());
-            if (Files.isRegularFile(template)) {
+            if (Files.isRegularFile(template,java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
                 try (var config = CommentedFileConfig.builder(template).sync().build()) {
                     config.load();
                     for (int i = 0; i < options.size(); i++) {
@@ -189,8 +189,8 @@ public final class GamblingConfigScreen extends Screen {
         }
     }
 
-    private static List<ForgeConfigSpec.BooleanValue> serverToggles() {
-        var choices = new ArrayList<ForgeConfigSpec.BooleanValue>(REALTY_APP_INDEX + 1);
+    private static List<ModConfigSpec.BooleanValue> serverToggles() {
+        var choices = new ArrayList<ModConfigSpec.BooleanValue>(REALTY_APP_INDEX + 1);
         choices.add(GamblingConfig.LAPTOP_APP);
         choices.addAll(GamblingConfig.gameToggles());
         choices.add(GamblingConfig.PUBLIC_GUI);
@@ -212,7 +212,7 @@ public final class GamblingConfigScreen extends Screen {
 
     @Override public void tick() {
         super.tick();
-        for (var widget : children()) if (widget instanceof EditBox field) field.tick();
+        // Vanilla EditBox now derives cursor blinking from time during rendering.
         if (!resetWhenReady || loading) return;
         resetWhenReady = false;
         // The picker already confirmed intent; load successfully before changing anything.
@@ -444,6 +444,8 @@ public final class GamblingConfigScreen extends Screen {
             return;
         }
         try {
+            com.sss.cryptoeconomy.ConfigMigration.safeConfigDirectory(template.getParent().getParent());
+            if(Files.exists(template,java.nio.file.LinkOption.NOFOLLOW_LINKS) && !Files.isRegularFile(template,java.nio.file.LinkOption.NOFOLLOW_LINKS))throw new java.io.IOException("Unsafe Crypto Economy template");
             Files.createDirectories(template.getParent());
             try (var config = CommentedFileConfig.builder(template).sync().build()) {
                 config.load();
@@ -465,9 +467,9 @@ public final class GamblingConfigScreen extends Screen {
     }
 
     @Override
-    public boolean mouseScrolled(double x, double y, double amount) {
+    public boolean mouseScrolled(double x, double y, double horizontalAmount, double amount) {
         if (!serverSettingsVisible() || amount == 0 || y < TOP || y >= bottom() || maxScroll() == 0)
-            return super.mouseScrolled(x, y, amount);
+            return super.mouseScrolled(x, y, horizontalAmount, amount);
         int step = Math.max(1, Math.min(ROW, bottom() - TOP - 19));
         scroll = Mth.clamp(scroll - (int) Math.signum(amount) * step, 0, maxScroll());
         return true;
@@ -531,7 +533,7 @@ public final class GamblingConfigScreen extends Screen {
     @Override
     public void render(GuiGraphics g, int x, int y, float partial) {
         updateScrollPosition(System.nanoTime());
-        renderBackground(g);
+        renderBackground(g, x, y, partial);
         GamblingConfigPicker.centerHeading(g, font, title, 8, width - 16, 10, 0xffffff);
         Component scope = label(remote ? "remote" : loading ? "loading" : server != null ? "world" : "defaults");
         g.drawCenteredString(font, font.plainSubstrByWidth(scope.getString(), width - 16), width / 2, 24, 0xcacaca);
@@ -569,7 +571,8 @@ public final class GamblingConfigScreen extends Screen {
             g.fill(left + contentWidth - 4, TOP, left + contentWidth, bottom(), 0xff404040);
             g.fill(left + contentWidth - 4, TOP + offset, left + contentWidth, TOP + offset + thumb, 0xffaaaaaa);
         }
-        super.render(g, x, y, partial);
+        // Screen.render would render/blur the background a second time in 1.21.1.
+        for (var widget : renderables) widget.render(g, x, y, partial);
     }
 
     /** Keep labels on the same row and font, but wrap long translations before the field. */

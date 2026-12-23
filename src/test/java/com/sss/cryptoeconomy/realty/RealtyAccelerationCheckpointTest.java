@@ -23,6 +23,7 @@ public final class RealtyAccelerationCheckpointTest {
     private static final UUID OWNER = UUID.randomUUID();
 
     public static void main(String[] args) throws Exception {
+        PortRealtyBootstrap.prepare();
         SharedConstants.tryDetectVersion();
         field(Bootstrap.class,"isBootstrapped").setBoolean(null,true);
         BuiltInRegistries.bootStrap();

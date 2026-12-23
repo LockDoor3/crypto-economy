@@ -1,18 +1,19 @@
 package com.sss.cryptoeconomy;
 
 import com.mojang.logging.LogUtils;
-import net.minecraftforge.event.OnDatapackSyncEvent;
-import net.minecraftforge.event.server.ServerStartedEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.OnDatapackSyncEvent;
+import net.neoforged.neoforge.event.server.ServerStartedEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.Mod;
 
 /** Server-side price lifecycle. RecipeManager and bound tags are authoritative. */
-@Mod.EventBusSubscriber(modid=CryptoEconomy.ID,bus=Mod.EventBusSubscriber.Bus.FORGE)
+@net.neoforged.fml.common.EventBusSubscriber(modid=CryptoEconomy.ID,bus=net.neoforged.fml.common.EventBusSubscriber.Bus.GAME)
 public final class ShopPriceLifecycle {
     private ShopPriceLifecycle(){}
 
     @SubscribeEvent
     public static void onWorldStarted(ServerStartedEvent event){
+        ShopPriceOverrides.reload(event.getServer());
         var prices=RecipePrices.refresh(event.getServer());
         LogUtils.getLogger().info("Crypto Economy priced {} items from the loaded world recipes",prices.size());
     }
@@ -24,12 +25,10 @@ public final class ShopPriceLifecycle {
             RecipePrices.unitPrices(server);
             return;
         }
+        ShopPriceOverrides.reload(server);
         var prices=RecipePrices.refresh(server);
-        for(var player:event.getPlayers()){
-            // A shop session has immutable price/offer IDs; close it rather than trade on obsolete quotes.
-            if(player.containerMenu instanceof LaptopMenu menu&&menu.shop)player.closeContainer();
-            ShopWire.invalidatePriceSnapshot(player);
-        }
+        // Immutable offer sessions must close, and outside inventory tooltips must request a fresh snapshot.
+        ShopWire.invalidatePricesAfterManualChange(server);
         LogUtils.getLogger().info("Crypto Economy repriced {} items after datapack reload",prices.size());
     }
 }

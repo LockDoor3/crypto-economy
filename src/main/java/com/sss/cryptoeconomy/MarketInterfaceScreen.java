@@ -6,16 +6,15 @@ import java.math.BigInteger;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 
-@Mod.EventBusSubscriber(modid=CryptoEconomy.ID,bus=Mod.EventBusSubscriber.Bus.MOD,value=Dist.CLIENT)
+@EventBusSubscriber(modid=CryptoEconomy.ID,bus=EventBusSubscriber.Bus.MOD,value=Dist.CLIENT)
 public final class MarketInterfaceScreen extends AbstractContainerScreen<MarketInterfaceMenu> {
     private Button sale,buy,less,more;
     private MarketInterfaceLayout layout;
@@ -26,11 +25,11 @@ public final class MarketInterfaceScreen extends AbstractContainerScreen<MarketI
         super(menu,inventory,title);
         imageWidth=MarketInterfaceLayout.WIDTH;imageHeight=menu.advanced?232:209;
     }
-    @SubscribeEvent public static void register(FMLClientSetupEvent event){
-        event.enqueueWork(()->{
-            MenuScreens.register(CryptoEconomy.MARKET_MENU.get(),MarketInterfaceScreen::new);
-            MenuScreens.register(CryptoEconomy.ADVANCED_MARKET_MENU.get(),MarketInterfaceScreen::new);
-        });
+    @SubscribeEvent public static void register(RegisterMenuScreensEvent event){
+        {
+            event.register(CryptoEconomy.MARKET_MENU.get(),MarketInterfaceScreen::new);
+            event.register(CryptoEconomy.ADVANCED_MARKET_MENU.get(),MarketInterfaceScreen::new);
+        }
     }
     @Override protected void init(){
         super.init();
@@ -99,6 +98,9 @@ public final class MarketInterfaceScreen extends AbstractContainerScreen<MarketI
         if(font.width(text)>imageWidth-16)text=Component.literal(font.plainSubstrByWidth(text.getString(),imageWidth-22)+"…");
         EconomyStyle.label(g,font,text,leftPos+x-font.width(text)/2,topPos+y,color);
     }
+    // The inherited render() calls this hook before slots/widgets; skip its duplicate vanilla menu tint.
+    @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial) { renderBg(g,partial,mx,my); }
+
     @Override protected void renderBg(GuiGraphics g,float delta,int mouseX,int mouseY){
         var theme=EconomyStyle.theme();
         if(!MarketTradePlateLayout.compact(topPos)) drawTradePlate(g,frameTime);
@@ -145,6 +147,8 @@ public final class MarketInterfaceScreen extends AbstractContainerScreen<MarketI
         frameTime=Util.getMillis();
         saleAnimation.add(menu.takeTradeNotice(false),frameTime);
         purchaseAnimation.add(menu.takeTradeNotice(true),frameTime);
+        g.flush();
+        renderBlurredBackground(delta);
         EconomyStyle.worldBackdrop(g,width,height);
         super.render(g,mouseX,mouseY,delta);
         drawTradeNotice(g,frameTime);

@@ -5,12 +5,12 @@ import java.util.concurrent.atomic.AtomicLong;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.event.config.ModConfigEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.event.config.ModConfigEvent;
 
 /** Server-side access to exact, whole-cent material prices without opening a shop menu. */
-@Mod.EventBusSubscriber(modid = CryptoEconomy.ID, bus = Mod.EventBusSubscriber.Bus.MOD)
+@net.neoforged.fml.common.EventBusSubscriber(modid = CryptoEconomy.ID, bus = net.neoforged.fml.common.EventBusSubscriber.Bus.MOD)
 public final class ShopMaterialPrice {
     private static final AtomicLong REVISION = new AtomicLong();
     private static final java.util.Map<MinecraftServer,PriceTable> TABLES=new java.util.WeakHashMap<>();
@@ -44,7 +44,7 @@ public final class ShopMaterialPrice {
             for(var offer:LaptopCatalog.snapshot(server)){
                 Item item=offer.stack().getItem();
                 if(item!=CryptoEconomy.LAPTOP.get()&&item!=CryptoEconomy.MARKET_ITEM.get()
-                        &&ItemStack.isSameItemSameTags(new ItemStack(item),offer.stack()))offers.put(item,offer);
+                        &&ItemStack.isSameItemSameComponents(new ItemStack(item),offer.stack()))offers.put(item,offer);
             }
             table=new PriceTable(revision,java.util.Map.copyOf(offers));
             TABLES.put(server,table);

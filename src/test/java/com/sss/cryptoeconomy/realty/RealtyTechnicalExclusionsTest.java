@@ -16,6 +16,7 @@ import java.util.List;
 
 public final class RealtyTechnicalExclusionsTest {
     public static void main(String[] args) throws Exception {
+        PortRealtyBootstrap.prepare();
         SharedConstants.tryDetectVersion();
         var bootstrapped = Bootstrap.class.getDeclaredField("isBootstrapped");
         bootstrapped.setAccessible(true);
@@ -105,7 +106,7 @@ public final class RealtyTechnicalExclusionsTest {
     private static void verify(String extension, CompoundTag root, net.minecraft.world.level.block.Block kept) throws Exception {
         Path file = Files.createTempFile("eco-tech-filter-", extension);
         try {
-            NbtIo.writeCompressed(root, file.toFile());
+            NbtIo.writeCompressed(root, file);
             var plan = SchemeImports.read(file, RealtyLimits.HARD);
             check(plan.cells().size() == 1 && plan.cells().get(0).pos().equals(BlockPos.ZERO)
                     && plan.cells().get(0).state().is(kept), "keeps only available solid in " + extension);

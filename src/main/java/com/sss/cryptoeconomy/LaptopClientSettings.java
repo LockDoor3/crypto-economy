@@ -5,7 +5,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
-import net.minecraftforge.common.ForgeConfigSpec;
+import net.neoforged.neoforge.common.ModConfigSpec;
 import org.lwjgl.glfw.GLFW;
 
 /** The Forge mod configuration's entry point to the laptop's local preferences. */
@@ -23,7 +23,7 @@ public final class LaptopClientSettings {
     public static boolean pricesEnabled() { return CryptoEconomy.OUTSIDE_PRICES.get(); }
     public static Component styleValue() { return HudBalanceOverlay.styleName(); }
 
-    private static Component caption(String key, ForgeConfigSpec.BooleanValue value) {
+    private static Component caption(String key, ModConfigSpec.BooleanValue value) {
         return Component.translatable(LANG + key + (value.get() ? "_on" : "_off"));
     }
 
@@ -59,7 +59,7 @@ public final class LaptopClientSettings {
         }
     }
 
-    private static void toggle(ForgeConfigSpec.BooleanValue value) {
+    private static void toggle(ModConfigSpec.BooleanValue value) {
         value.set(!value.get());
         UnifiedConfig.clientSpec().save();
     }
@@ -94,16 +94,16 @@ public final class LaptopClientSettings {
             onClose();
         }
 
-        @Override public void tick() {
-            for (var widget : position.widgets()) if (widget instanceof EditBox box) box.tick();
-        }
 
         @Override public void render(GuiGraphics g, int x, int y, float partial) {
-            renderBackground(g);
+            // Draw the background before the editor, and suppress the later inherited background pass.
+            super.renderBackground(g,x,y,partial);
             position.show(true);
             position.render(g);
             super.render(g, x, y, partial);
         }
+
+        @Override public void renderBackground(GuiGraphics g, int x, int y, float partial) {}
 
         @Override public boolean mouseClicked(double x, double y, int button) {
             if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && position.startDrag(x, y)) {
