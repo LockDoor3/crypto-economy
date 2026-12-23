@@ -264,7 +264,6 @@ Start with [Using the laptop](src/main/resources/assets/crypto_economy/guides/cr
 - [Recipe pricing](docs/RECIPE-PRICING.md)
 - [Integration notes](docs/INTEGRATION.md)
 - [Upstream notes](docs/upstream)
-- [Release checklist](docs/RELEASE-CHECKLIST.md)
 
 ## License and credits
 
