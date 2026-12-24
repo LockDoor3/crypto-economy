@@ -7,7 +7,6 @@ import java.math.BigInteger;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.BitSet;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -17,7 +16,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -581,7 +579,7 @@ final class LaptopMenu extends AbstractContainerMenu {
         if(!canUse(player,pos))return;
         UUID token=UUID.randomUUID();
         var balance=shop?GameWallet.balance(player.server,player.getUUID()):BigInteger.ZERO;
-        player.openMenu(new SimpleMenuProvider(
+        player.openMenu(LaptopMenuProvider.forLaptop(player,true,
                 (id,inventory,ignored)->new LaptopMenu(id,pos,token,shop,startup,player,inventory,catalogue,catalogue.size(),balance),
                 Component.translatable(shop?"crypto_economy.shop.title":"crypto_economy.laptop.title")),
                 buffer->{

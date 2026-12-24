@@ -22,7 +22,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.Mod;
 
 /** One player-owned input slot; deposits and pending sale reservations share the inventory save. */
 @net.neoforged.fml.common.EventBusSubscriber(modid=CryptoEconomy.ID,bus=net.neoforged.fml.common.EventBusSubscriber.Bus.GAME)

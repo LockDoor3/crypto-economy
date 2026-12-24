@@ -38,8 +38,7 @@ public final class MiningWallet {
         if(ledger==null)return 7;
         var asset=MarketAsset.valueOf(symbol);
         var supply=world.markets.supply(asset);
-        var available=ledger.miningSupplyView(asset,supply==null?null:supply.circulating());
-        return available==null?7:available.compareTo(BigDecimal.valueOf(1,8))<0?6:0;
+        return ledger.miningSupplyStatus(asset,supply==null?null:supply.circulating());
     }
     public record Result(BigDecimal sent, Throwable error) {}
 

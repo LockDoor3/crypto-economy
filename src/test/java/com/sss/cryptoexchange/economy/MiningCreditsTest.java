@@ -34,6 +34,7 @@ public final class MiningCreditsTest {
         }
         sharedSupply();
         verifyTickSupplyView();
+        verifyTickSupplyStatus();
         failedRestoreReleasesJournal();
     }
 
@@ -128,6 +129,59 @@ public final class MiningCreditsTest {
             equal(BigDecimal.ZERO, ledger.miningSupplyView(coin, cap));
         }
         if (ledger.miningSupplyView(coin, cap) != null) throw new AssertionError("Closed wallet must stay unavailable");
+    }
+
+    private static void verifyTickSupplyStatus() throws Exception {
+        var path = Files.createTempDirectory("crypto-economy-mining-status").resolve("ledger.journal");
+        var owner = UUID.randomUUID();
+        var coin = MarketAsset.ETH;
+        var cap = BigDecimal.TEN;
+        var unit = BigDecimal.valueOf(1,8);
+        var ledger = new UsdtLedger(path);
+        try (ledger) {
+            supplyStatus(ledger,coin,null,7);
+            supplyStatus(ledger,coin,BigDecimal.ONE.negate(),6);
+            supplyStatus(ledger,coin,BigDecimal.ZERO,6);
+            supplyStatus(ledger,coin,new BigDecimal("0.000000009999"),6);
+            supplyStatus(ledger,coin,unit,0);
+            supplyStatus(ledger,coin,new BigDecimal("0.000000010000"),0);
+            // Status remains lock-free even if the storage thread owns the ledger monitor.
+            synchronized(ledger) {
+                var read=java.util.concurrent.CompletableFuture.supplyAsync(()->ledger.miningSupplyStatus(coin,cap));
+                if(read.get(5,java.util.concurrent.TimeUnit.SECONDS)!=0)throw new AssertionError("Wrong supply status");
+            }
+            ledger.reserveMining(owner,coin,BigDecimal.valueOf(4),cap);
+            supplyStatus(ledger,coin,new BigDecimal("4.000000009999"),6);
+            supplyStatus(ledger,coin,new BigDecimal("4.00000001"),0);
+            // Compare against the previous arithmetic across differing scales and signs.
+            java.util.Random random=new java.util.Random(5120);
+            for(int i=0;i<2000;i++){
+                var testCap=BigDecimal.valueOf(random.nextLong(800_000_000L)-200_000_000L, random.nextInt(13));
+                var old=ledger.miningSupplyView(coin,testCap);
+                supplyStatus(ledger,coin,testCap,old==null?7:old.compareTo(unit)<0?6:0);
+            }
+            ledger.miningCredit(owner,coin,BigDecimal.ZERO,BigDecimal.valueOf(4),cap);
+            supplyStatus(ledger,coin,new BigDecimal("4.000000009"),6);
+            supplyStatus(ledger,coin,new BigDecimal("4.000000010"),0);
+            ledger.setSpotLimit(UUID.randomUUID(),owner,coin,new BigDecimal("4.00000001"));
+            supplyStatus(ledger,coin,null,0);
+            supplyStatus(ledger,coin,BigDecimal.ZERO,0);
+            ledger.setSpotLimit(UUID.randomUUID(),owner,coin,BigDecimal.valueOf(4));
+            supplyStatus(ledger,coin,cap,6);
+            supplyStatus(ledger,coin,null,6);
+        }
+        supplyStatus(ledger,coin,cap,7);
+        try(var restored=new UsdtLedger(path)){
+            supplyStatus(restored,coin,null,6);
+            supplyStatus(restored,coin,cap,6);
+        }
+    }
+
+    private static void supplyStatus(UsdtLedger ledger,MarketAsset coin,BigDecimal cap,int expected){
+        var old=ledger.miningSupplyView(coin,cap);
+        int prior=old==null?7:old.compareTo(BigDecimal.valueOf(1,8))<0?6:0;
+        if(prior!=expected||ledger.miningSupplyStatus(coin,cap)!=expected)
+            throw new AssertionError("Mining supply status mismatch at cap "+cap+" expected "+expected);
     }
 
     private static void equal(BigDecimal expected,BigDecimal actual){

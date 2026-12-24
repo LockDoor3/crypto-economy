@@ -27,7 +27,6 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.phys.BlockHitResult;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.Mod;
 
 @net.neoforged.fml.common.EventBusSubscriber(modid=CryptoEconomy.ID)
 public final class MarketInterfaceBlock extends HorizontalDirectionalBlock implements EntityBlock {

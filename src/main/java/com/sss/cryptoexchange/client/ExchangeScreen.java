@@ -1,6 +1,5 @@
 package com.sss.cryptoexchange.client;
 
-import com.sss.cryptoeconomy.CryptoEconomy;
 import com.sss.cryptoeconomy.NumericInput;
 import com.sss.cryptoexchange.CryptoExchange;
 import com.sss.cryptoexchange.economy.ExchangeRates;
@@ -3647,6 +3646,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
             var date = Instant.ofEpochMilli(item.time());
             boolean transfer = item.operation().equals("TRANSFER") || item.operation().equals("SPOT_TRANSFER");
             boolean mining = miningCredit(item);
+            boolean cheats = HistoryAction.isCheats(item.operation());
             boolean buy = item.operation().equals("SPOT_BUY");
             boolean spot = buy || item.operation().equals("SPOT_SELL");
             boolean shopPurchase = item.operation().equals("SHOP_PURCHASE");
@@ -3656,10 +3656,11 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
             String type = realty ? label("filter_realty").getString() : mining ? Component.translatableWithFallback("gui.crypto_exchange.history_mining_type","Mining").getString() : shop ? label("filter_shop").getString() : transfer ? label("transfer").getString() : spot ? label("spot").getString()
                     : item.operation().equals("FUT_LIMIT") || item.operation().equals("SPOT_ORDER")
                             ? label("history_order_type").getString() : human(item.operation());
-            String action = mining ? miningPayoutLabel().getString() : transfer ? java.util.Objects.toString(item.counterparty(), "—")
+            String action = cheats ? Component.translatableWithFallback("gui.crypto_exchange.history_cheats", "Cheats").getString()
+                    : mining ? miningPayoutLabel().getString() : transfer ? java.util.Objects.toString(item.counterparty(), "—")
                     : (spot || shop) ? label((buy || shopPurchase) ? "history_purchase" : "history_sale").getString() : "—";
             if (realty) action = label(realtyPurchase ? "history_purchase" : "history_refund").getString();
-            int actionColor = mining ? GREEN : (spot || shop || realty) ? ((buy || shopPurchase || realtyPurchase) ? RED : GREEN) : TEXT;
+            int actionColor = cheats ? ORANGE : mining ? GREEN : (spot || shop || realty) ? ((buy || shopPurchase || realtyPurchase) ? RED : GREEN) : TEXT;
             historyText(graphics, tile, 0, simpleMode()&&historyCell(tile,0).width()<99?SIMPLE_HISTORY_TIME.format(date):TIME.format(date), MUTED);
             String ticker = mining ? null : item.tradeAsset() != null ? item.tradeAsset().name() : switch (item.operation()) {
                 case "TRANSFER", "SPOT_TRANSFER", "BUY_USDT", "SELL_USDT", "SPOT_ORDER" -> item.currency();
@@ -3681,7 +3682,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
             historyRightText(graphics, historyCell(tile, 4), y + 5, historyAmount(item, false), signColor(item.amount()));
             if (body.contains(mouseX, mouseY) && tile.contains(mouseX, mouseY)) {
                 var typeLine = historyDetail("history_type", type);
-                if (spot || shop || realty) {
+                if (cheats || spot || shop || realty) {
                     typeLine.append(" • ").append(Component.literal(action).withStyle(style -> style.withColor(actionColor & 0xffffff)));
                 }
                 var tip = historyDetail("history_date", HISTORY_TIME.format(date)).append("\n").append(typeLine);

@@ -49,7 +49,7 @@ final class Ports implements ComputeItemPort.Endpoint {
         public int receiveEnergy(int n,boolean simulate){
             if(!live()||n<=0)return 0;
             int accept=Math.max(0,Math.min(n,getMaxEnergyStored()-energy));
-            if(!simulate&&accept>0){energy+=accept;rig.setChanged();}
+            if(!simulate&&accept>0){energy+=accept;rig.markProgressDirty();}
             return accept;
         }
         public int extractEnergy(int n,boolean simulate){return 0;}

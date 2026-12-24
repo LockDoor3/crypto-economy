@@ -195,6 +195,10 @@ final class RealtyTooltip {
     }
     private static final FormattedCharSequence CATALOGUE_ELLIPSIS = FormattedCharSequence.forward("\u2026", Style.EMPTY);
 
+    static FormattedCharSequence placementContinuation(Font font,FormattedCharSequence text,int width) {
+        return addEllipsis(font,text,width,CATALOGUE_ELLIPSIS);
+    }
+
     private static FormattedCharSequence addEllipsis(Font font, FormattedCharSequence text, int width) {
         return addEllipsis(font, text, width, ELLIPSIS);
     }

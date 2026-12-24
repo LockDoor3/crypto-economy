@@ -62,7 +62,13 @@ public class MiningWearIntegrityTest {
      }
      var zero=canon.copy();MiningStackData.update(zero,t->t.putLong("Work",0));sale(zero,canon,true);
      for(var v:invalidWork()){var bad=canon.copy();MiningStackData.update(bad,t->t.put("Work",v));sale(bad,canon,false);
-        expect(Gpu.wear(bad)==Long.MAX_VALUE&&!Gpu.validWear(bad),"invalid wear not spendable");malformedChecks++;}
+        var before=bad.saveOptional(lookup);
+        expect(Gpu.wear(bad)==Long.MAX_VALUE&&!Gpu.validWear(bad),"invalid wear not spendable");
+        expect(before.equals(bad.saveOptional(lookup)),"wear query mutated invalid custom data");malformedChecks++;}
+     var extra=card(item,123);MiningStackData.update(extra,t->{var nested=new CompoundTag();nested.putString("Marker","preserve");t.put("Unrelated",nested);});
+     var before=extra.saveOptional(lookup);
+     for(int i=0;i<1000;i++)expect(Gpu.wear(extra)==123&&Gpu.validWear(extra),"wear query changed");
+     expect(before.equals(extra.saveOptional(lookup)),"wear query mutated unrelated custom data");
    }
    var recipe=new ModuleRecipe(CraftingBookCategory.MISC);
    for(long x:new long[]{0,1,2,3,2000,1_209_600_000L,Long.MAX_VALUE-1,Long.MAX_VALUE})for(long y:new long[]{0,1,2,Long.MAX_VALUE})for(long z:new long[]{0,1,2,Long.MAX_VALUE})recipe(recipe,gpu,cassette,x,y,z);

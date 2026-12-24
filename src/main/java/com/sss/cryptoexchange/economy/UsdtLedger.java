@@ -185,7 +185,8 @@ public final class UsdtLedger implements AutoCloseable {
     private final Map<UUID, ArrayDeque<Instant>> userOperations = new HashMap<>();
     private volatile boolean unusable;
     // Tick-thread advice only. Writes/reservations still consult authoritative state under the ledger monitor.
-    private record SupplyView(BigDecimal override, BigDecimal committedAndReserved) {}
+    private static final BigDecimal MINING_BASE_UNIT = BigDecimal.valueOf(1,8);
+    private record SupplyView(BigDecimal override, BigDecimal committedAndReserved, BigDecimal minimumAvailableCap) {}
     private final java.util.concurrent.atomic.AtomicReferenceArray<SupplyView> supplyViews =
             new java.util.concurrent.atomic.AtomicReferenceArray<>(MarketAsset.values().length);
 
@@ -591,9 +592,19 @@ public final class UsdtLedger implements AutoCloseable {
         return cap == null ? null : cap.subtract(view.committedAndReserved()).max(BigDecimal.ZERO);
     }
 
+    /** Equivalent to testing free supply against one base unit, without per-rig decimal subtraction.
+     * Advisory only: every acceptance still uses the authoritative, synchronized reservation. */
+    int miningSupplyStatus(MarketAsset asset, BigDecimal circulating) {
+        if (unusable || !journal.isOpen()) return 7;
+        SupplyView view = supplyViews.get(asset.ordinal());
+        BigDecimal cap = view.override() == null ? circulating : view.override();
+        return cap == null ? 7 : cap.compareTo(view.minimumAvailableCap()) < 0 ? 6 : 0;
+    }
+
     private void publishSupplyView(MarketAsset asset) {
-        supplyViews.set(asset.ordinal(), new SupplyView(spotLimits.get(asset),
-                spotTotals.getOrDefault(asset, BigDecimal.ZERO).add(miningReservedTotals.getOrDefault(asset, BigDecimal.ZERO))));
+        BigDecimal allocated = spotTotals.getOrDefault(asset, BigDecimal.ZERO)
+                .add(miningReservedTotals.getOrDefault(asset, BigDecimal.ZERO));
+        supplyViews.set(asset.ordinal(), new SupplyView(spotLimits.get(asset), allocated, allocated.add(MINING_BASE_UNIT)));
     }
 
     private BigDecimal rawSpotSupply(MarketAsset asset, BigDecimal circulating) {

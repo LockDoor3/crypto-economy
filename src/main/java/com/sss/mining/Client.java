@@ -11,9 +11,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.*;
 import net.minecraft.client.renderer.*;
 import net.minecraft.client.renderer.blockentity.*;
-import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
 import net.minecraft.network.chat.Component;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.nbt.CompoundTag;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.neoforge.client.event.*;
@@ -283,25 +281,5 @@ public final class Client {
         }
 
     }
-    private static final Map<Rig,Loop> sounds=new IdentityHashMap<>();
-    static void sound(Rig r){
-        var mc=Minecraft.getInstance();
-        if(r.volume>0&&!sounds.containsKey(r)&&mc.player!=null&&mc.player.distanceToSqr(r.getBlockPos().getCenter())<256){
-            Loop loop=new Loop(r);sounds.put(r,loop);mc.getSoundManager().play(loop);
-        }
-    }
-    static class Loop extends AbstractTickableSoundInstance {
-        final Rig rig;
-        Loop(Rig r){
-            super(Mining.HUM.get(),SoundSource.BLOCKS,net.minecraft.util.RandomSource.create());
-            rig=r;looping=true;volume=r.volume*.1f;
-            var center=r.getBlockPos().getCenter();x=center.x;y=center.y;z=center.z;
-        }
-        public void tick(){
-            var mc=Minecraft.getInstance();
-            if(rig.isRemoved()||rig.volume==0||mc.level!=rig.getLevel()||mc.player==null||mc.player.distanceToSqr(x,y,z)>256){
-                sounds.remove(rig);stop();
-            }else volume=rig.volume*.1f;
-        }
-    }
+    static void sound(Rig rig){MiningHumClient.sample(rig);}
 }

@@ -4,7 +4,6 @@ import com.mojang.math.Axis;
 import com.sss.cryptoeconomy.CryptoEconomy;
 import com.sss.cryptoeconomy.client.EconomyStyle;
 import java.util.LinkedHashSet;
-import java.util.Locale;
 import java.util.UUID;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;

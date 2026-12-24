@@ -27,9 +27,12 @@ final class Gpu extends Item {
     // Work is written by the rig as a nonnegative long. Missing means new;
     // a damaged or foreign encoding is not evidence that the hardware is unused.
     private static long rawWear(ItemStack stack){
-        var tag=MiningStackData.tag(stack);
-        if(tag==null || !tag.contains("Work")) return 0L;
-        return tag.get("Work") instanceof net.minecraft.nbt.LongTag value ? value.getAsLong() : -1L;
+        // CustomData is immutable. Read only the single field without making a full NBT copy.
+        // Never mutate or expose the internal tag; writes remain through MiningStackData.update.
+        var value=stack.getOrDefault(net.minecraft.core.component.DataComponents.CUSTOM_DATA,
+                net.minecraft.world.item.component.CustomData.EMPTY).getUnsafe().get("Work");
+        if(value==null)return 0L;
+        return value instanceof net.minecraft.nbt.LongTag wear ? wear.getAsLong() : -1L;
     }
     static boolean validWear(ItemStack stack){return rawWear(stack)>=0L;}
     static long wear(ItemStack stack){

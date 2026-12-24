@@ -161,6 +161,7 @@
   "gui.crypto_exchange.history_amount": "Amount",
   "gui.crypto_exchange.history_purchase": "Purchase",
   "gui.crypto_exchange.history_sale": "Sale",
+  "gui.crypto_exchange.history_cheats": "Cheats",
   "gui.crypto_exchange.history_refund": "Refund",
   "gui.crypto_exchange.filter_realty": "Real estate",
   "gui.crypto_exchange.history_value": "Value at transfer: %s",

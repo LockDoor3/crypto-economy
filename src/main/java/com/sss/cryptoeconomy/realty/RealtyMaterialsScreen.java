@@ -20,7 +20,6 @@ import org.lwjgl.glfw.GLFW;
 
 import java.text.Collator;
 import java.math.BigInteger;
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;

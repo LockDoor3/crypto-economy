@@ -6,7 +6,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.SimpleMenuProvider;
+import com.sss.cryptoeconomy.LaptopMenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -43,7 +43,7 @@ public final class ExchangeMenu extends AbstractContainerMenu {
     public static boolean open(ServerPlayer player, LaptopOrigin origin) {
         if (!player.isAlive() || player.server.getPlayerList().getPlayer(player.getUUID()) != player
                 || EconomyLifecycle.get(player.server) == null || (origin != null && !origin.valid(player))) return false;
-        player.openMenu(new SimpleMenuProvider(
+        player.openMenu(LaptopMenuProvider.forLaptop(player,origin != null,
                 (id, inventory, ignored) -> new ExchangeMenu(id, inventory, origin, origin != null),
                 Component.translatable("gui.crypto_exchange.open")),
                 buffer -> buffer.writeBoolean(origin != null));

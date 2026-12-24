@@ -33,3 +33,4 @@ Minecraft saves player data, chunks, block inventories and hoppers independently
 ## Client work
 
 The balance HUD requests an initial subscription when visible (retrying at most every 20 client ticks until acknowledged). After that, committed wallet changes push an authoritative balance to the affected connected player; confirmed subscriptions do not continuously poll. Rejected or replayed receipts do not publish another change. The client and server must use matching ShopWire protocol 17. The simple wallet reuses derived rows until its inputs change or a quote expires; this display cache does not execute trades. These are limits on repeat work, not an FPS guarantee. Neither live client FPS nor end-to-end shop latency has been measured here; a journal-only timing excludes native player/world saves and wallet time.
+

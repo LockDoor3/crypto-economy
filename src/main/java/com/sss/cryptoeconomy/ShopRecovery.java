@@ -20,7 +20,6 @@ import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.level.storage.LevelStorageSource;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.Mod;
 import org.slf4j.Logger;
 import static com.sss.cryptoeconomy.ShopRecoveryJournal.Phase;
 

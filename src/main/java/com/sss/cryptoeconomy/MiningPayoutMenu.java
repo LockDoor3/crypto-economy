@@ -12,7 +12,6 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -53,7 +52,7 @@ public final class MiningPayoutMenu extends AbstractContainerMenu {
         BlockPos anchor = laptop == null ? null : laptop.immutable();
         UUID session = UUID.randomUUID();
         Snapshot snapshot = ownSnapshot(Mining.payoutView(player));
-        player.openMenu(new SimpleMenuProvider(
+        player.openMenu(LaptopMenuProvider.forLaptop(player,true,
             (id, inventory, ignored) -> new MiningPayoutMenu(id, anchor, session, player, snapshot),
             Component.translatableWithFallback("crypto_economy.mining_payout.title", "Mining payouts")),
             buffer -> write(buffer, anchor, session, snapshot));

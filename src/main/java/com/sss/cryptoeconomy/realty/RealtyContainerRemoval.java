@@ -6,7 +6,6 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.entity.*;
 import net.minecraft.world.inventory.*;
-import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
