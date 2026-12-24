@@ -1,0 +1,6 @@
+Starter schematics / Crypto Economy
+Average house.schem, Barn house.schem, Hitech house.schem
+Author: Reysun.
+Included with the author's permission for distribution as part of Crypto Economy.
+The permission does not grant separate redistribution or reuse rights.
+The bundled copies add author attribution to the original schematic metadata; geometry is unchanged.

@@ -670,5 +670,6 @@
   "crypto_economy.realty.speed_hint_refund": "Возврат: %s",
   "crypto_economy.realty.speed_hint_extra": "Доплата: %s",
   "crypto_economy.realty.speed_hint_no_delta": "Доплата: %s",
-  "crypto_economy.realty.speed_hint_unknown": "Оценка недоступна или ожидает обновления."
+  "crypto_economy.realty.speed_hint_unknown": "Оценка недоступна или ожидает обновления.",
+  "crypto_economy.realty.catalog_author": "Автор: %s"
 }

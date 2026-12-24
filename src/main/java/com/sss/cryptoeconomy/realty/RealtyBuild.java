@@ -1606,6 +1606,7 @@ public final class RealtyBuild {
         if(count==0)return;
         var studyCache=new HashMap<Block,List<Item>>();
         boolean saveInventory = false;
+        int[] automaticInventoryBefore=null;
         try {
         for (int attempt = 0; attempt < count && job.cursor < job.steps.size(); attempt++) {
             // A late block remains at the queue cursor for a later dispatch, not as a larger tick allowance.
@@ -1694,7 +1695,8 @@ public final class RealtyBuild {
             boolean debitReserve = supplied != null && !charged;
             int supplyUnits=debitReserve ? RealtyBlockMaterial.units(step.after()) : 0;
             int reserved=debitReserve ? RealtyInventoryMaterials.reserved(player.getPersistentData(),supplied) : 0;
-            if (debitReserve && reserved<supplyUnits) {
+            if (debitReserve && reserved<supplyUnits &&
+                    !RealtyInventoryMaterials.canSupply(player.getInventory(),supplied,player.getPersistentData(),supplyUnits)) {
                 if (job.trySkip(step.after().getBlock(),reserved)) continue;
                 if (!job.waitingMaterials) {
                     player.displayClientMessage(
@@ -1709,7 +1711,8 @@ public final class RealtyBuild {
                 return;
             }
             job.waitingMaterials = false;
-            boolean setting = false;
+            boolean setting = false, consumedStock=false, declinedMutation=false;
+            RealtyInventoryMaterials.PlacementReservation automatic=null;
             int cursorBefore = job.cursor;
             try {
                 if ((replacingFlow || existingDevice!=null || job.full || player.server.isDedicatedServer() || player.server.isPublished()) && !current.isAir()){
@@ -1745,12 +1748,19 @@ public final class RealtyBuild {
                     pauseObstruction(job,player,step,level.getBlockState(step.pos()),tick);return;
                 }
                 if(denied){job.abort=true;break;}
-                if (debitReserve && RealtyInventoryMaterials.reserved(player.getPersistentData(),supplied)<supplyUnits)
-                    return;
+                // Permission hooks have accepted the exact placement. Transfer only the deficit,
+                // immediately before mutation, and retain the existing authoritative receipt path.
+                if (debitReserve && RealtyInventoryMaterials.reserved(player.getPersistentData(),supplied)<supplyUnits) {
+                    if(automaticInventoryBefore==null)automaticInventoryBefore=RealtyInventorySync.counts(player.getInventory());
+                    automatic=RealtyInventoryMaterials.reserveForPlacement(player.getInventory(),supplied,player.getPersistentData(),supplyUnits);
+                    if(automatic==null)return;
+                    if(automatic.changed())saveInventory=true;
+                }
                 // Place member states together without invalidating incomplete pairs (doors/beds).
                 setting = true;
                 if (!level.setBlock(step.pos(), step.after(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE
                         | (job.full ? Block.UPDATE_SUPPRESS_DROPS : 0))) {
+                    declinedMutation=true;
                     job.abort = true;
                     break;
                 }
@@ -1769,6 +1779,7 @@ public final class RealtyBuild {
                         break;
                     }
                     RealtyInventoryMaterials.consumeReserved(supplied,player.getPersistentData(),job.request,cursorBefore,supplyUnits);
+                    consumedStock=true;
                     saveInventory = true;
                 }
                 job.advance(waiveBreak);
@@ -1792,12 +1803,28 @@ public final class RealtyBuild {
                 LOG.warn("Realty placement stopped at {}", step.pos(), failed);
                 job.abort = true;
                 break;
+            } finally {
+                // Refund only before mutation or when setBlock refused and the original cell is intact.
+                // Ambiguous callbacks keep the persisted reserve for normal recovery.
+                if(automatic!=null&&automatic.changed()&&!consumedStock){
+                    try{
+                        if(RealtyInventoryMaterials.receiptState(player.getPersistentData(),job.request,cursorBefore,supplied,supplyUnits)
+                                ==RealtyInventoryMaterials.PlacementReceipt.NONE
+                                &&(!setting||declinedMutation&&level.getBlockState(step.pos())==current
+                                        &&level.getBlockEntity(step.pos())==existingDevice))
+                            automatic.rollback(player.getInventory(),player.getPersistentData());
+                    }catch(RuntimeException ambiguous){LOG.warn("Realty automatic stock refund needs reserve recovery",ambiguous);}
+                }
             }
         }
         } finally {
             // Integrated server: save the item and its prefix marker in the same player record
             // before the next tick can unload/save the changed chunks.
-            if (saveInventory) server.getPlayerList().saveAll();
+            try{if (saveInventory) server.getPlayerList().saveAll();}
+            finally{
+                if(automaticInventoryBefore!=null)
+                    for(var packet:RealtyInventorySync.changed(player.getInventory(),automaticInventoryBefore))player.connection.send(packet);
+            }
         }
         if (job.abort || job.cursor >= job.steps.size()) {
             job.retryTick = tick + 20;

@@ -3,7 +3,7 @@ plugins {
     id 'net.neoforged.moddev' version '2.0.149'
 }
 group = 'com.sss.cryptoeconomy'
-version = '1.0.0'
+version = '1.1.0'
 base { archivesName = 'crypto-economy' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 neoForge {

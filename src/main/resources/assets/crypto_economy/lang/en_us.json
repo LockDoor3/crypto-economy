@@ -670,5 +670,6 @@
   "crypto_economy.realty.speed_hint_refund": "Refund: %s",
   "crypto_economy.realty.speed_hint_extra": "Extra payment: %s",
   "crypto_economy.realty.speed_hint_no_delta": "Extra payment: %s",
-  "crypto_economy.realty.speed_hint_unknown": "Estimate unavailable or awaiting refresh."
+  "crypto_economy.realty.speed_hint_unknown": "Estimate unavailable or awaiting refresh.",
+  "crypto_economy.realty.catalog_author": "Author: %s"
 }

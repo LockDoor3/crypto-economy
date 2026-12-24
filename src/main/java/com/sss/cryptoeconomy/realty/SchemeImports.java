@@ -207,7 +207,7 @@ final class SchemeImports {
             if (states[id] == null) states[id] = LitematicReader.blockState(palette.getCompound(id), sourceDataVersion);
         }
         cells.seal();
-        return grid.pack(fallback, clear, limits, states, cells);
+        return grid.pack(fallback, clear, limits, states, cells).withAuthor(SchematicAuthor.vanilla(root));
     }
 
     private static LitematicReader.Blueprint sponge(CompoundTag container, String fallback, boolean clear, RealtyLimits limits, boolean centered)
@@ -242,7 +242,7 @@ final class SchemeImports {
             return index;
         });
         if (offsetInData[0] != encoded.length) throw new IOException("Unexpected Sponge block grid data");
-        return blueprint;
+        return blueprint.withAuthor(SchematicAuthor.metadata(root));
     }
 
     private static int varint(byte[] bytes, int[] offset) throws IOException {
@@ -333,7 +333,7 @@ final class SchemeImports {
                 states[key] = LitematicReader.blockState(tag);
             }
             return key;
-        });
+        }).withAuthor(SchematicAuthor.classic(root));
     }
 
 
