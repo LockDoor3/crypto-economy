@@ -40,7 +40,8 @@ public final class CryptoEconomyCommands {
                 .then(Commands.literal("dumpmissingusdt")
                         .requires(CryptoEconomyCommands::canManagePrices)
                         .executes(context->dumpMissingUsdt(context.getSource())))
-                .then(Commands.literal("settings").executes(context -> show(context.getSource(), "settings"))
+                .then(Commands.literal("settings").executes(context -> show(context.getSource(),
+                        canManagePrices(context.getSource()) ? "settings" : "settings_public"))
                     .then(Commands.literal("live_crypto").requires(source->source.hasPermission(2))
                         .executes(context->liveCryptoStatus(context.getSource()))
                         .then(Commands.literal("on").executes(context->setLiveCrypto(context.getSource(),true)))
@@ -114,10 +115,8 @@ public final class CryptoEconomyCommands {
     }
 
     private static boolean canManagePrices(CommandSourceStack source){
-        var server=source.getServer();
-        return source.hasPermission(2)||server!=null&&!server.isDedicatedServer()
-                &&source.getEntity() instanceof ServerPlayer player&&source.source==player
-                &&server.isSingleplayerOwner(player.getGameProfile());
+        // Ownership of an integrated world is not permission to use cheats.
+        return source.hasPermission(2);
     }
 
     private static int learnShop(CommandContext<CommandSourceStack> context,Item item) throws CommandSyntaxException{
@@ -163,11 +162,14 @@ public final class CryptoEconomyCommands {
     }
 
     private static int setHeldPrice(CommandContext<CommandSourceStack> context) throws CommandSyntaxException{
+        var source=context.getSource();
+        if(!canManagePrices(source)){source.sendFailure(Component.translatable("commands.generic.permission"));return 0;}
         return setPrice(context,context.getSource().getPlayerOrException().getMainHandItem().getItem());
     }
 
     private static int setPrice(CommandContext<CommandSourceStack> context,Item item){
         var source=context.getSource();
+        if(!canManagePrices(source)){source.sendFailure(Component.translatable("commands.generic.permission"));return 0;}
         if(item==Items.AIR){
             source.sendFailure(Component.translatable(LANG+"setprice_no_item"));
             return 0;
@@ -197,6 +199,7 @@ public final class CryptoEconomyCommands {
     }
 
     private static int dumpMissingUsdt(CommandSourceStack source){
+        if(!canManagePrices(source)){source.sendFailure(Component.translatable("commands.generic.permission"));return 0;}
         var server=source.getServer();
         var registry=net.minecraft.core.registries.BuiltInRegistries.ITEM;
         var priced=new java.util.HashSet<String>();
@@ -219,12 +222,14 @@ public final class CryptoEconomyCommands {
     }
 
     private static int liveCryptoStatus(CommandSourceStack source){
+        if(!canManagePrices(source)){source.sendFailure(Component.translatable("commands.generic.permission"));return 0;}
         boolean on=com.sss.cryptoexchange.ExchangeConfig.liveCryptoEnabled();
         source.sendSuccess(()->Component.translatable(LANG+(on?"live_crypto_on":"live_crypto_off")),false);
         return 1;
     }
 
     private static int setLiveCrypto(CommandSourceStack source,boolean on){
+        if(!canManagePrices(source)){source.sendFailure(Component.translatable("commands.generic.permission"));return 0;}
         EconomyLifecycle.changeLiveCrypto(source.getServer(),on).whenComplete((unused,error)->source.getServer().execute(()->{
             if(error==null)liveCryptoStatus(source);
             else source.sendFailure(Component.translatable(LANG+"live_crypto_failed"));
@@ -262,12 +267,14 @@ public final class CryptoEconomyCommands {
     }
 
     private static int realtyStatus(CommandSourceStack source){
+        if(!canManagePrices(source)){source.sendFailure(Component.translatable("commands.generic.permission"));return 0;}
         boolean enabled=RealtyAccessSettings.appEnabled();
         source.sendSuccess(()->Component.translatable(LANG+(enabled?"realty_on":"realty_off")),false);
         return 1;
     }
 
     private static int setRealty(CommandSourceStack source,boolean enabled){
+        if(!canManagePrices(source)){source.sendFailure(Component.translatable("commands.generic.permission"));return 0;}
         try {
             RealtyAccessSettings.setAppEnabled(enabled);
             return realtyStatus(source);

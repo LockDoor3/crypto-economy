@@ -177,7 +177,7 @@ The shop remembers sorting, category and the researched-only filter. Recipe outp
 
 GPU study is a separate payment in virtual USDT and does not consume hardware. **RTX 2060 Super** study costs a fixed **1,000 USDT**; its default purchase price remains **750 USDT** and can be configured independently. Other GPUs cost four times their current per-unit shop price to study; a 170HX cassette costs five times its current per-unit price to study and requires prior research of the CMP 170HX graphics card.
 
-**Administrative research commands.** As a level-2-or-higher operator or the integrated-world owner, use `/crypto_economy shop learn <item>` or `/crypto_economy shop unlearn <item>` for your own character. For example, `/crypto_economy shop unlearn minecraft:stone` removes the stone unlock. The literal `*` in place of the item applies the command to all applicable entries; `unlearn *` clears **your own** shop research, not everyone’s.
+**Administrative research commands.** With cheats enabled in singleplayer, or as a level-2-or-higher server operator, use `/crypto_economy shop learn <item>` or `/crypto_economy shop unlearn <item>` for your own character. For example, `/crypto_economy shop unlearn minecraft:stone` removes the stone unlock. The literal `*` in place of the item applies the command to all applicable entries; `unlearn *` clears **your own** shop research, not everyone’s.
 
 [Research, buy and sell](src/main/resources/assets/crypto_economy/guides/crypto_economy/guide/shop.md) · [How prices are calculated](docs/RECIPE-PRICING.md)
 
