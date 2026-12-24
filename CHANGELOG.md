@@ -4,6 +4,7 @@
 
 ### English
 
+- Balanced vanilla wood prices: all logs, wood, stems, hyphae and stripped variants now cost 0.16 USDT; their planks cost 0.04 and sticks cost 0.02. Dependent recipes were recalculated; bamboo retains its own prices.
 - Refined the laptop interface: smooth theme transitions, responsive square shop tiles, aligned Gambling titles, and rounded speed-card highlights. Simplified Exchange settings and standardized close buttons.
 - Administrative commands now require cheats in singleplayer or permission level 2+ on a server, including shop research, price management, wallet changes and administrative reports.
 - Three starter houses by Reysun are included in Realty: Average house, Barn house and Hitech house. Existing schematic files are kept intact.
@@ -19,6 +20,7 @@
 
 ### Русский
 
+- Перебалансирована цена ванильной древесины: брёвна, древесина, багровые и искажённые стебли, гифы и их обтёсанные варианты стоят 0.16 USDT, доски из них — 0.04, палки — 0.02. Цены зависимых рецептов пересчитаны; бамбук сохранил собственные цены.
 - Улучшен интерфейс ноутбука: плавная смена тем, адаптивные квадратные ячейки магазина, ровные заголовки Gambling и скруглённая подсветка карточек скорости. Упрощены настройки биржи, кнопки закрытия приведены к единому стилю.
 - Административные команды теперь требуют читы в одиночном мире или права оператора уровня 2 и выше на сервере, включая изучение предметов, изменение цен и баланса, служебные отчёты.
 - В недвижимости появились три стартовых дома от Reysun: Average house, Barn house и Hitech house. Существующие схемы пользователя сохраняются.

@@ -192,7 +192,63 @@ final class RecipePrices {
             if(known&&!choices.isEmpty())formulas.add(new Formula(result,rule.count(),List.copyOf(choices),0));
         }
         resolveFormulas(formulas,prices);
-        return cataloguePrices(prices);
+        return capWoodDerivedPrices(cataloguePrices(prices),formulas,woodDerivedItems(prices,fixed));
+    }
+
+    private static boolean woodRoot(Item item){
+        var id=BuiltInRegistries.ITEM.getKey(item);
+        if(!"minecraft".equals(id.getNamespace())||!SEEDS.containsKey(id.toString()))return false;
+        String path=id.getPath();
+        return path.equals("stick")||(!path.startsWith("bamboo_")&&(path.endsWith("_log")
+                ||path.endsWith("_wood")||path.endsWith("_stem")||path.endsWith("_hyphae")||path.endsWith("_planks")));
+    }
+
+    private static Set<Item> woodDerivedItems(Map<Item,Price> prices,Set<Item> fixed){
+        Set<Item> affected=new HashSet<>();
+        prices.forEach((item,price)->{
+            // The chosen priced route retains its full ancestry. Potential routes through smelting
+            // wooden-handled equipment into nuggets must not reprice unrelated metal recipes.
+            if(!fixed.contains(item)&&price.parents().stream().anyMatch(RecipePrices::woodRoot))affected.add(item);
+        });
+        return Set.copyOf(affected);
+    }
+
+    /** Fractional recipe valuations remain exact; cap only repriced wood descendants at the
+     * cost of a repeatable route using the actually purchasable whole-cent ingredients.
+     * Fixed seeds, unrelated branches, and non-consuming tools/remainders retain their policy. */
+    static Map<Item,BigInteger> capWoodDerivedPrices(Map<Item,BigInteger> catalogue,List<Formula> formulas,Set<Item> affected){
+        var capped=new HashMap<>(catalogue);
+        for(int pass=0;pass<MAX_PASSES;pass++){
+            boolean changed=false;
+            for(var formula:formulas){
+                Item out=formula.result();
+                BigInteger current=capped.get(out);
+                if(current==null||!affected.contains(out)||formula.count()<1)continue;
+                BigInteger total=BigInteger.ZERO;
+                boolean known=true;
+                for(var slot:formula.choices()){
+                    BigInteger best=null;
+                    for(var choice:slot){
+                        if(choice.item()==out||choice.used()!=choice.total()||!choice.dependsOnInput()
+                                ||choice.returned()!=null)continue;
+                        BigInteger input=capped.get(choice.item());
+                        if(input!=null&&input.signum()>0&&(best==null||input.compareTo(best)<0))best=input;
+                    }
+                    if(best==null){known=false;break;}
+                    total=total.add(best);
+                }
+                if(!known||formula.choices().isEmpty())continue;
+                BigInteger limit=total.divide(BigInteger.valueOf(formula.count()))
+                        .add(BigInteger.valueOf(formula.processingCents()));
+                if(limit.compareTo(current)<0){
+                    if(limit.signum()<=0)capped.remove(out);
+                    else capped.put(out,limit);
+                    changed=true;
+                }
+            }
+            if(!changed)break;
+        }
+        return Map.copyOf(capped);
     }
 
     static Map<Item,BigInteger> cataloguePrices(Map<Item,Price> prices){
