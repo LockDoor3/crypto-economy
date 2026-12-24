@@ -1195,13 +1195,8 @@ public final class RealtyPlacementScreen extends Screen implements com.sss.crypt
             int fill=EconomyStyle.mix(palette.inset(),palette.accent(),hover*.10f);
             int edge=EconomyStyle.mix(palette.border(),palette.accent(),selected?.36f:hover*.46f);
             EconomyStyle.panel(g,preview.x(),preview.y(),preview.width(),preview.height(),fill,edge);
+            if(enabled)RealtySpeedGlow.draw(g,preview,selected,hover,palette.accent());
             RealtySpeedPreviewRenderer.draw(g,preview,choice.blocksPerSecond(),elapsed);
-            // Subtle theme-dependent glow inside the preview border; no shader blur/postprocess.
-            if(hover>.02f&&preview.width()>10&&preview.height()>10){
-                int rgb=palette.accent()&0xffffff;
-                g.renderOutline(preview.x()+1,preview.y()+1,preview.width()-2,preview.height()-2,rgb|Math.round(52*hover)<<24);
-                g.renderOutline(preview.x()+2,preview.y()+2,preview.width()-4,preview.height()-4,rgb|Math.round(20*hover)<<24);
-            }
         }
         if(h<70){
             // Extremely small GUIs retain all five actions and a miniature preview, never overlap text.

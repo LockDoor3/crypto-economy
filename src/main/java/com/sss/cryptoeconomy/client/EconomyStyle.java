@@ -23,7 +23,19 @@ public final class EconomyStyle {
 
     public static Theme currentTheme() { return Theme.valueOf(GamblingTheme.economyThemeKey()); }
     public static void setTheme(Theme value) { GamblingTheme.setEconomyTheme(value.name()); }
-    public static Palette theme() { return GamblingTheme.economyPalette(null); }
+    /** Additional colors used by the shared raised-button painter. */
+    public record ThemePaint(Palette palette,int selectedDepth,int selectedText,int panelDepth) {}
+
+    // Scoped to the settings render call on the client thread. Never changes the actual config.
+    private static ThemeTransition.Frame settingsFrame;
+    public static ThemeTransition.Frame settingsFrame(){return settingsFrame;}
+    public static ThemeTransition.Frame swapSettingsFrame(ThemeTransition.Frame value){
+        ThemeTransition.Frame previous=settingsFrame;settingsFrame=value;return previous;
+    }
+    public static ThemePaint paint(Theme value){return GamblingTheme.economyThemePaint(value.name());}
+    public static Palette theme() {
+        return settingsFrame==null?GamblingTheme.economyPalette(null):settingsFrame.paint().palette();
+    }
     public static Palette palette(Theme value) { return GamblingTheme.economyPalette(value.name()); }
 
     public static double ease(double progress) { return GamblingTheme.ease(progress); }

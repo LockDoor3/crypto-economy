@@ -15,6 +15,12 @@ final class ShopLockRaster {
     // Ink 1/2 is near/far translucent halo, ink 3 is the opaque lock.
     record Span(int from,int to,int row,int ink){}
 
+    /** Place the toolbar glyph on the painted face; the bottom shadow is never part of its center. */
+    record Origin(float x,float y){}
+    static Origin filterOrigin(int x,int y,int w,int h,int depth,float faceOffset){
+        return new Origin(x+(w-FILTER_GLYPH_SIZE)*.5f,y+faceOffset+(h-depth-FILTER_GLYPH_SIZE)*.5f);
+    }
+
     static List<Span> spans(boolean small){return small?SMALL_SPANS:LARGE_SPANS;}
     static List<Span> filterSpans(boolean open){return open?OPEN_LARGE_SPANS:LARGE_SPANS;}
 

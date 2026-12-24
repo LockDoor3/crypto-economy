@@ -31,7 +31,11 @@ public final class LaptopNavigationWiringTest {
         check(invokes(screen,"ready",nav,"pending"),"duplicate navigation blocked");
         check(invokes(screen+"$1","renderWidget",nav,"pressed"),"home app face is visibly pressed until transition");
         String picker="com/sss/cryptoeconomy/LaptopThemePicker";
-        check(invokes(picker,"<init>","com/sss/cryptoeconomy/client/EconomyStyle","navigationWidget"),"back button has same press style");
+        String style="com/sss/cryptoeconomy/client/EconomyStyle",transition="com/sss/cryptoeconomy/client/ThemeTransition";
+        check(invokes(picker,"<init>",picker,"closeButton"),"settings header uses close button");
+        check(invokes(picker+"$2","renderWidget",style,"headerClose"),"back button paints the shared centered animated X");
+        check(invokes(picker,"selectTheme",style,"setTheme")&&invokes(picker,"selectTheme",transition,"retarget"),"configuration and visual transition both wired");
+        check(invokes(screen,"render",style,"swapSettingsFrame")&&invokes(screen,"render",picker,"visualFrame"),"actual settings render scopes visual transition");
         check(invokes(picker,"<init>","com/sss/cryptoeconomy/LaptopThemeLayout","fit"),"all preference rows use measured frame");
         String shop="com/sss/cryptoeconomy/LaptopShopScreen",toolbar="com/sss/cryptoeconomy/LaptopShopToolbar";
         check(invokes(shop,"toolbar","com/sss/cryptoeconomy/LaptopShopToolbar","fit"),"real shared toolbar geometry");

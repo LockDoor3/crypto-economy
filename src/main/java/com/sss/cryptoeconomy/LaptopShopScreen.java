@@ -3,6 +3,7 @@ package com.sss.cryptoeconomy;
 import com.sss.cryptoeconomy.client.EconomyEditBox;
 import com.sss.cryptoeconomy.client.EconomyStyle;
 import com.sss.cryptoeconomy.client.HoverPressPulse;
+import com.sss.cryptoeconomy.client.MenuNavigationPress;
 import com.sss.gambling.GamblingTheme;
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -47,6 +48,8 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     private static final BigDecimal COMPACT_PRICE=BigDecimal.valueOf(1_000_000);
     static{for(int i=0;i<MAX_VISIBLE;i++)TILE_CONTROLS[i]="tile"+i;}
     private final Inventory inventory;
+    private final MenuNavigationPress menuNavigation=new MenuNavigationPress(this::currentBackContext);
+    private long nextBackAt;
     private final GamblingTheme.UsdtBadge balanceBadge=new GamblingTheme.UsdtBadge();
     private final HashMap<String,EconomyStyle.Motion> motionByControl=new HashMap<>();
     private final HashMap<String,HoverPressPulse> heldControls=new HashMap<>();
@@ -116,7 +119,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     }
 
     public String layoutPreviewPage(){return detail!=null?"detail":categoryDrawer?"category":"catalog";}
-    public boolean canPreviewLayout(){return !dragging&&!draggingScroll&&!draggingCategories&&!bulkRelease;}
+    public boolean canPreviewLayout(){return !dragging&&!draggingScroll&&!draggingCategories&&!bulkRelease&&!backInputBlocked();}
     private static String categoryKey(CreativeModeTab tab){
         if(tab==null)return "";
         var key=net.minecraft.core.registries.BuiltInRegistries.CREATIVE_MODE_TAB.getKey(tab);
@@ -129,6 +132,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     }
 
     @Override protected void init(){
+        menuNavigation.cancel();
         int edgeX=height<202?3:Math.min(12,Math.max(3,width/24));
         int edgeY=Math.min(10,Math.max(3,(height-240)/16+3));
         panelWidth=Math.max(1,Math.min(566,width-2*edgeX));
@@ -172,11 +176,16 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
                 float press=active?motion.depression():0;
                 GamblingTheme.economyButton(g,getX(),getY(),getWidth(),getHeight(),true,studiedOnly,
                         active?motion.hover():0,press,0);
-                int x=getX()+(getWidth()-ShopLockRaster.FILTER_GLYPH_SIZE)/2;
-                int y=getY()+(getHeight()-ShopLockRaster.FILTER_GLYPH_SIZE)/2
-                        +Math.round(GamblingTheme.economyButtonOffset(getWidth(),getHeight(),true,press));
+                var origin=ShopLockRaster.filterOrigin(getX(),getY(),getWidth(),getHeight(),
+                        EconomyStyle.buttonDepth(getWidth(),getHeight()),
+                        GamblingTheme.economyButtonOffset(getWidth(),getHeight(),true,press));
                 boolean light=EconomyStyle.theme().light();
-                drawShopLock(g,x,y,ShopLockRaster.filterSpans(studiedOnly),studyLockInk(light,studiedOnly),light);
+                g.pose().pushPose();
+                try {
+                    // Preserve fractional travel in the rounded raised theme; flat themes already round their face.
+                    g.pose().translate(origin.x(),origin.y(),0);
+                    drawShopLock(g,0,0,ShopLockRaster.filterSpans(studiedOnly),studyLockInk(light,studiedOnly),light);
+                } finally {g.pose().popPose();}
             
         }}
         });
@@ -185,7 +194,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         Rect close=closeBox();
         Component backLabel=Component.translatable("gui.back");
         closeButton=addRenderableWidget(new Button(close.x(),close.y(),close.w(),close.h(),backLabel,
-                button->{if(!hasDialog())back();},narration->narration.get()){
+                button->queueBack(),narration->narration.get()){
             private final EconomyStyle.Motion motion=new EconomyStyle.Motion();
             @Override public void onPress(){
                 motion.press();
@@ -195,7 +204,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
                 motion.update(active&&isHoveredOrFocused());
                 EconomyStyle.headerClose(g,getX(),getY(),getWidth(),getHeight(),menu.getCarried().isEmpty(),
-                        active?motion.hover():0,active?motion.depression():0);
+                        active?motion.hover():0,active?(menuNavigation.pressed("back")||backWaiting()?1f:motion.depression()):0);
             
         }}
         });
@@ -362,7 +371,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         return new Rect(b.x(),b.y()-gridShift(),b.w(),b.h());
     }
     private boolean catalogueVisible(){return panelWidth>=105&&panelHeight>=95;}
-    private int shown(){return catalogueVisible()?Math.max(0,Math.min(columns*(rows+(gridShift()>gridGap?1:0)),matches.size()-firstVisible())):0;}
+    private int shown(){return catalogueVisible()&&rows>0?Math.max(0,Math.min(columns*(rows+(gridShift()>gridGap?1:0)),matches.size()-firstVisible())):0;}
     private Entry entry(int local){return matches.get(firstVisible()+local);}
     private int right(){return panelX+panelWidth;}
     private int bottom(){return panelY+panelHeight;}
@@ -802,11 +811,33 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
             minecraft.player.displayClientMessage(translate(key),true);
     }
 
-    private void back(){
-        clearBulkGesture();
-        if(minecraft!=null&&minecraft.gameMode!=null&&minecraft.player!=null&&minecraft.player.containerMenu==menu)
-            minecraft.gameMode.handleInventoryButtonClick(menu.containerId,LaptopMenu.BACK);
+    private boolean currentBackContext(){
+        return minecraft!=null&&minecraft.screen==this&&minecraft.gameMode!=null&&minecraft.player!=null
+                &&minecraft.player.containerMenu==menu&&!com.sss.cryptoeconomy.client.UiEditBridge.previewing(this);
     }
+
+    private boolean backWaiting(){return Util.getMillis()<nextBackAt;}
+    private boolean backInputBlocked(){return menuNavigation.pending()||backWaiting();}
+
+    private void queueBack(){
+        if(hasDialog()||!menu.getCarried().isEmpty()||backWaiting())return;
+        menuNavigation.request("back",()->!hasDialog()&&menu.getCarried().isEmpty()&&!backWaiting(),this::back);
+    }
+
+    private void back(){
+        menuNavigation.cancel();
+        clearBulkGesture();
+        if(currentBackContext()&&!backWaiting()){
+            // Keep the accepted navigation isolated until the old menu is replaced by the server.
+            // If it is rejected or delayed the normal control becomes usable again.
+            nextBackAt=Util.getMillis()+220;
+            minecraft.gameMode.handleInventoryButtonClick(menu.containerId,LaptopMenu.BACK);
+        }
+    }
+
+    @Override protected void containerTick(){super.containerTick();menuNavigation.tick();}
+    @Override public void removed(){menuNavigation.cancel();super.removed();}
+    @Override public void onClose(){menuNavigation.cancel();super.onClose();}
     private void changeScroll(int requestedRow){
         int next=Math.max(0,Math.min(maxScroll(),requestedRow));
         if(next==scrollRow)return;
@@ -881,6 +912,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         return true;
     }
     @Override protected void slotClicked(Slot slot,int slotId,int button,ClickType type){
+        if(backInputBlocked())return;
         if(!quickInventoryClick(slot,slotId,type))super.slotClicked(slot,slotId,button,type);
     }
 
@@ -955,6 +987,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     }
 
     @Override public boolean mouseClicked(double x,double y,int button){
+        if(backInputBlocked())return true;
         if(bulkClick(x,y,button))return true;
         if(hasDialog()){
             if(button==GLFW.GLFW_MOUSE_BUTTON_LEFT){
@@ -1048,6 +1081,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     }
 
     @Override public boolean mouseDragged(double x,double y,int button,double dx,double dy){
+        if(backInputBlocked())return true;
         if(hasDialog()){
             if(!isStudyDialog()&&dragging&&button==GLFW.GLFW_MOUSE_BUTTON_LEFT)setQuantity(x,sliderBox(detailBox()));
             return true;
@@ -1058,6 +1092,10 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     }
 
     @Override public boolean mouseReleased(double x,double y,int button){
+        if(backInputBlocked()){
+            if(button==GLFW.GLFW_MOUSE_BUTTON_LEFT){bulkRelease=false;dragging=draggingScroll=draggingCategories=false;}
+            return true;
+        }
         if(bulkRelease&&button==GLFW.GLFW_MOUSE_BUTTON_LEFT){bulkRelease=false;return true;}
         if(hasDialog()){dragging=false;return true;}
         if(draggingCategories&&button==GLFW.GLFW_MOUSE_BUTTON_LEFT){draggingCategories=false;return true;}
@@ -1066,6 +1104,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     }
 
     @Override public boolean mouseScrolled(double x,double y,double horizontal,double delta){
+        if(backInputBlocked())return true;
         if(hasDialog())return true;
         if(categoryWidth()>0&&categoryRailVisible()&&categoryArea().has(x,y)&&delta!=0){
             scrollCategories(delta>0?-1:1);
@@ -1080,10 +1119,15 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
 
     @Override public boolean keyReleased(int key,int scan,int mods){
         if(key==GLFW.GLFW_KEY_LEFT_SHIFT||key==GLFW.GLFW_KEY_RIGHT_SHIFT)clearBulkGesture();
+        if(backInputBlocked())return true;
         return super.keyReleased(key,scan,mods);
     }
 
     @Override public boolean keyPressed(int key,int scan,int mods){
+        if(backInputBlocked()){
+            if(key==GLFW.GLFW_KEY_ESCAPE&&menuNavigation.pending()){menuNavigation.cancel();back();}
+            return true;
+        }
         // Keep Minecraft's offhand binding; a hand swap breaks the double-click gesture.
         if(minecraft!=null&&minecraft.options.keySwapOffhand.matches(key,scan))clearBulkGesture();
         if(hasDialog()){
@@ -1145,6 +1189,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     }
 
     @Override public boolean charTyped(char value,int mods){
+        if(backInputBlocked())return true;
         if(hasDialog())return true;
         if(search!=null&&search.isFocused())return search.charTyped(value,mods);
         return super.charTyped(value,mods);
@@ -1258,15 +1303,18 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         }finally{g.pose().popPose();}
     }
 
+    private LaptopShopTileGrid.Content tileContent(){
+        return LaptopShopTileGrid.content(tile,EconomyStyle.buttonDepth(tile,tile),font.lineHeight);
+    }
+
     @SuppressWarnings("deprecation") // GuiGraphics exposes its managed batch here.
     private void drawTiles(GuiGraphics g,EconomyStyle.Palette theme,int count,int mx,int my){
         int first=firstVisible();
         BigInteger balance=menu.balance();
         int dim=theme.light()?theme.muted():0xffa8a8a8;
-        int faceHeight=tile-EconomyStyle.buttonDepth(tile,tile);
-        int priceBand=tile<34?font.lineHeight+1:font.lineHeight+2;
-        int size=Math.min(28,Math.max(6,Math.min(tile-5,faceHeight-priceBand-3)));
-        int iconX=(tile-size)/2,iconY=Math.max(1,(faceHeight-priceBand-size)/2);
+        var content=tileContent();
+        int faceHeight=content.faceHeight(),priceBand=content.priceBand(),size=content.iconSize();
+        int iconX=content.iconX(),iconY=content.iconY();
         for(int i=0;i<count;i++){
             Entry item=matches.get(first+i);
             Rect b=tileBox(i);
@@ -1297,18 +1345,17 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
             for(int i=0;i<count;i++){
                 Entry item=matches.get(first+i);
                 Rect b=tileBox(i);
-                TilePrice price=tilePrice(item);
                 boolean learned=tileLearned[i];
                 g.pose().pushPose();
                 try{
                     g.pose().translate(0,Math.round(tileLift[i]),0);
-                    drawTilePrice(g,price,b.x()+1,b.right()-1,b.y()+faceHeight-priceBand,
+                    if(content.priceVisible())drawTilePrice(g,tilePrice(item),b.x()+1,b.right()-1,b.y()+faceHeight-priceBand,
                             priceBand-1,tilePriceInk[i]);
                     int bought=learned?menu.justBoughtCount(item.serverId()):0;
                     if(bought>0){
                         g.pose().translate(0,0,230);
                         fitHeight(g,Component.literal("+"+bought),b.x()+1,b.right()-1,b.y()+1,
-                                Math.min(9,priceBand),theme.positive(),0);
+                                Math.min(9,content.priceVisible()?priceBand:faceHeight),theme.positive(),0);
                     }
                 }finally{g.pose().popPose();}
             }
@@ -1728,7 +1775,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         boolean modal=hasDialog();
         // Keep the toolbar beneath the modal scrim; only suspend input, hover and global widget tooltips.
         if(closeButton!=null){
-            closeButton.active=!modal;
+            closeButton.active=!modal&&menu.getCarried().isEmpty();
             closeButton.setTooltip(modal?null:closeTooltip);
         }
         if(studyFilterButton!=null){
@@ -1740,6 +1787,10 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         EconomyStyle.worldBackdrop(g,width,height);
         super.render(g,x,y,partial);
         var balanceBounds=drawHeader(g);
+        // super.render just drew the actual native close widget. Never mark a hidden/modal button as shown.
+        if(closeButton!=null&&closeButton.visible&&closeButton.active&&menuNavigation.pressed("back"))
+            menuNavigation.rendered();
+        if(minecraft==null||minecraft.screen!=this)return;
         if(modal){
             // The title and balance belong to the background, not the modal layer.
             g.flush();
@@ -1775,7 +1826,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
             ItemStack stack=item.offer().stack();
             if(minecraft!=null){
                 var tooltip=new ArrayList<>(getTooltipFromItem(minecraft,stack));
-                if(stack.getCount()>1){
+                if(stack.getCount()>1||!tileContent().priceVisible()){
                     String price=dollars(item.cardCents());
                     tooltip.add(item.cardUnits()==1?translate("study_future_price",price)
                             :translate("study_future_bundle",item.cardUnits(),price));

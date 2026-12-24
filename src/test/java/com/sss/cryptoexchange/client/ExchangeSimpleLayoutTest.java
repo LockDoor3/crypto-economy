@@ -118,7 +118,7 @@ public final class ExchangeSimpleLayoutTest {
             var panel=ExchangeSimpleLayout.settingsPanel(frame);
             inside(frame,panel);
             var settings=ExchangeSimpleLayout.settingsSections(panel);
-            inside(panel,settings.display()); inside(panel,settings.charts()); inside(panel,settings.compact());
+            inside(panel,settings.display()); inside(panel,settings.charts()); inside(panel,settings.refresh()); inside(panel,settings.market()); inside(panel,settings.compact());
             if(settings.display().height()>0){
                 check(settings.compact().height()==0,"no duplicate settings control");
                 check(settings.charts().height()==settings.display().height(),"equal card heights");
@@ -147,25 +147,23 @@ public final class ExchangeSimpleLayoutTest {
         check(recordedFooter.mode().x()==356&&recordedFooter.reset().right()==924&&recordedFooter.mode().y()==recorded.bottom()-ExchangeSimpleLayout.SETTINGS_PAD-ExchangeSimpleLayout.SETTINGS_ACTION_HEIGHT,"captured footer aligned with both cards and outer bottom inset");
         for(int w=240;w<=1100;w+=7)for(int h=100;h<=620;h+=5){
             Box outer=new Box(21,40,w,h);
-            if(ExchangeSimpleLayout.advancedSettingsCompact(outer))continue;
             var panel=ExchangeSimpleLayout.settingsPanel(outer);
-            int row=ExchangeSimpleLayout.advancedSettingsRow(outer),gap=ExchangeSimpleLayout.SETTINGS_GAP,pad=ExchangeSimpleLayout.SETTINGS_PAD;
-            Box notification=ExchangeSimpleLayout.advancedSettingsGroup(outer,0,0,0,3);
-            Box audio=ExchangeSimpleLayout.advancedSettingsGroup(outer,0,3,1,2);
-            Box market=ExchangeSimpleLayout.advancedSettingsGroup(outer,0,5,2,2);
-            Box chart=ExchangeSimpleLayout.advancedSettingsGroup(outer,1,0,0,6);
-            for(Box card:java.util.List.of(notification,audio,market,chart))inside(panel,card);
-            check(notification.x()==market.x()&&notification.x()==audio.x()&&chart.right()==panel.right()&&notification.right()+gap==chart.x(),"advanced exterior card grid");
-            check(audio.y()-notification.bottom()==gap&&market.y()-audio.bottom()==gap,"advanced equal group gaps");
-            var n1=ExchangeSimpleLayout.advancedSettingsCell(notification,1,0,1,row);
-            var n2=ExchangeSimpleLayout.advancedSettingsCell(notification,2,0,1,row);
-            check(n1.x()-notification.x()==pad&&notification.right()-n1.right()==pad&&n2.y()-n1.bottom()==gap&&notification.bottom()-n2.bottom()==pad,"advanced row/cell insets");
-            int cols=chart.width()>=190?9:5;
-            var left=ExchangeSimpleLayout.advancedSettingsCell(chart,4,0,cols,row);
-            var right=ExchangeSimpleLayout.advancedSettingsCell(chart,4,cols-1,cols,row);
-            inside(chart,left);inside(chart,right);
-            check(left.x()-chart.x()==pad&&chart.right()-right.right()==pad,"advanced refresh row edges");
+            var cards=ExchangeSimpleLayout.settingsSections(panel,true);
+            if(cards.display().height()==0)continue;
+            checkSettingsControls(cards);
+            for(Box card:java.util.List.of(cards.display(),cards.charts(),cards.refresh(),cards.market()))inside(panel,card);
+            int gap=ExchangeSimpleLayout.SETTINGS_GAP,pad=ExchangeSimpleLayout.SETTINGS_PAD;
+            check(cards.refresh().x()==panel.x()&&cards.refresh().right()==panel.right(),"refresh occupies full independent frame");
+            if(cards.market().height()>0){
+                check(cards.market().y()-cards.refresh().bottom()==gap&&cards.market().x()==panel.x()&&cards.market().right()==panel.right(),"market follows refresh without the removed empty Audio card");
+                Box status=ExchangeSimpleLayout.settingsMarketStatus(cards);
+                inside(cards.market(),status);
+                check(status.x()-cards.market().x()==pad&&cards.market().right()-status.right()==pad&&cards.market().bottom()-status.bottom()==pad,"market status retains equal insets");
+            }
         }
+        var advancedRecorded=ExchangeSimpleLayout.settingsSections(ExchangeSimpleLayout.settingsPanel(recorded),true);
+        check(advancedRecorded.market().height()>0,"standard advanced settings retain Market Data");
+        check(ExchangeSimpleLayout.settingsControls(advancedRecorded).rates().stream().map(Box::y).distinct().count()==1,"nine rates in one row on ordinary viewport");
         for(int w:new int[]{196,256,320,460,600}){
             var box=new Box(20,7,w,400);
             int badge=box.right()-Math.min(w/3,151);
@@ -233,31 +231,31 @@ public final class ExchangeSimpleLayoutTest {
     }
     private static void checkSettingsControls(ExchangeSimpleLayout.SettingsSections cards) {
         var controls=ExchangeSimpleLayout.settingsControls(cards);
-        Box left=cards.display(),right=cards.charts();
+        Box left=cards.display(),right=cards.charts(),refresh=cards.refresh();
         int p=ExchangeSimpleLayout.SETTINGS_PAD,g=ExchangeSimpleLayout.SETTINGS_GAP;
-        for(var button:controls.displayToggles()){
-            inside(left,button);
-            check(button.x()-left.x()==p&&left.right()-button.right()==p,"equal settings toggle insets");
-        }
+        check(controls.displayToggles().size()==1,"only notification toggle, no audio control");
+        var toggle=controls.displayToggles().get(0);var duration=controls.duration();
+        inside(left,toggle);inside(left,duration);
+        check(toggle.x()-left.x()==p&&left.right()-toggle.right()==p&&duration.y()-toggle.bottom()==g&&left.bottom()-duration.bottom()==p,"notification/duration aligned, no empty extra row");
         var chart=controls.chartToggles();
         for(var button:chart)inside(right,button);
-        check(chart.get(1).x()-chart.get(0).right()==g&&chart.get(3).x()-chart.get(2).right()==g,
-                "same settings chart gutters");
-        check(chart.get(2).y()-chart.get(0).bottom()==g
-                &&controls.displayToggles().get(1).y()-controls.displayToggles().get(0).bottom()==g,"equal settings row spacing");
-        check(controls.rates().size()==9,"all chart update rates have a button");
+        check(chart.size()==4&&chart.get(1).x()-chart.get(0).right()==g&&chart.get(3).x()-chart.get(2).right()==g,"same chart toggles and gutters");
+        check(chart.get(2).y()-chart.get(0).bottom()==g&&right.bottom()-chart.get(3).bottom()==p,"equal chart row spacing");
+        check(refresh.y()==Math.max(left.bottom(),right.bottom())+g,"separate refresh frame below charts and notifications");
+        check(refresh.x()==Math.min(left.x(),right.x())&&refresh.right()==Math.max(left.right(),right.right()),"refresh frame aligned to outer cards");
+        var title=controls.refreshLabel();inside(refresh,title);
+        check(title.x()-refresh.x()==p&&refresh.right()-title.right()==p&&title.y()-refresh.y()==p,"refresh title same eight-pixel frame inset");
+        check(controls.rates().size()==9,"all nine rates retained");
+        check(controls.rates().get(0).y()-title.bottom()==g,"refresh title and rate gap");
         for(int i=0;i<controls.rates().size();i++){
-            Box a=controls.rates().get(i);
-            inside(right,a);
-            check(a.height()==chart.get(0).height()&&a.height()==controls.displayToggles().get(0).height(),"all settings buttons equal height");
-            if(i>0){
-                Box b=controls.rates().get(i-1);
-                if(a.y()==b.y())check(a.x()-b.right()==g,"same refresh button gutters");
-                else check(a.y()-b.bottom()==g,"same refresh row gutters");
-            }
+            Box a=controls.rates().get(i);inside(refresh,a);
+            check(a.height()==chart.get(0).height()&&a.height()==toggle.height(),"same button height");
+            check(Math.abs(a.width()-controls.rates().get(0).width())<=1,"all rates equal width except unavoidable residual pixel");
+            if(i==0||a.y()>controls.rates().get(i-1).y())check(a.x()-refresh.x()==p,"refresh leading inset");
+            if(i==8||a.y()<controls.rates().get(i+1).y())check(refresh.right()-a.right()==p,"refresh trailing inset");
+            if(i>0){Box b=controls.rates().get(i-1);if(a.y()==b.y())check(a.x()-b.right()==g,"same refresh button gutters");else check(a.y()-b.bottom()==g,"same refresh row gutters");}
         }
-        check(right.bottom()-controls.rates().get(8).bottom()==p&&left.bottom()-controls.duration().bottom()==p,
-                "equal bottom padding in both settings cards");
+        check(refresh.bottom()-controls.rates().get(8).bottom()==p,"refresh bottom inset");
     }
 
     private static void checkGeometry(Box c) {

@@ -14,7 +14,8 @@ public final class LaptopLayoutGridTest {
             if(available>=12)check(pad==8&&gap==4,"full size frame uses 8px inset and 4px header gap");
             if(grid.rows()>0){
                 int last=grid.columns()-1;
-                check(grid.tileX(0)==grid.x()&&grid.tileY(0)==grid.y(),"first tile never independently centered");
+                check(grid.tileX(0)==grid.x()+(grid.horizontalSlack()>LaptopLayoutGrid.PAD?grid.horizontalSlack()/2:0)
+                        &&grid.tileY(0)==grid.y(),"full grid anchors to frame; only unavoidable excess width centers");
                 check(grid.tileX(last)+grid.tile()<=grid.scrollbarX()-LaptopLayoutGrid.GAP,"tile and scrollbar lanes never overlap");
                 check(grid.viewportBottom()<=bottom,"all visible complete rows fit");
                 check(grid.scrollbarX()+LaptopShopTileGrid.SCROLLBAR_WIDTH<=x+w-pad,"scrollbar stays inside frame");
