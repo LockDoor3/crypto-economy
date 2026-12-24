@@ -2,6 +2,7 @@ package com.sss.cryptoeconomy;
 
 import com.sss.cryptoeconomy.client.EconomyStyle;
 import com.sss.cryptoeconomy.client.MenuNavigationPress;
+import com.sss.cryptoeconomy.client.ThemeTransition;
 import com.sss.gambling.GamblingTheme;
 import java.util.ArrayList;
 import java.util.List;
@@ -38,6 +39,17 @@ final class LaptopThemePicker {
     private final AuthorCreditGesture creditGesture=new AuthorCreditGesture();
     private final GamblingTheme.AuthorCelebration celebration=new GamblingTheme.AuthorCelebration();
     private final boolean compact;
+    private final ThemeTransition transition=new ThemeTransition(EconomyStyle.paint(EconomyStyle.currentTheme()),
+            EconomyStyle.currentTheme().ordinal());
+    private boolean shown;
+    ThemeTransition.Frame visualFrame(){return transition.activeFrame(net.minecraft.Util.getMillis());}
+
+    private void selectTheme(EconomyStyle.Theme theme){
+        if(EconomyStyle.currentTheme()==theme)return;
+        long now=net.minecraft.Util.getMillis();
+        EconomyStyle.setTheme(theme); // the selected config is not delayed by the visual effect
+        transition.retarget(EconomyStyle.paint(theme),theme.ordinal(),now);
+    }
 
     LaptopThemePicker(Font font,int x,int y,int width,int height,Runnable back,Runnable balancePosition,MenuNavigationPress navigation) {
         this.font = font;
@@ -50,9 +62,8 @@ final class LaptopThemePicker {
         compact=height<165;
         bodyTop=y+layout.frameTop();bodyHeight=layout.frameHeight();footerY=y+layout.footerY();
         int left=x+frameInset,available=layout.frameWidth(),toggleHeight=layout.toggleHeight(),toggleGap=layout.toggleGap();
-        widgets.add(EconomyStyle.navigationWidget(x+layout.frameRight()-56,y+layout.backTop(),56,layout.backHeight(),
-                Component.translatableWithFallback("crypto_economy.mining_payout.back","Back"),b->back.run(),
-                ()->navigation.pressed(BACK)));
+        widgets.add(closeButton(x+layout.frameRight()-EconomyStyle.HEADER_CLOSE_WIDTH,y+layout.backTop(),
+                EconomyStyle.HEADER_CLOSE_WIDTH,layout.backHeight(),back,()->navigation.pressed(BACK)));
 
         for(int i=0;i<THEMES.length;i++){
             int column=i%layout.columns(),row=i/layout.columns();
@@ -118,6 +129,8 @@ final class LaptopThemePicker {
     }
 
     void show(boolean visible, boolean interactive) {
+        if(visible&&!shown)transition.reset(EconomyStyle.paint(EconomyStyle.currentTheme()),EconomyStyle.currentTheme().ordinal());
+        shown=visible;
         if(!visible){creditGesture.reset();celebration.clear();}
         for (Button widget : widgets) {
             widget.visible = visible;
@@ -127,8 +140,8 @@ final class LaptopThemePicker {
 
     void render(GuiGraphics g) {
         var p = EconomyStyle.theme();
-        String text = font.plainSubstrByWidth(HEADING.getString(), Math.max(0, width - 2 * pad - 62));
-        com.sss.cryptoeconomy.client.UiEditBridge.drawAlignedString(g,font,text,x+pad,y+10,p.accent(),!p.light(),x+pad,y+10,Math.max(1,width-2*pad-62),font.lineHeight,0);
+        String text = font.plainSubstrByWidth(HEADING.getString(), Math.max(0, width - 2 * pad - EconomyStyle.HEADER_CLOSE_WIDTH - 6));
+        com.sss.cryptoeconomy.client.UiEditBridge.drawAlignedString(g,font,text,x+pad,y+10,p.accent(),!p.light(),x+pad,y+10,Math.max(1,width-2*pad-EconomyStyle.HEADER_CLOSE_WIDTH-6),font.lineHeight,0);
         EconomyStyle.panel(g,x+frameInset,bodyTop,width-2*frameInset,bodyHeight,
             p.panel(), p.border());
         String themeTitle = font.plainSubstrByWidth(THEME_TITLE.getString(), Math.max(0, width - 2 * pad));
@@ -199,7 +212,7 @@ final class LaptopThemePicker {
 
     private Button themeButton(int x, int y, int w, int h, EconomyStyle.Theme theme) {
         return new Button(x, y, w, h, theme.label(), b -> {
-            if (EconomyStyle.currentTheme() != theme) EconomyStyle.setTheme(theme);
+            selectTheme(theme);
         }, narration -> narration.get()) {
             private final EconomyStyle.Motion motion = new EconomyStyle.Motion();
 
@@ -215,8 +228,8 @@ final class LaptopThemePicker {
                 boolean selected = theme == EconomyStyle.currentTheme();
                 int bx = getX(), by = getY();
                 int shift = Math.round(motion.depression() * 2);
-                int color = GamblingTheme.economyPanelButton(g,bx,by,w,h,active,selected,
-                    motion.hover(),motion.depression() > .5f ? 1f : 0f,0);
+                int color = GamblingTheme.economyThemeCardButton(g,bx,by,w,h,active,theme,
+                    motion.hover(),motion.depression() > .5f ? 1f : 0f);
                 if (h < 20) {
                     int face=h-EconomyStyle.buttonDepth(w,h);
                     float scale=Math.min(1f,Math.max(1,face-1)/(float)Math.max(1,font.lineHeight));
@@ -243,7 +256,8 @@ final class LaptopThemePicker {
                 int contentHeight = swatchHeight + gap + font.lineHeight;
                 int swatchTop = by + Math.max(1, (h - EconomyStyle.buttonDepth(w, h) - contentHeight) / 2) + shift;
                 EconomyStyle.panel(g, left - 1, swatchTop - 1, 3 * band + 2, swatchHeight + 2,
-                    preview.window(), selected ? live.accent() : live.muted());
+                    preview.window(), EconomyStyle.mix(live.muted(),live.accent(),
+                        EconomyStyle.settingsFrame()==null?(selected?1f:0f):EconomyStyle.settingsFrame().selection(theme.ordinal())));
                 g.fill(left + band, swatchTop, left + band * 2, swatchTop + swatchHeight, preview.panel());
                 g.fill(left + band * 2, swatchTop, left + band * 3, swatchTop + swatchHeight, preview.accent());
 
@@ -257,6 +271,21 @@ final class LaptopThemePicker {
                 g.pose().popPose();
             }}
         };
+    }
+
+    private static Button closeButton(int x,int y,int w,int h,Runnable back,java.util.function.BooleanSupplier pressed){
+        Component label=Component.translatableWithFallback("crypto_economy.mining_payout.back","Back");
+        var widget=new Button(x,y,w,h,label,b->back.run(),narration->narration.get()){
+            private final EconomyStyle.Motion motion=new EconomyStyle.Motion();
+            @Override public void onPress(){motion.press();super.onPress();}
+            @Override protected void renderWidget(GuiGraphics g,int mx,int my,float partial){
+                motion.update(active&&isHoveredOrFocused());
+                float depression=pressed.getAsBoolean()?1f:motion.depression();
+                EconomyStyle.headerClose(g,getX(),getY(),getWidth(),getHeight(),active,motion.hover(),depression);
+            }
+        };
+        widget.setTooltip(Tooltip.create(label));
+        return widget;
     }
 
     static Button settingsButton(int x,int y,Runnable open,java.util.function.BooleanSupplier pressed){

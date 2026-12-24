@@ -45,7 +45,28 @@ public final class ExchangeNavigationWiringTest {
         for(String route:new String[]{"buildSimpleSettings","renderSimpleSettings"})
             for(String geometry:new String[]{"settingsPanel","settingsSections","settingsControls"})
                 check(invokes(screen,route,LAYOUT,geometry),route+" shares actual geometry "+geometry);
-        check(invokes(screen,"settingsGroup",LAYOUT,"advancedSettingsGroup")&&invokes(screen,"settingsCell",LAYOUT,"advancedSettingsCell"),"advanced draw and hit widgets share common geometry");
+        check(invokes(screen,"buildSettings",SCREEN,"buildSimpleSettings")&&invokes(screen,"renderSettings",SCREEN,"renderSimpleSettings"),"advanced draw and hit widgets use exactly the same common geometry");
+        check(invokes(screen,"renderSimpleSettings",SCREEN,"renderMarketSettingsStatus"),"advanced market data status retained when it fits");
+        for(var m:screen.methods)if(m.name.equals("buildSimpleSettings")||m.name.equals("openSimpleSettingsMenu")||m.name.startsWith("lambda$buildSimpleSettings")||m.name.startsWith("lambda$openSimpleSettingsMenu"))
+            for(var i:m.instructions)if(i instanceof org.objectweb.asm.tree.FieldInsnNode f)check(!f.name.equals("interfaceSounds"),"no hidden sound control in any settings entry point");
+        for(String field:new String[]{"interfaceSounds","soundVolume"}){
+            boolean read=false,write=false;
+            for(var m:screen.methods)if(m.name.equals("restoreSimpleSettings"))for(var i:m.instructions)
+                if(i instanceof org.objectweb.asm.tree.FieldInsnNode f&&f.name.equals(field)){
+                    read|=f.getOpcode()==org.objectweb.asm.Opcodes.GETFIELD;
+                    write|=f.getOpcode()==org.objectweb.asm.Opcodes.PUTFIELD;
+                }
+            check(read&&write,"reset preserves hidden audio preference "+field);
+        }
+        boolean exactWhite=false;
+        for(var m:screen.methods)if(m.name.equals("renderSimpleSettings"))for(var i:m.instructions)
+            if(i instanceof org.objectweb.asm.tree.LdcInsnNode constant&&"chart_refresh".equals(constant.cst)){
+                for(var after=i.getNext();after!=null;after=after.getNext()){
+                    if(after.getOpcode()==org.objectweb.asm.Opcodes.ICONST_M1)exactWhite=true;
+                    if(after instanceof MethodInsnNode call&&call.owner.equals(SCREEN)&&call.name.equals("text"))break;
+                }
+            }
+        check(exactWhite,"refresh heading is explicit white, not a mutable theme text token");
         System.out.println("Exchange navigation: compiled header/mode/tab press, immediate generic actions, actual shared settings geometry.");
     }
 }

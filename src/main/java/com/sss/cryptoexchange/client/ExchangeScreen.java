@@ -448,7 +448,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
             addModeSetting();
             button(box(footer.reset()),label("defaults"),null,false,VIOLET,this::restoreSimpleSettings);
         }
-        var sections=ExchangeSimpleLayout.settingsSections(ExchangeSimpleLayout.settingsPanel(simpleContent()));
+        var sections=ExchangeSimpleLayout.settingsSections(ExchangeSimpleLayout.settingsPanel(simpleContent()),!simpleMode());
         int p=ExchangeSimpleLayout.SETTINGS_PAD;
         if(sections.compact().height()>0){
             var frame=sections.compact();
@@ -462,8 +462,6 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         var display=controls.displayToggles();
         button(box(display.get(0)),label(prefs.notifications?"notifications_on":"notifications_off"),
                 null,prefs.notifications,VIOLET,()->{prefs.notifications=!prefs.notifications;refreshWidgets();});
-        button(box(display.get(1)),label(prefs.interfaceSounds?"sounds_on":"sounds_off"),
-                null,prefs.interfaceSounds,VIOLET,()->{prefs.interfaceSounds=!prefs.interfaceSounds;refreshWidgets();});
         slider(box(controls.duration()),()->label("duration",prefs.notificationSeconds).getString(),
                 (prefs.notificationSeconds-2)/8.0,v->prefs.notificationSeconds=2+(int)Math.round(v*8));
 
@@ -484,6 +482,9 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         var old=prefs;
         prefs=new ExchangePreferences();
         prefs.advancedView=old.advancedView;
+        // Audio has no user-facing control here; resetting visible settings must not change it.
+        prefs.interfaceSounds=old.interfaceSounds;
+        prefs.soundVolume=old.soundVolume;
         prefs.welcomed.addAll(old.welcomed);
         prefs.favorites.addAll(old.favorites);
         restoreViewDetails();
@@ -493,7 +494,6 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
     private void openSimpleSettingsMenu(){
         var choices=new ArrayList<Choice>();
         choices.add(simpleSettingChoice("notifications",prefs.notifications,()->prefs.notifications=!prefs.notifications));
-        choices.add(simpleSettingChoice("sounds",prefs.interfaceSounds,()->prefs.interfaceSounds=!prefs.interfaceSounds));
         choices.add(new Choice(label("duration",prefs.notificationSeconds),()->simpleNumberSetting("duration",prefs.notificationSeconds,
                 v->v>=2&&v<=10,v->prefs.notificationSeconds=v),VIOLET));
         choices.add(new Choice(label("chart_refresh"),()->simpleNumberSetting("chart_refresh",prefs.refreshSeconds,
@@ -532,7 +532,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
     }
 
     private void renderSimpleSettings(GuiGraphics graphics){
-        var sections=ExchangeSimpleLayout.settingsSections(ExchangeSimpleLayout.settingsPanel(simpleContent()));
+        var sections=ExchangeSimpleLayout.settingsSections(ExchangeSimpleLayout.settingsPanel(simpleContent()),!simpleMode());
         if(sections.compact().height()>0){
             pixelFrame(graphics,box(sections.compact()),CARD_FRAME,CHART);
             return;
@@ -542,10 +542,17 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         int p=ExchangeSimpleLayout.SETTINGS_PAD;
         pixelFrame(graphics,display,CARD_FRAME,CHART);
         pixelFrame(graphics,chart,CARD_FRAME,CHART);
-        text(graphics,label("simple_display"),display.x()+p,display.y()+p,display.width()-2*p,TEXT,true);
+        pixelFrame(graphics,box(sections.refresh()),CARD_FRAME,CHART);
+        text(graphics,label("notifications"),display.x()+p,display.y()+p,display.width()-2*p,TEXT,true);
         text(graphics,label("charts"),chart.x()+p,chart.y()+p,chart.width()-2*p,TEXT,true);
         var refresh=ExchangeSimpleLayout.settingsControls(sections).refreshLabel();
-        text(graphics,label("chart_refresh"),refresh.x(),refresh.y(),refresh.width(),MUTED,false);
+        text(graphics,label("chart_refresh"),refresh.x(),refresh.y(),refresh.width(),0xffffffff,true);
+        if(sections.market().height()>0){
+            var market=box(sections.market());
+            pixelFrame(graphics,market,CARD_FRAME,CHART);
+            text(graphics,label("market_data"),market.x()+p,market.y()+p,market.width()-2*p,TEXT,true);
+            renderMarketSettingsStatus(graphics,market,box(ExchangeSimpleLayout.settingsMarketStatus(sections)));
+        }
     }
 
     private void buildSimpleWallet(){
@@ -1479,62 +1486,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
 
     private static final int[] REFRESH_SECONDS = {1, 2, 3, 4, 5, 10, 15, 30, 60};
 
-    private enum SettingsGroup {
-        NOTIFICATIONS(0, 3), AUDIO(0, 2), CHARTS(1, 6), MARKET_DATA(0, 2);
-
-        final int column, rows;
-        SettingsGroup(int column, int rows) { this.column = column; this.rows = rows; }
-    }
-
-    private boolean advancedSettingsCompact(){return ExchangeSimpleLayout.advancedSettingsCompact(simpleContent());}
-    private int settingsRow() {return ExchangeSimpleLayout.advancedSettingsRow(simpleContent());}
-
-    private Area settingsGroup(SettingsGroup group) {
-        int rows=0,groups=0;
-        for(var item:SettingsGroup.values()){
-            if(item==group)break;
-            if(item.column==group.column){rows+=item.rows;groups++;}
-        }
-        return box(ExchangeSimpleLayout.advancedSettingsGroup(simpleContent(),group.column,rows,groups,group.rows));
-    }
-
-    private Area settingsCell(Area group,int row,int column,int columns){
-        return box(ExchangeSimpleLayout.advancedSettingsCell(new ExchangeSimpleLayout.Box(group.x(),group.y(),group.width(),group.height()),
-                row,column,columns,settingsRow()));
-    }
-
-    private void buildSettings() {
-        if(advancedSettingsCompact()){buildSimpleSettings();return;}
-        addModeSetting();
-        Area notifications = settingsGroup(SettingsGroup.NOTIFICATIONS);
-        Area audio = settingsGroup(SettingsGroup.AUDIO), charts = settingsGroup(SettingsGroup.CHARTS);
-        button(settingsCell(notifications, 1, 0, 1), label(prefs.notifications ? "notifications_on" : "notifications_off"),
-                null, prefs.notifications, VIOLET, () -> { prefs.notifications = !prefs.notifications; refreshWidgets(); });
-        slider(settingsCell(notifications, 2, 0, 1), () -> label("duration", prefs.notificationSeconds).getString(),
-                (prefs.notificationSeconds - 2) / 8.0, value -> prefs.notificationSeconds = 2 + (int) Math.round(value * 8));
-        button(settingsCell(audio, 1, 0, 1), label(prefs.interfaceSounds ? "sounds_on" : "sounds_off"),
-                null, prefs.interfaceSounds, VIOLET, () -> { prefs.interfaceSounds = !prefs.interfaceSounds; refreshWidgets(); });
-        chartSetting(charts, 0, "trade_markers", prefs.tradeMarkers, () -> prefs.tradeMarkers = !prefs.tradeMarkers);
-        chartSetting(charts, 1, "chart_grid", prefs.chartGrid, () -> prefs.chartGrid = !prefs.chartGrid);
-        chartSetting(charts, 2, "crosshair", prefs.crosshair, () -> prefs.crosshair = !prefs.crosshair);
-        chartSetting(charts, 3, "current_price_line", prefs.currentPriceLine, () -> prefs.currentPriceLine = !prefs.currentPriceLine);
-        int columns = refreshColumns(charts);
-        for (int i = 0; i < REFRESH_SECONDS.length; i++) {
-            int speed = REFRESH_SECONDS[i];
-            button(settingsCell(charts, 4 + i / columns, i % columns, columns), Component.literal(speed + "s"), null,
-                    prefs.refreshSeconds == speed, VIOLET, () -> { prefs.refreshSeconds = speed; refreshWidgets(); });
-        }
-        button(box(simpleSettingsFooter().reset()),label("defaults"),null,false,VIOLET,this::restoreSimpleSettings);
-    }
-
-    private void chartSetting(Area group, int index, String key, boolean enabled, Runnable toggle) {
-        button(settingsCell(group, 1 + index / 2, index % 2, 2), label(key).append(" · ").append(label(enabled ? "on" : "off")),
-                key, enabled, VIOLET, () -> { toggle.run(); refreshWidgets(); });
-    }
-
-    private static int refreshColumns(Area charts) {
-        return charts.width() >= 190 ? 9 : 5;
-    }
+    private void buildSettings() {buildSimpleSettings();}
 
     private void refreshWidgets() {
         rememberForm();
@@ -3048,22 +3000,12 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         }
     }
 
-    private void renderSettings(GuiGraphics graphics) {
-        if(advancedSettingsCompact()){renderSimpleSettings(graphics);return;}
-        for (var item : SettingsGroup.values()) {
-            Area group = settingsGroup(item);
-            pixelFrame(graphics, group, CARD_FRAME, CHART);
-            int inset = ExchangeSimpleLayout.SETTINGS_PAD;
-            text(graphics, label(key(item)), group.x() + inset, group.y() + inset, group.width() - 2 * inset, TEXT, true);
-        }
-        Area charts = settingsGroup(SettingsGroup.CHARTS);
-        var refresh=settingsCell(charts,3,0,1);
-        text(graphics,label("chart_refresh"),refresh.x(),refresh.y(),refresh.width(),MUTED,false);
-        Area market = settingsGroup(SettingsGroup.MARKET_DATA);
+    private void renderSettings(GuiGraphics graphics){renderSimpleSettings(graphics);}
+
+    private void renderMarketSettingsStatus(GuiGraphics graphics,Area market,Area statusBox){
         var status = staticMarket() ? staticMarketLabel() : Component.literal("Binance ").append(label("spot")).append(" ").append(health(health == null ? "WAITING" : health.spot()))
                 .append(" · ").append(label("futures")).append(" ").append(health(health == null ? "WAITING" : health.futures()))
                 .append(" · CoinGecko ").append(health(health == null ? "WAITING" : health.supply()));
-        var statusBox=settingsCell(market,1,0,1);
         fitText(graphics,status.getString(),statusBox.x(),statusBox.y(),statusBox.width(),MUTED);
         if (market.contains(mouseX, mouseY)) exactTooltip = status;
     }

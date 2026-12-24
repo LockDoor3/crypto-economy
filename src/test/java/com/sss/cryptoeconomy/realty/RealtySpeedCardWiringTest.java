@@ -30,6 +30,8 @@ public final class RealtySpeedCardWiringTest {
             live|=invokes(read(inner.name),"renderWidget",P+"RealtyPlacementScreen","renderSpeedButton");
         check(live,"live order actual button uses same visuals");
         check(invokes(placement,"renderSpeedButton",P+"RealtySpeedLayout","preview")&&invokes(placement,"renderSpeedButton",P+"RealtySpeedPreviewRenderer","draw"),"picker actual card invokes cached preview renderer");
+        check(invokes(placement,"renderSpeedButton",P+"RealtySpeedGlow","draw"),"both actual dialogs use rounded inside glow");
+        check(!invokes(placement,"renderSpeedButton","net/minecraft/client/gui/GuiGraphics","renderOutline"),"no rectangular outline can cover rounded preview corners");
         var render=read(P+"RealtySpeedPreviewRenderer");
         check(invokes(render,"draw","net/minecraft/client/Minecraft","getTextureAtlas"),"runtime vanilla stone atlas, no embedded texture copy");
         check(invokes(render,"draw",P+"RealtySpeedPreview","visit"),"actual native mesh only emits cached exposed faces and bounded falls");

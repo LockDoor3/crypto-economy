@@ -134,7 +134,17 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
     private final RoundHistoryBar roundHistory = new RoundHistoryBar();
 
     private int centeredGameHeaderY(int controlHeight) {
-        return y + GAME_FRAME_TOP + (GAME_BODY_TOP - GAME_FRAME_TOP - controlHeight) / 2;
+        return centeredGameHeaderY(y, controlHeight);
+    }
+
+    private static int centeredGameHeaderY(int windowY, int controlHeight) {
+        return windowY + GAME_FRAME_TOP + (GAME_BODY_TOP - GAME_FRAME_TOP - controlHeight) / 2;
+    }
+
+    static int sectionTitleY(int section, int windowY) {
+        return section >= CRASH && section <= PLINKO
+                ? centeredGameHeaderY(windowY, RoundHistoryBar.HEIGHT) + 4
+                : windowY + 44;
     }
 
     private int gameHistoryShortcutX() {
@@ -2642,7 +2652,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         double blend = anim ? ease((now - changed) / (double) TRANSITION) : 1;
         int text = mix(palette().secondaryText(), palette().text, (float) blend);
         if (section != 0) {
-            int titleY = section >= CRASH && section <= CASES ? centeredGameHeaderY(RoundHistoryBar.HEIGHT) + 4 : top;
+            int titleY = sectionTitleY(section, y);
             draw(g, t(SECTIONS[section]).getString(), left, titleY, text, room);
         }
 

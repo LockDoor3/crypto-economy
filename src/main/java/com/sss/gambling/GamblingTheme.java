@@ -148,6 +148,15 @@ public final class GamblingTheme {
                 p.border, p.accent, p.winText(), p.loss(), p.shadow());
     }
 
+    private static final EconomyStyle.ThemePaint[] ECONOMY_THEME_PAINTS=
+            java.util.Arrays.stream(GamblingPalette.values()).map(p->new EconomyStyle.ThemePaint(
+                    ECONOMY_PALETTES[p.ordinal()],p.selectedDepth(),p.primaryText(),p.navDepth()))
+                    .toArray(EconomyStyle.ThemePaint[]::new);
+
+    public static EconomyStyle.ThemePaint economyThemePaint(String name){
+        return ECONOMY_THEME_PAINTS[GamblingPalette.valueOf(name).ordinal()];
+    }
+
     public static EconomyStyle.Palette economyPalette(String name) {
         var p = name == null ? palette() : GamblingPalette.valueOf(name);
         return ECONOMY_PALETTES[p.ordinal()];
@@ -217,7 +226,7 @@ public final class GamblingTheme {
     public static float economyButtonOffset(int w,int h,boolean enabled,float depression) {
         if(!enabled)return 0;
         int depth=EconomyStyle.buttonDepth(w,h);
-        return palette().flat()?Math.round(depression*depth):depression*Math.max(0,depth-.5f);
+        return EconomyStyle.theme().light()?Math.round(depression*depth):depression*Math.max(0,depth-.5f);
     }
 
     /** Identical vector X for every laptop close control, using the face's actual vertical travel. */
@@ -260,6 +269,9 @@ public final class GamblingTheme {
     private static int economyButton(GuiGraphics g,int x,int y,int w,int h,boolean enabled,boolean selected,
                                      float hover,float depression,int accentOverride,boolean onPanel) {
         try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"button",x,y,w,h)) {
+        var transition=EconomyStyle.settingsFrame();
+        if(transition!=null)return transitioningEconomyButton(g,x,y,w,h,enabled,selected?1f:0f,
+                hover,depression,accentOverride,onPanel,transition.paint());
         var p = palette();
         if (w <= 0 || h <= 0) return p.text;
         selected &= enabled;
@@ -289,6 +301,35 @@ public final class GamblingTheme {
         return !enabled ? p.secondaryText() : selected ? p.primaryText() : p.text;
     
         }}
+
+    /** Same raised geometry as the ordinary theme card, with selection and palette eased
+     * only inside the laptop settings render scope. Swatch colors themselves remain static. */
+    public static int economyThemeCardButton(GuiGraphics g,int x,int y,int w,int h,boolean enabled,
+                    EconomyStyle.Theme theme,float hover,float depression){
+        var transition=EconomyStyle.settingsFrame();
+        if(transition==null)return economyPanelButton(g,x,y,w,h,enabled,
+                theme==EconomyStyle.currentTheme(),hover,depression,0);
+        try(var layoutPreview=com.sss.cryptoeconomy.client.UiEditBridge.box(g,"button",x,y,w,h)){
+            return transitioningEconomyButton(g,x,y,w,h,enabled,transition.selection(theme.ordinal()),
+                    hover,depression,0,true,transition.paint());
+        }
+    }
+
+    private static int transitioningEconomyButton(GuiGraphics g,int x,int y,int w,int h,boolean enabled,
+                    float selected,float hover,float depression,int accentOverride,boolean onPanel,EconomyStyle.ThemePaint paint){
+        var p=paint.palette();
+        if(w<=0||h<=0)return p.text();
+        if(!enabled)selected=0;
+        int depth=EconomyStyle.buttonDepth(w,h);
+        int emphasis=accentOverride==0?p.accent():accentOverride;
+        int face=!enabled?p.disabled():mix(p.button(),p.selected(),selected);
+        if(enabled&&accentOverride!=0)face=mix(face,emphasis,.08f+.21f*selected);
+        if(enabled)face=mix(face,p.hover(),hover*.15f);
+        int shadow=mix(onPanel&&enabled?paint.panelDepth():p.pressed(),paint.selectedDepth(),selected);
+        int gleam=mix(face,emphasis,enabled?.06f+.06f*selected:.03f);
+        GamblingShapes.raised(g,x,y,w,h,5,depth,economyButtonOffset(w,h,enabled,depression),shadow,face,gleam);
+        return !enabled?p.muted():mix(p.text(),paint.selectedText(),selected);
+    }
 
     public static double minesSliderFraction(double cursorX,int x,int width){
         return Math.max(0,Math.min(1,(cursorX-x-MINES_SLIDER_INSET)/Math.max(1,width-2*MINES_SLIDER_INSET)));
@@ -476,7 +517,7 @@ public final class GamblingTheme {
                     WINDOW_SHADOW_FALLOFF, 5, shadowAlpha / 37f);
         }
         GamblingShapes.rect(g, x, y, w, h, radius,
-                GamblingMesh.alpha(palette().background, Math.round(255 * windowAlpha)));
+                GamblingMesh.alpha(EconomyStyle.theme().window(), Math.round(255 * windowAlpha)));
     
             }
 

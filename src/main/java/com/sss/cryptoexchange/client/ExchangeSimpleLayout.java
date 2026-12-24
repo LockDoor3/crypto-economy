@@ -24,7 +24,7 @@ final class ExchangeSimpleLayout {
     record Wallet(Box hero, List<Box> actions, Box assets, int rowHeight) {}
     record WalletText(Box title, Box amount, Box hour) {}
     record SettingsFooter(Box mode,Box reset) {}
-    record SettingsSections(Box display,Box charts,Box compact) {}
+    record SettingsSections(Box display,Box charts,Box refresh,Box market,Box compact,int controlHeight) {}
     record SettingsControls(List<Box> displayToggles,Box duration,List<Box> chartToggles,
                             Box refreshLabel,List<Box> rates) {}
     record Coin(Box quote,Box chart,Box plot,Box info,List<Box> ranges,Box pin,List<Box> actions) {}
@@ -191,75 +191,59 @@ final class ExchangeSimpleLayout {
 
     private static int refreshColumns(int cardWidth){
         int width=cardWidth-2*SETTINGS_PAD;
-        return width>=200?9:width>=113?5:3;
+        return width>=9*18+8*SETTINGS_GAP?9:3;
     }
 
-    private static int settingsCardHeight(int width){
-        int columns=refreshColumns(width);
-        int refreshRows=(REFRESH_CHOICES+columns-1)/columns;
-        return 2*SETTINGS_PAD+CONTROL_HEIGHT*(2+refreshRows)+2*SETTINGS_TITLE_HEIGHT+SETTINGS_GAP*(3+refreshRows);
+    private static int settingsCardHeight(int rows,int controlHeight){
+        return 2*SETTINGS_PAD+SETTINGS_TITLE_HEIGHT+rows*(controlHeight+SETTINGS_GAP);
     }
 
-    static SettingsSections settingsSections(Box frame) {
-        int g=SETTINGS_GAP;
+    static SettingsSections settingsSections(Box frame) {return settingsSections(frame,false);}
+    static SettingsSections settingsSections(Box frame,boolean market) {
+        final int g=SETTINGS_GAP;
         Box empty=new Box(frame.x(),frame.y(),0,0);
-        int left=(frame.width()-g)/2, right=frame.width()-g-left;
-        int sideHeight=settingsCardHeight(right);
-        if(left>=115&&frame.height()>=sideHeight){
-            return new SettingsSections(new Box(frame.x(),frame.y(),left,sideHeight),
-                    new Box(frame.right()-right,frame.y(),right,sideHeight),empty);
+        int left=(frame.width()-g)/2,right=frame.width()-g-left;
+        // Try the complete view first; if a narrow advanced window cannot show market status,
+        // keep every setting visible as before, using the same simplified geometry.
+        for(int pass=0;pass<(market?2:1);pass++){
+            boolean showMarket=market&&pass==0;
+            for(int control:new int[]{CONTROL_HEIGHT,16,14}){
+                int height=settingsCardHeight(2,control);
+                int refreshHeight=settingsCardHeight(REFRESH_CHOICES/refreshColumns(frame.width()),control);
+                int marketHeight=showMarket?settingsCardHeight(1,control):0;
+                boolean side=left>=115;
+                int top=side?height:2*height+g;
+                int total=top+g+refreshHeight+(showMarket?g+marketHeight:0);
+                if(frame.width()<115||frame.height()<total)continue;
+                Box display=new Box(frame.x(),frame.y(),side?left:frame.width(),height);
+                Box charts=new Box(side?frame.right()-right:frame.x(),side?frame.y():display.bottom()+g,
+                        side?right:frame.width(),height);
+                Box refresh=new Box(frame.x(),frame.y()+top+g,frame.width(),refreshHeight);
+                Box marketBox=showMarket?new Box(frame.x(),refresh.bottom()+g,frame.width(),marketHeight):empty;
+                return new SettingsSections(display,charts,refresh,marketBox,empty,control);
+            }
         }
-        int height=settingsCardHeight(frame.width());
-        if(frame.width()>=115&&frame.height()>=2*height+g)
-            return new SettingsSections(new Box(frame.x(),frame.y(),frame.width(),height),
-                    new Box(frame.x(),frame.y()+height+g,frame.width(),height),empty);
-        return new SettingsSections(empty,empty,new Box(frame.x(),frame.y(),frame.width(),Math.min(30,frame.height())));
+        return new SettingsSections(empty,empty,empty,empty,new Box(frame.x(),frame.y(),frame.width(),Math.min(30,frame.height())),0);
     }
 
+    private static Box settingsTitle(Box box){
+        return new Box(box.x()+SETTINGS_PAD,box.y()+SETTINGS_PAD,box.width()-2*SETTINGS_PAD,SETTINGS_TITLE_HEIGHT);
+    }
+    private static Box settingsRow(Box box,int index,int height){
+        var title=settingsTitle(box);
+        return new Box(title.x(),title.bottom()+SETTINGS_GAP+index*(height+SETTINGS_GAP),title.width(),height);
+    }
+    static Box settingsMarketStatus(SettingsSections sections){return settingsRow(sections.market(),0,sections.controlHeight());}
     static SettingsControls settingsControls(SettingsSections sections) {
-        int p=SETTINGS_PAD,g=SETTINGS_GAP,h=CONTROL_HEIGHT;
-        Box left=sections.display(),right=sections.charts();
-        int leftX=left.x()+p,leftW=left.width()-2*p;
-        int rightX=right.x()+p,rightW=right.width()-2*p;
-        int firstY=left.y()+p+SETTINGS_TITLE_HEIGHT+g;
-        int chartY=right.y()+p+SETTINGS_TITLE_HEIGHT+g;
-        var toggles=List.of(new Box(leftX,firstY,leftW,h),new Box(leftX,firstY+h+g,leftW,h));
-        Box duration=new Box(leftX,left.bottom()-p-h-SETTINGS_TITLE_HEIGHT-g,leftW,h+SETTINGS_TITLE_HEIGHT+g);
+        int h=sections.controlHeight(),g=SETTINGS_GAP;
+        Box display=sections.display(),charts=sections.charts(),refresh=sections.refresh();
+        var toggles=List.of(settingsRow(display,0,h));
         var chartButtons=new java.util.ArrayList<Box>(4);
-        for(int i=0;i<2;i++)
-            chartButtons.addAll(columns(new Box(rightX,chartY+i*(h+g),rightW,h),2,g));
-        int cols=refreshColumns(right.width()), rows=(REFRESH_CHOICES+cols-1)/cols;
-        int rateY=right.bottom()-p-rows*h-(rows-1)*g;
-        var title=new Box(rightX,rateY-g-SETTINGS_TITLE_HEIGHT,rightW,SETTINGS_TITLE_HEIGHT);
+        for(int i=0;i<2;i++)chartButtons.addAll(columns(settingsRow(charts,i,h),2,g));
+        int cols=refreshColumns(refresh.width());
         var rates=new java.util.ArrayList<Box>(REFRESH_CHOICES);
-        for(int row=0;row<rows;row++){
-            var slots=columns(new Box(rightX,rateY+row*(h+g),rightW,h),cols,g);
-            rates.addAll(slots.subList(0,Math.min(cols,REFRESH_CHOICES-row*cols)));
-        }
-        return new SettingsControls(toggles,duration,List.copyOf(chartButtons),title,List.copyOf(rates));
-    }
-
-    // Advanced settings use the very same outer span; the longer left column has seven rows in
-    // three cards (3+2+2). Reserve its internal spacing and footer before choosing row height.
-    static int advancedSettingsRow(Box content){
-        int available=settingsPanel(content).height()-6*SETTINGS_PAD-6*SETTINGS_GAP;
-        return Math.max(0,Math.min(20,available/7));
-    }
-    static boolean advancedSettingsCompact(Box content){return content.width()<252||advancedSettingsRow(content)<11;}
-    static Box advancedSettingsGroup(Box content,int column,int precedingRows,int precedingGroups,int rows){
-        Box panel=settingsPanel(content);
-        int width=(panel.width()-SETTINGS_GAP)/2;
-        int x=column==0?panel.x():panel.x()+width+SETTINGS_GAP;
-        int w=column==0?width:panel.right()-x;
-        int row=advancedSettingsRow(content);
-        int y=panel.y()+precedingRows*(row+SETTINGS_GAP)+precedingGroups*2*SETTINGS_PAD;
-        int h=2*SETTINGS_PAD+rows*row+(rows-1)*SETTINGS_GAP;
-        return new Box(x,y,Math.max(0,w),h);
-    }
-    static Box advancedSettingsCell(Box group,int row,int column,int columns,int height){
-        Box line=new Box(group.x()+SETTINGS_PAD,group.y()+SETTINGS_PAD+row*(height+SETTINGS_GAP),
-                group.width()-2*SETTINGS_PAD,height);
-        return columns(line,columns,SETTINGS_GAP).get(column);
+        for(int row=0;row<REFRESH_CHOICES/cols;row++)rates.addAll(columns(settingsRow(refresh,row,h),cols,g));
+        return new SettingsControls(toggles,settingsRow(display,1,h),List.copyOf(chartButtons),settingsTitle(refresh),List.copyOf(rates));
     }
 
     /** Use the same coin icon and price bounds for painting and for opening the existing info dialog. */

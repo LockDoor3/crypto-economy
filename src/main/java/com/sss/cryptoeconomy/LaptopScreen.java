@@ -409,7 +409,10 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
             else if(expandedExchange!=null&&expandedExchange.visible&&apps.contains(focused))setFocused(expandedExchange);
             else setFocused(themeSettings);
         }
-        super.render(g,x,y,partial);
+        // The global preference is already applied; only this settings screen's paint interpolates.
+        var previous=EconomyStyle.swapSettingsFrame(themesOpen&&themePicker!=null?themePicker.visualFrame():null);
+        try{super.render(g,x,y,partial);}
+        finally{EconomyStyle.swapSettingsFrame(previous);}
         if(realty!=null&&realty.visible&&realty.isHovered()
                 &&menu.realtyAppDisabledByServer()){
             g.renderTooltip(font,Component.translatable("crypto_economy.realty.disabled_on_server"),x,y);
