@@ -12,7 +12,7 @@ public final class GamblingCommands {
                 .then(Commands.literal("gui")
                         .requires(GamblingCommands::canOpen)
                         .executes(ctx -> GamblingServer.openCommand(ctx.getSource().getPlayerOrException()) ? 1 : 0))
-                .then(Commands.literal("set").requires(source -> source.hasPermission(2))
+                .then(Commands.literal("set").requires(source -> source.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER))
                         .then(Commands.literal("maxlimit")
                                 .then(Commands.argument("amount", StringArgumentType.greedyString())
                                         .executes(ctx -> setLimit(ctx.getSource(), UsdtAmounts.parse(StringArgumentType.getString(ctx, "amount")), true))))
@@ -22,13 +22,13 @@ public final class GamblingCommands {
     }
 
     public static boolean canOpen(CommandSourceStack source){
-        return source.hasPermission(2);
+        return source.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER);
     }
 
     public static boolean publicGuiEnabled(){return GamblingConfig.PUBLIC_GUI.get();}
 
     private static int setLimit(CommandSourceStack source, long amount, boolean maximum) {
-        if(!source.hasPermission(2)){source.sendFailure(Component.translatable("commands.generic.permission"));return 0;}
+        if(!source.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)){source.sendFailure(Component.translatable("commands.generic.permission"));return 0;}
         long min = maximum ? GamblingConfig.MIN.get() : amount;
         long max = maximum ? amount : GamblingConfig.MAX.get();
         if (!GamblingConfig.validWagerLimits(min, max)) {

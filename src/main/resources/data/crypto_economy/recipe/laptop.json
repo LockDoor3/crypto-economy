@@ -7,24 +7,12 @@
     "CBC"
   ],
   "key": {
-    "M": {
-      "item": "crypto_economy:laptop_monitor"
-    },
-    "K": {
-      "item": "crypto_economy:laptop_keyboard"
-    },
-    "I": {
-      "item": "minecraft:iron_ingot"
-    },
-    "D": {
-      "item": "minecraft:diamond"
-    },
-    "C": {
-      "item": "minecraft:copper_ingot"
-    },
-    "B": {
-      "item": "crypto_economy:laptop_motherboard"
-    }
+    "M": "crypto_economy:laptop_monitor",
+    "K": "crypto_economy:laptop_keyboard",
+    "I": "minecraft:iron_ingot",
+    "D": "minecraft:diamond",
+    "C": "minecraft:copper_ingot",
+    "B": "crypto_economy:laptop_motherboard"
   },
   "result": {
     "id": "crypto_economy:laptop"

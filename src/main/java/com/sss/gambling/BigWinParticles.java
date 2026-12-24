@@ -1,7 +1,7 @@
 package com.sss.gambling;
 
 import java.util.concurrent.ThreadLocalRandom;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 final class BigWinParticles {
     private static final long DURATION = 3000;
@@ -33,7 +33,7 @@ final class BigWinParticles {
 
     void clear() { active = false; }
 
-    void draw(GuiGraphics g, long now, int x, int y, int w, int h, int screenWidth, int screenHeight, double visibility) {
+    void draw(GuiGraphicsExtractor g, long now, int x, int y, int w, int h, int screenWidth, int screenHeight, double visibility) {
         if (!active) return;
         float time = (now - started) / (float) DURATION;
         if (time >= 1) {

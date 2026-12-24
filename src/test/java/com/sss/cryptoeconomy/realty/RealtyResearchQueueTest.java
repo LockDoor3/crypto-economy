@@ -54,7 +54,7 @@ public final class RealtyResearchQueueTest {
         for(int i=0;i<fixed;i++)check(queue.physicalIndex(i)==released.physicalIndex(i),"placed prefix invariant");
         check(steps.get(released.physicalIndex(fixed)).after().getBlock()==b1,"studying a later block does not wait for the first locked block");
         ranks.set(job,released);advance.invoke(job);write.invoke(store,job);
-        check(NbtIo.readCompressed(file, net.minecraft.nbt.NbtAccounter.create(256L*1024*1024)).getInt("version")==14,"older code must reject rather than misread research ordering");
+        check(NbtIo.readCompressed(file, net.minecraft.nbt.NbtAccounter.create(256L*1024*1024)).getIntOr("version",0)==14,"older code must reject rather than misread research ordering");
         var loaded=saved.get(open.newInstance(file));check(loaded!=null,"reload researched order");
         var bill=(RealtyBuild.Order)order.invoke(loaded,"paused");
         check(bill.placed()==fixed+1&&bill.spent()==fixed*101L+334L&&bill.refund()==total-bill.spent(),"exact debit/eligible refund after restart");

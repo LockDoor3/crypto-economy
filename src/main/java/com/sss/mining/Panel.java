@@ -4,7 +4,7 @@ import net.minecraft.world.inventory.*;
 import net.minecraft.world.entity.player.*;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.items.SlotItemHandler;
+import net.neoforged.neoforge.transfer.item.ResourceHandlerSlot;
 
 final class Panel extends AbstractContainerMenu {
     final Rig rig;
@@ -33,7 +33,7 @@ final class Panel extends AbstractContainerMenu {
         this.rig=rig;openedPorts=rig.io;staging=rig.staging;user=inv.player;
         for(int i=0;i<9;i++){
             boolean mod=i>=6;
-            addSlot(new SlotItemHandler(openedPorts.slots,i,30+i%3*18,mod?47:38+i/3*18){
+            addSlot(new ResourceHandlerSlot(openedPorts.slots,openedPorts.slots::set,i,30+i%3*18,mod?47:38+i/3*18){
                 public boolean isActive(){return !popupHitTest&&!rig.asic()&&!mod;}
                 public boolean mayPlace(ItemStack s){return isActive()&&!upgrades&&!rig.enabled&&super.mayPlace(s);}
                 public boolean mayPickup(Player p){return isActive()&&!upgrades&&!rig.enabled&&super.mayPickup(p);}
@@ -56,7 +56,7 @@ final class Panel extends AbstractContainerMenu {
         };
     }
     void positionUpgradeSlots(int x,int y){
-        if(!user.level().isClientSide)return;
+        if(!user.level().isClientSide())return;
         for(int i=0;i<2;i++){
             int index=9+i, sx=x+135, sy=y+19+i*55;
             Slot old=slots.get(index);
@@ -67,9 +67,9 @@ final class Panel extends AbstractContainerMenu {
         }
     }
     public boolean stillValid(Player p){
-        // SlotItemHandlers belong to the port set present when this menu opened.
+        // ResourceHandlerSlots belong to the port set present when this menu opened.
         return rig.io==openedPorts&&!rig.isRemoved()&&rig.getLevel()==p.level()
-                &&(p.level().isClientSide||rig.canAccess(p))&&p.distanceToSqr(rig.getBlockPos().getCenter())<=64;
+                &&(p.level().isClientSide()||rig.canAccess(p))&&p.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(rig.getBlockPos()))<=64;
     }
     public ItemStack quickMoveStack(Player p,int index){
         if(!stillValid(p)||index<0||index>=slots.size()||rig.asic()&&!upgrades)return ItemStack.EMPTY;
@@ -85,8 +85,8 @@ final class Panel extends AbstractContainerMenu {
         return (rig.canChangeUpgrades()||slot.index<UpgradeCard.FIRST||slot.index>=11)
                 &&super.canTakeItemForPickAll(stack,slot);
     }
-    public void clicked(int id,int key,ClickType type,Player p){
-        if(!p.level().isClientSide&&!stillValid(p))return;
+    public void clicked(int id,int key,ContainerInput type,Player p){
+        if(!p.level().isClientSide()&&!stillValid(p))return;
         if(id>=0&&id<11&&(!slots.get(id).isActive()||id<6&&(rig.enabled||upgrades)
                 ||id>=UpgradeCard.END&&!rig.canChangeUpgrades()))return;
         force=true;

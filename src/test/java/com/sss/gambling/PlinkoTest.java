@@ -120,15 +120,15 @@ final class PlinkoTest {
         var rng = new Random(7);
         long now = 100_000, stake = 333;
         var mass = PlinkoState.create(now, stake, 16, 3, true, rng);
-        require(mass.getLong("cost") == 99 * stake && mass.getIntArray("paths").length == 100, "Mass cost and count");
+        require(mass.getLongOr("cost", 0L) == 99 * stake && com.sss.cryptoeconomy.PortNbt.intArray(mass,"paths").length == 100, "Mass cost and count");
         var graph = PlinkoView.Distribution.from(reload(mass));
-        require(Arrays.stream(graph.hits()).sum() == 100 && Arrays.stream(graph.paidBySlot()).sum() == mass.getLong("payout"),
+        require(Arrays.stream(graph.hits()).sum() == 100 && Arrays.stream(graph.paidBySlot()).sum() == mass.getLongOr("payout", 0L),
                 "Graph accounts for all paid balls and per-ball rounding from the saved round");
         for (int slot = 0; slot < graph.hits().length; slot++) {
             long paidPerBall = PlinkoRules.payout(stake, PlinkoRules.units(16, 3, slot));
             require(graph.paidBySlot()[slot] == graph.hits()[slot] * paidPerBall, "Each bar sums the correct saved payouts");
         }
-        require(mass.getLong("payout") == Arrays.stream(mass.getIntArray("paths"))
+        require(mass.getLongOr("payout", 0L) == Arrays.stream(com.sss.cryptoeconomy.PortNbt.intArray(mass,"paths"))
                 .mapToLong(path -> PlinkoRules.payout(stake, PlinkoRules.units(16, 3, PlinkoRules.slot(path)))).sum(), "Mass pays sum of rounded balls");
         require(PlinkoState.canStart(state, now, stake, 16, 3, true), "Allow first mass round");
         PlinkoState.start(state, mass);
@@ -140,12 +140,12 @@ final class PlinkoTest {
         var loaded = reload(state);
         long[] credited = {0, 0};
         require(PlinkoState.settle(loaded, PlinkoState.ends(mass), round -> {
-            credited[0] += round.getLong("payout");
+            credited[0] += round.getLongOr("payout", 0L);
             credited[1]++;
         }), "Settle an already paid mass purchase after restart");
-        require(credited[0] == mass.getLong("payout") && credited[1] == 1 && PlinkoState.history(loaded).size() == 1, "Exactly one payout and history item");
+        require(credited[0] == mass.getLongOr("payout", 0L) && credited[1] == 1 && PlinkoState.history(loaded).size() == 1, "Exactly one payout and history item");
         require(!PlinkoState.settle(reload(loaded), Long.MAX_VALUE, round -> { throw new AssertionError("Duplicate settlement"); }), "Reload cannot pay twice");
-        require(loaded.getCompound("stats").getLong("balls") == 100 && loaded.getCompound("stats").getLong("bestCost") == 99 * stake,
+        require(loaded.getCompoundOrEmpty("stats").getLongOr("balls", 0L) == 100 && loaded.getCompoundOrEmpty("stats").getLongOr("bestCost", 0L) == 99 * stake,
                 "Record ball count and actual cost");
 
         require(!PlinkoState.hasDueRound(loaded, Long.MAX_VALUE), "Finished mass round is no longer scheduled");

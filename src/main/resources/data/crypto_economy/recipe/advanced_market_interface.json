@@ -7,15 +7,9 @@
     "MIM"
   ],
   "key": {
-    "M": {
-      "item": "crypto_economy:market_interface"
-    },
-    "I": {
-      "item": "minecraft:iron_ingot"
-    },
-    "N": {
-      "item": "minecraft:netherite_scrap"
-    }
+    "M": "crypto_economy:market_interface",
+    "I": "minecraft:iron_ingot",
+    "N": "minecraft:netherite_scrap"
   },
   "result": {
     "count": 1,

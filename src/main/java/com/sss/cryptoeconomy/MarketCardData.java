@@ -2,7 +2,7 @@ package com.sss.cryptoeconomy;
 
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /** Settings only. No inventory, account, prices or pending operations. */
 record MarketCardData(boolean advanced,String sample,int stock,boolean sell,boolean buy,int flight) {
@@ -20,21 +20,21 @@ record MarketCardData(boolean advanced,String sample,int stock,boolean sell,bool
     }
 
     static MarketCardData read(CompoundTag tag){
-        if(tag==null||!tag.contains("Version",Tag.TAG_INT)||tag.getInt("Version")!=1
+        if(tag==null||!com.sss.cryptoeconomy.PortNbt.contains(tag,"Version",Tag.TAG_INT)||tag.getIntOr("Version", 0)!=1
                 ||!flag(tag,"Advanced")||!flag(tag,"Sell")||!flag(tag,"Buy")
-                ||!tag.contains("Stock",Tag.TAG_INT)||!tag.contains("Sample",Tag.TAG_STRING))return null;
-        int stock=tag.getInt("Stock");
-        String sample=tag.getString("Sample");
-        boolean advanced=tag.getBoolean("Advanced"),buy=tag.getBoolean("Buy");
+                ||!com.sss.cryptoeconomy.PortNbt.contains(tag,"Stock",Tag.TAG_INT)||!com.sss.cryptoeconomy.PortNbt.contains(tag,"Sample",Tag.TAG_STRING))return null;
+        int stock=tag.getIntOr("Stock", 0);
+        String sample=tag.getStringOr("Sample", "");
+        boolean advanced=tag.getBooleanOr("Advanced", false),buy=tag.getBooleanOr("Buy", false);
         if(stock<1||stock>MarketSlotLayout.limit(64,advanced)||sample.length()>256
-                ||(sample.isEmpty()?buy:ResourceLocation.tryParse(sample)==null))return null;
+                ||(sample.isEmpty()?buy:Identifier.tryParse(sample)==null))return null;
         int flight=0;
         if(tag.contains("Flight")){
-            if(!tag.contains("Flight",Tag.TAG_INT)||!sample.equals("minecraft:firework_rocket"))return null;
-            flight=tag.getInt("Flight");
+            if(!com.sss.cryptoeconomy.PortNbt.contains(tag,"Flight",Tag.TAG_INT)||!sample.equals("minecraft:firework_rocket"))return null;
+            flight=tag.getIntOr("Flight", 0);
             if(flight<1||flight>3)return null;
         }
-        return new MarketCardData(advanced,sample,stock,tag.getBoolean("Sell"),buy,flight);
+        return new MarketCardData(advanced,sample,stock,tag.getBooleanOr("Sell", false),buy,flight);
     }
 
     int stockFor(int maxStack,boolean targetAdvanced){
@@ -42,6 +42,6 @@ record MarketCardData(boolean advanced,String sample,int stock,boolean sell,bool
     }
 
     private static boolean flag(CompoundTag tag,String key){
-        return tag.contains(key,Tag.TAG_BYTE)&&(tag.getByte(key)==0||tag.getByte(key)==1);
+        return com.sss.cryptoeconomy.PortNbt.contains(tag,key,Tag.TAG_BYTE)&&(tag.getByteOr(key, (byte)0)==0||tag.getByteOr(key, (byte)0)==1);
     }
 }

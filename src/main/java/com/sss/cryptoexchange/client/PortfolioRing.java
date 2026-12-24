@@ -2,7 +2,7 @@ package com.sss.cryptoexchange.client;
 
 import com.sss.gambling.GamblingMesh;
 import com.sss.cryptoexchange.network.ExchangeWire.Allocation;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -142,7 +142,7 @@ final class PortfolioRing {
         return List.copyOf(segments);
     }
 
-    void render(GuiGraphics graphics, int x, int y, int radius) {
+    void render(GuiGraphicsExtractor graphics, int x, int y, int radius) {
         if (segments.isEmpty() || radius < 8) return;
         var slices = new ArrayList<GamblingMesh.RingSlice>(segments.size());
         for (Segment segment : segments) {

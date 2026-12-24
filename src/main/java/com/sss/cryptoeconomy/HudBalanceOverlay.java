@@ -4,9 +4,9 @@ import com.sss.cryptoeconomy.client.EconomyStyle;
 import com.sss.cryptoeconomy.client.BalanceMotion;
 import java.math.BigDecimal;
 import net.minecraft.client.Minecraft;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
@@ -15,7 +15,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 
 /** Optional local HUD showing only this connection's server-authoritative available balance. */
-@EventBusSubscriber(modid=CryptoEconomy.ID,value=Dist.CLIENT,bus=EventBusSubscriber.Bus.GAME)
+@EventBusSubscriber(modid=CryptoEconomy.ID,value=Dist.CLIENT)
 final class HudBalanceOverlay {
     private static final int FLAT_PAD_X=3, FLAT_PAD_Y=2, ROUNDED_PAD_X=7, ROUNDED_PAD_Y=4;
     private static final int BACKDROP=0x66000000, LABEL=0xff70dca0, TEXT=0xfff5f5f5;
@@ -25,10 +25,10 @@ final class HudBalanceOverlay {
     private static final HudWorkBudget.LayoutCache<Layout> LAYOUT=new HudWorkBudget.LayoutCache<>();
     private static final Component LABEL_TEXT=Component.translatable("crypto_economy.laptop.hud_balance_label");
 
-    @EventBusSubscriber(modid=CryptoEconomy.ID,value=Dist.CLIENT,bus=EventBusSubscriber.Bus.MOD)
+    @EventBusSubscriber(modid=CryptoEconomy.ID,value=Dist.CLIENT)
     public static final class Resources {
-        @SubscribeEvent public static void register(net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent event){
-            event.registerReloadListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener) manager->LAYOUT.clear());
+        @SubscribeEvent public static void register(net.neoforged.neoforge.client.event.AddClientReloadListenersEvent event){
+            event.addListener(net.minecraft.resources.Identifier.fromNamespaceAndPath(CryptoEconomy.ID,"hud_balance_font_cache"),(net.minecraft.server.packs.resources.ResourceManagerReloadListener) manager->LAYOUT.clear());
         }
     }
     private static final BalanceMotion BALANCE = new BalanceMotion();
@@ -57,7 +57,7 @@ final class HudBalanceOverlay {
         }
         if(!enabled||connection==null||mc.player==null||mc.level==null)return;
         // The position editor still draws the balance even while F1 hides the in-world HUD.
-        boolean visible=!mc.options.hideGui||LaptopClientSettings.isBalancePlacementScreen(mc.screen);
+        boolean visible=!mc.gui.hud.isHidden()||LaptopClientSettings.isBalancePlacementScreen(mc.gui.screen());
         if(!visible&&requested){
             ShopWire.watchHudBalance(false,generation++);
             requested=false;
@@ -106,11 +106,11 @@ final class HudBalanceOverlay {
             return mx>=x&&mx<x+width&&my>=y&&my<y+height;
         }
 
-        void draw(GuiGraphics g){
-            g.pose().pushPose();
+        void draw(GuiGraphicsExtractor g){
+            g.pose().pushMatrix();
             try{
-                g.pose().translate(x,y,0);
-                g.pose().scale(scale,scale,1);
+                g.pose().translate((float)(x),(float)(y));
+                g.pose().scale((float)(scale),(float)(scale));
                 if(rounded){
                     var palette=EconomyStyle.theme();
                     int fill=EconomyStyle.alpha(EconomyStyle.mix(palette.window(),palette.panel(),.32f),231);
@@ -119,14 +119,14 @@ final class HudBalanceOverlay {
                     // The internal one-pixel margin keeps the rounded edge's feather inside the drag box.
                     EconomyStyle.panel(g,1,1,panelWidth-2,panelHeight-2,fill,edge);
                     int textY=padY+1;
-                    g.drawString(font,label,padX,textY,palette.positive(),!palette.light());
-                    g.drawString(font,amountLine,amountX,textY,palette.text(),!palette.light());
+                    g.text(font,label,padX,textY,palette.positive(),!palette.light());
+                    g.text(font,amountLine,amountX,textY,palette.text(),!palette.light());
                 }else{
                     g.fill(0,0,panelWidth,panelHeight,BACKDROP);
-                    g.drawString(font,label,padX,padY,LABEL,true);
-                    g.drawString(font,amountLine,amountX,padY,TEXT,true);
+                    g.text(font,label,padX,padY,LABEL,true);
+                    g.text(font,amountLine,amountX,padY,TEXT,true);
                 }
-            }finally{g.pose().popPose();}
+            }finally{g.pose().popMatrix();}
         }
     }
 
@@ -157,12 +157,12 @@ final class HudBalanceOverlay {
 
     /** The editor draws its own preview; keep the game HUD out of its coordinate canvas. */
     @SubscribeEvent public static void hideHudForPositionEditor(RenderGuiEvent.Pre event){
-        if(LaptopClientSettings.isBalancePlacementScreen(Minecraft.getInstance().screen))event.setCanceled(true);
+        if(LaptopClientSettings.isBalancePlacementScreen(Minecraft.getInstance().gui.screen()))event.setCanceled(true);
     }
 
     @SubscribeEvent public static void render(RenderGuiEvent.Post event){
         var mc=Minecraft.getInstance();
-        var screen=mc.screen;
+        var screen=mc.gui.screen();
         if(!shouldRender(mc)||LaptopClientSettings.isBalancePlacementScreen(screen))return;
         // Forge draws the HUD before the active Screen. Let the real screen
         // cover or shade it, rather than drawing a second, artificially dimmed copy.
@@ -171,10 +171,10 @@ final class HudBalanceOverlay {
 
     private static boolean shouldRender(Minecraft mc){
         return enabled&&connection!=null&&connection==mc.getConnection()&&mc.player!=null&&mc.level!=null
-                &&!mc.options.hideGui;
+                &&!mc.gui.hud.isHidden();
     }
 
-    private static void paintHud(Minecraft mc,GuiGraphics g){
+    private static void paintHud(Minecraft mc,GuiGraphicsExtractor g){
         var window=mc.getWindow();
         layout(window.getGuiScaledWidth(),window.getGuiScaledHeight(),savedX(),savedY()).draw(g);
     }

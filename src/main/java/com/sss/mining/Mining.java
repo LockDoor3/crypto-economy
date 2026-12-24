@@ -1,6 +1,6 @@
 package com.sss.mining;
 
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.inventory.MenuType;
@@ -20,15 +20,16 @@ public final class Mining {
     static final String LEGACY_ID=MiningIds.LEGACY_ID;
     private static final Set<String> REMOVED_HOUSINGS=Set.of(
             "rtx_20_housing","rtx_30_housing","rtx_40_housing","rtx_50_housing","cmp_housing");
-    static ResourceLocation id(String key){return ResourceLocation.fromNamespaceAndPath(ID,key);}
+    static Identifier id(String key){return Identifier.fromNamespaceAndPath(ID,key);}
     static Component tr(String key,Object... values){return Component.translatable("crypto_mining."+key,values);}
     static final DeferredRegister<Item> ITEMS=DeferredRegister.create(Registries.ITEM,ID);
     static final DeferredRegister<net.minecraft.world.level.block.Block> BLOCKS=DeferredRegister.create(Registries.BLOCK,ID);
     static final DeferredRegister<BlockEntityType<?>> TYPES=DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE,ID);
     static final DeferredRegister<MenuType<?>> MENUS=DeferredRegister.create(Registries.MENU,ID);
     static final DeferredRegister<net.minecraft.world.item.crafting.RecipeSerializer<?>> RECIPES=DeferredRegister.create(Registries.RECIPE_SERIALIZER,ID);
-    static final DeferredHolder<net.minecraft.world.item.crafting.RecipeSerializer<?>,net.minecraft.world.item.crafting.SimpleCraftingRecipeSerializer<ModuleRecipe>> MODULE_RECIPE=
-        RECIPES.register("gpu_module_170hx",()->new net.minecraft.world.item.crafting.SimpleCraftingRecipeSerializer<>(ModuleRecipe::new));
+    // The recipe is stateless; every datapack decode creates a distinct object. Never use identity-checking StreamCodec.unit.
+    static final DeferredHolder<net.minecraft.world.item.crafting.RecipeSerializer<?>,net.minecraft.world.item.crafting.RecipeSerializer<ModuleRecipe>> MODULE_RECIPE=
+        RECIPES.register("gpu_module_170hx",()->new net.minecraft.world.item.crafting.RecipeSerializer<>(com.mojang.serialization.MapCodec.unit(ModuleRecipe::new),net.minecraft.network.codec.StreamCodec.of((buf,recipe)->{},buf->new ModuleRecipe())));
     static final DeferredRegister<SoundEvent> SOUNDS=DeferredRegister.create(Registries.SOUND_EVENT,ID);
     static final DeferredHolder<net.minecraft.world.level.block.Block,Rack> RACK=BLOCKS.register("basic_mining_rig",()->new Rack());
     static final DeferredHolder<net.minecraft.world.level.block.Block,ServerRack> SERVER_RACK=BLOCKS.register("server_mining_rig",()->new ServerRack());
@@ -36,9 +37,9 @@ public final class Mining {
     static final DeferredHolder<Item,RigConfigCard> CONFIGURATION_CARD=ITEMS.register("configuration_card",()->new RigConfigCard());
     static final DeferredHolder<net.minecraft.world.level.block.Block,Rack> ASIC=BLOCKS.register("asic_rock",()->new Rack(true));
     static final DeferredHolder<BlockEntityType<?>,BlockEntityType<Rig>> TYPE=TYPES.register("basic_mining_rig",
-        ()->BlockEntityType.Builder.of(Rig::new,RACK.get(),ASIC.get(),SERVER_RACK.get()).build(null));
+        ()->new BlockEntityType<>(Rig::new,RACK.get(),ASIC.get(),SERVER_RACK.get()));
     static final DeferredHolder<BlockEntityType<?>,BlockEntityType<ServerRackTop>> SERVER_TOP=TYPES.register("server_miner_item_port",
-        ()->BlockEntityType.Builder.of(ServerRackTop::new,SERVER_RACK.get()).build(null));
+        ()->new BlockEntityType<>(ServerRackTop::new,SERVER_RACK.get()));
     static final DeferredHolder<MenuType<?>,MenuType<Panel>> MENU=MENUS.register("rig",()->IMenuTypeExtension.create((id,inv,b)->new Panel(id,inv,(Rig)inv.player.level().getBlockEntity(b.readBlockPos()))));
     static final DeferredHolder<SoundEvent,SoundEvent> HUM=SOUNDS.register("hum",()->SoundEvent.createVariableRangeEvent(id("hum")));
     private static final List<DeferredHolder<Item,UpgradeCard>> UPGRADE_CARDS=registerUpgradeCards();
@@ -68,22 +69,22 @@ public final class Mining {
     }
     private static void registerLegacyAliases(){
         for (String gpu:MiningIds.GPUS) for(String old:MiningIds.savedItemIds(ID+":"+gpu)) {
-            var legacy=ResourceLocation.parse(old);var canonical=id(gpu);
+            var legacy=Identifier.parse(old);var canonical=id(gpu);
             if(!legacy.equals(canonical))ITEMS.addAlias(legacy,canonical);
         }
         for(String path:Set.of("basic_mining_rig","server_mining_rig","asic_rock","configuration_card","gpu_module_170hx","upgrade_speed","upgrade_energy","upgrade_muffling"))
-            ITEMS.addAlias(ResourceLocation.fromNamespaceAndPath(LEGACY_ID,path),id(path));
+            ITEMS.addAlias(Identifier.fromNamespaceAndPath(LEGACY_ID,path),id(path));
         for(String path:Set.of("basic_mining_rig","server_mining_rig","asic_rock"))
-            BLOCKS.addAlias(ResourceLocation.fromNamespaceAndPath(LEGACY_ID,path),id(path));
-        TYPES.addAlias(ResourceLocation.fromNamespaceAndPath(LEGACY_ID,"basic_mining_rig"),id("basic_mining_rig"));
-        MENUS.addAlias(ResourceLocation.fromNamespaceAndPath(LEGACY_ID,"rig"),id("rig"));
-        SOUNDS.addAlias(ResourceLocation.fromNamespaceAndPath(LEGACY_ID,"hum"),id("hum"));
-        RECIPES.addAlias(ResourceLocation.fromNamespaceAndPath(LEGACY_ID,"gpu_module_170hx"),id("gpu_module_170hx"));
+            BLOCKS.addAlias(Identifier.fromNamespaceAndPath(LEGACY_ID,path),id(path));
+        TYPES.addAlias(Identifier.fromNamespaceAndPath(LEGACY_ID,"basic_mining_rig"),id("basic_mining_rig"));
+        MENUS.addAlias(Identifier.fromNamespaceAndPath(LEGACY_ID,"rig"),id("rig"));
+        SOUNDS.addAlias(Identifier.fromNamespaceAndPath(LEGACY_ID,"hum"),id("hum"));
+        RECIPES.addAlias(Identifier.fromNamespaceAndPath(LEGACY_ID,"gpu_module_170hx"),id("gpu_module_170hx"));
     }
     private static void registerCapabilities(RegisterCapabilitiesEvent event){
-        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK,TYPE.get(),Rig::computePort);
-        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK,SERVER_TOP.get(),ServerRackTop::computePort);
-        event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK,TYPE.get(),Rig::energyPort);
+        event.registerBlockEntity(Capabilities.Item.BLOCK,TYPE.get(),Rig::computePort);
+        event.registerBlockEntity(Capabilities.Item.BLOCK,SERVER_TOP.get(),ServerRackTop::computePort);
+        event.registerBlockEntity(Capabilities.Energy.BLOCK,TYPE.get(),Rig::energyPort);
     }
 
     public static void appendCreativeItems(CreativeModeTab.Output output){
@@ -93,13 +94,17 @@ public final class Mining {
         return Claims.get(server).outstandingSupply();
     }
     public static net.minecraft.nbt.CompoundTag payoutView(net.minecraft.server.level.ServerPlayer player){
-        var report=Claims.get(player.server).view(player.getUUID(),player.server.overworld().getGameTime());
-        report.put("SpotPrices",Exchange.prices(player.server));
+        var report=Claims.get(player.level().getServer()).view(player.getUUID(),player.level().getServer().overworld().getGameTime());
+        report.put("SpotPrices",Exchange.prices(player.level().getServer()));
         return report;
     }
     private static BlockItem rackItem(Rack rack){
-        return new BlockItem(rack,new Item.Properties()){
+        return new BlockItem(rack,new Item.Properties().setId(net.minecraft.resources.ResourceKey.create(Registries.ITEM,BuiltInRegistries.BLOCK.getKey(rack)))){
             @Override public Component getName(ItemStack stack){return rack.getName();}
+            @Override public void appendHoverText(ItemStack stack,TooltipContext context,net.minecraft.world.item.component.TooltipDisplay display,java.util.function.Consumer<Component> builder,TooltipFlag flags){
+                super.appendHoverText(stack,context,display,builder,flags);
+                var lines=new java.util.ArrayList<Component>();rack.appendHoverText(stack,context,lines,flags);lines.forEach(builder);
+            }
         };
     }
 }

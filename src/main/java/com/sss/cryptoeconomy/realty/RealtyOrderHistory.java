@@ -1,5 +1,7 @@
 package com.sss.cryptoeconomy.realty;
 
+import com.sss.cryptoeconomy.PortNbt;
+
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.nio.channels.FileChannel;
@@ -46,29 +48,29 @@ final class RealtyOrderHistory {
             throw new IOException("Realty history file is invalid");
         try (var input = new DataInputStream(new GZIPInputStream(Files.newInputStream(file)))) {
             CompoundTag tag = NbtIo.read(input, NbtAccounter.create(MAX_DECODED_BYTES));
-            if (tag == null || tag.getInt("version") != 1 || !owner.equals(tag.getUUID("owner"))
-                    || !tag.contains("orders", Tag.TAG_LIST)) throw new IOException("Invalid realty history header");
-            ListTag items = tag.getList("orders", Tag.TAG_COMPOUND);
+            if (tag == null || tag.getIntOr("version",0) != 1 || !owner.equals(PortNbt.uuid(tag,"owner"))
+                    || !PortNbt.contains(tag,"orders", Tag.TAG_LIST)) throw new IOException("Invalid realty history header");
+            ListTag items = PortNbt.list(tag,"orders", Tag.TAG_COMPOUND);
             if (items.size() > LIMIT || ((ListTag) tag.get("orders")).size() != items.size())
                 throw new IOException("Invalid realty history length");
             var rows = new ArrayList<RealtyBuild.Order>(items.size());
             var ids = new HashSet<UUID>();
             var archivedSpeeds = new java.util.HashMap<UUID, List<RealtyBuild.HistorySpeed>>();
             for (int i = 0; i < items.size(); i++) {
-                CompoundTag entry = items.getCompound(i);
-                var row = new RealtyBuild.Order(entry.getUUID("id"), RealtyBuild.cleanName(entry.getString("name")),
-                        entry.getString("status"), entry.getInt("placed"), entry.getInt("blocks"), entry.getLong("charged"),
-                        entry.getLong("spent"), entry.getLong("refund"), entry.getLong("time"),
-                        entry.contains("laborRate", Tag.TAG_LONG) ? entry.getLong("laborRate") : -1,
-                        entry.getInt("clears"), entry.getInt("clearsDone"),
-                        entry.contains("breakPlan", Tag.TAG_LONG) ? entry.getLong("breakPlan") : -1,
-                        entry.contains("breakSpent", Tag.TAG_LONG) ? entry.getLong("breakSpent") : -1,
-                        entry.getLong("orderFee"), entry.getLong("orderFeeSpent"),
-                        entry.getLong("speedExtra"), entry.getLong("speedSpent"), entry.getBoolean("fast"), false);
+                CompoundTag entry = items.getCompoundOrEmpty(i);
+                var row = new RealtyBuild.Order(PortNbt.uuid(entry,"id"), RealtyBuild.cleanName(entry.getStringOr("name","")),
+                        entry.getStringOr("status",""), entry.getIntOr("placed",0), entry.getIntOr("blocks",0), entry.getLongOr("charged",0L),
+                        entry.getLongOr("spent",0L), entry.getLongOr("refund",0L), entry.getLongOr("time",0L),
+                        PortNbt.contains(entry,"laborRate", Tag.TAG_LONG) ? entry.getLongOr("laborRate",0L) : -1,
+                        entry.getIntOr("clears",0), entry.getIntOr("clearsDone",0),
+                        PortNbt.contains(entry,"breakPlan", Tag.TAG_LONG) ? entry.getLongOr("breakPlan",0L) : -1,
+                        PortNbt.contains(entry,"breakSpent", Tag.TAG_LONG) ? entry.getLongOr("breakSpent",0L) : -1,
+                        entry.getLongOr("orderFee",0L), entry.getLongOr("orderFeeSpent",0L),
+                        entry.getLongOr("speedExtra",0L), entry.getLongOr("speedSpent",0L), entry.getBooleanOr("fast",false), false);
                 validate(row);
                 if (!ids.add(row.id())) throw new IOException("Duplicate realty order ID");
                 rows.add(row);
-                var savedSpeeds = decodeSpeeds(entry.getLongArray("speedReceipts"));
+                var savedSpeeds = decodeSpeeds(PortNbt.longArray(entry,"speedReceipts"));
                 if (!savedSpeeds.isEmpty()) archivedSpeeds.put(row.id(), savedSpeeds);
             }
             var history = new RealtyOrderHistory(file, owner, rows);
@@ -186,11 +188,11 @@ final class RealtyOrderHistory {
         }
         CompoundTag tag = new CompoundTag();
         tag.putInt("version", 1);
-        tag.putUUID("owner", owner);
+        PortNbt.putUuid(tag,"owner", owner);
         ListTag items = new ListTag();
         for (var row : updated) {
             CompoundTag entry = new CompoundTag();
-            entry.putUUID("id", row.id());
+            PortNbt.putUuid(entry,"id", row.id());
             entry.putString("name", row.name());
             entry.putString("status", row.status());
             entry.putInt("placed", row.placed());

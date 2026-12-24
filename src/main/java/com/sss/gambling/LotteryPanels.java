@@ -10,7 +10,7 @@ import java.time.format.FormatStyle;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 
@@ -66,7 +66,7 @@ final class LotteryPanels {
         return -1;
     }
 
-    void dialog(LotteryView view, GuiGraphics g, Font font, int width, int height, int mx, int my, long now,
+    void dialog(LotteryView view, GuiGraphicsExtractor g, Font font, int width, int height, int mx, int my, long now,
                 LotteryView.Dialog dialog, Type type, CompoundTag ticket, boolean pending, String error, long minimum, boolean mayBuy) {
         g.fill(0, 0, width, height, 0xb9000000);
         Box b = dialogBox(dialog, width, height);
@@ -86,7 +86,7 @@ final class LotteryPanels {
         }
     }
 
-    private void drawTypes(LotteryView view, GuiGraphics g, Font font, Box b, int mx, int my, long now) {
+    private void drawTypes(LotteryView view, GuiGraphicsExtractor g, Font font, Box b, int mx, int my, long now) {
         for (int i = 0; i < 2; i++) {
             Type type = Type.fromId(i);
             Box c = choice(b, i);
@@ -108,10 +108,10 @@ final class LotteryPanels {
         return new Box(b.x() + 8, b.y() + b.h() - 26 - row * 22, b.w() - 16, 18);
     }
 
-    private static void drawResult(LotteryView view, GuiGraphics g, Font font, Box b, CompoundTag ticket, Type type,
+    private static void drawResult(LotteryView view, GuiGraphicsExtractor g, Font font, Box b, CompoundTag ticket, Type type,
                                    LotteryView.Dialog dialog, long now, int mx, int my, boolean pending, String error, boolean mayBuy) {
         boolean history = dialog == LotteryView.Dialog.HISTORY;
-        boolean max = ticket.getBoolean("max"), big = ticket.getBoolean("big");
+        boolean max = ticket.getBooleanOr("max",false), big = ticket.getBooleanOr("big",false);
         int color = max ? GOLD : big ? GamblingCards.textAccent(GOLD) : palette().accentText();
         int top = b.y() + (max || big ? 34 : 24);
         if (max || big) GamblingCards.text(g, font, t(max ? "max_win" : "big"), b.center(), b.y() + 20, b.w() - 18, 1.04f, color);
@@ -122,16 +122,16 @@ final class LotteryPanels {
         Box shot = ticketBox(new Box(b.x() + 12, top, b.w() - 24, Math.max(1, info.y() - top - 8)), type);
         view.drawTicket(g, font, shot, type, ticket, false, now);
         GamblingShapes.outline(g, info.x(), info.y(), info.w(), info.h(), 7, palette().border, palette().inset());
-        if (history && ticket.getLong("completedAt") > 0) {
+        if (history && ticket.getLongOr("completedAt",0L) > 0) {
             var date = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
                 .withLocale(GamblingClient.locale()).withZone(ZoneId.systemDefault());
-            GamblingCards.text(g, font, Component.literal(date.format(Instant.ofEpochMilli(ticket.getLong("completedAt")))),
+            GamblingCards.text(g, font, Component.literal(date.format(Instant.ofEpochMilli(ticket.getLongOr("completedAt",0L)))),
                 info.center(), info.y() + 4, info.w() - 12, .87f, palette().secondaryText());
         }
-        var values = new Outcome(ticket.getInt("units"), ticket.getInt("base"), ticket.getInt("factor"),
-            ticket.getInt("tnt"), ticket.getInt("match"), ticket.getInt("symbol"));
+        var values = new Outcome(ticket.getIntOr("units",0), ticket.getIntOr("base",0), ticket.getIntOr("factor",0),
+            ticket.getIntOr("tnt",0), ticket.getIntOr("match",0), ticket.getIntOr("symbol",0));
         summary(g, font, new Box(info.x() + 4, info.y() + (history ? 15 : 4), info.w() - 8, 34),
-            values, ticket.getLong("price"), ticket.getLong("payout"), true);
+            values, ticket.getLongOr("price",0L), ticket.getLongOr("payout",0L), true);
         if (!history) {
             if (!error.isEmpty()) GamblingCards.text(g, font, Component.translatable("gambling.status." + error),
                 b.center(), action.y() - 12, b.w() - 16, .92f, palette().loss());
@@ -141,11 +141,11 @@ final class LotteryPanels {
         GamblingCards.modalButton(g, font, proceed, t(history ? "close" : "continue"), !pending, false, mx, my, false);
     }
 
-    static void action(GuiGraphics g, Font font, Box b, Component label, boolean enabled, boolean hover, boolean primary) {
+    static void action(GuiGraphicsExtractor g, Font font, Box b, Component label, boolean enabled, boolean hover, boolean primary) {
         action(g, font, b, label, enabled, hover ? 1 : 0, 0, primary);
     }
 
-    static void action(GuiGraphics g, Font font, Box b, Component label, boolean enabled, float hover, float press, boolean primary) {
+    static void action(GuiGraphicsExtractor g, Font font, Box b, Component label, boolean enabled, float hover, float press, boolean primary) {
         var p = palette();
         int tone = primary ? p.accent : mix(p.border, p.accent, .33f);
         if (enabled && hover > 0 && GamblingConfig.CASES_QUALITY.get() != GamblingConfig.CasesQuality.LOW) {
@@ -160,8 +160,8 @@ final class LotteryPanels {
 
     private record Metric(Component label, Component value, int color, String icon) {}
 
-    void statistics(GuiGraphics g, Font font, CompoundTag stats, int tab, Box b) {
-        CompoundTag lucky = stats.getCompound("0"), treasure = stats.getCompound("1");
+    void statistics(GuiGraphicsExtractor g, Font font, CompoundTag stats, int tab, Box b) {
+        CompoundTag lucky = stats.getCompoundOrEmpty("0"), treasure = stats.getCompoundOrEmpty("1");
         CompoundTag one = tab == 2 ? treasure : lucky;
         CompoundTag two = tab == 0 ? treasure : new CompoundTag();
         BigInteger spent = LotteryState.amount(one, "spent").add(LotteryState.amount(two, "spent"));
@@ -176,8 +176,8 @@ final class LotteryPanels {
             String v = switch (key) {
                 case "net_total" -> (net.signum() > 0 ? "+" : "") + emc(net);
                 case "turnover", "paid" -> emc(n);
-                case "best_payout" -> emc(BigInteger.valueOf(Math.max(one.getLong("bestPayout"), two.getLong("bestPayout"))));
-                case "best" -> multiple(Math.max(one.getInt("bestUnits"), two.getInt("bestUnits")));
+                case "best_payout" -> emc(BigInteger.valueOf(Math.max(one.getLongOr("bestPayout",0L), two.getLongOr("bestPayout",0L))));
+                case "best" -> multiple(Math.max(one.getIntOr("bestUnits",0), two.getIntOr("bestUnits",0)));
                 default -> EmcFormatter.exact(n);
             };
             int color = switch (key) {
@@ -232,7 +232,7 @@ final class LotteryPanels {
         scrollMark(g, b);
     }
 
-    private static void cards(GuiGraphics g, Font font, List<Metric> metrics, Box b, int top, int height, int cols, int line) {
+    private static void cards(GuiGraphicsExtractor g, Font font, List<Metric> metrics, Box b, int top, int height, int cols, int line) {
         int rows = height / line;
         for (int i = 0; i < metrics.size(); i++) {
             Box box = GamblingCards.cell(new Box(b.x(), top, b.w() - 6, height - 4), cols, rows, 4, i);
@@ -262,7 +262,7 @@ final class LotteryPanels {
         return UsdtAmounts.compact(n) + " USDT";
     }
 
-    private void scrollMark(GuiGraphics g, Box b) {
+    private void scrollMark(GuiGraphicsExtractor g, Box b) {
         if (maximum == 0) return;
         int size = Math.max(8, b.h() * b.h() / (b.h() + maximum));
         int pos = (b.h() - size) * scroll / maximum;

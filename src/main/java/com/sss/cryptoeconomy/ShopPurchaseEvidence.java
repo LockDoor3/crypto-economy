@@ -26,16 +26,17 @@ final class ShopPurchaseEvidence implements Predicate<CompoundTag> {
     }
     ShopPurchaseEvidence deposit(ItemStack result){checkDeposit=true;expectedDeposit=snapshot(result);return this;}
     ShopPurchaseEvidence study(String item){studied=java.util.Objects.requireNonNull(item);return this;}
-    private CompoundTag snapshot(ItemStack stack){return stack.isEmpty()?null:(CompoundTag)stack.save(registries,new CompoundTag());}
+    private CompoundTag snapshot(ItemStack stack){return stack.isEmpty()?null:PortItemStacks.save(registries,stack);}
 
     @Override public boolean test(CompoundTag root){
         if(root==null||(slots.isEmpty()&&studied==null)||!(root.get("Inventory") instanceof ListTag items)
-                ||(!items.isEmpty()&&items.getElementType()!=Tag.TAG_COMPOUND))return false;
+                ||(!PortNbt.listOf(items,Tag.TAG_COMPOUND)))return false;
         var seen=new HashSet<Integer>();
         for(int i=0;i<items.size();i++){
-            var entry=items.getCompound(i);
-            if(!entry.contains("Slot",Tag.TAG_BYTE))return false;
-            int index=Byte.toUnsignedInt(entry.getByte("Slot"));
+            var entry=items.getCompoundOrEmpty(i);
+            if(!com.sss.cryptoeconomy.PortNbt.contains(entry,"Slot",Tag.TAG_BYTE))return false;
+            int index=Byte.toUnsignedInt(entry.getByteOr("Slot", (byte)0));
+            if(index>=36)return false;
             if(!slots.containsKey(index))continue;
             if(!seen.add(index))return false;
             var bytes=entry.copy();bytes.remove("Slot");
@@ -43,15 +44,15 @@ final class ShopPurchaseEvidence implements Predicate<CompoundTag> {
         }
         for(var expected:slots.entrySet())if(expected.getValue()!=null&&!seen.contains(expected.getKey()))return false;
         if(studied!=null||checkDeposit){
-            var personal=root.getCompound("NeoForgeData").getCompound(Player.PERSISTED_NBT_TAG);
+            var personal=root.getCompoundOrEmpty("NeoForgeData").getCompoundOrEmpty(Player.PERSISTED_NBT_TAG);
             if(studied!=null){
-                var known=personal.getCompound(CryptoEconomy.ID+"_studied_items");
-                if(!known.contains(studied,Tag.TAG_BYTE)||!known.getBoolean(studied))return false;
+                var known=personal.getCompoundOrEmpty(CryptoEconomy.ID+"_studied_items");
+                if(!com.sss.cryptoeconomy.PortNbt.contains(known,studied,Tag.TAG_BYTE)||!known.getBooleanOr(studied, false))return false;
             }
             if(checkDeposit){
                 String key=CryptoEconomy.ID+"_shop_deposit";
-                if(personal.contains(key)&&!personal.contains(key,Tag.TAG_COMPOUND))return false;
-                var stored=personal.getCompound(key).get("Stack");
+                if(personal.contains(key)&&!com.sss.cryptoeconomy.PortNbt.contains(personal,key,Tag.TAG_COMPOUND))return false;
+                var stored=personal.getCompoundOrEmpty(key).get("Stack");
                 if(!java.util.Objects.equals(expectedDeposit,stored))return false;
             }
         }

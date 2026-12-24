@@ -41,8 +41,8 @@ public final class ExchangeMenu extends AbstractContainerMenu {
     public static boolean open(ServerPlayer player) { return open(player, null); }
 
     public static boolean open(ServerPlayer player, LaptopOrigin origin) {
-        if (!player.isAlive() || player.server.getPlayerList().getPlayer(player.getUUID()) != player
-                || EconomyLifecycle.get(player.server) == null || (origin != null && !origin.valid(player))) return false;
+        if (!player.isAlive() || player.level().getServer().getPlayerList().getPlayer(player.getUUID()) != player
+                || EconomyLifecycle.get(player.level().getServer()) == null || (origin != null && !origin.valid(player))) return false;
         player.openMenu(LaptopMenuProvider.forLaptop(player,origin != null,
                 (id, inventory, ignored) -> new ExchangeMenu(id, inventory, origin, origin != null),
                 Component.translatable("gui.crypto_exchange.open")),

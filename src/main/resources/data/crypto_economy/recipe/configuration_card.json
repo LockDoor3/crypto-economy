@@ -7,18 +7,10 @@
     "GII"
   ],
   "key": {
-    "G": {
-      "item": "minecraft:gold_nugget"
-    },
-    "I": {
-      "item": "minecraft:iron_ingot"
-    },
-    "Q": {
-      "item": "minecraft:quartz"
-    },
-    "C": {
-      "item": "minecraft:comparator"
-    }
+    "G": "minecraft:gold_nugget",
+    "I": "minecraft:iron_ingot",
+    "Q": "minecraft:quartz",
+    "C": "minecraft:comparator"
   },
   "result": {
     "count": 1,

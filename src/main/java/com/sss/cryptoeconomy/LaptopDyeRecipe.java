@@ -11,7 +11,8 @@ import net.minecraft.world.level.Level;
 /** Shapeless laptop dyeing and gilding, preserving the original item's data. */
 final class LaptopDyeRecipe extends CustomRecipe {
     private record Inputs(ItemStack laptop,List<DyeItem> dyes,boolean gold) {}
-    LaptopDyeRecipe(CraftingBookCategory category){super(category);}
+    LaptopDyeRecipe(){}
+    LaptopDyeRecipe(CraftingBookCategory category){this();}
     private Inputs inputs(CraftingInput inv){
         ItemStack laptop=ItemStack.EMPTY;
         var dyes=new ArrayList<DyeItem>();
@@ -34,11 +35,11 @@ final class LaptopDyeRecipe extends CustomRecipe {
         return dyes.isEmpty()?null:new Inputs(laptop,dyes,false);
     }
     @Override public boolean matches(CraftingInput inv,Level level){return inputs(inv)!=null;}
-    @Override public ItemStack assemble(CraftingInput inv,net.minecraft.core.HolderLookup.Provider access){
+    @Override public ItemStack assemble(CraftingInput inv){
         var input=inputs(inv);
         if(input==null)return ItemStack.EMPTY;
         return input.gold()?LaptopFinish.goldCopy(input.laptop()):LaptopFinish.dyedCopy(input.laptop(),input.dyes());
     }
-    @Override public boolean canCraftInDimensions(int w,int h){return w*h>=2;}
-    @Override public RecipeSerializer<?> getSerializer(){return CryptoEconomy.LAPTOP_DYE.get();}
+    public boolean canCraftInDimensions(int w,int h){return w*h>=2;}
+    @Override public RecipeSerializer<? extends CustomRecipe> getSerializer(){return CryptoEconomy.LAPTOP_DYE.get();}
 }

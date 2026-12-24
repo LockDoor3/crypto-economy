@@ -20,7 +20,7 @@ final class RealtyRemoteCards {
         int n=RealtyMultiplayer.between(b.readVarInt(),0,1024);for(int i=0;i<n;i++)items.put(Objects.requireNonNull(BuiltInRegistries.ITEM.byId(b.readVarInt())),RealtyMultiplayer.between(b.readVarInt(),1,Integer.MAX_VALUE));
         int lava=RealtyMultiplayer.between(b.readVarInt(),0,cap);boolean itemless=b.readBoolean();
         n=RealtyMultiplayer.between(b.readVarInt(),0,1024-items.size());for(int i=0;i<n;i++)special.put(Block.stateById(b.readVarInt()),RealtyMultiplayer.between(b.readVarInt(),1,cap));
-        var v=new RealtyQuote.MaterialBill(items,lava,itemless,special).estimate(com.sss.cryptoeconomy.ShopMaterialPrice.realtyBatch(p.server));
+        var v=new RealtyQuote.MaterialBill(items,lava,itemless,special).estimate(com.sss.cryptoeconomy.ShopMaterialPrice.realtyBatch(p.level().getServer()));
         reply.accept(o->{o.writeUtf(v.knownCents().toString(),96);o.writeBoolean(v.complete());});
     }
 }

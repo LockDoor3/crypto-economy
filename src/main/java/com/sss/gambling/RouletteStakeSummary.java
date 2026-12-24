@@ -2,7 +2,7 @@ package com.sss.gambling;
 
 import java.util.List;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 
 /** Display-only readout for the current roulette stake, not the last round's result. */
@@ -13,7 +13,7 @@ final class RouletteStakeSummary {
 
     private RouletteStakeSummary() {}
 
-    static void draw(GuiGraphics g,Font font,int x,int y,int width,String odds,String multiplier,
+    static void draw(GuiGraphicsExtractor g,Font font,int x,int y,int width,String odds,String multiplier,
                      String exactPayout,String compactPayout) {
         if(width<=2*PAD)return;
         var theme=GamblingTheme.palette();
@@ -64,19 +64,19 @@ final class RouletteStakeSummary {
         return Component.translatable("gambling.cases.payout_label");
     }
 
-    private static void fit(GuiGraphics g,Font font,Component value,int left,int right,int y,int ink,boolean alignRight) {
+    private static void fit(GuiGraphicsExtractor g,Font font,Component value,int left,int right,int y,int ink,boolean alignRight) {
         if(right<=left)return;
         int width=font.width(value);
         if(width<=0)return;
         float scale=Math.min(1,(right-left)/(float)width);
         float start=alignRight?right-width*scale:left;
-        g.pose().pushPose();
+        g.pose().pushMatrix();
         try {
-            g.pose().translate(start,y+(font.lineHeight-font.lineHeight*scale)/2,0);
-            g.pose().scale(scale,scale,1);
-            g.drawString(font,value,0,0,ink,false);
+            g.pose().translate((float)(start),(float)(y+(font.lineHeight-font.lineHeight*scale)/2));
+            g.pose().scale((float)(scale),(float)(scale));
+            g.text(font,value,0,0,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(ink),false);
         } finally {
-            g.pose().popPose();
+            g.pose().popMatrix();
         }
     }
 }

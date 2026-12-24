@@ -14,7 +14,7 @@ final class RealtyGridTransfer {
     static final int MAX_SESSIONS=4;
     // One active worker plus four queued jobs can temporarily outlive replaced sessions.
     private static final int MEMORY_SLOTS=MAX_SESSIONS+5;
-    private static final int MAGIC=0x52475931;
+    private static final int MAGIC=0x52475932;
     static int limit(RealtyLimits limits){return limit(limits,Runtime.getRuntime().maxMemory());}
     static int limit(RealtyLimits limits,long heapMax){return (int)Math.min(limits.compressedBytes(),Math.min(MAX_BYTES,heapMax/(8*MEMORY_SLOTS)));}
     static int cellLimit(RealtyLimits l){return cellLimit(l,Runtime.getRuntime().maxMemory());}
@@ -25,9 +25,9 @@ final class RealtyGridTransfer {
         return (int)Math.min(l.schemeCells(),cells);
     }
     static byte[] encode(LitematicReader.Blueprint source,RealtyLimits limits) throws IOException {
-        int n=Math.addExact(source.cells().size(),source.airPositions().size());
+        int n=Math.addExact(Math.addExact(source.cells().size(),source.airPositions().size()),source.protectedCells().size());
         if(n<1||n>cellLimit(limits))throw new IOException("Schematic exceeds multiplayer import limit");
-        var palette=new LinkedHashMap<BlockState,Integer>();
+        var palette=new LinkedHashMap<Object,Integer>();
         long[] rows=new long[n];int at=0;
         for(var c:source.cells()){
             int k=palette.computeIfAbsent(c.state(),s->palette.size()+1);
@@ -35,6 +35,7 @@ final class RealtyGridTransfer {
             rows[at++]=(LitematicReader.wirePosition(c.pos())<<16)|k;
         }
         for(var p:source.airPositions())rows[at++]=LitematicReader.wirePosition(p)<<16;
+        for(var c:source.protectedCells()){int k=palette.computeIfAbsent(c.state(),v->palette.size()+1);if(k>65535)throw new IOException("Schematic palette too large");rows[at++]=(LitematicReader.wirePosition(c.pos())<<16)|k;}
         Arrays.sort(rows);
         var bytes=new ByteArrayOutputStream();final int cap=limit(limits);
         var bounded=new OutputStream(){
@@ -43,9 +44,11 @@ final class RealtyGridTransfer {
         };
         try(var out=new DataOutputStream(new BufferedOutputStream(new GZIPOutputStream(bounded)))){
             out.writeInt(MAGIC);out.writeInt(n);out.writeInt(palette.size());
-            for(var state:palette.keySet()){
-                var tag=NbtUtils.writeBlockState(state);writeText(out,tag.getString("Name"));var props=tag.getCompound("Properties");
-                out.writeByte(props.size());for(var k:props.getAllKeys()){writeText(out,k);writeText(out,props.getString(k));}
+            for(var value:palette.keySet()){
+                if(value instanceof net.minecraft.resources.Identifier id){out.writeBoolean(true);writeText(out,id.toString());continue;}
+                out.writeBoolean(false);
+                var tag=NbtUtils.writeBlockState((BlockState)value);writeText(out,tag.getStringOr("id",""));var props=tag.getCompoundOrEmpty("properties");
+                out.writeByte(props.size());for(var k:props.keySet()){writeText(out,k);writeText(out,props.getStringOr(k,""));}
             }
             for(long row:rows)out.writeLong(row);
         }
@@ -69,17 +72,18 @@ final class RealtyGridTransfer {
             };
             var in=new DataInputStream(new BufferedInputStream(bounded));if(in.readInt()!=MAGIC)throw new IOException("Invalid format");
             int n=in.readInt(),count=in.readInt();if(n<1||n>cellLimit(limits)||count<1||count>Math.min(n,65535))throw new IOException("Invalid grid dimensions");
-            var states=new BlockState[count];
+            var states=new BlockState[count];var missing=new net.minecraft.resources.Identifier[count];
             for(int i=0;i<count;i++){
-                var tag=new CompoundTag();tag.putString("Name",text(in));int keys=in.readUnsignedByte();if(keys>32)throw new IOException("State properties");
+                if(in.readBoolean()){var id=net.minecraft.resources.Identifier.tryParse(text(in));if(id==null)throw new IOException("Invalid protected block ID");missing[i]=id;continue;}
+                var tag=new CompoundTag();tag.putString("id",text(in));int keys=in.readUnsignedByte();if(keys>32)throw new IOException("State properties");
                 var props=new CompoundTag();
                 for(int j=0;j<keys;j++){String k=text(in);if(props.contains(k))throw new IOException("Duplicate state property");props.putString(k,text(in));}
-                if(keys>0)tag.put("Properties",props);
+                if(keys>0)tag.put("properties",props);
                 states[i]=LitematicReader.blockState(tag);
                 // Only stable, sanitized placement states survive, never container contents or active redstone.
                 states[i]=LitematicReader.emptyContainerState(LitematicReader.inactiveRedstoneState(states[i]));
             }
-            return LitematicReader.fromWire(in,RealtyBuild.cleanName(title),states,n);
+            return LitematicReader.fromWire(in,RealtyBuild.cleanName(title),states,missing,n);
         }
     }
 }

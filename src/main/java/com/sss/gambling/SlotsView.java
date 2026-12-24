@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.IntConsumer;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -52,22 +52,22 @@ final class SlotsView {
     boolean stopOnBonus, continuing;
 
     void accept(CompoundTag snapshot, boolean animate, long now) {
-        UUID id = snapshot.hasUUID("id") ? snapshot.getUUID("id") : null;
-        int spin = snapshot.getInt("spins");
+        UUID id = com.sss.cryptoeconomy.PortNbt.hasUuid(snapshot,"id") ? com.sss.cryptoeconomy.PortNbt.uuid(snapshot,"id") : null;
+        int spin = snapshot.getIntOr("spins",0);
         if (id != null && (!id.equals(round) || spin != sequence)) {
-            keepProgress = snapshot.getLong("wager") == state.getLong("wager");
+            keepProgress = snapshot.getLongOr("wager",0L) == state.getLongOr("wager",0L);
             before = SlotsState.board(state);
             round = id;
             sequence = spin;
             frames = SlotsState.steps(snapshot);
-            int playedMode = snapshot.getInt("previousMode");
+            int playedMode = snapshot.getIntOr("previousMode",0);
             coinMoves = frames.stream().map(step -> coinMoves(step, playedMode)).toList();
-            boolean purchased = snapshot.getInt("buy") > 0 && spin == 0;
+            boolean purchased = snapshot.getIntOr("buy",0) > 0 && spin == 0;
             started = animate && !purchased ? now : 0;
             visualStarted = animate && !purchased ? System.nanoTime() : 0;
             animationSpeed = speed;
-            lastSpinPayout = frames.stream().mapToLong(step -> step.getLong("payout")).sum();
-            cascadeTotal = snapshot.getLong("payout") - lastSpinPayout;
+            lastSpinPayout = frames.stream().mapToLong(step -> step.getLongOr("payout",0L)).sum();
+            cascadeTotal = snapshot.getLongOr("payout",0L) - lastSpinPayout;
             nextEffect = animate ? 0 : frames.size();
             boolean entry = enteringBonus(snapshot);
             int cascades = 0;
@@ -79,20 +79,20 @@ final class SlotsView {
             }
             end = !animate ? 0 : purchased ? now + NOTICE_PHASE
                     : now + SlotsMotion.duration(animationSpeed) + cascades
-                        + (entry || snapshot.getInt("secondAdded") > 0 ? NOTICE_PHASE : 0);
+                        + (entry || snapshot.getIntOr("secondAdded",0) > 0 ? NOTICE_PHASE : 0);
             summaryAt = end;
-            if (animate && snapshot.getInt("buy") == 0 && spin == 1 && autoRemaining > 0) autoRemaining--;
-            if (animate && activeSnapshot(snapshot) && (!entry || !stopOnBonus || snapshot.getInt("buy") > 0)) continuing = true;
-            if (animate && entry && stopOnBonus && snapshot.getInt("buy") == 0 || snapshot.getBoolean("maxWin")) stop();
+            if (animate && snapshot.getIntOr("buy",0) == 0 && spin == 1 && autoRemaining > 0) autoRemaining--;
+            if (animate && activeSnapshot(snapshot) && (!entry || !stopOnBonus || snapshot.getIntOr("buy",0) > 0)) continuing = true;
+            if (animate && entry && stopOnBonus && snapshot.getIntOr("buy",0) == 0 || snapshot.getBooleanOr("maxWin",false)) stop();
         }
         state = snapshot;
     }
 
     private static boolean enteringBonus(CompoundTag state) {
-        return state.getInt("mode") >= BONUS && state.getInt("mode") > state.getInt("previousMode");
+        return state.getIntOr("mode",0) >= BONUS && state.getIntOr("mode",0) > state.getIntOr("previousMode",0);
     }
 
-    private static boolean activeSnapshot(CompoundTag state) { return state.getBoolean("active"); }
+    private static boolean activeSnapshot(CompoundTag state) { return state.getBooleanOr("active",false); }
     boolean active() { return activeSnapshot(state); }
     boolean locked(long now) { return now < end; }
     boolean reels(long now) { return started != 0 && now - started < SlotsMotion.duration(animationSpeed); }
@@ -130,7 +130,7 @@ final class SlotsView {
         close();
         return reset;
     }
-    long progressWager() { return state.getLong("wager"); }
+    long progressWager() { return state.getLongOr("wager",0L); }
 
     void scrollDialog(double amount) {
         dialogScroll = Math.max(0, Math.min(dialogScrollMax, dialogScroll - (int) Math.signum(amount) * 25));
@@ -170,7 +170,7 @@ final class SlotsView {
         if (offer == 0) return;
         stop();
         buy = offer;
-        quotedWager = state.getLong("wager");
+        quotedWager = state.getLongOr("wager",0L);
         repeatPurchase = true;
         open(Dialog.BUY_CONFIRM);
     }
@@ -181,7 +181,7 @@ final class SlotsView {
     boolean auto() { return autoRemaining != 0; }
     boolean needsReset(long wager, int offer) {
         int[] board = SlotsState.board(state);
-        return (offer > 0 || state.getLong("wager") != wager)
+        return (offer > 0 || state.getLongOr("wager",0L) != wager)
                 && (count(board, SCATTER) > 0 || count(board, SUPER_SCATTER) > 0);
     }
 
@@ -190,7 +190,7 @@ final class SlotsView {
     }
 
     private int winDuration(int stage) {
-        int lines = Math.min(SHOWN_LINES, frames.get(stage).getIntArray("lines").length);
+        int lines = Math.min(SHOWN_LINES, com.sss.cryptoeconomy.PortNbt.intArray(frames.get(stage),"lines").length);
         int time = lines == 0 ? 0 : Math.max(410, lines * (LINE_REVEAL + LINE_HOLD));
         return Math.max(time, coinTime(stage) + (lines == 0 ? 0 : 280));
     }
@@ -199,11 +199,11 @@ final class SlotsView {
     private record CoinFlight(CoinMove move, float travel, float flash, boolean landed) {}
 
     private static List<CoinMove> coinMoves(CompoundTag step, int mode) {
-        int mask = step.getInt("activated");
+        int mask = step.getIntOr("activated",0);
         if (mask == 0) return List.of();
         int[] board = SlotsState.board(step);
         var moves = new ArrayList<CoinMove>(Integer.bitCount(mask));
-        int product = step.getInt("multiplierBefore");
+        int product = step.getIntOr("multiplierBefore",0);
         for (int cells = mask; cells != 0; cells &= cells - 1) {
             int cell = Integer.numberOfTrailingZeros(cells);
             int next = applyBoost(product, board[cell], mode);
@@ -236,9 +236,9 @@ final class SlotsView {
         return null;
     }
 
-    void draw(GuiGraphics g, Font font, int x, int y, int w, int h, long now, boolean compact) {
+    void draw(GuiGraphicsExtractor g, Font font, int x, int y, int w, int h, long now, boolean compact) {
         var p = palette();
-        int mode = state.getInt("mode"), previous = state.getInt("previousMode");
+        int mode = state.getIntOr("mode",0), previous = state.getIntOr("previousMode",0);
         boolean bonus = active() && mode >= BONUS;
         int rim = bonus ? mix(p.border, mode == SUPER ? CYAN : CREAM, .58f) : p.border;
         double visualAge = visualStarted == 0 ? 0 : (System.nanoTime() - visualStarted) / 1_000_000.0;
@@ -246,11 +246,11 @@ final class SlotsView {
         while (visualStarted != 0 && nextEffect < frames.size()
                 && age >= SlotsMotion.duration(animationSpeed) + stageStarts[nextEffect]) {
             var paid = frames.get(nextEffect++);
-            cascadeTotal += paid.getLong("payout");
-            int[] lines = paid.getIntArray("lines");
+            cascadeTotal += paid.getLongOr("payout",0L);
+            int[] lines = com.sss.cryptoeconomy.PortNbt.intArray(paid,"lines");
             if (lines.length != 0) {
                 winUntil = now + 1450;
-                winTier = SlotsEffects.intensity(cascadeTotal, state.getLong("wager"));
+                winTier = SlotsEffects.intensity(cascadeTotal, state.getLongOr("wager",0L));
                 effectCells = lineCells(lines);
             }
         }
@@ -262,19 +262,19 @@ final class SlotsView {
         var step = stage == null ? null : frames.get(stage.index());
         boolean falling = stage != null && stage.age() >= stage.winTime();
         boolean notice = locked(now) && !rolling && stage == null
-                && (enteringBonus(state) || state.getInt("secondAdded") > 0);
+                && (enteringBonus(state) || state.getIntOr("secondAdded",0) > 0);
         int[] terminal = SlotsState.board(state);
         var lastFrame = frames.isEmpty() ? null : frames.get(frames.size() - 1);
         int[] board = rolling && !frames.isEmpty() ? SlotsState.board(frames.get(0))
                 : step != null ? SlotsState.board(step)
                 : notice && lastFrame != null ? SlotsState.board(lastFrame) : terminal;
-        if (notice && lastFrame != null) board = withConsumedBoosts(board, lastFrame.getInt("activated"));
+        if (notice && lastFrame != null) board = withConsumedBoosts(board, lastFrame.getIntOr("activated",0));
         int[] next = falling ? SlotsState.board(frames.get(stage.index() + 1)) : board;
         int shownStage = rolling ? 0 : stage == null ? frames.size() - 1 : stage.index();
         CoinFlight flight = stage != null && stage.age() < coinTime(stage.index()) ? coinFlight(stage) : null;
         int reelMode = locked(now) && !notice ? previous : mode;
-        boolean reset = sequence == 1 && state.getInt("buy") == 0 && !keepProgress;
-        int hiddenCoins = step == null ? 0 : step.getInt("activated");
+        boolean reset = sequence == 1 && state.getIntOr("buy",0) == 0 && !keepProgress;
+        int hiddenCoins = step == null ? 0 : step.getIntOr("activated",0);
         if (flight != null) hiddenCoins &= (1 << (flight.move().cell() + 1)) - 1;
         board = withConsumedBoosts(board, hiddenCoins);
         int[] anchors = rolling ? before : board;
@@ -291,11 +291,11 @@ final class SlotsView {
         float cw = (w - 8) / (float) COLS, rh = (h - 8) / (float) ROWS;
         float originX = x + 4, originY = y + 4;
         float size = Math.min(cw, rh) * .73f;
-        int[] lines = step == null || falling ? new int[0] : step.getIntArray("lines");
+        int[] lines = step == null || falling ? new int[0] : com.sss.cryptoeconomy.PortNbt.intArray(step,"lines");
         int currentLine = lines.length == 0 ? -1 : Math.min(lines.length - 1,
                 stage.age() * lines.length / Math.max(1, stage.winTime()));
         int winningCells = lineCells(lines);
-        int removed = falling ? step.getInt("removed") : 0;
+        int removed = falling ? step.getIntOr("removed",0) : 0;
         int stars = count(shownBoard, SCATTER), hearts = count(shownBoard, SUPER_SCATTER);
         g.enableScissor(x + 3, y + 4, x + w - 3, y + h - 4);
         try {
@@ -303,7 +303,7 @@ final class SlotsView {
                 int columnX = Math.round(originX + col * cw);
                 if (col % 2 == 1) g.fill(columnX, y + 4, Math.round(p.flat() ? originX + (col + 1) * cw : columnX + cw), y + h - 4,
                         mix(p.inset(), p.border, p.flat() ? .15f : .10f));
-                if (col != 0) g.vLine(columnX, y + 4, y + h - 5, p.border);
+                if (col != 0) g.verticalLine(columnX, y + 4, y + h - 5, p.border);
             }
             int shade = mix(p.inset(), p.shadow(), p.flat() ? .17f : .45f);
 
@@ -354,10 +354,10 @@ final class SlotsView {
             }
 
             // Finish item batches before drawing text and paylines in front of vanilla item depth.
-            g.flush();
-            g.pose().pushPose();
+            
+            g.pose().pushMatrix();
             try {
-                g.pose().translate(0, 0, 185);
+                g.nextStratum();
                 edgeFade(g, originX, originY, w - 8, h - 8, Math.min(9, rh * .23f), shade, p.flat() ? 55 : 105);
                 if (currentLine >= 0) {
                     drawPaylines(g, lines, originX, originY, cw, rh, p.winText());
@@ -365,20 +365,20 @@ final class SlotsView {
                             Math.min(1, stage.age() / (float) LINE_REVEAL), 1.2 * Math.max(.80, Math.min(1.48, Math.min(cw, rh) / 46d)));
                 }
                 winEffects.particles(g, x, y, w, h, now);
-                if (step != null && !falling && step.getLong("payout") > 0) {
+                if (step != null && !falling && step.getLongOr("payout",0L) > 0) {
                     int payoutAge = stage.age() - coinTime(stage.index());
                     if (payoutAge >= 0 && payoutAge < 410)
-                        winCaption(g, font, x, y, w, step.getLong("payout"), payoutAge);
+                        winCaption(g, font, x, y, w, step.getLongOr("payout",0L), payoutAge);
                 }
 
                 if (notice) drawNotice(g, font, x, y, w, h, mode);
-                g.flush();
-            } finally { g.pose().popPose(); }
+                
+            } finally { g.pose().popMatrix(); }
         } finally { g.disableScissor(); }
 
-        int multiplier = step != null ? Math.max(1, step.getInt("multiplier"))
+        int multiplier = step != null ? Math.max(1, step.getIntOr("multiplier",0))
                 : rolling && previous == SUPER && !frames.isEmpty()
-                    ? Math.max(1, frames.get(0).getInt("multiplierBefore")) : SlotsState.superMultiplier(state);
+                    ? Math.max(1, frames.get(0).getIntOr("multiplierBefore",0)) : SlotsState.superMultiplier(state);
         int indicatorX = x + w * 3 / 4;
         drawPayout(g, font, x, y + h + 3, w, stage, rolling, compact);
         var moves = stage == null ? List.<CoinMove>of() : coinMoves.get(stage.index());
@@ -387,12 +387,12 @@ final class SlotsView {
         drawMultiplier(g, font, indicatorX, y + h + 31, w / 2 - 7, multiplier, equation, landed > 0,
                 flight == null ? 0 : flight.flash());
         if (flight != null && !flight.landed()) {
-            g.pose().pushPose();
+            g.pose().pushMatrix();
             try {
-                g.pose().translate(0, 0, 185);
+                g.nextStratum();
                 flyCoin(g, font, flight, originX, originY, cw, rh, size, indicatorX, y + h + 37);
-                g.flush();
-            } finally { g.pose().popPose(); }
+                
+            } finally { g.pose().popMatrix(); }
         }
     }
 
@@ -416,7 +416,7 @@ final class SlotsView {
         return !reset && sticky(source[cell], mode) && source[cell] == target[cell];
     }
 
-    private void drawReel(GuiGraphics g, Font font, int[] target, int base, int first, int last, int col,
+    private void drawReel(GuiGraphicsExtractor g, Font font, int[] target, int base, int first, int last, int col,
                           float x, float y, float rh, float size, double t, boolean reset) {
         double travel = SlotsMotion.travel(t);
         int top = first - (int) Math.floor(travel) - 1;
@@ -430,7 +430,7 @@ final class SlotsView {
         }
     }
 
-    private static void drawFall(GuiGraphics g, Font font, int[] target, int base, int first,
+    private static void drawFall(GuiGraphicsExtractor g, Font font, int[] target, int base, int first,
                                  int last, int removed, float x, float y, float rh, float size,
                                  double progress) {
         float t = (float) Math.max(0, Math.min(1, progress));
@@ -443,7 +443,7 @@ final class SlotsView {
         }
     }
 
-    private static void edgeFade(GuiGraphics g, float x, float y, float w, float h, float band, int color, int alpha) {
+    private static void edgeFade(GuiGraphicsExtractor g, float x, float y, float w, float h, float band, int color, int alpha) {
         if (band <= 0) return;
         double radius = Math.max(0, Math.min(band, GamblingShapes.PANEL - 5));
         GamblingMesh.draw(g, mesh -> {
@@ -472,7 +472,7 @@ final class SlotsView {
             while (index > 0 && SlotsState.board(frames.get(index - 1))[cell] == code) index--;
         } else if (index > 0) {
             var previous = frames.get(index - 1);
-            if (SlotsState.board(previous)[cell] == code && (previous.getInt("removed") & 1 << cell) == 0) return -1;
+            if (SlotsState.board(previous)[cell] == code && (previous.getIntOr("removed",0) & 1 << cell) == 0) return -1;
         }
         if (index == 0 && !reset && before[cell] == code && sticky(code, BASE)) return -1;
         return age - (index == 0 ? SlotsMotion.endAt(animationSpeed, cell / ROWS)
@@ -481,7 +481,7 @@ final class SlotsView {
 
 
 
-    private static void winCaption(GuiGraphics g, Font font, int x, int y, int w, long amount, int age) {
+    private static void winCaption(GuiGraphicsExtractor g, Font font, int x, int y, int w, long amount, int age) {
         float t = Math.min(1, age / 410f);
         float fade = Math.min(1, Math.min(age / 65f, (1 - t) * 3f));
         int ink = palette().winText();
@@ -493,7 +493,7 @@ final class SlotsView {
                 .86f + .30f * Math.min(1, age / 100f), GamblingMesh.alpha(ink, (int) (255 * fade)));
     }
 
-    private static void flyCoin(GuiGraphics g, Font font, CoinFlight flight, float x, float y, float cw, float rh,
+    private static void flyCoin(GuiGraphicsExtractor g, Font font, CoinFlight flight, float x, float y, float cw, float rh,
                                 float size, int destinationX, int destinationY) {
         var move = flight.move();
         float t = flight.travel();
@@ -503,7 +503,7 @@ final class SlotsView {
         drawSymbol(g, font, move.code(), px, py, size + (Math.min(size, 17) - size) * t);
     }
 
-    private static void drawMultiplier(GuiGraphics g, Font font, int center, int y, int width, int product,
+    private static void drawMultiplier(GuiGraphicsExtractor g, Font font, int center, int y, int width, int product,
                                        CoinMove equation, boolean landed, float flash) {
         var p = palette();
         String label;
@@ -526,36 +526,36 @@ final class SlotsView {
         centered(g, font, label, center, y + 3, pill - 7, scale, mix(p.text, p.accent, .25f + .25f * flash));
     }
 
-    private void drawNotice(GuiGraphics g, Font font, int x, int y, int w, int h, int mode) {
+    private void drawNotice(GuiGraphicsExtractor g, Font font, int x, int y, int w, int h, int mode) {
         var p = palette();
         boolean entry = enteringBonus(state), superBonus = entry && mode == SUPER;
         int color = bonusColor(superBonus);
         GamblingShapes.outline(g, x + 7, y + h / 2 - 20, w - 14, 40, 6, mix(p.border, color, .6f), p.inset());
         centered(g, font, t(entry ? superBonus ? "super" : "bonus" : "second").getString(),
                 x + w / 2, y + h / 2 - 12, w - 18, 1.3f, color);
-        centered(g, font, t("free_left", entry ? state.getInt("remaining") : state.getInt("secondAdded")).getString(),
+        centered(g, font, t("free_left", entry ? state.getIntOr("remaining",0) : state.getIntOr("secondAdded",0)).getString(),
                 x + w / 2, y + h / 2 + 6, w - 18, 1, p.text);
     }
 
-    private void drawPayout(GuiGraphics g, Font font, int x, int y, int w, Stage stage, boolean rolling,
+    private void drawPayout(GuiGraphicsExtractor g, Font font, int x, int y, int w, Stage stage, boolean rolling,
                             boolean compact) {
-        long total = state.getLong("payout");
+        long total = state.getLongOr("payout",0L);
         long shown = rolling || stage != null ? total - lastSpinPayout : total;
         if (stage != null) {
-            for (int i = 0; i < stage.index(); i++) shown += frames.get(i).getLong("payout");
-            long cascade = frames.get(stage.index()).getLong("payout");
+            for (int i = 0; i < stage.index(); i++) shown += frames.get(i).getLongOr("payout",0L);
+            long cascade = frames.get(stage.index()).getLongOr("payout",0L);
             double time = Math.max(0, Math.min(1, (stage.age() - coinTime(stage.index())) / 280.0));
             shown += time >= 1 ? cascade : (long) (cascade * time * (2 - time));
         }
         var p = palette();
         int center = x + w / 2;
-        g.hLine(x + 3, x + w - 4, y, p.border);
+        g.horizontalLine(x + 3, x + w - 4, y, p.border);
         centered(g, font, t("round_win").getString(), center, y + 4, w - 12, .85f, p.secondaryText());
         String finalAmount = GamblingScreen.format(total) + " USDT";
         float amountScale = Math.min(1.38f, (w - 12) / (float) Math.max(1, font.width(finalAmount)));
         centered(g, font, GamblingScreen.format(shown) + " USDT", center, y + 14, w - 12,
                 amountScale, shown > 0 ? p.winText() : p.text);
-        String ratio = ratio(shown, state.getLong("wager"));
+        String ratio = ratio(shown, state.getLongOr("wager",0L));
         int ratioX = x + w / 4;
         int pill = Math.min(w / 2 - 7, font.width(ratio) + 15);
         GamblingShapes.outline(g, ratioX - pill / 2f, y + 28, pill, 13, 6, p.border,
@@ -576,7 +576,7 @@ final class SlotsView {
         return mask;
     }
 
-    private static void drawPaylines(GuiGraphics g, int[] lines, float x, float y, float cw, float rh, int color) {
+    private static void drawPaylines(GuiGraphicsExtractor g, int[] lines, float x, float y, float cw, float rh, int color) {
         int ink = GamblingMesh.alpha(color, Math.max(30, 130 / Math.max(1, lines.length / 2)));
         double radius = .48 * Math.max(.80, Math.min(1.48, Math.min(cw, rh) / 46d));
         GamblingMesh.draw(g, mesh -> {
@@ -601,11 +601,11 @@ final class SlotsView {
         }
     }
 
-    private static void line(GuiGraphics g, int[] cells, float x, float y, float cw, float rh, int color, float reveal) {
+    private static void line(GuiGraphicsExtractor g, int[] cells, float x, float y, float cw, float rh, int color, float reveal) {
         line(g, cells, x, y, cw, rh, color, reveal, 1);
     }
 
-    static void line(GuiGraphics g, int[] cells, float x, float y, float cw, float rh, int color, float reveal, double size) {
+    static void line(GuiGraphicsExtractor g, int[] cells, float x, float y, float cw, float rh, int color, float reveal, double size) {
         if (reveal <= 0) return;
         // Interpolate through each paid cell. Use a horizontal tangent at changes in row direction.
         int segments = (cells.length - 1) * 12;
@@ -670,7 +670,7 @@ final class SlotsView {
         return superBonus ? CYAN : CREAM;
     }
 
-    private static void drawCell(GuiGraphics g, Font font, int code, float x, float y, float cw, float rh,
+    private static void drawCell(GuiGraphicsExtractor g, Font font, int code, float x, float y, float cw, float rh,
                                  float size, int mode, long now, int copies, long age) {
         boolean scatter = code == SCATTER || code == SUPER_SCATTER;
         var quality = GamblingConfig.CASES_QUALITY.get();
@@ -707,7 +707,7 @@ final class SlotsView {
         drawSymbol(g, font, code, x, y, size);
     }
 
-    private static void drawLanding(GuiGraphics g, float x, float y, float size, float phase, float pulse,
+    private static void drawLanding(GuiGraphicsExtractor g, float x, float y, float size, float phase, float pulse,
                                     int ink, boolean scatter, int count) {
         GamblingShapes.glow(g, x - size / 2, y - size / 2, size, size, 6, ink, pulse * .53f);
         GamblingMesh.draw(g, mesh -> {
@@ -732,7 +732,7 @@ final class SlotsView {
         };
     }
 
-    static void drawSymbol(GuiGraphics g, Font font, int code, float x, float y, float size) {
+    static void drawSymbol(GuiGraphicsExtractor g, Font font, int code, float x, float y, float size) {
         if (code < STACKS.length && code >= 0) {
             drawItem(g, code, x, y, size);
         } else if (code >= WILD) {
@@ -762,21 +762,21 @@ final class SlotsView {
         }
     }
 
-    private static void drawItem(GuiGraphics g, int code, float x, float y, float size) {
+    private static void drawItem(GuiGraphicsExtractor g, int code, float x, float y, float size) {
         var pose = g.pose();
-        pose.pushPose();
+        pose.pushMatrix();
         try {
-            pose.translate(x, y, 0);
-            pose.scale(size / 16, size / 16, 1);
-            g.renderFakeItem(STACKS[code], -8, -8);
-        } finally { pose.popPose(); }
+            pose.translate(x, y);
+            pose.scale(size / 16, size / 16);
+            g.fakeItem(STACKS[code], -8, -8);
+        } finally { pose.popMatrix(); }
     }
 
-    void drawProgress(GuiGraphics g, Font font, int x, int y, int room, boolean showDetail, long now) {
+    void drawProgress(GuiGraphicsExtractor g, Font font, int x, int y, int room, boolean showDetail, long now) {
         updateProgress(0, count(shownBoard, SCATTER), now);
         updateProgress(1, count(shownBoard, SUPER_SCATTER), now);
         var p = palette();
-        int mode = state.getInt("mode");
+        int mode = state.getIntOr("mode",0);
         String detail = showDetail ? bonusDetail() : "";
         int height = detail.isEmpty() ? 32 : 43;
         int tone = mode >= BONUS ? bonusColor(mode == SUPER) : p.accent;
@@ -793,7 +793,7 @@ final class SlotsView {
         int count = FreeSpinCounter.available(state);
         if (count == 0) return "";
         String spins = t("free_left", count).getString();
-        return state.getInt("mode") >= BONUS ? spins : appendDetail(t("second").getString(), spins);
+        return state.getIntOr("mode",0) >= BONUS ? spins : appendDetail(t("second").getString(), spins);
     }
 
     /** The counter is a view of the remaining award, irrespective of how a round started. */
@@ -801,8 +801,8 @@ final class SlotsView {
         private FreeSpinCounter() {}
 
         static int available(CompoundTag snapshot) {
-            String countName = snapshot.getInt("mode") >= BONUS ? "remaining" : "second";
-            return Math.max(0, snapshot.getInt(countName));
+            String countName = snapshot.getIntOr("mode",0) >= BONUS ? "remaining" : "second";
+            return Math.max(0, snapshot.getIntOr(countName,0));
         }
     }
 
@@ -813,7 +813,7 @@ final class SlotsView {
         visibleProgress[type] = next;
     }
 
-    private void drawProgressRow(GuiGraphics g, Font font, int x, int y, int room, int type, long now) {
+    private void drawProgressRow(GuiGraphicsExtractor g, Font font, int x, int y, int room, int type, long now) {
         boolean isSuper = type == 1;
         var p = palette();
         int ink = bonusColor(isSuper);
@@ -843,9 +843,9 @@ final class SlotsView {
         return label.append("\n").append(t(isSuper ? "super_progress_tip" : "bonus_progress_tip"));
     }
 
-    void perimeter(GuiGraphics g, int x, int y, int w, int h, long now) {
-        int mode = state.getInt("mode");
-        boolean emitting = mode >= BONUS && (active() || locked(now) && state.getInt("previousMode") >= BONUS);
+    void perimeter(GuiGraphicsExtractor g, int x, int y, int w, int h, long now) {
+        int mode = state.getIntOr("mode",0);
+        boolean emitting = mode >= BONUS && (active() || locked(now) && state.getIntOr("previousMode",0) >= BONUS);
         if (emitting) bonusColorMode = mode;
         boolean superBonus = bonusColorMode == SUPER;
         bonusEffects.update(now, emitting, 1, true, superBonus, 0);
@@ -853,22 +853,22 @@ final class SlotsView {
         bonusEffects.particles(g, x, y, w, h, now);
     }
 
-    void drawDialog(GuiGraphics g, Font font, int width, int height, int mx, int my, long wager, long now) {
+    void drawDialog(GuiGraphicsExtractor g, Font font, int width, int height, int mx, int my, long wager, long now) {
         boolean summary = dialog == null && summary(now);
         if (!summary && dialog == null) return;
         if (dialog == Dialog.BUY_CONFIRM) wager = quotedWager;
         var bounds = bounds(font, width, height, summary, wager);
         int x = bounds.x(), y = bounds.y(), w = bounds.w(), h = bounds.h();
         var p = palette();
-        g.pose().pushPose();
+        g.pose().pushMatrix();
         try {
-            g.pose().translate(0,0,850);
+            g.nextStratum();
             g.fill(0,0,width,height,0x99000000);
-            int completed = state.getInt("completed");
-            int color = summary ? bonusColor(!state.getBoolean("maxWin") && completed == SUPER) : p.accent;
+            int completed = state.getIntOr("completed",0);
+            int color = summary ? bonusColor(!state.getBooleanOr("maxWin",false) && completed == SUPER) : p.accent;
             GamblingShapes.outline(g, x,y,w,h,8,color,p.panel);
             if (summary) {
-                if (state.getBoolean("maxWin") && GamblingConfig.CASES_QUALITY.get() != GamblingConfig.CasesQuality.LOW) {
+                if (state.getBooleanOr("maxWin",false) && GamblingConfig.CASES_QUALITY.get() != GamblingConfig.CasesQuality.LOW) {
                     int particles = GamblingConfig.CASES_QUALITY.get() == GamblingConfig.CasesQuality.HIGH ? 36 : 16;
                     double age = Math.max(0, now - summaryAt) / 1700.0;
                     GamblingMesh.draw(g, mesh -> {
@@ -882,13 +882,13 @@ final class SlotsView {
                         }
                     });
                 }
-                centered(g,font,t(state.getBoolean("maxWin") ? "max_win" : state.getInt("completed") == SUPER
+                centered(g,font,t(state.getBooleanOr("maxWin",false) ? "max_win" : state.getIntOr("completed",0) == SUPER
                         ? "super_complete" : "bonus_complete").getString(),x+w/2,y+24,w-18,1.7f,color);
-                long total = state.getBoolean("maxWin") ? state.getLong("payout") : state.getLong("payout") - state.getLong("bonusStart");
+                long total = state.getBooleanOr("maxWin",false) ? state.getLongOr("payout",0L) : state.getLongOr("payout",0L) - state.getLongOr("bonusStart",0L);
                 double progress = summaryAt == 0 ? 1 : Math.max(0,Math.min(1,(now-summaryAt)/850.0));
                 long shown = (long)(total * (1 - (1-progress) * (1-progress)));
                 centered(g,font,GamblingScreen.format(shown) + " USDT",x+w/2,y+66,w-18,1.65f,p.text);
-                centered(g,font,ratio(total,state.getLong("wager")),x+w/2,y+91,w-18,1.2f,color);
+                centered(g,font,ratio(total,state.getLongOr("wager",0L)),x+w/2,y+91,w-18,1.2f,color);
                 if (completed >= BONUS) {
                     int top = y + 106, bottom = summaryButton(bounds, mayRepeat() ? 1 : 0).y() - 4;
                     if (bottom - top >= 28) drawSummaryItem(g, x + w / 2f, (top + bottom) / 2f,
@@ -929,12 +929,12 @@ final class SlotsView {
                 }
             }
         } finally {
-            g.flush();
-            g.pose().popPose();
+            
+            g.pose().popMatrix();
         }
     }
 
-    private void drawSummaryItem(GuiGraphics g, float x, float center, float room, boolean superBonus, long now) {
+    private void drawSummaryItem(GuiGraphicsExtractor g, float x, float center, float room, boolean superBonus, long now) {
         var quality = GamblingConfig.CASES_QUALITY.get();
         boolean decorated = quality != GamblingConfig.CasesQuality.LOW;
         double age = summaryAt == 0 ? 1 : Math.max(0, now - summaryAt) / 1000.0;
@@ -964,7 +964,7 @@ final class SlotsView {
         drawItem(g, superBonus ? SUPER_SCATTER : SCATTER, x, y, (float) (radius * 1.58));
     }
 
-    private static void drawSymbolTable(GuiGraphics g, Font font, int x, int y, int w, int h,
+    private static void drawSymbolTable(GuiGraphicsExtractor g, Font font, int x, int y, int w, int h,
                                         int screenWidth, int screenHeight, int mx, int my) {
         var p = palette();
         int pill = Math.min(53, (w - 54) / 4);
@@ -993,10 +993,10 @@ final class SlotsView {
         }
 
         if (hovered != null) {
-            g.flush();
-            g.pose().pushPose();
+            
+            g.pose().pushMatrix();
             try {
-                g.pose().translate(0, 0, 175);
+                g.nextStratum();
                 var lines = font.split(hovered, Math.min(222, screenWidth - 16));
                 int boxW = lines.stream().mapToInt(font::width).max().orElse(0) + 10;
                 int boxH = lines.size() * 11 + 7;
@@ -1004,19 +1004,19 @@ final class SlotsView {
                 int top = my + boxH + 10 < screenHeight ? my + 10 : Math.max(3, my - boxH - 5);
                 GamblingShapes.outline(g, left, top, boxW, boxH, 5, p.tooltipBorder(), p.tooltip());
                 for (int i = 0; i < lines.size(); i++)
-                    g.drawString(font, lines.get(i), left + 5, top + 5 + i * 11, p.text, !p.flat());
-                g.flush();
-            } finally { g.pose().popPose(); }
+                    g.text(font, lines.get(i), left + 5, top + 5 + i * 11,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(p.text), !p.flat());
+                
+            } finally { g.pose().popMatrix(); }
         }
     }
 
-    private static void drawPayPill(GuiGraphics g, Font font, int x, int y, int w, int h, int amount) {
+    private static void drawPayPill(GuiGraphicsExtractor g, Font font, int x, int y, int w, int h, int amount) {
         var p = palette();
         GamblingShapes.outline(g, x, y, w, h, 4, p.border, p.inset());
         centered(g, font, ratio(amount, UNIT), x + w / 2, y + (h - 7) / 2, w - 8, .87f, p.text);
     }
 
-    private void drawBuyCards(GuiGraphics g, Font font, DialogBounds bounds, int mx, int my, long wager, long now) {
+    private void drawBuyCards(GuiGraphicsExtractor g, Font font, DialogBounds bounds, int mx, int my, long wager, long now) {
         var p = palette();
         boolean enabled = wager >= MIN_BUY && wager <= MAX_WAGER;
         for (int i = 0; i < BUYS.size(); i++) {
@@ -1032,10 +1032,10 @@ final class SlotsView {
             int designHeight = Math.max(100, card.h());
             float scale = Math.min(1, card.h() / (float) designHeight);
             int room = Math.max(12, (int) ((card.w() - 10) / scale));
-            g.pose().pushPose();
+            g.pose().pushMatrix();
             try {
-                g.pose().translate(card.center(), card.y(), 0);
-                g.pose().scale(scale, scale, 1);
+                g.pose().translate((float)(card.center()),(float)(card.y()));
+                g.pose().scale((float)(scale),(float)(scale));
                 int ink = GamblingCards.textAccent(accent);
                 GamblingCards.text(g, font, t(featured ? "super" : "bonus"), 0, 8, room, 1.08f, ink);
                 int buyY = designHeight - 23;
@@ -1055,7 +1055,7 @@ final class SlotsView {
                 int buttonWidth = Math.min(88, room);
                 GamblingCards.buttonFace(g, font, new GamblingCards.Box(-buttonWidth / 2, buyY + shift,
                         buttonWidth, 17), t("buy"), accent, enabled, hover);
-            } finally { g.pose().popPose(); }
+            } finally { g.pose().popMatrix(); }
         }
         centered(g, font, t("buy_min", GamblingScreen.format(MIN_BUY)).getString(),
                 bounds.x() + bounds.w() / 2, bounds.y() + bounds.h() - 16, bounds.w() - 18, .9f, p.secondaryText());
@@ -1110,7 +1110,7 @@ final class SlotsView {
         return font.split(text, width).size() * 11;
     }
 
-    private void drawConfirmation(GuiGraphics g, Font font, DialogBounds b, long wager, int mx, int my) {
+    private void drawConfirmation(GuiGraphicsExtractor g, Font font, DialogBounds b, long wager, int mx, int my) {
         var p = palette();
         int x = b.x() + 12, w = b.w() - 24, y = b.y() + 25;
         int footer = confirmButton(b, 0).y();
@@ -1161,7 +1161,7 @@ final class SlotsView {
         GamblingCards.modalButton(g, font, confirmButton(b, 1), t("confirm"), reset || quoteReady && !submitting, true, mx, my, false);
     }
 
-    private static void wagerCard(GuiGraphics g, Font font, int x, int y, int w, Component label, long wager) {
+    private static void wagerCard(GuiGraphicsExtractor g, Font font, int x, int y, int w, Component label, long wager) {
         var p = palette();
         GamblingShapes.rect(g, x, y, w, 30, 5, p.inset());
         centered(g, font, label.getString(), x + w / 2, y + 4, w - 8, .87f, p.secondaryText());
@@ -1169,7 +1169,7 @@ final class SlotsView {
                 x + w / 2, y + 16, w - 8, 1, p.text);
     }
 
-    private int progressCard(GuiGraphics g, Font font, int x, int y, int w, boolean superBonus, int count) {
+    private int progressCard(GuiGraphicsExtractor g, Font font, int x, int y, int w, boolean superBonus, int count) {
         var p = palette();
         int color = bonusColor(superBonus);
         GamblingShapes.rect(g, x, y, w, 19, 5, p.inset());
@@ -1201,7 +1201,7 @@ final class SlotsView {
                 new GuideCard(-1, Component.literal("RTP"), t("rtp", String.format(java.util.Locale.US, "%.2f%% (±%.2f)", 99.14, .26)), palette().accent));
     }
 
-    private void drawPaytableGuide(GuiGraphics g, Font font, DialogBounds b) {
+    private void drawPaytableGuide(GuiGraphicsExtractor g, Font font, DialogBounds b) {
         int x = b.x() + 10, w = b.w() - 25, top = b.y() + 47, bottom = b.y() + b.h() - 8;
         var cards = guide();
         int total = cards.stream().mapToInt(card -> 19 + textHeight(font, card.text(), w - 38)).sum();
@@ -1256,7 +1256,7 @@ final class SlotsView {
         scrollThumb(g, b.x() + b.w() - 8, top, bottom);
     }
 
-    private static int paragraph(GuiGraphics g, Font font, Component text, int x, int y, int width, int color) {
+    private static int paragraph(GuiGraphicsExtractor g, Font font, Component text, int x, int y, int width, int color) {
         for (var line : font.split(text, width)) {
             drawText(g, font, line, x, y, color);
             y += 11;
@@ -1264,13 +1264,13 @@ final class SlotsView {
         return y;
     }
 
-    private void beginScroll(GuiGraphics g, int x, int top, int w, int bottom, int content) {
+    private void beginScroll(GuiGraphicsExtractor g, int x, int top, int w, int bottom, int content) {
         dialogScrollMax = Math.max(0, content - Math.max(0, bottom - top));
         dialogScroll = Math.min(dialogScroll, dialogScrollMax);
         g.enableScissor(x, top, x + w, Math.max(top, bottom));
     }
 
-    private void scrollThumb(GuiGraphics g, int x, int top, int bottom) {
+    private void scrollThumb(GuiGraphicsExtractor g, int x, int top, int bottom) {
         if (dialogScrollMax <= 0 || bottom <= top) return;
         int h = bottom - top;
         int thumb = Math.min(h, Math.max(8, h * h / (h + dialogScrollMax)));
@@ -1331,20 +1331,20 @@ final class SlotsView {
     }
 
     private static boolean hit(double mx,double my,int x,int y,int w,int h){return mx>=x&&mx<x+w&&my>=y&&my<y+h;}
-    private static void tile(GuiGraphics g,Font f,int x,int y,int w,int h,Component label,boolean primary){
+    private static void tile(GuiGraphicsExtractor g,Font f,int x,int y,int w,int h,Component label,boolean primary){
         var p=palette();
         GamblingShapes.rect(g,x,y,w,h,5,primary?p.primary():p.raised());
         centered(g,f,label.getString(),x+w/2,y+(h-8)/2,w-5,1,primary?p.primaryText():p.text);
     }
-    static void centered(GuiGraphics g,Font font,String text,int x,int y,int width,float scale,int color){
+    static void centered(GuiGraphicsExtractor g,Font font,String text,int x,int y,int width,float scale,int color){
         float factor=Math.min(scale,width/(float)Math.max(1,font.width(text)));
         if(factor<=0)return;
-        g.pose().pushPose();
+        g.pose().pushMatrix();
         try {
-            g.pose().translate(x,y,0);
-            g.pose().scale(factor,factor,1);
+            g.pose().translate((float)(x),(float)(y));
+            g.pose().scale((float)(factor),(float)(factor));
             drawCentered(g,font,text,0,0,color);
-        } finally {g.pose().popPose();}
+        } finally {g.pose().popMatrix();}
     }
     static String ratio(long amount,long wager){return wager<=0?"0.00×":String.format(java.util.Locale.US,"%.2f×",amount/(double)wager);}
     static Component t(String key,Object... values){return Component.translatable("gambling.slots."+key,values);}

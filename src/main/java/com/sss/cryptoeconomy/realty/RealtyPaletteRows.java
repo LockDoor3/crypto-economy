@@ -5,7 +5,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.function.BiFunction;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -16,6 +16,7 @@ final class RealtyPaletteRows {
     static final class Group {
         final BlockState state;
         int count, units;
+        final java.util.Set<String> concreteBlockIds=new java.util.HashSet<>();
         boolean inventorySafe=true;
         Group(BlockState state){this.state=state;}
         Long price(BiFunction<Item,Integer,BigInteger> unit){
@@ -34,12 +35,13 @@ final class RealtyPaletteRows {
             catch(ArithmeticException overflow){return null;}
         }
     }
-    static Map<ResourceLocation,Group> summarize(LitematicReader.Blueprint source) {
-        var groups=new HashMap<ResourceLocation,Group>();
+    static Map<Identifier,Group> summarize(LitematicReader.Blueprint source) {
+        var groups=new HashMap<Identifier,Group>();
         source.visitMaterialCounts((state,count)->{
             if(state.isAir()||RealtyQuote.flowingLooseFluid(state))return;
-            var id=BuiltInRegistries.BLOCK.getKey(state.getBlock());
+            var id=RealtyMaterialIdentity.groupId(state);
             var group=groups.computeIfAbsent(id,k->new Group(state));
+            group.concreteBlockIds.add(RealtyMaterialIdentity.blockId(state).toString());
             group.inventorySafe&=RealtyInventoryMaterials.item(state)!=null;
             group.count=Math.addExact(group.count,count);
             group.units=Math.addExact(group.units,Math.multiplyExact(count, RealtyBlockMaterial.units(state)));

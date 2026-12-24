@@ -16,7 +16,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 
 /** The actual held item remains on the menu cursor. This exact receipt is only recovery evidence. */
-@net.neoforged.fml.common.EventBusSubscriber(modid=CryptoEconomy.ID,bus=net.neoforged.fml.common.EventBusSubscriber.Bus.GAME)
+@net.neoforged.fml.common.EventBusSubscriber(modid=CryptoEconomy.ID)
 public final class CursorSaleWitness {
     static final String KEY="crypto_economy_shop_cursor";
     private static final java.util.Set<ServerPlayer> WAITING=java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
@@ -31,19 +31,19 @@ public final class CursorSaleWitness {
     }
 
     static CursorEscrowJournal journal(ServerPlayer p){
-        return new CursorEscrowJournal(WorldDataPaths.directory(p.server.getWorldPath(LevelResource.ROOT)),p.getUUID());
+        return new CursorEscrowJournal(WorldDataPaths.directory(p.level().getServer().getWorldPath(LevelResource.ROOT)),p.getUUID());
     }
-    private static CompoundTag persistent(ServerPlayer p){return p.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG);}
-    private static CompoundTag nativePersistent(CompoundTag root){return root.getCompound("NeoForgeData").getCompound(Player.PERSISTED_NBT_TAG);}
-    static CompoundTag marker(ServerPlayer p){return persistent(p).getCompound(KEY);}
+    private static CompoundTag persistent(ServerPlayer p){return p.getPersistentData().getCompoundOrEmpty(Player.PERSISTED_NBT_TAG);}
+    private static CompoundTag nativePersistent(CompoundTag root){return root.getCompoundOrEmpty("NeoForgeData").getCompoundOrEmpty(Player.PERSISTED_NBT_TAG);}
+    static CompoundTag marker(ServerPlayer p){return persistent(p).getCompoundOrEmpty(KEY);}
     private static boolean markerPresent(ServerPlayer p){return persistent(p).contains(KEY);}
     private static void setMarker(ServerPlayer p,CompoundTag marker){
         CompoundTag parent=persistent(p);
         if(marker==null)parent.remove(KEY);else parent.put(KEY,marker);
         p.getPersistentData().put(Player.PERSISTED_NBT_TAG,parent);
     }
-    private static CompoundTag encode(ServerPlayer p,ItemStack stack){return (CompoundTag)stack.save(p.registryAccess());}
-    private static ItemStack decode(ServerPlayer p,CompoundTag tag){return ItemStack.parseOptional(p.registryAccess(),tag);}
+    private static CompoundTag encode(ServerPlayer p,ItemStack stack){return PortItemStacks.save(p.registryAccess(),stack);}
+    private static ItemStack decode(ServerPlayer p,CompoundTag tag){return PortItemStacks.load(p.registryAccess(),tag);}
     private static boolean same(ItemStack a,ItemStack b){return ItemStack.isSameItemSameComponents(a,b);}
     UUID token(){return entry.token();}
     boolean exact(ServerPlayer p,ItemStack carried){
@@ -80,7 +80,7 @@ public final class CursorSaleWitness {
         }catch(Exception unavailable){reject("shop","cursor_escrow","intent_write_failed");return null;}
     }
     boolean nativeProof(CompoundTag root){
-        return CursorEscrowJournal.nativeMatches(entry,HELD_NATIVE,nativePersistent(root).getCompound(KEY));
+        return CursorEscrowJournal.nativeMatches(entry,HELD_NATIVE,nativePersistent(root).getCompoundOrEmpty(KEY));
     }
     /** Called only after BOTH native player and integrated-owner checkpoints verified the exact item. */
     boolean markNative(){
@@ -105,7 +105,7 @@ public final class CursorSaleWitness {
         catch(Exception unavailable){reject("shop","cursor_escrow","dispute_write_failed");}
     }
     private static void notice(ServerPlayer p){
-        p.displayClientMessage(Component.translatableWithFallback("crypto_economy.shop.cursor_recovery_pending",
+        p.sendSystemMessage(Component.translatableWithFallback("crypto_economy.shop.cursor_recovery_pending",
                 "Cursor item evidence is reserved for recovery; no automatic duplicate will be issued."),false);
     }
 
@@ -178,12 +178,18 @@ public final class CursorSaleWitness {
     }
     private static java.util.function.Predicate<CompoundTag> snapshotProof(ServerPlayer p,CompoundTag expectedMarker){
         UUID actor=p.getUUID();
-        ListTag inventory=p.getInventory().save(new ListTag());
-        CompoundTag deposit=persistent(p).getCompound(ShopSaleRemovalProof.DEPOSIT).copy();
-        return root->root!=null&&root.hasUUID("UUID")&&actor.equals(root.getUUID("UUID"))
-                &&expectedMarker.equals(nativePersistent(root).getCompound(KEY))
+        ListTag inventory=PortItemStacks.inventory(p.registryAccess(),p.getInventory());
+        var problems=new net.minecraft.util.ProblemReporter.Collector();
+        var snapshot=net.minecraft.world.level.storage.TagValueOutput.createWithContext(problems,p.registryAccess());
+        p.saveWithoutId(snapshot);
+        if(!problems.isEmpty())throw new IllegalStateException("Cannot encode exact native cursor equipment proof");
+        var equipment=snapshot.buildResult().get("equipment");
+        CompoundTag deposit=persistent(p).getCompoundOrEmpty(ShopSaleRemovalProof.DEPOSIT).copy();
+        return root->root!=null&&com.sss.cryptoeconomy.PortNbt.hasUuid(root,"UUID")&&actor.equals(com.sss.cryptoeconomy.PortNbt.uuid(root,"UUID"))
+                &&expectedMarker.equals(nativePersistent(root).getCompoundOrEmpty(KEY))
                 &&inventory.equals(root.get("Inventory"))
-                &&deposit.equals(nativePersistent(root).getCompound(ShopSaleRemovalProof.DEPOSIT));
+                &&java.util.Objects.equals(equipment,root.get("equipment"))
+                &&deposit.equals(nativePersistent(root).getCompoundOrEmpty(ShopSaleRemovalProof.DEPOSIT));
     }
 
     private static boolean readyToDeliver(ServerPlayer p){
@@ -239,8 +245,8 @@ public final class CursorSaleWitness {
             // Only a verified, intentionally reserved clean disconnect can deliver automatically.
             // Check both existing native files before issuing, without making a fresh save to conceal divergence.
             if(!readyToDeliver(p)){waitReserved(p);return;}
-            if(!ShopRecovery.verifyCursorNative(p,root->root!=null&&root.hasUUID("UUID")&&p.getUUID().equals(root.getUUID("UUID"))
-                    &&CursorEscrowJournal.nativeMatches(e,RESERVED,nativePersistent(root).getCompound(KEY)))){
+            if(!ShopRecovery.verifyCursorNative(p,root->root!=null&&com.sss.cryptoeconomy.PortNbt.hasUuid(root,"UUID")&&p.getUUID().equals(com.sss.cryptoeconomy.PortNbt.uuid(root,"UUID"))
+                    &&CursorEscrowJournal.nativeMatches(e,RESERVED,nativePersistent(root).getCompoundOrEmpty(KEY)))){
                 WAITING.remove(p);j.transition(e,DISPUTED,e.destination());notice(p);return;
             }
             int slot=p.getInventory().getFreeSlot();
@@ -259,7 +265,7 @@ public final class CursorSaleWitness {
     /** Explicit operator confirmation only, after independently verifying whether the item exists.
         Ambiguous records never auto-issue. A previous delivery attempt is not restored twice. */
     static int reconcile(net.minecraft.commands.CommandSourceStack source,ServerPlayer p,UUID token,boolean restore){
-        if(!source.hasPermission(2))return 0;
+        if(!source.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER))return 0;
         try{
             var j=journal(p);var e=j.read();var m=marker(p);
             if(p.containerMenu!=p.inventoryMenu||!p.containerMenu.getCarried().isEmpty()||
@@ -337,7 +343,7 @@ public final class CursorSaleWitness {
         if(event.getEntity() instanceof ServerPlayer p)retryReserved(p);
     }
     static int inspectArchives(net.minecraft.commands.CommandSourceStack source,ServerPlayer p){
-        if(!source.hasPermission(2))return 0;
+        if(!source.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER))return 0;
         try{
             var j=journal(p);var ids=j.archiveTokens();
             if(ids.isEmpty())source.sendSuccess(()->Component.literal("No archived observed cursor receipts."),false);
@@ -349,14 +355,14 @@ public final class CursorSaleWitness {
         }
     }
     static int inspectToken(net.minecraft.commands.CommandSourceStack source,ServerPlayer p,UUID token){
-        if(!source.hasPermission(2))return 0;
+        if(!source.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER))return 0;
         try{
             var j=journal(p);var e=j.read();
             boolean archived=e==null||!e.token().equals(token);
             if(archived)e=j.readArchive(token);
             if(e==null){source.sendFailure(Component.literal("No exact owner-scoped cursor receipt with that token."));return 0;}
             String facts=(archived?"Archived":"Active")+" cursor receipt: token="+e.token()+"; phase="+e.phase()
-                    +"; item="+decode(p,e.stack()).getDescriptionId()+"; count="+decode(p,e.stack()).getCount()
+                    +"; item="+decode(p,e.stack()).getItem().getDescriptionId()+"; count="+decode(p,e.stack()).getCount()
                     +"; destination="+e.destination()+" (read-only; exact item data is retained in the world record)";
             source.sendSuccess(()->Component.literal(facts),false);return 1;
         }catch(Exception unavailable){
@@ -365,11 +371,11 @@ public final class CursorSaleWitness {
         }
     }
     static int inspect(net.minecraft.commands.CommandSourceStack source,ServerPlayer p){
-        if(!source.hasPermission(2))return 0;
+        if(!source.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER))return 0;
         try{
             var j=journal(p);var e=j.read();long archive=j.archiveCount();
             String facts=e==null?"Cursor escrow: no active record; archive="+archive:
-                    "Cursor escrow: token="+e.token()+"; phase="+e.phase()+"; item="+decode(p,e.stack()).getDescriptionId()
+                    "Cursor escrow: token="+e.token()+"; phase="+e.phase()+"; item="+decode(p,e.stack()).getItem().getDescriptionId()
                             +"; count="+decode(p,e.stack()).getCount()+"; archive="+archive;
             source.sendSuccess(()->Component.literal(facts+" (read-only; no automatic issue from disputed records)"),false);
             return 1;

@@ -6,8 +6,8 @@ import com.sss.cryptoeconomy.client.MenuNavigationPress;
 import com.sss.gambling.GamblingTheme;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.Util;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.util.Util;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
@@ -16,25 +16,25 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
-import org.lwjgl.glfw.GLFW;
 
-@EventBusSubscriber(modid=CryptoEconomy.ID,bus=EventBusSubscriber.Bus.MOD,value=Dist.CLIENT)
-public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> implements com.sss.cryptoeconomy.client.UiEditBridge.Page {
-    private static final net.minecraft.resources.ResourceLocation[] APP_ICONS={
-        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CryptoEconomy.ID,"textures/gui/laptop_apps/exchange.png"),
-        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CryptoEconomy.ID,"textures/gui/laptop_apps/gambling.png"),
-        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CryptoEconomy.ID,"textures/gui/laptop_apps/mining_payouts.png"),
-        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CryptoEconomy.ID,"textures/gui/laptop_apps/shop.png"),
-        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CryptoEconomy.ID,"textures/gui/laptop_apps/realty.png")
+@EventBusSubscriber(modid=CryptoEconomy.ID,value=Dist.CLIENT)
+public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> implements com.sss.cryptoeconomy.client.UiEditBridge.Page, com.sss.cryptoeconomy.client.ShopIconResolution{
+    private static final net.minecraft.resources.Identifier[] APP_ICONS={
+        net.minecraft.resources.Identifier.fromNamespaceAndPath(CryptoEconomy.ID,"textures/gui/laptop_apps/exchange.png"),
+        net.minecraft.resources.Identifier.fromNamespaceAndPath(CryptoEconomy.ID,"textures/gui/laptop_apps/gambling.png"),
+        net.minecraft.resources.Identifier.fromNamespaceAndPath(CryptoEconomy.ID,"textures/gui/laptop_apps/mining_payouts.png"),
+        net.minecraft.resources.Identifier.fromNamespaceAndPath(CryptoEconomy.ID,"textures/gui/laptop_apps/shop.png"),
+        net.minecraft.resources.Identifier.fromNamespaceAndPath(CryptoEconomy.ID,"textures/gui/laptop_apps/realty.png")
     };
     private static final int PANEL_WIDTH=440,PANEL_HEIGHT=312,SUBTITLE_OFFSET=14;
     // Match the accent family of the Gambling home cards.
     private static final int[] APP_COLORS={0xff469cdb,0xff8a70ce,0xff43a484,0xffba8550,0xffdfbd57};
     private final List<Button> apps=new ArrayList<>(4);
-    private final MenuNavigationPress navigation=new MenuNavigationPress(()->minecraft!=null&&minecraft.screen==this
+    private final MenuNavigationPress navigation=new MenuNavigationPress(()->minecraft!=null&&minecraft.gui.screen()==this
             &&!com.sss.cryptoeconomy.client.UiEditBridge.previewing(this));
     private long nextActionAt;
     private int headerHeight,pad;
+    private int imageWidth=PANEL_WIDTH,imageHeight=PANEL_HEIGHT;
     private boolean compact, themesOpen;
     private Button themeSettings,expandedExchange,realty;
     private int appIconCellHeight,appIconCellWidth;
@@ -43,7 +43,7 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
     private LaptopDividerStyle dividerStyle;
 
     LaptopScreen(LaptopMenu menu,Inventory inventory,Component title){
-        super(menu,inventory,title);
+        super(menu,inventory,title,PANEL_WIDTH,PANEL_HEIGHT);
         dividerStyle=CryptoEconomy.LAPTOP_DIVIDER_STYLE.get()
                 .onLaptopOpen(menu.startup, java.util.concurrent.ThreadLocalRandom.current());
         imageWidth=PANEL_WIDTH;imageHeight=PANEL_HEIGHT;
@@ -53,6 +53,13 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
         event.<LaptopMenu,AbstractContainerScreen<LaptopMenu>>register(
                 CryptoEconomy.LAPTOP_MENU.get(),(menu,inventory,title)->menu.shop
                         ?new LaptopShopScreen(menu,inventory,title):new LaptopScreen(menu,inventory,title));
+    }
+
+    // 26.3 stores fixed constructor dimensions; the actual laptop shrinks on smaller viewports.
+    @Override public int getImageWidth(){return imageWidth;}
+    @Override public int getImageHeight(){return imageHeight;}
+    @Override protected boolean hasClickedOutside(double x,double y,int left,int top){
+        return x<left||y<top||x>=left+imageWidth||y>=top+imageHeight;
     }
 
     @Override protected void init(){
@@ -66,6 +73,7 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
         imageWidth=Math.max(1,Math.min(PANEL_WIDTH,width-2*margin));
         imageHeight=Math.max(1,Math.min(PANEL_HEIGHT,height-2*margin));
         super.init();
+        leftPos=(width-imageWidth)/2;topPos=(height-imageHeight)/2;
         apps.clear();
         expandedExchange=null;
         realty=null;
@@ -103,7 +111,7 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
                         if(minecraft.gameMode!=null)
                             minecraft.gameMode.handleInventoryButtonClick(menu.containerId,LaptopMenu.REALTY_DISPLAY);
                         returnedFromRealty=true;
-                        minecraft.setScreen(new com.sss.cryptoeconomy.realty.RealtyAccessScreen(this));
+                        minecraft.gui.setScreen(new com.sss.cryptoeconomy.realty.RealtyAccessScreen(this));
                     }
                 }));
         // Fill exactly the two top cells; in the one-column fallback those cells stack vertically.
@@ -142,7 +150,7 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
         LaptopClientSettings.openPlacement(minecraft,this);
     }
 
-    @Override public boolean mouseClicked(double x,double y,int button){
+    @Override public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent ceInput, boolean ceDouble) {double x=ceInput.x(),y=ceInput.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button());
         if(navigation.pending())return true;
         if(themesOpen&&themePicker!=null&&ready()&&themePicker.clickCredit(x,y,button))
             return true;
@@ -155,7 +163,7 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
                 return true; // local effect only: no widget, sound, or menu packet
             }
         }
-        return super.mouseClicked(x,y,button);
+        return super.mouseClicked(ceInput,ceDouble);
     }
 
     private void syncControls(){
@@ -181,13 +189,13 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
         if(themePicker!=null)themePicker.show(themesOpen,interactive);
     }
 
-    @Override public boolean keyPressed(int key,int scanCode,int modifiers){
-        if(navigation.pending()){if(key==GLFW.GLFW_KEY_ESCAPE)navigation.cancel();else return true;}
-        if(themesOpen&&key==GLFW.GLFW_KEY_ESCAPE){
+    @Override public boolean keyPressed(net.minecraft.client.input.KeyEvent ceInput) {int key=ceInput.key(),scanCode=ceInput.keycode(),modifiers=ceInput.modifiers();
+        if(navigation.pending()){if(key==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE)navigation.cancel();else return true;}
+        if(themesOpen&&key==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE){
             setThemesOpen(false);
             return true;
         }
-        return super.keyPressed(key,scanCode,modifiers);
+        return super.keyPressed(ceInput);
     }
 
     public String layoutPreviewPage(){return themesOpen?"theme":"home";}
@@ -210,11 +218,11 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
         var button=new Button(x,y,w,h,label,b->requestApp(icon,open),narration->narration.get()){
             private final EconomyStyle.Motion motion=new EconomyStyle.Motion();
 
-            @Override public void onPress(){
+            @Override public void onPress(net.minecraft.client.input.InputWithModifiers ceInput) {
                 motion.press();
-                super.onPress();
+                super.onPress(ceInput);
             }
-            @Override public void renderWidget(GuiGraphics g,int mx,int my,float partial){
+            @Override public void extractContents(GuiGraphicsExtractor g,int mx,int my,float partial){
         try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
                 var palette=EconomyStyle.theme();
                 motion.update(active&&isHoveredOrFocused());
@@ -255,30 +263,30 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
         return button;
     }
 
-    private static void chevron(GuiGraphics g,int x,int y,int color){
+    private static void chevron(GuiGraphicsExtractor g,int x,int y,int color){
         g.fill(x,y-2,x+1,y+3,color);
         g.fill(x+1,y-1,x+2,y+2,color);
         g.fill(x+2,y,x+3,y+1,color);
     }
 
-    private static void drawIcon(GuiGraphics g,int x,int y,int size,int kind){
+    private static void drawIcon(GuiGraphicsExtractor g,int x,int y,int size,int kind){
         var icon = APP_ICONS[kind];
         if (!com.sss.cryptoexchange.client.CoinAtlas.drawMenuIcon(g, icon, x, y, size)) {
-            g.blit(icon,x,y,size,size,0F,0F,64,64,64,64);
+            g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED,icon,x,y,0F,0F,size,size,64,64,64,64);
         }
     }
 
-    private void label(GuiGraphics g,Component text,int x,int y,int room,int color,boolean center){
+    private void label(GuiGraphicsExtractor g,Component text,int x,int y,int room,int color,boolean center){
         float scale=Math.min(1f,room/(float)Math.max(1,font.width(text)));
-        g.pose().pushPose();g.pose().translate(x,y,0);g.pose().scale(scale,scale,1);
+        g.pose().pushMatrix();g.pose().translate((float)(x),(float)(y));g.pose().scale((float)(scale),(float)(scale));
         com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,text,center?-font.width(text)/2:0,0,color,!EconomyStyle.theme().light());
-        g.pose().popPose();
+        g.pose().popMatrix();
     }
 
     // The inherited render() calls this hook before slots/widgets; skip its duplicate vanilla menu tint.
-    @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial) { renderBg(g,partial,mx,my); }
+    @Override public void extractBackground(GuiGraphicsExtractor g,int mx,int my,float partial) {}
 
-    @Override protected void renderBg(GuiGraphics g,float partial,int mouseX,int mouseY){
+    private void renderBg(GuiGraphicsExtractor g,float partial,int mouseX,int mouseY){
         if(imageWidth<4||imageHeight<4)return;
         var palette=EconomyStyle.theme();
         int x=leftPos,y=topPos;
@@ -304,7 +312,7 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
         return LaptopDividerStyle.Band.of(leftPos,imageWidth,pad,subtitleBottom,apps.get(0).getY());
     }
 
-    private void renderAppDivider(GuiGraphics g,EconomyStyle.Palette palette){
+    private void renderAppDivider(GuiGraphicsExtractor g,EconomyStyle.Palette palette){
         var band=appDivider();
         if(band==null)return;
         int left=band.left(),y=band.y(),span=band.span();
@@ -315,12 +323,12 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
         float envelope=palette.light()||reduced?0f:(float)Math.sin(Math.PI*phase);
         int baseColor=EconomyStyle.mix(palette.border(),palette.accent(),.52f);
 
-        g.pose().pushPose();
+        g.pose().pushMatrix();
         try{
-            g.pose().translate(left,y,0);
-            // Turn GuiGraphics' vertical gradient into a horizontal, softly tapered band.
-            g.pose().mulPose(Axis.ZP.rotationDegrees(-90));
-            g.drawManaged(()->{
+            g.pose().translate((float)(left),(float)(y));
+            // Turn GuiGraphicsExtractor' vertical gradient into a horizontal, softly tapered band.
+            g.pose().rotate((float)Math.toRadians(-90));
+            ((Runnable)(()->{
                 if(dividerStyle!=LaptopDividerStyle.THEME){
                     drawSecretDivider(g,palette,span,radius,phase,peak,reduced);
                     return;
@@ -330,11 +338,11 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
                     dividerBand(g,-2,1,peak-radius,peak,peak+radius,palette.accent(),Math.round(envelope*28));
                     dividerBand(g,-1,0,peak-radius,peak,peak+radius,palette.accent(),Math.round(envelope*109));
                 }
-            });
-        }finally{g.pose().popPose();}
+            })).run();
+        }finally{g.pose().popMatrix();}
     }
 
-    private void drawSecretDivider(GuiGraphics g,EconomyStyle.Palette p,int span,int radius,float phase,int peak,boolean reduced){
+    private void drawSecretDivider(GuiGraphicsExtractor g,EconomyStyle.Palette p,int span,int radius,float phase,int peak,boolean reduced){
         if(dividerStyle==LaptopDividerStyle.RGB){
             int bands=24;
             float offset=reduced?0:phase;
@@ -370,13 +378,13 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
         }
     }
 
-    private static void dividerBand(GuiGraphics g,int row0,int row1,int start,int peak,int end,int rgb,int opacity){
+    private static void dividerBand(GuiGraphicsExtractor g,int row0,int row1,int start,int peak,int end,int rgb,int opacity){
         int clear=EconomyStyle.alpha(rgb,0),bright=EconomyStyle.alpha(rgb,opacity);
         g.fillGradient(row0,start,row1,peak,clear,bright);
         g.fillGradient(row0,peak,row1,end,bright,clear);
     }
 
-    @Override protected void renderLabels(GuiGraphics g,int mouseX,int mouseY){
+    @Override protected void extractLabels(GuiGraphicsExtractor g,int mouseX,int mouseY){
         if(themesOpen||imageWidth<20||imageHeight<24)return;
         boolean subtitle=headerHeight>=32;
         int top=labelTop(subtitle);
@@ -391,9 +399,9 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
     @Override protected void containerTick(){super.containerTick();navigation.tick();}
     @Override public void removed(){navigation.cancel();super.removed();}
 
-    @Override public void render(GuiGraphics g,int x,int y,float partial){
-        g.flush();
-        renderBlurredBackground(partial);
+    @Override public void extractRenderState(GuiGraphicsExtractor g,int x,int y,float partial){
+        
+        extractBlurredBackground(g);
         EconomyStyle.worldBackdrop(g,width,height);
         syncControls();
         if(getFocused() instanceof Button focused&&!focused.visible){
@@ -404,11 +412,11 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
         }
         // The global preference is already applied; only this settings screen's paint interpolates.
         var previous=EconomyStyle.swapSettingsFrame(themesOpen&&themePicker!=null?themePicker.visualFrame():null);
-        try{super.render(g,x,y,partial);}
+        try{renderBg(g,partial,x,y);super.extractRenderState(g,x,y,partial);}
         finally{EconomyStyle.swapSettingsFrame(previous);}
         if(realty!=null&&realty.visible&&realty.isHovered()
                 &&menu.realtyAppDisabledByServer()){
-            g.renderTooltip(font,Component.translatable("crypto_economy.realty.disabled_on_server"),x,y);
+            g.setTooltipForNextFrame(font,Component.translatable("crypto_economy.realty.disabled_on_server"),x,y);
         }
         navigation.rendered();
     }

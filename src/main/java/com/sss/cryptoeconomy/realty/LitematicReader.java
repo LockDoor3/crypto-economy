@@ -1,5 +1,7 @@
 package com.sss.cryptoeconomy.realty;
 
+import com.sss.cryptoeconomy.PortNbt;
+
 import com.sss.cryptoeconomy.RealtyAccessSettings;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
@@ -8,7 +10,7 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.BasePressurePlateBlock;
@@ -95,38 +97,39 @@ public final class LitematicReader {
     }
 
     /** cells is still the solid/material grid; airPositions is opt-in destructive coverage only. */
-    public record Blueprint(String name, List<Cell> cells, List<BlockPos> airPositions,String author) {
+    public record Blueprint(String name, List<Cell> cells, List<BlockPos> airPositions,String author, List<GridCell<Identifier>> protectedCells) {
         public Blueprint {
             author=SchematicAuthor.sanitize(author);
+            protectedCells=protectedCells instanceof PackedGridCells<?> ? protectedCells : List.copyOf(protectedCells);
             cells = cells instanceof PackedCells ? cells : List.copyOf(cells);
             airPositions = airPositions instanceof PackedPositions ? airPositions
                     : airPositions.stream().map(BlockPos::immutable).toList();
         }
+        public Blueprint(String name,List<Cell> cells,List<BlockPos> airPositions,String author){this(name,cells,airPositions,author,List.of());}
         public Blueprint(String name, List<Cell> cells, List<BlockPos> airPositions) { this(name,cells,airPositions,""); }
         public Blueprint(String name, List<Cell> cells) { this(name, cells, List.of(),""); }
-        Blueprint withAuthor(String value){return value.isEmpty()?this:new Blueprint(name,cells,airPositions,value); }
+        Blueprint withAuthor(String value){return value.isEmpty()?this:new Blueprint(name,cells,airPositions,value,protectedCells); }
 
         /** A filter never invents air. Work is linear in packed words, not heap objects. */
-        Blueprint visibleSolids(java.util.Set<ResourceLocation> hidden, java.util.function.BooleanSupplier current) {
+        Blueprint visibleSolids(java.util.Set<Identifier> hidden, java.util.function.BooleanSupplier current) {
             if (hidden.isEmpty()) return this;
-            var registry = net.minecraft.core.registries.BuiltInRegistries.BLOCK;
             if (!(cells instanceof PackedCells packed)) {
                 var out = new ArrayList<Cell>();
                 for (int i=0;i<cells.size();i++) {
                     if ((i & 4095)==0 && !current.getAsBoolean()) throw new java.util.concurrent.CancellationException();
                     var c=cells.get(i);
-                    if (!hidden.contains(registry.getKey(c.state().getBlock()))) out.add(c);
+                    if (!hidden.contains(RealtyMaterialIdentity.groupId(c.state()))) out.add(c);
                 }
-                return new Blueprint(name,out,List.of(),author);
+                return new Blueprint(name,out,List.of(),author,protectedCells);
             }
             var src=packed.source;
             var counts=src.counts.clone();
             int retained=0;
             for (int i=0;i<counts.length;i++) {
-                if (hidden.contains(registry.getKey(src.states.get(i).getBlock()))) counts[i]=0;
+                if (hidden.contains(RealtyMaterialIdentity.groupId(src.states.get(i)))) counts[i]=0;
                 retained+=counts[i];
             }
-            if (retained==0) return new Blueprint(name,List.of(),List.of(),author);
+            if (retained==0) return new Blueprint(name,List.of(),List.of(),author,protectedCells);
             if (retained==cells.size()) return this;
             var words=new PackedWords(retained);
             for (int i=0;i<src.size();i++) {
@@ -134,7 +137,12 @@ public final class LitematicReader {
                 long word=src.words.get(i);
                 if (counts[(int)(word & STATE_MASK)]!=0) words.add(word);
             }
-            return new Blueprint(name,new PackedCells(new PackedGridCells<>(words,src.states,counts)),List.of(),author);
+            return new Blueprint(name,new PackedCells(new PackedGridCells<>(words,src.states,counts)),List.of(),author,protectedCells);
+        }
+
+        void visitUnknownCounts(BiConsumer<Identifier,Integer> visit){
+            if(protectedCells instanceof PackedGridCells<Identifier> packed) packed.visitCounts(visit);
+            else {var counts=new HashMap<Identifier,Integer>();for(var cell:protectedCells)counts.merge(cell.state(),1,Integer::sum);counts.forEach(visit);}
         }
 
         void visitSolids(SolidVisitor visit) {
@@ -163,7 +171,7 @@ public final class LitematicReader {
         S read(CompoundTag entry) throws IOException;
     }
 
-    record GridBlueprint<S>(String name, List<GridCell<S>> cells, List<BlockPos> airPositions) {}
+    record GridBlueprint<S>(String name, List<GridCell<S>> cells, List<BlockPos> airPositions,List<GridCell<Identifier>> protectedCells) {}
 
     // 13 bits per signed relative axis, then up to 24 for the global state ID. Both fit in 63 bits.
     // Vanilla BlockPos.asLong uses only 12 Y bits and would alias the allowed +2048/-2048 extremes.
@@ -171,6 +179,12 @@ public final class LitematicReader {
     private static final int STATE_MASK = (1 << STATE_BITS) - 1;
     private static final int AXIS_MASK = (1 << 13) - 1;
     private static final int AIR = -1, KEEP = -2, UNRESOLVED = -3;
+    private static int unknownCode(int id){return -4-id;}
+    private static boolean unknown(int code){return code<=-4;}
+    static final class UnknownBlock extends SchemeImports.ImportIssue {
+        final Identifier id;
+        UnknownBlock(Identifier id){super("unknown_block","Unknown schematic block: "+displayName(id.toString()));this.id=id;}
+    }
 
     private static long packed(int x, int y, int z) {
         return ((long) (y + MAX_RELATIVE_AXIS) << 26) | ((long) (z + MAX_RELATIVE_AXIS) << 13)
@@ -297,7 +311,7 @@ public final class LitematicReader {
                 state -> state.isAir() || RealtyTechnicalBlocks.unsupportedOutput(state),
                 includeAir ? state -> state.is(Blocks.AIR) || state.is(Blocks.CAVE_AIR) || state.is(Blocks.VOID_AIR) : null, limits.schemeCells(), centered);
         // All decoded grids are the compact immutable implementation.
-        return new Blueprint(grid.name(), new PackedCells((PackedGridCells<BlockState>) grid.cells()), grid.airPositions(),SchematicAuthor.metadata(root));
+        return new Blueprint(grid.name(), new PackedCells((PackedGridCells<BlockState>) grid.cells()), grid.airPositions(),SchematicAuthor.metadata(root),grid.protectedCells());
     }
 
     static <S> GridBlueprint<S> readGrid(Path file, StateReader<S> reader, Predicate<S> skip) throws IOException {
@@ -385,11 +399,14 @@ public final class LitematicReader {
 
     /** A single rectangular grid; missing entries are distinct from explicit air. */
     /** Decode sorted inert cells (no tile NBT/entities/paths); called on the bounded import worker. */
-    static Blueprint fromWire(java.io.DataInputStream in,String name,BlockState[] states,int cells) throws IOException {
+    static Blueprint fromWire(java.io.DataInputStream in,String name,BlockState[] states,int cells) throws IOException { return fromWire(in,name,states,new Identifier[states.length],cells); }
+    static Blueprint fromWire(java.io.DataInputStream in,String name,BlockState[] states,Identifier[] missing,int cells) throws IOException {
         var solids=new PackedWords(cells); var air=new PackedWords(cells); var indices=new PaletteIndex<BlockState>();
+        var protectedWords=new PackedWords(cells);var unknowns=new PaletteIndex<Identifier>();
         int[] paletteIds=new int[states.length];
         for(int i=0;i<states.length;i++){
             var s=states[i];
+            if(missing[i]!=null){paletteIds[i]=unknownCode(unknowns.register(missing[i]));continue;}
             if(s==null||s.isAir()||RealtyTechnicalBlocks.unsupportedOutput(s))throw new IOException("Unsupported schematic block");
             paletteIds[i]=indices.register(s);
         }
@@ -398,20 +415,24 @@ public final class LitematicReader {
             long row=in.readLong(), key=row>>>16; int type=(int)(row&65535);
             if(key<=prior||(key>>>39)!=0||Math.abs(x(key))>MAX_RELATIVE_AXIS||Math.abs(y(key))>MAX_RELATIVE_AXIS
                     || Math.abs(z(key))>MAX_RELATIVE_AXIS||type>states.length)throw new IOException("Invalid schematic cell");
-            retain(key,type==0?AIR:paletteIds[type-1],solids,air,indices); prior=key;
+            retain(key,type==0?AIR:paletteIds[type-1],solids,air,indices,protectedWords,unknowns); prior=key;
         }
         if(solids.size==0||in.read()!=-1)throw new IOException("Invalid schematic body");
-        return new Blueprint(name,new PackedCells(new PackedGridCells<>(solids,indices)),new PackedPositions(air));
+        return new Blueprint(name,new PackedCells(new PackedGridCells<>(solids,indices)),new PackedPositions(air),"",new PackedGridCells<>(protectedWords,unknowns));
     }
     static long wirePosition(BlockPos p){return packed(p.getX(),p.getY(),p.getZ());}
 
     static Blueprint packSingleGrid(String name, int originX, int originY, int originZ,
                                     int width, int height, int length, boolean includeAir, RealtyLimits limits,
                                     BlockState[] states, SlotReader reader) throws IOException {
+        return packSingleGrid(name,originX,originY,originZ,width,height,length,includeAir,limits,states,new Identifier[states.length],reader);
+    }
+    static Blueprint packSingleGrid(String name,int originX,int originY,int originZ,int width,int height,int length,boolean includeAir,RealtyLimits limits,BlockState[] states,Identifier[] missing,SlotReader reader) throws IOException {
         int slots = gridVolume(originX, originY, originZ, width, height, length, limits);
         var solids = new PackedWords(slots);
         var air = includeAir ? new PackedWords(slots) : null;
         var palette = new PaletteIndex<BlockState>();
+        var unknowns=new PaletteIndex<Identifier>();var protectedWords=new PackedWords(slots);
         int[] codes = new int[states.length];
         Arrays.fill(codes, UNRESOLVED);
         int x = 0, y = 0, z = 0;
@@ -429,12 +450,15 @@ public final class LitematicReader {
                 int code = codes[id];
                 if (code == UNRESOLVED) {
                     BlockState state = states[id];
-                    if (state == null) throw new IOException("Missing schematic palette index: " + id);
-                    state = RealtyTechnicalBlocks.importState(state);
-                    code = state.isAir() ? AIR : RealtyTechnicalBlocks.unsupportedOutput(state) ? KEEP : palette.register(state);
+                    if(missing[id]!=null) code=unknownCode(unknowns.register(missing[id]));
+                    else {
+                        if (state == null) throw new IOException("Missing schematic palette index: " + id);
+                        state = RealtyTechnicalBlocks.importState(state);
+                        code = state.isAir() ? AIR : RealtyTechnicalBlocks.unsupportedOutput(state) ? KEEP : palette.register(state);
+                    }
                     codes[id] = code;
                 }
-                retain(packed(originX + x, originY + y, originZ + z), code, solids, air, palette);
+                retain(packed(originX + x, originY + y, originZ + z), code, solids, air, palette,protectedWords,unknowns);
             }
             if (++x == width) {
                 x = 0;
@@ -447,7 +471,7 @@ public final class LitematicReader {
         if (solids.size == 0) throw new IOException("Schematic has no placeable blocks");
         String title = displayName(name);
         return new Blueprint(title.isBlank() ? "Schematic" : title, new PackedCells(new PackedGridCells<>(solids, palette)),
-                air == null || air.size == 0 ? List.of() : new PackedPositions(air));
+                air == null || air.size == 0 ? List.of() : new PackedPositions(air),"",new PackedGridCells<>(protectedWords,unknowns));
     }
 
     static <S> GridBlueprint<S> decodeGrid(CompoundTag root, String fallbackName,
@@ -466,16 +490,16 @@ public final class LitematicReader {
         litematicDataVersion(root);
 
         CompoundTag regions = compound(root, "Regions");
-        if (regions.getAllKeys().isEmpty()) throw new IOException("Invalid schematic region count");
-        if (regions.getAllKeys().size() > MAX_REGIONS)
+        if (regions.keySet().isEmpty()) throw new IOException("Invalid schematic region count");
+        if (regions.keySet().size() > MAX_REGIONS)
             throw new TooLarge(Limit.REGIONS, "Schematic exceeds the region count limit");
 
         // Apply one translation to all declared regions, not one per region: gaps and overlap stay intact.
         long[] anchor = centered ? placementAnchor(regions) : new long[3];
         record Source(CompoundTag region, RegionGrid grid) {}
-        var sources = new ArrayList<Source>(regions.getAllKeys().size());
+        var sources = new ArrayList<Source>(regions.keySet().size());
         int remaining = maxCells;
-        for (String key : regions.getAllKeys().stream().sorted().toList()) {
+        for (String key : regions.keySet().stream().sorted().toList()) {
             CompoundTag region = compound(regions, key);
             RegionGrid grid = grid(compound(region, "Position"), compound(region, "Size"), maxCells, anchor);
             if (grid.slots() > remaining)
@@ -488,12 +512,13 @@ public final class LitematicReader {
         var blocks = new PackedWords(slots);
         var air = explicitAir == null ? null : new PackedWords(slots);
         var palette = new PaletteIndex<S>();
+        var unknowns=new PaletteIndex<Identifier>();var protectedWords=new PackedWords(slots);
         if (sources.size() == 1) {
             var only = sources.get(0);
             var cursor = new RegionCursor(only.region(), only.grid());
             do {
-                int code = cursor.resolve(reader, skip, explicitAir, palette);
-                retain(cursor.key, code, blocks, air, palette);
+                int code = cursor.resolve(reader, skip, explicitAir, palette,unknowns);
+                retain(cursor.key, code, blocks, air, palette,protectedWords,unknowns);
             } while (cursor.advance());
         } else {
             // Each cursor is already in natural Y, Z, X order, so only current cells
@@ -505,23 +530,25 @@ public final class LitematicReader {
                 int merged = AIR;
                 do {
                     var cursor = queue.remove();
-                    int code = cursor.resolve(reader, skip, explicitAir, palette);
+                    int code = cursor.resolve(reader, skip, explicitAir, palette,unknowns);
+                    if (unknown(code) && unknown(merged) && code!=merged)
+                        throw new IOException("Conflicting unavailable schematic blocks at "+position(key).toShortString());
                     if (code >= 0 && merged >= 0 && code != merged)
                         throw new IOException("Schematic regions conflict at " + position(key).toShortString());
                     // Solids beat gaps; a structure-void from any overlap vetoes clearing air.
-                    if (code >= 0 || (code == KEEP && merged == AIR)) merged = code;
+                    if (unknown(code) || !unknown(merged) && (code >= 0 || (code == KEEP && merged == AIR))) merged = code;
                     if (cursor.advance()) queue.add(cursor);
                 } while (!queue.isEmpty() && queue.peek().key == key);
-                retain(key, merged, blocks, air, palette);
+                retain(key, merged, blocks, air, palette,protectedWords,unknowns);
             }
         }
         if (blocks.size == 0) throw new IOException("Schematic has no placeable blocks");
 
-        String name = displayName(root.getCompound("Metadata").getString("Name"));
+        String name = displayName(root.getCompoundOrEmpty("Metadata").getStringOr("Name",""));
         if (name.isBlank() || "unnamed".equalsIgnoreCase(name)) name = displayName(fallbackName);
         if (name.isBlank()) name = "Schematic";
         return new GridBlueprint<>(name, new PackedGridCells<>(blocks, palette),
-                air == null || air.size == 0 ? List.of() : new PackedPositions(air));
+                air == null || air.size == 0 ? List.of() : new PackedPositions(air),new PackedGridCells<>(protectedWords,unknowns));
     }
 
     private static int litematicDataVersion(CompoundTag root) throws IOException {
@@ -545,7 +572,8 @@ public final class LitematicReader {
         return dataVersion;
     }
 
-    private static <S> void retain(long key, int code, PackedWords blocks, PackedWords air, PaletteIndex<S> palette) {
+    private static <S> void retain(long key, int code, PackedWords blocks, PackedWords air, PaletteIndex<S> palette,PackedWords protectedWords,PaletteIndex<Identifier> unknowns) {
+        if(unknown(code)){int id=-4-code;protectedWords.add((key<<STATE_BITS)|id);unknowns.placed(id);return;}
         if (code >= 0) {
             blocks.add((key << STATE_BITS) | code);
             palette.placed(code);
@@ -558,7 +586,7 @@ public final class LitematicReader {
         long[] min = { Long.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE };
         long[] max = { Long.MIN_VALUE, Long.MIN_VALUE, Long.MIN_VALUE };
         String[] axes = {"x", "y", "z"};
-        for (String key : regions.getAllKeys()) {
+        for (String key : regions.keySet()) {
             CompoundTag region = compound(regions, key);
             CompoundTag position = compound(region, "Position"), size = compound(region, "Size");
             for (int i = 0; i < axes.length; i++) {
@@ -609,15 +637,15 @@ public final class LitematicReader {
 
         RegionCursor(CompoundTag region, RegionGrid grid) throws IOException {
             this.grid = grid;
-            if (!region.contains("BlockStatePalette", Tag.TAG_LIST) || !region.contains("BlockStates", Tag.TAG_LONG_ARRAY))
+            if (!PortNbt.contains(region,"BlockStatePalette", Tag.TAG_LIST) || !PortNbt.contains(region,"BlockStates", Tag.TAG_LONG_ARRAY))
                 throw new IOException("Schematic is missing its block palette or grid");
-            palette = region.getList("BlockStatePalette", Tag.TAG_COMPOUND);
+            palette = PortNbt.list(region,"BlockStatePalette", Tag.TAG_COMPOUND);
             if (palette.isEmpty()) throw new IOException("Invalid schematic palette size");
             if (palette.size() > MAX_PALETTE)
                 throw new TooLarge(Limit.PALETTE, "Schematic exceeds the block palette size limit");
             bits = Math.max(2, Integer.SIZE - Integer.numberOfLeadingZeros(palette.size() - 1));
             mask = (1 << bits) - 1;
-            words = region.getLongArray("BlockStates");
+            words = PortNbt.longArray(region,"BlockStates");
             if (words.length != ((long) grid.slots() * bits + 63) / 64)
                 throw new IOException("Invalid packed schematic block grid length");
             resolved = new int[palette.size()];
@@ -638,7 +666,7 @@ public final class LitematicReader {
             return true;
         }
 
-        <S> int resolve(StateReader<S> reader, Predicate<S> skip, Predicate<S> explicitAir, PaletteIndex<S> states)
+        <S> int resolve(StateReader<S> reader, Predicate<S> skip, Predicate<S> explicitAir, PaletteIndex<S> states,PaletteIndex<Identifier> unknowns)
                 throws IOException {
             long bit = (long) slot * bits;
             int word = (int) (bit >>> 6), shift = (int) (bit & 63);
@@ -648,20 +676,41 @@ public final class LitematicReader {
             if (index >= resolved.length) throw new IOException("Invalid schematic palette index");
             int code = resolved[index];
             if (code == UNRESOLVED) {
-                S state = reader.read(palette.getCompound(index));
-                code = skip.test(state) ? explicitAir != null && explicitAir.test(state) ? AIR : KEEP : states.register(state);
+                try {
+                    S state = reader.read(palette.getCompoundOrEmpty(index));
+                    code = skip.test(state) ? explicitAir != null && explicitAir.test(state) ? AIR : KEEP : states.register(state);
+                } catch(UnknownBlock missing){code=unknownCode(unknowns.register(missing.id));}
                 resolved[index] = code;
             }
             return code;
         }
     }
 
+    private static String stateName(CompoundTag tag)throws IOException {
+        if(tag.contains("Name")&&tag.contains("id"))throw new IOException("Ambiguous schematic block identity");
+        if(tag.contains("Properties")&&tag.contains("properties"))throw new IOException("Ambiguous schematic block properties");
+        String key=tag.contains("id")?"id":"Name";
+        if(!PortNbt.contains(tag,key,Tag.TAG_STRING))throw new IOException("Missing schematic block identity");
+        String name=tag.getStringOr(key,"");if(name.isEmpty())throw new IOException("Empty schematic block identity");return name;
+    }
+    private static CompoundTag stateProperties(CompoundTag tag)throws IOException {
+        return compound(tag,tag.contains("properties")?"properties":"Properties");
+    }
+    /** Frozen paid plans must preserve exact states, and must never turn missing IDs into air. */
+    static BlockState frozenBlockState(CompoundTag tag)throws IOException {
+        var canonical=new CompoundTag();canonical.putString("id",stateName(tag));
+        if(tag.contains("properties")||tag.contains("Properties"))canonical.put("properties",stateProperties(tag));
+        if(canonical.size()!=tag.size())throw new IOException("Unexpected saved realty block data");
+        var state=net.minecraft.nbt.NbtUtils.readBlockState(BuiltInRegistries.BLOCK,canonical);
+        if(!net.minecraft.nbt.NbtUtils.writeBlockState(state).equals(canonical))throw new IOException("Unavailable realty block state");
+        return state;
+    }
     static BlockState blockState(CompoundTag tag, int sourceDataVersion) throws IOException {
         // DataFixer operates on the isolated vanilla palette entry, never block/entity NBT or inventories.
         // Unknown modded ids retain the exact normal validation rather than being silently reinterpreted.
-        String name = tag.getString("Name");
+        String name = stateName(tag);
         if (sourceDataVersion >= 1451 && sourceDataVersion < SharedConstants.WORLD_VERSION
-                && name.startsWith("minecraft:")) {
+                && name.startsWith("minecraft:") && tag.contains("Name")) {
             try {
                 var fixed = net.minecraft.util.datafix.DataFixers.getDataFixer().update(
                         net.minecraft.util.datafix.fixes.References.BLOCK_STATE,
@@ -677,23 +726,22 @@ public final class LitematicReader {
     }
 
     static BlockState blockState(CompoundTag tag) throws IOException {
-        String name = tag.getString("Name");
-        ResourceLocation id = name.length() <= 256 ? ResourceLocation.tryParse(name) : null;
-        if (id == null || !BuiltInRegistries.BLOCK.containsKey(id)) {
-            throw new SchemeImports.ImportIssue("unknown_block","Unknown schematic block: " + displayName(name));
-        }
-        Block block = BuiltInRegistries.BLOCK.get(id);
-        if (block == null) throw new SchemeImports.ImportIssue("unavailable_block","Unavailable schematic block: " + displayName(id.toString()));
+        String name = stateName(tag);
+        Identifier id = name.length() <= 256 ? Identifier.tryParse(name) : null;
+        if (id == null || id.getPath().isEmpty()) throw new SchemeImports.ImportIssue("invalid_block_id","Invalid schematic block: " + displayName(name));
+        if(!BuiltInRegistries.BLOCK.containsKey(id))throw new UnknownBlock(id);
+        Block block = BuiltInRegistries.BLOCK.getValue(id);
+        if (block == null) throw new UnknownBlock(id);
         BlockState state = block.defaultBlockState();
-        if (!tag.contains("Properties")) return state;
+        if (!tag.contains("Properties")&&!tag.contains("properties")) return state;
 
-        CompoundTag properties = compound(tag, "Properties");
-        for (String key : properties.getAllKeys()) {
+        CompoundTag properties = stateProperties(tag);
+        for (String key : properties.keySet()) {
             Property<?> property = block.getStateDefinition().getProperty(key);
-            if (property == null || !properties.contains(key, Tag.TAG_STRING)) {
+            if (property == null || !PortNbt.contains(properties,key, Tag.TAG_STRING)) {
                 throw new SchemeImports.ImportIssue("invalid_block_property","Invalid block property " + displayName(key) + " on " + displayName(id.toString()) + ".");
             }
-            state = value(state, property, properties.getString(key));
+            state = value(state, property, properties.getStringOr(key,""));
         }
         return inactiveRedstoneState(emptyContainerState(state));
     }
@@ -719,7 +767,8 @@ public final class LitematicReader {
         if (state.is(Blocks.REPEATER))
             return state.setValue(BlockStateProperties.POWERED, false).setValue(BlockStateProperties.LOCKED, false);
         if (state.is(Blocks.COMPARATOR) || state.is(Blocks.OBSERVER) || state.is(Blocks.TRIPWIRE)
-                || state.is(Blocks.LIGHTNING_ROD) || state.is(Blocks.NOTE_BLOCK)
+                || (block instanceof net.minecraft.world.level.block.LightningRodBlock
+                && "minecraft".equals(BuiltInRegistries.BLOCK.getKey(block).getNamespace())) || state.is(Blocks.NOTE_BLOCK)
                 || state.is(Blocks.BELL) || state.is(Blocks.LECTERN)
                 || state.is(Blocks.TRIPWIRE_HOOK) || state.is(Blocks.DETECTOR_RAIL)
                 || state.is(Blocks.POWERED_RAIL) || state.is(Blocks.ACTIVATOR_RAIL))
@@ -763,13 +812,13 @@ public final class LitematicReader {
     }
 
     static CompoundTag compound(CompoundTag tag, String key) throws IOException {
-        if (!tag.contains(key, Tag.TAG_COMPOUND)) throw new IOException("Missing schematic field: " + displayName(key));
-        return tag.getCompound(key);
+        if (!PortNbt.contains(tag,key, Tag.TAG_COMPOUND)) throw new IOException("Missing schematic field: " + displayName(key));
+        return tag.getCompoundOrEmpty(key);
     }
 
     static int integer(CompoundTag tag, String key) throws IOException {
-        if (!tag.contains(key, Tag.TAG_INT)) throw new IOException("Invalid schematic integer: " + key);
-        return tag.getInt(key);
+        if (!PortNbt.contains(tag,key, Tag.TAG_INT)) throw new IOException("Invalid schematic integer: " + key);
+        return tag.getIntOr(key,0);
     }
 
     static String displayName(String raw) {

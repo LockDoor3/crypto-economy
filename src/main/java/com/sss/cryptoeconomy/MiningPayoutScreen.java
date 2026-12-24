@@ -9,7 +9,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -20,10 +20,10 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 
-@EventBusSubscriber(modid = CryptoEconomy.ID, bus = EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
+@EventBusSubscriber(modid = CryptoEconomy.ID, value = Dist.CLIENT)
 public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayoutMenu> implements com.sss.cryptoeconomy.client.UiEditBridge.Page {
     private final com.sss.cryptoeconomy.client.MenuNavigationPress menuNavigation = new com.sss.cryptoeconomy.client.MenuNavigationPress(
-            () -> minecraft != null && minecraft.screen == this && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this));
+            () -> minecraft != null && minecraft.gui.screen() == this && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this));
     private static final int FIRST_ROW=FIRST_TEXT_Y,WINDOW_WIDTH=WIDTH;
     private static final int HEADER_X = 11, HEADER_Y = EconomyStyle.HEADER_TOP,
             HEADER_SIZE = EconomyStyle.HEADER_HEIGHT, HEADER_GAP = EconomyStyle.HEADER_GAP;
@@ -38,9 +38,7 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
     private int offset, dragAnchor;
 
     MiningPayoutScreen(MiningPayoutMenu menu, Inventory inventory, Component title) {
-        super(menu, inventory, title);
-        imageWidth = WINDOW_WIDTH;
-        imageHeight=HEIGHT;
+        super(menu, inventory, title, WINDOW_WIDTH, HEIGHT);
     }
 
     @SubscribeEvent public static void register(RegisterMenuScreensEvent event) {
@@ -62,12 +60,12 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
                 HEADER_SIZE, back, ignored -> menuNavigation.request("back",()->request(MiningPayoutMenu.BACK)), name -> name.get()) {
             private final EconomyStyle.Motion motion = new EconomyStyle.Motion();
 
-            @Override public void onPress() {
+            @Override public void onPress(net.minecraft.client.input.InputWithModifiers ceInput) {
                 motion.press();
-                super.onPress();
+                super.onPress(ceInput);
             }
 
-            @Override protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+            @Override protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
                 motion.update(active && isHoveredOrFocused());
                 EconomyStyle.headerClose(g,getX(),getY(),width,height,active,
@@ -81,7 +79,7 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
 
     @Override protected void containerTick() {
         menuNavigation.tick();
-        if (minecraft == null || minecraft.screen != this) return;
+        if (minecraft == null || minecraft.gui.screen() != this) return;
         super.containerTick();
         updateHistory();
     }
@@ -107,12 +105,12 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
         return historyOpen ? text("overview","Overview") : text("details_history","History");
     }
 
-    @Override public boolean keyPressed(int key,int scan,int mods){
-        if(key==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE){
+    @Override public boolean keyPressed(net.minecraft.client.input.KeyEvent ceInput) {int key=ceInput.key(),scan=ceInput.keycode(),mods=ceInput.modifiers();
+        if(key==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE){
             menuNavigation.request("back",()->request(MiningPayoutMenu.BACK));
             return true;
         }
-        return super.keyPressed(key,scan,mods);
+        return super.keyPressed(ceInput);
     }
 
     private void request(int action) {
@@ -148,7 +146,7 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
         offset=(int)Math.round(Math.max(0,Math.min(1,fraction))*maxHistoryOffset());
     }
 
-    @Override public boolean mouseClicked(double x,double y,int button) {
+    @Override public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent ceInput, boolean ceDouble) {double x=ceInput.x(),y=ceInput.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button());
         if(button==0&&onHistoryTrack(x,y)){
             int local=(int)(y-topPos-SCROLL_TOP), thumbY=thumbOffset(), thumbH=thumbHeight();
             dragAnchor=local>=thumbY&&local<thumbY+thumbH?local-thumbY:thumbH/2;
@@ -156,23 +154,23 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
             dragHistoryTo(y);
             return true;
         }
-        return super.mouseClicked(x,y,button);
+        return super.mouseClicked(ceInput,ceDouble);
     }
 
-    @Override public boolean mouseDragged(double x,double y,int button,double dx,double dy) {
+    @Override public boolean mouseDragged(net.minecraft.client.input.MouseButtonEvent ceInput, double dx, double dy) {double x=ceInput.x(),y=ceInput.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button());
         if(button==0&&draggingHistory){
             dragHistoryTo(y);
             return true;
         }
-        return super.mouseDragged(x,y,button,dx,dy);
+        return super.mouseDragged(ceInput,dx,dy);
     }
 
-    @Override public boolean mouseReleased(double x,double y,int button) {
+    @Override public boolean mouseReleased(net.minecraft.client.input.MouseButtonEvent ceInput) {double x=ceInput.x(),y=ceInput.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button());
         if(button==0&&draggingHistory){
             draggingHistory=false;
             return true;
         }
-        return super.mouseReleased(x,y,button);
+        return super.mouseReleased(ceInput);
     }
 
     @Override public boolean mouseScrolled(double x, double y, double horizontal,double direction) {
@@ -185,9 +183,9 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
     }
 
     // The inherited render() calls this hook before slots/widgets; skip its duplicate vanilla menu tint.
-    @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial) { renderBg(g,partial,mx,my); }
+    @Override public void extractBackground(GuiGraphicsExtractor g,int mx,int my,float partial) {}
 
-    @Override protected void renderBg(GuiGraphics g, float partial, int mouseX, int mouseY) {
+    private void renderBg(GuiGraphicsExtractor g, float partial, int mouseX, int mouseY) {
         var p = EconomyStyle.theme();
         EconomyStyle.window(g, leftPos, topPos, imageWidth, imageHeight);
         if(historyOpen)EconomyStyle.panel(g,leftPos+LEFT_CARD,topPos+LIST_TOP,WIDTH-2*PAD,LIST_BOTTOM-LIST_TOP,p.panel(),p.border());
@@ -226,7 +224,7 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
         }
     }
 
-    @Override protected void renderLabels(GuiGraphics g, int mouseX, int mouseY) {
+    @Override protected void extractLabels(GuiGraphicsExtractor g, int mouseX, int mouseY) {
         var p = EconomyStyle.theme();
         int titleWidth = COUNTDOWN_X - HEADER_X - HEADER_GAP;
         com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font, font.plainSubstrByWidth(title.getString(), titleWidth), HEADER_X, HEADER_TEXT_Y, p.text(), false);
@@ -268,7 +266,7 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
         }
     }
 
-    private void currency(GuiGraphics g,String asset,int x,int y,int color){
+    private void currency(GuiGraphicsExtractor g,String asset,int x,int y,int color){
         if(CoinAtlas.hasIcon(asset))CoinAtlas.draw(g,asset,x,y-1,11);
         else com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,asset,x,y,color,false);
     }
@@ -296,20 +294,21 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
         return p.light() ? 0xff64400f : 0xffffb578;
     }
 
-    private void right(GuiGraphics g, String value, int right, int width, int y, int color) {
+    private void right(GuiGraphicsExtractor g, String value, int right, int width, int y, int color) {
         value = CompactAmounts.groupedText(value);
         String shown = font.plainSubstrByWidth(value, width);
         if (!shown.equals(value)) shown = font.plainSubstrByWidth(value, width - font.width("...")) + "...";
         com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font, shown, right - font.width(shown), y, color, false);
     }
 
-    @Override public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
-        g.flush();
-        renderBlurredBackground(partial);
+    @Override public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partial) {
+        
+        extractBlurredBackground(g);
         EconomyStyle.worldBackdrop(g, width, height);
-        super.render(g, mouseX, mouseY, partial);
+        renderBg(g,partial,mouseX,mouseY);
+        super.extractRenderState(g, mouseX, mouseY, partial);
         var lines=payoutTooltip(mouseX,mouseY);
-        if(!lines.isEmpty())g.renderComponentTooltip(font,lines,mouseX,mouseY);
+        if(!lines.isEmpty())g.setComponentTooltipForNextFrame(font,lines,mouseX,mouseY);
         menuNavigation.rendered();
     }
     @Override public void removed(){menuNavigation.cancel();super.removed();}

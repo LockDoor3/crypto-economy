@@ -71,7 +71,7 @@ public final class RealtyLargePreflight {
                             :RealtyBuild.reject(result.error()==null?"unavailable":result.error()));
             if(!result.quote().equals(expected)||!expected.unavailable().isEmpty())
                 return CompletableFuture.completedFuture(RealtyBuild.reject("quote_changed"));
-            var server=player.server;
+            var server=player.level().getServer();
             var root=com.sss.cryptoeconomy.WorldDataPaths.directory(server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT));
             if(FINISHING.containsKey(server))return CompletableFuture.completedFuture(RealtyBuild.reject("busy"));
             var ticket=new Ticket();
@@ -203,15 +203,15 @@ public final class RealtyLargePreflight {
             var size=RealtyBuild.siteSizeProblem(solids.size(),air.size(),replace,full,offer.limits);
             if(size!=null){fail(size,null,null);return;}
             if(!offer.range.contains(origin)){fail("too_far",origin,null);return;}
-            var level=p.serverLevel();
+            var level=p.level();
             if(!level.isInWorldBounds(origin)||!level.getWorldBorder().isWithinBounds(origin)){fail("outside_world",origin,null);return;}
             if(full&&!p.getAbilities().mayBuild){fail("no_permission",null,null);return;}
-            var queue=QUEUES.computeIfAbsent(p.server,s->new ArrayDeque<>());
+            var queue=QUEUES.computeIfAbsent(p.level().getServer(),s->new ArrayDeque<>());
             queue.removeIf(scan->{if(scan.live.getAsBoolean())return false;scan.fail("unavailable",null,null);return true;});
             if(queue.size()>=4){fail("busy",null,null);return;}queue.addLast(this);
         }
         boolean valid(){
-            if(!live.getAsBoolean()||p.server.getPlayerList().getPlayer(p.getUUID())!=p||!RealtyBuild.currentOffer(p,offer)){
+            if(!live.getAsBoolean()||p.level().getServer().getPlayerList().getPlayer(p.getUUID())!=p||!RealtyBuild.currentOffer(p,offer)){
                 fail("unavailable",null,null);return false;}
             if(!RealtyLimits.snapshot().permits(offer.limits)){fail("settings_changed",null,null);return false;}return true;
         }
@@ -221,7 +221,7 @@ public final class RealtyLargePreflight {
         void run(){
             if(!valid())return;
             long deadline=System.nanoTime()+SLICE_NS;
-            var lvl=p.serverLevel();
+            var lvl=p.level();
             var chunks=expected==null?new RealtyChunkReadiness.SurveyChunks<>(pos->RealtyChunkReadiness.loadedChunk(lvl,pos)):null;
             int total=solids.size()+(full?air.size():0), n=0;
             while(cursor<total && n<SLICE_CELLS && (n==0||System.nanoTime()-deadline<0)){
@@ -244,6 +244,8 @@ public final class RealtyLargePreflight {
                     fail("already_matches",pos,before.getBlock());return;
                 }
                 if(placing&&RealtyTechnicalBlocks.unsupportedOutput(target)){fail("unsafe_output",pos,target.getBlock());return;}
+                if(!placing&&RealtyBuild.skipTransientWaterClear(lvl,pos,before))continue;
+                if(placing)before=RealtyBuild.quotedPlacementBefore(lvl,pos,before,target);
                 if(RealtyBuild.intersectsPlayer(p,pos)){fail("player_in_way",pos,before.isAir()?null:before.getBlock());return;}
                 String obstacle=RealtyBuild.existingBlocker(lvl,pos,before,replace||full,full);
                 if(obstacle!=null){fail(obstacle,pos,before.getBlock());return;}
@@ -278,7 +280,7 @@ public final class RealtyLargePreflight {
             if(expected!=null&&(replace||full)&&(previous==null||previous.size()!=operations)){fail("quote_changed",null,null);return;}
             if(priceCursor==null){
                 priceRevision=ShopMaterialPrice.revision();
-                unitPrices=ShopMaterialPrice.realtyBatch(p.server);
+                unitPrices=ShopMaterialPrice.realtyBatch(p.level().getServer());
                 priceCursor=materials.values().iterator();
                 var lava=lavaCells==0?BigInteger.ZERO:RealtyQuote.lavaUnit(unitPrices);
                 if(lava==null)unavailable.add("minecraft:lava");

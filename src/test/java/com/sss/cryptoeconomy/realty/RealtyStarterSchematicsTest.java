@@ -21,6 +21,26 @@ public final class RealtyStarterSchematicsTest {
     public static void main(String[] args) throws Exception {
         Path temp = Files.createTempDirectory("eco-starter-test-").toRealPath();
         try {
+            // Exercise the same native FML archive API used in production, including spaces in archive and entry paths.
+            Path archive=temp.resolve("packaged starter resources.jar");
+            try(var zip=new java.util.zip.ZipOutputStream(Files.newOutputStream(archive))){
+                for(String name:RealtyStarterSchematics.FILES){zip.putNextEntry(new java.util.zip.ZipEntry(RealtyStarterSchematics.RESOURCE_ROOT.substring(1)+name));zip.write(data(name));zip.closeEntry();}
+            }
+            Path packaged=Files.createDirectory(temp.resolve("packaged game with spaces"));
+            try(var contents=net.neoforged.fml.jarcontents.JarContents.ofPath(archive)){
+                RealtyStarterSchematics.install(packaged,contents);
+                for(String name:RealtyStarterSchematics.FILES)equal(catalog(packaged).resolve(name),data(name));
+                RealtyStarterSchematics.install(packaged,contents);
+                check(fileCount(catalog(packaged))==3,"packaged starter duplication");
+            }
+            if(args.length>0){
+                Path actual=Path.of(args[0]);Path actualGame=Files.createDirectory(temp.resolve("actual packaged game"));
+                try(var contents=net.neoforged.fml.jarcontents.JarContents.ofPath(actual);var zip=new java.util.zip.ZipFile(actual.toFile())){
+                    RealtyStarterSchematics.install(actualGame,contents);
+                    for(String name:RealtyStarterSchematics.FILES)try(var input=zip.getInputStream(zip.getEntry(RealtyStarterSchematics.RESOURCE_ROOT.substring(1)+name))){equal(catalog(actualGame).resolve(name),input.readAllBytes());}
+                    check(fileCount(catalog(actualGame))==3,"actual archive must seed all three resources");
+                }
+            }
             Path clean = Files.createDirectory(temp.resolve("clean"));
             install(clean);
             for (String name : RealtyStarterSchematics.FILES) equal(catalog(clean).resolve(name), data(name));

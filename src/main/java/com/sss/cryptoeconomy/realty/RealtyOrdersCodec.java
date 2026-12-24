@@ -11,14 +11,14 @@ import java.util.UUID;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /** Bounded bidirectional grammar: requests contain only an intent; amounts exist only in replies. */
 final class RealtyOrdersCodec {
     static final int LIMIT = 48 * 1024 * 1024, CHUNK = 48 * 1024, ROWS = 300_000;
     enum Op { LIST, DELETE, PAUSE, RESUME, CANCEL, QUOTE, RETUNE, MATERIALS, MISSING, DEPOSIT, SKIP }
     record Request(UUID nonce, Op op, UUID order, RealtySpeed target, UUID ticket) implements CustomPacketPayload {
-        static final Type<Request> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath("crypto_economy","realty_orders_req"));
+        static final Type<Request> TYPE=new Type<>(Identifier.fromNamespaceAndPath("crypto_economy","realty_orders_req"));
         @Override public Type<Request> type(){return TYPE;}
         void write(FriendlyByteBuf b) {
             b.writeUUID(nonce); b.writeEnum(op); b.writeNullable(order,(buf,id)->buf.writeUUID(id));
@@ -32,7 +32,7 @@ final class RealtyOrdersCodec {
         }
     }
     record More(UUID nonce, int offset) implements CustomPacketPayload {
-        static final Type<More> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath("crypto_economy","realty_orders_more"));
+        static final Type<More> TYPE=new Type<>(Identifier.fromNamespaceAndPath("crypto_economy","realty_orders_more"));
         @Override public Type<More> type(){return TYPE;}
         void write(FriendlyByteBuf b){b.writeUUID(nonce);b.writeVarInt(offset);}
         static More read(FriendlyByteBuf b){
@@ -40,7 +40,7 @@ final class RealtyOrdersCodec {
         }
     }
     record Slice(UUID nonce, int total, int offset, byte[] bytes) implements CustomPacketPayload {
-        static final Type<Slice> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath("crypto_economy","realty_orders_slice"));
+        static final Type<Slice> TYPE=new Type<>(Identifier.fromNamespaceAndPath("crypto_economy","realty_orders_slice"));
         @Override public Type<Slice> type(){return TYPE;}
         void write(FriendlyByteBuf b){b.writeUUID(nonce);b.writeVarInt(total);b.writeVarInt(offset);b.writeByteArray(bytes);}
         static Slice read(FriendlyByteBuf b){
@@ -55,7 +55,7 @@ final class RealtyOrdersCodec {
         List<RealtyBuild.Order> orders; RealtySpeed speed; RealtyBuild.SpeedChangeQuote quote;
         RealtySpeedSnapshot speedSnapshot;
         Mark mark; RealtyOrderMaterials.Snapshot materials; RealtyBuild.WaitingOrderItem waiting;
-        Map<ResourceLocation,Integer> shortages=Map.of(); Set<ResourceLocation> unstudied=Set.of();
+        Map<Identifier,Integer> shortages=Map.of(); Set<Identifier> unstudied=Set.of();
         List<RealtyBuild.MissingMaterial> missing=List.of();
     }
     private static void speed(FriendlyByteBuf b,RealtySpeed speed){b.writeByte(speed==null?0:speed.ordinal()+1);}
@@ -63,8 +63,8 @@ final class RealtyOrdersCodec {
     private static IllegalArgumentException invalid(){return new IllegalArgumentException("Invalid realty order snapshot");}
     private static int count(FriendlyByteBuf b,int max){int n=b.readVarInt();if(n<0||n>max)throw invalid();return n;}
     private static void size(FriendlyByteBuf b,int n,int max){if(n<0||n>max)throw invalid();b.writeVarInt(n);}
-    private static void key(FriendlyByteBuf b,ResourceLocation id){b.writeUtf(id.toString(),4096);}
-    private static ResourceLocation key(FriendlyByteBuf b){return ResourceLocation.parse(b.readUtf(4096));}
+    private static void key(FriendlyByteBuf b,Identifier id){b.writeUtf(id.toString(),4096);}
+    private static Identifier key(FriendlyByteBuf b){return Identifier.parse(b.readUtf(4096));}
     static byte[] encode(Reply r){
         var b=new FriendlyByteBuf(Unpooled.buffer(256,LIMIT));
         try{
@@ -103,8 +103,8 @@ final class RealtyOrdersCodec {
             if(b.readBoolean()){var list=new ArrayList<RealtyOrderMaterials.Row>();int n=count(b,ROWS);for(int i=0;i<n;i++)
                 list.add(new RealtyOrderMaterials.Row(key(b),b.readVarInt(),b.readVarInt(),b.readVarLong(),b.readVarLong()));r.materials=new RealtyOrderMaterials.Snapshot(list,b.readVarInt(),b.readVarInt());}
             if(b.readBoolean())r.waiting=new RealtyBuild.WaitingOrderItem(BuiltInRegistries.ITEM.byId(b.readVarInt()),b.readVarInt());
-            var shorts=new HashMap<ResourceLocation,Integer>();int n=count(b,ROWS);for(int i=0;i<n;i++)shorts.put(key(b),b.readVarInt());r.shortages=Map.copyOf(shorts);
-            var unstudied=new HashSet<ResourceLocation>();n=count(b,ROWS);for(int i=0;i<n;i++)unstudied.add(key(b));r.unstudied=Set.copyOf(unstudied);
+            var shorts=new HashMap<Identifier,Integer>();int n=count(b,ROWS);for(int i=0;i<n;i++)shorts.put(key(b),b.readVarInt());r.shortages=Map.copyOf(shorts);
+            var unstudied=new HashSet<Identifier>();n=count(b,ROWS);for(int i=0;i<n;i++)unstudied.add(key(b));r.unstudied=Set.copyOf(unstudied);
             var missing=new ArrayList<RealtyBuild.MissingMaterial>();n=count(b,ROWS*2);for(int i=0;i<n;i++)missing.add(new RealtyBuild.MissingMaterial(
                 BuiltInRegistries.BLOCK.byId(b.readVarInt()),BuiltInRegistries.ITEM.byId(b.readVarInt()),b.readVarInt(),b.readVarInt(),b.readVarInt(),b.readVarInt(),b.readVarInt(),b.readBoolean()));
             r.missing=List.copyOf(missing);if(b.isReadable())throw invalid();return r;

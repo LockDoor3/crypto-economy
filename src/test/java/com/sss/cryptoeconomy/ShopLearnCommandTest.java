@@ -19,12 +19,7 @@ import net.minecraft.world.phys.Vec3;
 
 public final class ShopLearnCommandTest {
     public static void main(String[] args) throws Exception {
-        SharedConstants.tryDetectVersion();
-        var bootstrapped=Bootstrap.class.getDeclaredField("isBootstrapped");
-        bootstrapped.setAccessible(true);
-        bootstrapped.setBoolean(null,true);
-        PortVanillaFixtures.prepareOfflineLoader();
-        BuiltInRegistries.bootStrap();
+        PortVanillaFixtures.ensureBootstrapped();
         var build=CommandBuildContext.simple(RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY),FeatureFlags.DEFAULT_FLAGS);
         var method=CryptoEconomyCommands.class.getDeclaredMethod("shopTree",CommandBuildContext.class);
         method.setAccessible(true);
@@ -39,11 +34,11 @@ public final class ShopLearnCommandTest {
         var wildcard=new com.mojang.brigadier.StringReader("*");
         if(learn.getRelevantNodes(wildcard).stream().noneMatch(n->n==learn.getChild("*")))
             throw new AssertionError("Brigadier does not resolve the wildcard literal");
-        var console=new CommandSourceStack(CommandSource.NULL,Vec3.ZERO,Vec2.ZERO,null,4,"test",Component.empty(),null,null);
+        var console=new CommandSourceStack(CommandSource.NULL,Vec3.ZERO,Vec2.ZERO,null,net.minecraft.server.permissions.LevelBasedPermissionSet.OWNER,Component.literal("test"),null);
         var unlearn=shop.getChild("unlearn");
         if(unlearn==null||learn.canUse(console)||unlearn.canUse(console))
             throw new AssertionError("Research commands require a player acting for their own profile");
-        var ordinary=new CommandSourceStack(CommandSource.NULL,Vec3.ZERO,Vec2.ZERO,null,0,"guest",Component.empty(),null,null);
+        var ordinary=new CommandSourceStack(CommandSource.NULL,Vec3.ZERO,Vec2.ZERO,null,net.minecraft.server.permissions.LevelBasedPermissionSet.ALL,Component.literal("guest"),null);
         if(learn.canUse(ordinary)||unlearn.canUse(ordinary)||shop.getChild("setprice").canUse(ordinary))
             throw new AssertionError("Unprivileged command context may not manage the shop");
         if(!shop.getChild("setprice").canUse(console))
@@ -58,10 +53,10 @@ public final class ShopLearnCommandTest {
             throw new AssertionError("Bulk study does not deduplicate or repeat safely");
         if(ShopResearch.grantIds(forge,List.of("minecraft:podzol"))!=1)
             throw new AssertionError("Single item study failed");
-        var result=forge.getCompound(Player.PERSISTED_NBT_TAG);
-        var known=result.getCompound(CryptoEconomy.ID+"_studied_items");
-        if(!"unchanged".equals(result.getString("keep"))||!known.getBoolean("minecraft:stone")
-                ||!known.getBoolean("minecraft:diamond")||!known.getBoolean("minecraft:podzol")||known.size()!=3)
+        var result=forge.getCompoundOrEmpty(Player.PERSISTED_NBT_TAG);
+        var known=result.getCompoundOrEmpty(CryptoEconomy.ID+"_studied_items");
+        if(!"unchanged".equals(result.getStringOr("keep", ""))||!known.getBooleanOr("minecraft:stone", false)
+                ||!known.getBooleanOr("minecraft:diamond", false)||!known.getBooleanOr("minecraft:podzol", false)||known.size()!=3)
             throw new AssertionError("Existing player data or learned items were lost");
         System.out.println("Shop learn tree, wildcard, player-only admission and idempotent saved unlocks passed.");
     }

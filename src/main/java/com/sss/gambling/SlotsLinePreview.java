@@ -3,7 +3,7 @@ package com.sss.gambling;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Items;
 
@@ -57,7 +57,7 @@ final class SlotsLinePreview {
         }
     }
 
-    void draw(GuiGraphics g, Font font, Box b, int mx, int my) {
+    void draw(GuiGraphicsExtractor g, Font font, Box b, int mx, int my) {
         var p = palette();
         List<Integer> lines = INDEX.get(group);
         var definition = LINES.get(lines.get(selected));
@@ -80,7 +80,7 @@ final class SlotsLinePreview {
         int value = units(definition);
         String factor = String.format(java.util.Locale.US, "%.2f×", value / (double) UNIT);
         long payout = (long) DEMO_WAGER * value / UNIT;
-        GamblingCards.text(g, font, t("line_example", Items.GOLD_INGOT.getDescription(), definition.cells().length,
+        GamblingCards.text(g, font, t("line_example", Items.GOLD_INGOT.getDefaultInstance().getHoverName(), definition.cells().length,
                 factor, UsdtAmounts.exact(DEMO_WAGER), UsdtAmounts.exact(payout)),
             b.center(), footer - 16, b.w() - 24, .93f, p.accentText());
         Component[] texts = {Component.literal("‹"), t("line_all"), t("line_demo"), Component.literal("›")};
@@ -91,7 +91,7 @@ final class SlotsLinePreview {
         }
     }
 
-    private void drawBoard(GuiGraphics g, Font font, Box box, Line picked, List<Integer> indices) {
+    private void drawBoard(GuiGraphicsExtractor g, Font font, Box box, Line picked, List<Integer> indices) {
         var p = palette();
         float cw = Math.min(box.w() / (float) COLS, 37f);
         float rh = Math.min(box.h() / (float) ROWS, 26f);
@@ -110,10 +110,10 @@ final class SlotsLinePreview {
                     Math.min(cw, rh) * (selectedCell ? .76f : .45f));
             }
         }
-        g.flush();
-        g.pose().pushPose();
+        
+        g.pose().pushMatrix();
         try {
-            g.pose().translate(0, 0, 181);
+            g.nextStratum();
             if (all) {
                 for (int index : indices) {
                     var line = LINES.get(index);
@@ -121,20 +121,20 @@ final class SlotsLinePreview {
                 }
             }
             SlotsView.line(g, picked.cells(), x, y, cw, rh, p.accentText(), 1, demo ? .60 : .82);
-        } finally { g.pose().popPose(); }
+        } finally { g.pose().popMatrix(); }
     }
 
-    private static void drawRules(GuiGraphics g, Font font, Box b) {
+    private static void drawRules(GuiGraphicsExtractor g, Font font, Box b) {
         var p = palette();
         GamblingShapes.outline(g, b.x(), b.y(), b.w(), b.h(), 5, p.border, p.inset());
         Component rules = t("line_rules");
         var lines = font.split(rules, Math.max(12, b.w() - 12));
         float zoom = Math.min(1, (b.h() - 7f) / Math.max(9, lines.size() * 9f));
-        g.pose().pushPose();
+        g.pose().pushMatrix();
         try {
-            g.pose().translate(b.x() + 6, b.y() + 4, 0);
-            g.pose().scale(zoom, zoom, 1);
+            g.pose().translate((float)(b.x() + 6),(float)(b.y() + 4));
+            g.pose().scale((float)(zoom),(float)(zoom));
             for (int i = 0; i < lines.size(); i++) drawText(g, font, lines.get(i), 0, i * 9, p.secondaryText());
-        } finally { g.pose().popPose(); }
+        } finally { g.pose().popMatrix(); }
     }
 }

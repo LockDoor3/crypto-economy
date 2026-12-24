@@ -42,18 +42,18 @@ public final class Wire {
         registrar.playToClient(MiningRules.TYPE,StreamCodec.ofMember((r,b)->{b.writeBoolean(r.enabled());b.writeVarInt(r.micros());},
             b->new MiningRules(b.readBoolean(),b.readVarInt())),(r,c)->Client.receiveRules(r,c.connection()));
     }
-    static void request(Request req){PacketDistributor.sendToServer(req);}
+    static void request(Request req){net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(req);}
     static void send(ServerPlayer p,int menu,CompoundTag data){PacketDistributor.sendToPlayer(p,new Update(menu,data));}
     public static void sendPayout(ServerPlayer p,int menu,CompoundTag data){
         send(p,menu,data);
     }
     @SubscribeEvent public static void tick(PlayerTickEvent.Post event){
         if(event.getEntity() instanceof ServerPlayer p&&p.tickCount%200==10)
-            send(p,-2,Exchange.prices(p.server));
+            send(p,-2,Exchange.prices(p.level().getServer()));
     }
     @SubscribeEvent public static void login(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent e){
         if(e.getEntity() instanceof ServerPlayer p){
-            Claims.get(p.server).remember(p.getGameProfile());
+            Claims.get(p.level().getServer()).remember(p.getGameProfile());
             PacketDistributor.sendToPlayer(p,MiningRules.current());
         }
     }
@@ -72,11 +72,11 @@ public final class Wire {
         var t=new CompoundTag();
         t.putInt("Energy",r.io.energy);t.putInt("Status",r.status);t.putInt("Ticks",r.progress);
         t.putBoolean("On",r.enabled);t.putInt("Mode",r.mode);t.putInt("Coin",r.coin);
-        t.putString("Name",r.name);t.putInt("Online",r.recipient==null?0:p.server.getPlayerList().getPlayer(r.recipient)==null?1:2);
+        t.putString("Name",r.name);t.putInt("Online",r.recipient==null?0:p.level().getServer().getPlayerList().getPlayer(r.recipient)==null?1:2);
         t.putInt("Power",r.power);t.putInt("Count",r.count);t.putLong("Hash",r.hash);
         t.putBoolean("Public",r.publicAccess);t.putBoolean("OwnerAccess",r.owns(p));
         t.putBoolean("Upgrades",m.upgrades);t.putInt("Install",m.progress);
-        t.putBoolean("Queued",Claims.get(p.server).pending(r.recipient,Rules.COINS[r.coin]));
+        t.putBoolean("Queued",Claims.get(p.level().getServer()).pending(r.recipient,Rules.COINS[r.coin]));
         send(p,m.containerId,t);
     }
     static final Map<ServerPlayer,Integer> cooldown=new WeakHashMap<>();
@@ -86,7 +86,7 @@ public final class Wire {
             if(p.tickCount<cooldown.getOrDefault(p,0))return;
             cooldown.put(p,p.tickCount+10);
         }
-        if(req.action==20){send(p,-1,Claims.get(p.server).view(p.getUUID()));return;}
+        if(req.action==20){send(p,-1,Claims.get(p.level().getServer()).view(p.getUUID()));return;}
         if(!(p.containerMenu instanceof Panel m)||m.containerId!=req.menu||!m.stillValid(p))return;
         Rig r=m.rig;
         int a=req.action;
@@ -109,11 +109,11 @@ public final class Wire {
         else if(a>=3&&a<=11&&!r.enabled){
             if(a-3!=r.coin){r.select(r.recipient,a-3);}
         }else if(a==12&&!r.enabled&&req.name.matches("[a-zA-Z0-9_]{1,16}")){
-            var online=p.server.getPlayerList().getPlayerByName(req.name);
+            var online=p.level().getServer().getPlayerList().getPlayerByName(req.name);
             UUID id=online!=null?online.getUUID():req.name.equalsIgnoreCase(r.ownerName)?r.owner:null;
             if(id==null){
                 // Only known players, never manufacture an offline UUID for a typo.
-                id=Claims.get(p.server).known(req.name);
+                id=Claims.get(p.level().getServer()).known(req.name);
             }
             if(!Objects.equals(id,r.recipient))r.select(id,r.coin);
             r.name=req.name;

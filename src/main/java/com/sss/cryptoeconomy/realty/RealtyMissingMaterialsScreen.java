@@ -7,15 +7,15 @@ import com.sss.gambling.GamblingTheme;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.UUID;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
-final class RealtyMissingMaterialsScreen extends Screen {
+final class RealtyMissingMaterialsScreen extends Screen implements com.sss.cryptoeconomy.client.ShopIconResolution{
     private final com.sss.cryptoeconomy.client.MenuNavigationPress menuNavigation = new com.sss.cryptoeconomy.client.MenuNavigationPress(
-            () -> minecraft != null && minecraft.screen == this && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this));
+            () -> minecraft != null && minecraft.gui.screen() == this && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this));
     private static final int PAD=7, INSET=4, SCROLL_GAP=3, ROW=23, BUTTON=18;
     private static final String KEY="crypto_economy.realty.order_detail.";
     private final Screen parent;
@@ -96,7 +96,7 @@ final class RealtyMissingMaterialsScreen extends Screen {
 
     @Override public void tick(){
         menuNavigation.tick();
-        if (minecraft == null || minecraft.screen != this) return;
+        if (minecraft == null || minecraft.gui.screen() != this) return;
         if(++refreshTicks>=24){refreshTicks=0;if(!applying)refresh();}
     }
 
@@ -106,7 +106,7 @@ final class RealtyMissingMaterialsScreen extends Screen {
         int request=++generation;
         loading=true;
         RealtyOrdersRemote.call(this,Op.MISSING,order,null,null,r->{
-            if(mc.screen!=this||request!=generation)return;
+            if(mc.gui.screen()!=this||request!=generation)return;
             loading=false;loaded=r.ok;rows=r.missing;missingTicket=r.ticket;
             dragIfNeeded();
             scroll=wheel.limit(maxScroll());sync();
@@ -122,7 +122,7 @@ final class RealtyMissingMaterialsScreen extends Screen {
         ++generation;loading=false;applying=true;sync();
         RealtyOrdersRemote.call(this,Op.SKIP,order,null,missingTicket,r->{
             boolean accepted=r.ok;
-            if(mc.screen!=this)return;
+            if(mc.gui.screen()!=this)return;
             applying=false;
             if(accepted){onClose();return;}
             changed=true;loaded=false;sync();refresh();
@@ -137,7 +137,7 @@ final class RealtyMissingMaterialsScreen extends Screen {
         loading=false;applying=true;depositing=true;sync();
         RealtyOrdersRemote.call(this,Op.DEPOSIT,order,null,missingTicket,r->{
             boolean deposited=r.ok;
-            if(mc.screen!=this||request!=generation)return;
+            if(mc.gui.screen()!=this||request!=generation)return;
             applying=false;depositing=false;changed=!deposited;loaded=false;
             sync();refresh();
         });
@@ -174,7 +174,7 @@ final class RealtyMissingMaterialsScreen extends Screen {
 
     @Override public void onClose(){
         menuNavigation.cancel();
-        if(!applying&&minecraft!=null){++generation;loading=false;minecraft.setScreen(parent);}
+        if(!applying&&minecraft!=null){++generation;loading=false;minecraft.gui.setScreen(parent);}
     }
 
     private int visibleHeight(){return layout.listBottom()-layout.listTop();}
@@ -194,7 +194,7 @@ final class RealtyMissingMaterialsScreen extends Screen {
         }
         return super.mouseScrolled(x, y, horizontal, delta);
     }
-    @Override public boolean mouseClicked(double x,double y,int button){
+    @Override public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent ceInput, boolean ceDouble) {double x=ceInput.x(),y=ceInput.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button());
         if(button==0&&maxScroll()>0&&x>=layout.trackX()&&x<layout.trackX()+RealtyScrollbar.WIDTH
                 &&y>=layout.listTop()&&y<layout.listBottom()){
             int top=thumbTop(),h=thumbHeight();
@@ -203,25 +203,26 @@ final class RealtyMissingMaterialsScreen extends Screen {
             dragThumb(y);
             return true;
         }
-        return super.mouseClicked(x,y,button);
+        return super.mouseClicked(ceInput,ceDouble);
     }
     private void dragThumb(double y){
         int travel=visibleHeight()-thumbHeight();
         if(travel>0)scroll=wheel.jump((int)Math.round(maxScroll()*(y-layout.listTop()-thumbGrab)/travel),maxScroll());
     }
-    @Override public boolean mouseDragged(double x,double y,int button,double dx,double dy){
+    @Override public boolean mouseDragged(net.minecraft.client.input.MouseButtonEvent ceInput, double dx, double dy) {double x=ceInput.x(),y=ceInput.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button());
         if(button==0&&draggingThumb){dragThumb(y);return true;}
-        return super.mouseDragged(x,y,button,dx,dy);
+        return super.mouseDragged(ceInput,dx,dy);
     }
-    @Override public boolean mouseReleased(double x,double y,int button){
+    @Override public boolean mouseReleased(net.minecraft.client.input.MouseButtonEvent ceInput) {double x=ceInput.x(),y=ceInput.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button());
         if(button==0&&draggingThumb){draggingThumb=false;return true;}
-        return super.mouseReleased(x,y,button);
+        return super.mouseReleased(ceInput);
     }
 
-    // The custom backdrop is already drawn before foreground. Never blur the completed GUI.
-    @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial) {}
+    // Background is submitted explicitly before foreground. Never request a second blur.
+    @Override public void extractBackground(GuiGraphicsExtractor g,int mx,int my,float partial) {}
 
-    @Override public void render(GuiGraphics g,int mx,int my,float partial){
+    @Override public void extractRenderState(GuiGraphicsExtractor g,int mx,int my,float partial){
+        extractBlurredBackground(g);
         EconomyStyle.worldBackdrop(g,width,height);
         var p=EconomyStyle.theme();
         int x=layout.x(),y=layout.y(),w=layout.width(),h=layout.height(),inner=Math.max(0,w-2*PAD);
@@ -253,11 +254,11 @@ final class RealtyMissingMaterialsScreen extends Screen {
                     var row=data.get(i);int top=listTop+i*ROW-scroll;
                     boolean hovered=mx>=rowLeft&&mx<rowRight&&my>=Math.max(top,listTop)&&my<Math.min(top+ROW,listBottom);
                     if(hovered)g.fill(rowLeft,top,rowRight,top+ROW-1,EconomyStyle.mix(p.panel(),p.accent(),.16f));
-                    if(rowRight-rowLeft>38)g.renderItem(new ItemStack(row.item()),rowLeft+4,top+3);
+                    if(rowRight-rowLeft>38)g.item(new ItemStack(row.item()),rowLeft+4,top+3);
                     int base=top+(ROW-font.lineHeight)/2,start=rowLeft+23;
                     String count=row.needsStudy()?t("study_row",row.count()).getString():row.reserved()+"/"+row.required();
                     com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,count,countRight-font.width(count),base,orange,false);
-                    com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,font.plainSubstrByWidth(row.item().getDescription().getString(),
+                    com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,font.plainSubstrByWidth(row.item().getDefaultInstance().getHoverName().getString(),
                             Math.max(0,countRight-font.width(count)-6-start)),start,base,p.text(),false);
                     g.fill(rowLeft+2,top+ROW-1,rowRight-2,top+ROW,p.border());
                 }
@@ -280,7 +281,7 @@ final class RealtyMissingMaterialsScreen extends Screen {
             int lineY=noteY+(layout.noteHeight()-count*font.lineHeight)/2;
             for(int i=0;i<count;i++)com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,lines.get(i),x+PAD+6,lineY+i*font.lineHeight,changed||waitingForCapacity?orange:p.muted(),false);
         }
-        super.render(g,mx,my,partial);
+        super.extractRenderState(g,mx,my,partial);
         if(deposit!=null&&over(deposit,mx,my)){
             var hint=capacityReached
                     ?List.of(t("deposit_stock"),t("deposit_hint"),t("deposit_capacity",RealtyInventoryMaterials.CAPACITY))

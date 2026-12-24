@@ -59,7 +59,7 @@ public final class RealtyOrdersWire {
         registrar.playToServer(Request.TYPE,StreamCodec.ofMember(Request::write,Request::read),(m,c)->{
             if(c.player() instanceof ServerPlayer player)onRequest(player,m);
         });
-        registrar.playToClient(Slice.TYPE,StreamCodec.ofMember(Slice::write,Slice::read),(m,c)->RealtyOrdersRemote.receive(m));
+        registrar.playToClient(Slice.TYPE,StreamCodec.ofMember(Slice::write,Slice::read));
         registrar.playToServer(More.TYPE,StreamCodec.ofMember(More::write,More::read),(m,c)->{
             if(c.player() instanceof ServerPlayer player)onMore(player,m);
         });
@@ -71,8 +71,6 @@ public final class RealtyOrdersWire {
         long n=now();if(n<nextSweep)return;
         nextSweep=n+5_000;synchronized(SESSIONS){for(var s:SESSIONS.values())s.sweep(n);}
     }
-    static void send(Request r){PacketDistributor.sendToServer(r);}
-    static void send(More m){PacketDistributor.sendToServer(m);}
     private static void onRequest(ServerPlayer p,Request req){
         if(p==null)return;
         var s=SESSIONS.computeIfAbsent(p,k->new State());long n=now();

@@ -7,21 +7,11 @@
     "RCR"
   ],
   "key": {
-    "C": {
-      "item": "minecraft:comparator"
-    },
-    "R": {
-      "item": "minecraft:repeater"
-    },
-    "I": {
-      "item": "minecraft:iron_nugget"
-    },
-    "S": {
-      "item": "crypto_economy:processed_silicon"
-    },
-    "G": {
-      "item": "minecraft:gold_nugget"
-    }
+    "C": "minecraft:comparator",
+    "R": "minecraft:repeater",
+    "I": "minecraft:iron_nugget",
+    "S": "crypto_economy:processed_silicon",
+    "G": "minecraft:gold_nugget"
   },
   "result": {
     "id": "crypto_economy:laptop_processor"

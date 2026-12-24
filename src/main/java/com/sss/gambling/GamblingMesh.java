@@ -5,49 +5,19 @@ import java.util.List;
 import net.minecraft.client.Minecraft;
 import java.util.function.Consumer;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.GameRenderer;
-import org.joml.Matrix4f;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL14;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import com.sss.cryptoeconomy.client.GuiMesh;
 
 public final class GamblingMesh {
     private static final int SEGMENTS = 256;
     private static final double TAU = 2 * Math.PI;
-    private final BufferBuilder buffer;
-    private final Matrix4f pose;
-
-    private GamblingMesh(BufferBuilder buffer, Matrix4f pose) {
-        this.buffer = buffer;
-        this.pose = pose;
-    }
-
-    static void draw(GuiGraphics g, Consumer<GamblingMesh> drawing) {
-        g.flush();
-        var buffer = Tesselator.getInstance().begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
-        drawing.accept(new GamblingMesh(buffer, g.pose().last().pose()));
-        var batch = buffer.build();
-        if (batch == null) return;
-        var shader = RenderSystem.getShader();
-        boolean blend = GL11.glIsEnabled(GL11.GL_BLEND);
-        int srcRgb = GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB), dstRgb = GL11.glGetInteger(GL14.GL_BLEND_DST_RGB);
-        int srcAlpha = GL11.glGetInteger(GL14.GL_BLEND_SRC_ALPHA), dstAlpha = GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA);
-        try {
-            RenderSystem.enableBlend();
-            RenderSystem.defaultBlendFunc();
-            RenderSystem.setShader(GameRenderer::getPositionColorShader);
-            BufferUploader.drawWithShader(batch);
-        } finally {
-            RenderSystem.setShader(() -> shader);
-            RenderSystem.blendFuncSeparate(srcRgb, dstRgb, srcAlpha, dstAlpha);
-            if (!blend) RenderSystem.disableBlend();
-        }
+    @FunctionalInterface interface VertexSink { void vertex(float x,float y,int argb); }
+    private final VertexSink buffer;
+    GamblingMesh(VertexSink buffer) { this.buffer = buffer; }
+    static void draw(GuiGraphicsExtractor g, Consumer<GamblingMesh> drawing) {
+        var buffer = GuiMesh.colored(g);
+        drawing.accept(new GamblingMesh(buffer::vertex));
+        buffer.draw();
     }
 
     /** Constant-color angular slices of a ring; angles use clockwise turns, zero at the top. */
@@ -62,9 +32,9 @@ public final class GamblingMesh {
     }
 
     /** Same screen-pixel feather and mesh/GL-state handling as the Upgrader dial. */
-    public static void drawSmoothRing(GuiGraphics g,double x,double y,double inner,double outer,List<RingSlice> slices) {
+    public static void drawSmoothRing(GuiGraphicsExtractor g,double x,double y,double inner,double outer,List<RingSlice> slices) {
         if(outer<=inner||inner<=0||slices.stream().noneMatch(slice->slice.span()>0))return;
-        var matrix=g.pose().last().pose();
+        var matrix=g.pose();
         double pixelsPerUnit=Minecraft.getInstance().getWindow().getGuiScale()*Math.hypot(matrix.m00(),matrix.m01());
         RingBand band=centeredRingBand(inner,outer,pixelsPerUnit);
         draw(g, mesh->mesh.smoothRing(x,y,band,slices));
@@ -89,9 +59,7 @@ public final class GamblingMesh {
     }
 
     private void vertex(Vertex v) {
-        int color = v.color();
-        buffer.addVertex(pose, (float) v.point().x(), (float) v.point().y(), 0)
-                .setColor(color >> 16 & 255, color >> 8 & 255, color & 255, color >>> 24);
+        buffer.vertex((float)v.point().x(),(float)v.point().y(),v.color());
     }
 
     private void triangle(Vertex a, Vertex b, Vertex c) {
@@ -99,6 +67,7 @@ public final class GamblingMesh {
                 - (b.point().y() - a.point().y()) * (c.point().x() - a.point().x());
         vertex(a);
         vertex(cross > 0 ? c : b);
+        vertex(cross > 0 ? b : c);
         vertex(cross > 0 ? b : c);
     }
 

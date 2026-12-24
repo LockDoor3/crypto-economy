@@ -2,13 +2,5 @@
   "parent": "minecraft:item/generated",
   "textures": {
     "layer0": "crypto_economy:item/configuration_card"
-  },
-  "overrides": [
-    {
-      "predicate": {
-        "crypto_economy:configured": 1.0
-      },
-      "model": "crypto_economy:item/configuration_card_configured"
-    }
-  ]
+  }
 }

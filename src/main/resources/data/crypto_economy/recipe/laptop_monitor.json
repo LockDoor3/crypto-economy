@@ -7,21 +7,11 @@
     "PGI"
   ],
   "key": {
-    "P": {
-      "item": "minecraft:glass_pane"
-    },
-    "G": {
-      "item": "minecraft:glowstone_dust"
-    },
-    "I": {
-      "item": "minecraft:iron_nugget"
-    },
-    "Y": {
-      "item": "minecraft:amethyst_shard"
-    },
-    "A": {
-      "item": "minecraft:gold_nugget"
-    }
+    "P": "minecraft:glass_pane",
+    "G": "minecraft:glowstone_dust",
+    "I": "minecraft:iron_nugget",
+    "Y": "minecraft:amethyst_shard",
+    "A": "minecraft:gold_nugget"
   },
   "result": {
     "id": "crypto_economy:laptop_monitor"

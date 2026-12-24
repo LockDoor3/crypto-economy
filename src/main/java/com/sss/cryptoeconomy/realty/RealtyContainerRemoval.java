@@ -1,5 +1,7 @@
 package com.sss.cryptoeconomy.realty;
 
+import com.sss.cryptoeconomy.PortNbt;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.Tag;
@@ -47,9 +49,9 @@ final class RealtyContainerRemoval {
         if(beacon){
             // Since 1.21, unset effect fields are absent. Any serialized selection is protected.
             if(data.contains("primary_effect")||data.contains("secondary_effect")
-                    ||!data.contains("Levels",Tag.TAG_INT)||data.getInt("Levels")<0||data.getInt("Levels")>4)return false;
+                    ||!PortNbt.contains(data,"Levels",Tag.TAG_INT)||data.getIntOr("Levels",0)<0||data.getIntOr("Levels",0)>4)return false;
         }
-        for(var key:data.getAllKeys()){
+        for(var key:data.keySet()){
             if(emptyAttachment(data,key))continue;
             if(beacon && key.equals("Levels"))continue;
             return false;
@@ -82,7 +84,7 @@ final class RealtyContainerRemoval {
     /** saveWithoutMetadata never opens/unpacks vanilla loot; checking Container.isEmpty() does. */
     static boolean plainEmptyData(CompoundTag data) {
         if(!(data.get("Items") instanceof ListTag items) || !items.isEmpty())return false;
-        for(var key:data.getAllKeys()){
+        for(var key:data.keySet()){
             if(key.equals("Items"))continue;
             // An empty serialized Forge attachment holds no state. Any nonempty/unknown tag is protected.
             if(emptyAttachment(data,key))continue;
@@ -93,6 +95,8 @@ final class RealtyContainerRemoval {
 
     static boolean protectedAt(ServerLevel level,BlockPos pos,BlockState state,boolean replace) {
         var entity=level.getBlockEntity(pos);
+        // 26.3 beds are no longer block entities. Preserve the prior exact consent and sleeping protection.
+        if(bed(state))return !replace || entity!=null || !candidate(state) || sleepingAt(level,pos) || sleepingAt(level,mate(pos,state));
         if(!state.hasBlockEntity() && entity==null)return false;
         if(!replace || entity==null || entity.isRemoved() || entity.getBlockState()!=state || !candidate(state))return true;
         if(state.is(Blocks.CHEST)){
@@ -109,9 +113,7 @@ final class RealtyContainerRemoval {
         } else if(state.is(Blocks.BARREL)){
             if(entity.getClass()!=BarrelBlockEntity.class)return true;
         } else {
-            if(bed(state)){
-                if(entity.getClass()!=BedBlockEntity.class || sleepingAt(level,pos) || sleepingAt(level,mate(pos,state)))return true;
-            } else if(state.is(Blocks.ENCHANTING_TABLE)){
+            if(state.is(Blocks.ENCHANTING_TABLE)){
                 if(entity.getClass()!=EnchantingTableBlockEntity.class || hasViewer(level,pos,false))return true;
             } else if(state.is(Blocks.BEACON)){
                 if(entity.getClass()!=BeaconBlockEntity.class || hasViewer(level,pos,true))return true;

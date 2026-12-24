@@ -29,16 +29,16 @@ public final class ExchangeNavigationWiringTest {
         for(String route:new String[]{"addModeSetting","buildSimpleWidgets","buildWidgets"})
             check(invokes(screen,route,SCREEN,"navigationAction"),route+" wraps only navigation callback");
         check(invokes(screen,"lambda$navigationAction",NAV,"request"),"navigation callback actually schedules visible press");
-        check(invokes(screen,"render",NAV,"rendered")&&invokes(screen,"tick",NAV,"tick"),"navigation progresses after actual frame and native screen ticks");
+        check(invokes(screen,"extractRenderState",NAV,"rendered")&&invokes(screen,"tick",NAV,"tick"),"navigation progresses after actual frame and native screen ticks");
         for(String route:new String[]{"init","removed","beginClose","switchTab","updateMode"})check(invokes(screen,route,NAV,"cancel"),route+" clears stale press");
-        for(String route:new String[]{"mouseClicked","mouseDragged","mouseReleased","mouseScrolled","keyPressed","charTyped"})
+        for(String route:new String[]{"mouseClicked","mouseDragged","mouseReleased","mouseScrolled","keyPressed","charTyped","preeditUpdated"})
             check(invokes(screen,route,NAV,"pending"),route+" blocks underlying actions during a navigation press");
         boolean header=false,generic=false;
         for(var inner:screen.innerClasses){
             if(!inner.name.startsWith(SCREEN+"$")||!inner.name.substring(SCREEN.length()+1).matches("[0-9]+"))continue;
             var view=read(inner.name);
-            if(invokes(view,"onPress",NAV,"request"))header|=invokes(view,"renderWidget",NAV,"pressed");
-            if(invokes(view,"onPress","java/lang/Runnable","run"))generic|=invokes(view,"renderWidget",NAV,"pressed")&&!invokes(view,"onPress",NAV,"request");
+            if(invokes(view,"onPress",NAV,"request"))header|=invokes(view,"extractContents",NAV,"pressed");
+            if(invokes(view,"onPress","java/lang/Runnable","run"))generic|=invokes(view,"extractContents",NAV,"pressed")&&!invokes(view,"onPress",NAV,"request");
         }
         check(header,"actual header close visibly presses before transition");
         check(generic,"generic trade/business widget remains immediately invoked, only explicitly wrapped navigation delays");

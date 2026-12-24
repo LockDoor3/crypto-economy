@@ -14,7 +14,7 @@ final class ShopResearchCost {
             case "laptop","configuration_card"->true;
             default->false;
         }?1:item.getMaxStackSize();
-        return required(maximum,item.getTags().anyMatch(tag->isNuggetTag(tag.location().getPath())));
+        return required(maximum,item.typeHolder().tags().anyMatch(tag->isNuggetTag(tag.location().getPath())));
     }
     static int required(int maximum,boolean nugget){return nugget?NUGGET_REQUIRED:maximum;}
     /** Additional payment only; the items-only threshold is computed separately. */

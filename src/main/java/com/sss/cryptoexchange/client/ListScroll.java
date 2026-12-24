@@ -1,6 +1,6 @@
 package com.sss.cryptoexchange.client;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import java.util.function.IntConsumer;
 
 import static com.sss.cryptoexchange.client.ExchangeTheme.*;
@@ -50,7 +50,7 @@ final class ListScroll {
         return area == null || row == 0 ? Integer.MAX_VALUE : first() + ((int) (y - area.y()) + displacement()) / row;
     }
 
-    void render(GuiGraphics graphics, int mouseX, int mouseY) {
+    void render(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         if (track == null || track.height() <= 0) return;
         var thumb = thumb();
         if(shopStyle){

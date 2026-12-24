@@ -7,24 +7,12 @@
     "III"
   ],
   "key": {
-    "B": {
-      "item": "minecraft:stone_button"
-    },
-    "P": {
-      "item": "minecraft:stone_pressure_plate"
-    },
-    "C": {
-      "item": "minecraft:comparator"
-    },
-    "T": {
-      "item": "minecraft:redstone_torch"
-    },
-    "R": {
-      "item": "minecraft:repeater"
-    },
-    "I": {
-      "item": "minecraft:heavy_weighted_pressure_plate"
-    }
+    "B": "minecraft:stone_button",
+    "P": "minecraft:stone_pressure_plate",
+    "C": "minecraft:comparator",
+    "T": "minecraft:redstone_torch",
+    "R": "minecraft:repeater",
+    "I": "minecraft:heavy_weighted_pressure_plate"
   },
   "result": {
     "id": "crypto_economy:laptop_keyboard"

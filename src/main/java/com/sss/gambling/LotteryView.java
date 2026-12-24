@@ -1,13 +1,12 @@
 package com.sss.gambling;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -17,7 +16,6 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.registries.DeferredHolder;
-import org.lwjgl.opengl.GL11;
 
 import static com.sss.gambling.GamblingCards.Box;
 import static com.sss.gambling.GamblingTheme.*;
@@ -53,6 +51,7 @@ final class LotteryView {
         return result;
     }
 
+    void beginFrame(){canvas.beginFrame();}
     void dispose() { canvas.close(); }
     private final ArrayList<Integer> queue = new ArrayList<>(15);
     private final ArrayList<Dust> particles = new ArrayList<>(100);
@@ -82,17 +81,17 @@ final class LotteryView {
     }
 
     private CompoundTag displayed() {
-        return ticket.hasUUID("id") && LotteryState.type(ticket) == type() ? ticket : new CompoundTag();
+        return com.sss.cryptoeconomy.PortNbt.hasUuid(ticket,"id") && LotteryState.type(ticket) == type() ? ticket : new CompoundTag();
     }
 
-    boolean active() { return ticket.hasUUID("id") && !ticket.getBoolean("complete"); }
-    boolean played() { return displayed().getBoolean("complete"); }
+    boolean active() { return com.sss.cryptoeconomy.PortNbt.hasUuid(ticket,"id") && !ticket.getBooleanOr("complete",false); }
+    boolean played() { return displayed().getBooleanOr("complete",false); }
     boolean automatic() { return automatic; }
     boolean modal() { return dialog != null; }
     boolean hasQueuedStroke() { return !queue.isEmpty() || usedCell >= 0; }
     boolean busy(long now) { return boughtAt != 0 && now - boughtAt < 460 || resultPending || modal(); }
     UUID id() { return id; }
-    long price() { return active() ? ticket.getLong("price") : 0; }
+    long price() { return active() ? ticket.getLongOr("price",0L) : 0; }
 
     void open(Dialog next) {
         if (next == Dialog.TYPES && active()) return;
@@ -101,7 +100,7 @@ final class LotteryView {
         dialog = next;
     }
 
-    void drawDialog(GuiGraphics g, Font font, int width, int height, int mx, int my, long now, long minimum, boolean mayBuy) {
+    void drawDialog(GuiGraphicsExtractor g, Font font, int width, int height, int mx, int my, long now, long minimum, boolean mayBuy) {
         CompoundTag item = viewed == null ? ticket : viewed;
         panels.dialog(this, g, font, width, height, mx, my, now, dialog,
             dialog == Dialog.HISTORY || dialog == Dialog.RESULT ? LotteryState.type(item) : type(), item, repeatPending, repeatError, minimum, mayBuy);
@@ -123,9 +122,9 @@ final class LotteryView {
     }
 
     void history(CompoundTag snapshot, UUID historyId) {
-        for (Tag n : snapshot.getList("history", Tag.TAG_COMPOUND)) {
+        for (Tag n : com.sss.cryptoeconomy.PortNbt.list(snapshot,"history",Tag.TAG_COMPOUND)) {
             CompoundTag entry = (CompoundTag)n;
-            if (entry.hasUUID("id") && entry.getUUID("id").equals(historyId)) {
+            if (com.sss.cryptoeconomy.PortNbt.hasUuid(entry,"id") && com.sss.cryptoeconomy.PortNbt.uuid(entry,"id").equals(historyId)) {
                 open(Dialog.HISTORY);
                 viewed = entry;
                 return;
@@ -162,10 +161,10 @@ final class LotteryView {
             if (status.equals("lottery_bought")) dismiss();
             else repeatError = status;
         }
-        CompoundTag next = snapshot.getCompound("active");
-        var past = snapshot.getList("history", Tag.TAG_COMPOUND);
-        if (!next.hasUUID("id") && !past.isEmpty()) next = past.getCompound(0);
-        UUID nextId = next.hasUUID("id") ? next.getUUID("id") : null;
+        CompoundTag next = snapshot.getCompoundOrEmpty("active");
+        var past = com.sss.cryptoeconomy.PortNbt.list(snapshot,"history",Tag.TAG_COMPOUND);
+        if (!com.sss.cryptoeconomy.PortNbt.hasUuid(next,"id") && !past.isEmpty()) next = past.getCompoundOrEmpty(0);
+        UUID nextId = com.sss.cryptoeconomy.PortNbt.hasUuid(next,"id") ? com.sss.cryptoeconomy.PortNbt.uuid(next,"id") : null;
         if (nextId == null) return;
         boolean newTicket = !nextId.equals(id);
         if (newTicket) {
@@ -189,18 +188,18 @@ final class LotteryView {
         if (usedCell >= 0 && !status.equals("ready")) {
             if (status.equals("wait") || status.equals("stale")) retry();
             else {
-                if (next.getBoolean("complete") && !newTicket) confirmedMasks[usedCell].merge(awaiting[usedCell]);
+                if (next.getBooleanOr("complete",false) && !newTicket) confirmedMasks[usedCell].merge(awaiting[usedCell]);
                 awaiting[usedCell].clear();
                 usedCell = -1;
             }
         }
-        int revealed = next.getInt("revealed"), prior = newTicket ? 0 : ticket.getInt("revealed");
+        int revealed = next.getIntOr("revealed",0), prior = newTicket ? 0 : ticket.getIntOr("revealed",0);
         int additions = revealed & ~prior;
-        boolean finished = next.getBoolean("complete") && (newTicket || !ticket.getBoolean("complete"));
+        boolean finished = next.getBooleanOr("complete",false) && (newTicket || !ticket.getBooleanOr("complete",false));
         if (animate && !newTicket && additions != 0) {
             int cell = Integer.numberOfTrailingZeros(additions);
             var me = LotteryState.type(next);
-            int sym = next.getIntArray("cells")[cell];
+            int sym = com.sss.cryptoeconomy.PortNbt.intArray(next,"cells")[cell];
             if (automatic) {
                 autoCell = cell;
                 autoAt = now;
@@ -221,7 +220,7 @@ final class LotteryView {
             } else if (me == Type.TREASURE && sym == Symbol.TNT.ordinal()) {
                 cue(GamblingSounds.LOTTERY_TNT, .78f, at + 35);
                 strength = 3;
-            } else if (me == Type.LUCKY && cell == 5 && next.getInt("bonus") > 0) {
+            } else if (me == Type.LUCKY && cell == 5 && next.getIntOr("bonus",0) > 0) {
                 cue(GamblingSounds.LOTTERY_MULTIPLIER, .96f, at + 55);
                 strength = 2;
             } else if (me == Type.LUCKY && cell < 5
@@ -239,18 +238,18 @@ final class LotteryView {
                 completeAt = now;
                 resultAt = Math.max(now + (LotteryState.type(next) == Type.TREASURE ? 360 : 220), convertedAt + 70);
                 for (int i = 0; i < revealedAt.length; i++) {
-                    if (revealedAt[i] > 0 && next.getIntArray("cells").length > i
-                            && next.getIntArray("cells")[i] == Symbol.TNT.ordinal()) {
+                    if (revealedAt[i] > 0 && com.sss.cryptoeconomy.PortNbt.intArray(next,"cells").length > i
+                            && com.sss.cryptoeconomy.PortNbt.intArray(next,"cells")[i] == Symbol.TNT.ordinal()) {
                         resultAt = Math.max(resultAt, revealedAt[i] + 450);
                     }
                 }
             }
         }
         ticket = next;
-        if (!ticket.getBoolean("complete") || newTicket) {
+        if (!ticket.getBooleanOr("complete",false) || newTicket) {
             for (int i = 0; i < LotteryState.type(ticket).cells; i++) confirmedMasks[i] = LotteryState.mask(ticket, i);
         }
-        int selected = next.getInt("selected");
+        int selected = next.getIntOr("selected",0);
         queue.removeIf(cell -> (revealed & 1 << cell) != 0
             || LotteryState.type(ticket).picks == Integer.bitCount(selected) && (selected & 1 << cell) == 0);
     }
@@ -269,8 +268,8 @@ final class LotteryView {
         if (resultPending && now >= resultAt && shown) {
             resultPending = false;
             effectAt = now;
-            if (ticket.getBoolean("max")) play(GamblingSounds.LOTTERY_MAX_WIN, 1);
-            else play(GamblingSounds.result(ticket.getLong("price"), ticket.getLong("payout")), .95f);
+            if (ticket.getBooleanOr("max",false)) play(GamblingSounds.LOTTERY_MAX_WIN, 1);
+            else play(GamblingSounds.result(ticket.getLongOr("price",0L), ticket.getLongOr("payout",0L)), .95f);
             open(Dialog.RESULT);
         }
     }
@@ -291,7 +290,7 @@ final class LotteryView {
     }
 
     Stroke nextStroke() {
-        long now = net.minecraft.Util.getMillis();
+        long now = net.minecraft.util.Util.getMillis();
         if (!active() || usedCell >= 0 || queue.isEmpty() || now < nextStrokeAt) return null;
         nextStrokeAt = now + 100;
         int cell = queue.remove(0);
@@ -333,7 +332,7 @@ final class LotteryView {
         if (!area.contains(x, y)) return;
         Type type = type();
         Box board = ticketBox(area, type);
-        int confirmed = ticket.getInt("selected"), picked = confirmed, revealed = ticket.getInt("revealed");
+        int confirmed = ticket.getIntOr("selected",0), picked = confirmed, revealed = ticket.getIntOr("revealed",0);
         for (int c = 0; c < type.cells; c++) if (!pending[c].empty() || !awaiting[c].empty()) picked |= 1 << c;
         for (int c = 0; c < type.cells; c++) {
             int bit = 1 << c;
@@ -419,7 +418,7 @@ final class LotteryView {
     }
 
     static LotteryRules.Outcome outcome(Type type, CompoundTag ticket, int revealed) {
-        return evaluate(type, ticket.getIntArray("cells"), revealed, ticket.getInt("bonus"), ticket.getInt("revision"));
+        return evaluate(type, com.sss.cryptoeconomy.PortNbt.intArray(ticket,"cells"), revealed, ticket.getIntOr("bonus",0), ticket.getIntOr("revision",0));
     }
 
     private static Component equation(Outcome outcome) {
@@ -435,12 +434,12 @@ final class LotteryView {
         return COLORS[symbol];
     }
 
-    void draw(GuiGraphics g, Font font, Box area, long now) {
+    void draw(GuiGraphicsExtractor g, Font font, Box area, long now) {
         GamblingShapes.rect(g, area.x(), area.y(), area.w(), area.h(), 8, palette().inset());
         Box place = ticketBox(brushArea(area), type());
         var shown = displayed();
         if (type() == Type.TREASURE) {
-            int selection = shown.getInt("selected"), revealed = shown.getInt("revealed");
+            int selection = shown.getIntOr("selected",0), revealed = shown.getIntOr("revealed",0);
             progress(g, font, new Box(area.x() + 8, area.y() + 4, area.w() / 2 - 11, 13),
                 t("selected", Integer.bitCount(selection)), Integer.bitCount(selection));
             progress(g, font, new Box(area.center() + 3, area.y() + 4, area.w() / 2 - 11, 13),
@@ -449,7 +448,7 @@ final class LotteryView {
         g.enableScissor(area.x() + 1, area.y() + 19, area.x() + area.w() - 1, area.y() + area.h() - 39);
         try {
             float transition = boughtAt == 0 ? 1 : smooth((now - boughtAt) / 460d);
-            if (transition < 1 && previous.hasUUID("id")) {
+            if (transition < 1 && com.sss.cryptoeconomy.PortNbt.hasUuid(previous,"id")) {
                 drawTicket(g, font, moved(place, transition * area.w(), 1 - transition * .06f),
                     LotteryState.type(previous), previous, false, now);
             }
@@ -473,17 +472,17 @@ final class LotteryView {
                 });
             }
         } finally { g.disableScissor(); }
-        if (shown.hasUUID("id")) {
-            int revealed = shown.getInt("revealed"), onScreen = revealed;
-            int[] symbols = shown.getIntArray("cells");
+        if (com.sss.cryptoeconomy.PortNbt.hasUuid(shown,"id")) {
+            int revealed = shown.getIntOr("revealed",0), onScreen = revealed;
+            int[] symbols = com.sss.cryptoeconomy.PortNbt.intArray(shown,"cells");
             for (int i = 0; i < symbols.length; i++) {
-                if (now < revealedAt[i] || shown.getInt("type") == Type.TREASURE.ordinal()
+                if (now < revealedAt[i] || shown.getIntOr("type",0) == Type.TREASURE.ordinal()
                         && symbols[i] == Symbol.HEART.ordinal() && convertedAt > now) onScreen &= ~(1 << i);
             }
             var out = outcome(type(), shown, onScreen);
-            long price = shown.getLong("price");
-            boolean settled = shown.getBoolean("complete") && revealed == onScreen;
-            long paid = settled ? shown.getLong("payout") : out.payout(price);
+            long price = shown.getLongOr("price",0L);
+            boolean settled = shown.getBooleanOr("complete",false) && revealed == onScreen;
+            long paid = settled ? shown.getLongOr("payout",0L) : out.payout(price);
             summary(g, font, new Box(area.x() + 5, area.y() + area.h() - 37, area.w() - 10, 32),
                 out, price, paid, settled);
         }
@@ -496,13 +495,13 @@ final class LotteryView {
         return new Box(b.center() - w / 2 + Math.round(dx), b.y() + (b.h() - h) / 2, w, h);
     }
 
-    private static void progress(GuiGraphics g, Font font, Box box, Component text, int count) {
+    private static void progress(GuiGraphicsExtractor g, Font font, Box box, Component text, int count) {
         GamblingCards.text(g, font, text, box.center(), box.y(), box.w(), .9f, palette().secondaryText());
         GamblingShapes.rect(g, box.x(), box.y() + 10, box.w(), 3, 1.5f, palette().border);
         if (count > 0) GamblingShapes.rect(g, box.x(), box.y() + 10, box.w() * count / 5f, 3, 1.5f, palette().accent);
     }
 
-    static void summary(GuiGraphics g, Font font, Box area, Outcome out, long price, long pay, boolean settled) {
+    static void summary(GuiGraphicsExtractor g, Font font, Box area, Outcome out, long price, long pay, boolean settled) {
         long net = pay - price;
         var p = palette();
         int netColor = net == 0 ? p.secondaryText() : net > 0 ? p.winText() : p.loss();
@@ -528,7 +527,7 @@ final class LotteryView {
         return UsdtAmounts.compact(java.math.BigInteger.valueOf(value)) + " USDT";
     }
 
-    void drawTicket(GuiGraphics g, Font font, Box b, Type type, CompoundTag shown, boolean live, long now) {
+    void drawTicket(GuiGraphicsExtractor g, Font font, Box b, Type type, CompoundTag shown, boolean live, long now) {
         boolean lucky = type == Type.LUCKY;
         int frame = lucky ? 0xfff5dc8e : 0xffd9b8f5;
         int top = lucky ? 0xff4b8cbf : 0xff7458a0;
@@ -546,9 +545,9 @@ final class LotteryView {
             GamblingShapes.outline(g, x, y, b.w() * .30f, b.h() * .56f, 5, frame, 0xff1a4064);
             ticketText(g, font, t("bonus"), b.x() + b.w() * .806f, y + b.h() * .057f, b.w() * .26f, b.h() * .052f, frame);
         }
-        int[] symbols = shown.getIntArray("cells");
-        boolean complete = shown.getBoolean("complete");
-        int selected = shown.getInt("selected"), revealed = shown.getInt("revealed");
+        int[] symbols = com.sss.cryptoeconomy.PortNbt.intArray(shown,"cells");
+        boolean complete = shown.getBooleanOr("complete",false);
+        int selected = shown.getIntOr("selected",0), revealed = shown.getIntOr("revealed",0);
         int matching = lucky && symbols.length == type.cells ? outcome(type, shown, revealed).symbol() : -1;
         for (int i = 0; i < type.cells; i++) {
             Box tile = cell(b, type, i);
@@ -568,7 +567,7 @@ final class LotteryView {
                 matchingTile ? tint : mix(tint, bottom, .44f), mix(bottom, tint, .12f));
             g.enableScissor(tile.x(), tile.y(), tile.x() + tile.w(), tile.y() + tile.h());
             try {
-                drawSymbol(g, font, tile, type, i, symbol, shown.getInt("bonus"), found, age, dull);
+                drawSymbol(g, font, tile, type, i, symbol, shown.getIntOr("bonus",0), found, age, dull);
                 boolean autoSweep = live && autoCell == i && now - autoAt < 145;
                 if (autoSweep) found = false;
                 float cover = dull ? (live && completeAt > 0 ? 1 - smooth((now - completeAt) / 350d) : 0)
@@ -591,19 +590,13 @@ final class LotteryView {
                     }
                 }
                 if (dull) {
-                    boolean depth = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
-                    RenderSystem.disableDepthTest();
-                    try {
-                        GamblingShapes.rect(g, tile.x(), tile.y(), tile.w(), tile.h(), radius, 0x990f0b22);
-                    } finally {
-                        if (depth) RenderSystem.enableDepthTest();
-                    }
+                    GamblingShapes.rect(g, tile.x(), tile.y(), tile.w(), tile.h(), radius, 0x990f0b22);
                 }
             } finally { g.disableScissor(); }
         }
     }
 
-    private static void rays(GuiGraphics g, Box b, boolean lucky, int frame) {
+    private static void rays(GuiGraphicsExtractor g, Box b, boolean lucky, int frame) {
         if (low()) return;
         g.enableScissor(b.x() + 3, b.y() + 3, b.x() + b.w() - 3, b.y() + b.h() - 3);
         try {
@@ -625,7 +618,7 @@ final class LotteryView {
         } finally { g.disableScissor(); }
     }
 
-    private static void glowCell(GuiGraphics g, Box tile, float radius, int color, long age) {
+    private static void glowCell(GuiGraphicsExtractor g, Box tile, float radius, int color, long age) {
         if (!low()) {
             float intensity = .50f + .30f * (1 - smooth(age / 1100d));
             GamblingShapes.softGlow(g, tile.x(), tile.y(), tile.w(), tile.h(), radius,
@@ -633,7 +626,7 @@ final class LotteryView {
         }
     }
 
-    private void drawSymbol(GuiGraphics g, Font font, Box tile, Type type, int index, int symbol, int bonus,
+    private void drawSymbol(GuiGraphicsExtractor g, Font font, Box tile, Type type, int index, int symbol, int bonus,
                                    boolean revealed, long age, boolean dull) {
         if (type == Type.LUCKY && index == 5) {
             ticketText(g, font, Component.literal(multiple(bonus * 4)), tile.center(), tile.y() + tile.h() * .37f,
@@ -665,27 +658,27 @@ final class LotteryView {
         }
     }
 
-    static void drawItem(GuiGraphics g, int symbol, float cx, float cy, int size) {
-        g.pose().pushPose();
+    static void drawItem(GuiGraphicsExtractor g, int symbol, float cx, float cy, int size) {
+        g.pose().pushMatrix();
         try {
-            g.pose().translate(cx - size / 2f, cy - size / 2f, 0);
-            g.pose().scale(size / 16f, size / 16f, 1);
-            g.renderItem(STACKS[symbol], 0, 0);
-            g.flush();
-        } finally { g.pose().popPose(); }
+            g.pose().translate((float)(cx - size / 2f),(float)(cy - size / 2f));
+            g.pose().scale((float)(size / 16f),(float)(size / 16f));
+            g.item(STACKS[symbol], 0, 0);
+            
+        } finally { g.pose().popMatrix(); }
     }
 
-    private void ticketText(GuiGraphics g, Font font, Component component, float center, float top, float room, float height, int color) {
+    private void ticketText(GuiGraphicsExtractor g, Font font, Component component, float center, float top, float room, float height, int color) {
         canvas.text(g, font, component, center, top, room, height, color);
     }
 
-    void perimeter(GuiGraphics g, int x, int y, int w, int h, long now) {
-        int units = ticket.getInt("units");
+    void perimeter(GuiGraphicsExtractor g, int x, int y, int w, int h, long now) {
+        int units = ticket.getIntOr("units",0);
         if (effectAt == 0 || units <= 0 || low()) return;
         float age = (now - effectAt) / 1000f;
         float amp = smooth(age / 1.15f) * (1 - smooth((age - 1.40f) / 1.30f));
         if (amp <= 0) return;
-        int level = ticket.getBoolean("max") ? 15 : units >= 1000 * UNITS ? 10 : units >= 500 * UNITS ? 5
+        int level = ticket.getBooleanOr("max",false) ? 15 : units >= 1000 * UNITS ? 10 : units >= 500 * UNITS ? 5
             : units >= 100 * UNITS ? 3 : units >= 50 * UNITS ? 2 : 1;
         if (level < 2) return;
         Box b = new Box(x + 1, y + 1, w - 2, h - 2);

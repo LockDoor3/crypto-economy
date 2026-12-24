@@ -9,7 +9,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtIo;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -33,7 +33,7 @@ public final class RealtyLargeMaterialsViewTest {
             a.put("BlockStatePalette",palette);a.putLongArray("BlockStates",data);regions.put("main",a);root.put("Regions",regions);
             NbtIo.writeCompressed(root,path);
             var src=LitematicReader.read(path);
-            var stone=ResourceLocation.parse("minecraft:stone");var lava=ResourceLocation.parse("minecraft:lava");var dirt=ResourceLocation.parse("minecraft:dirt");
+            var stone=Identifier.parse("minecraft:stone");var lava=Identifier.parse("minecraft:lava");var dirt=Identifier.parse("minecraft:dirt");
             check(src.cells().size()==3_750_000&&src.airPositions().size()==1_250_000,"fixture");
             var snapshot=RealtyPaletteRows.summarize(src);
             check(snapshot.size()==3&&snapshot.get(stone).count==1_250_000,"original palette");

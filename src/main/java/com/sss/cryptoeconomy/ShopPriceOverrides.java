@@ -17,7 +17,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.WeakHashMap;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
@@ -98,9 +98,9 @@ final class ShopPriceOverrides {
         var prices=new HashMap<Item,BigInteger>();
         for(var entry:table.valueMap().entrySet()){
             String key=entry.getKey();
-            var id=key.length()<=256&&key.contains(":")?ResourceLocation.tryParse(key):null;
+            var id=key.length()<=256&&key.contains(":")?Identifier.tryParse(key):null;
             if(id==null||!id.toString().equals(key))throw new IllegalArgumentException("Invalid complete item ID: "+key);
-            var item=BuiltInRegistries.ITEM.getOptional(id).orElse(null);
+            var item=BuiltInRegistries.ITEM.getOptional(Identifier.tryParse(LegacyPriceBaseline.canonicalId(id.toString()))).orElse(null);
             if(item==null||item==Items.AIR)throw new IllegalArgumentException("Unknown or empty item: "+key);
             if(ShopPriceEligibility.unpricedItem(item))throw new IllegalArgumentException("Item is excluded from pricing: "+key);
             var amount=entry.getValue() instanceof String value?ShopPriceLimits.parseUsdtCents(value):null;

@@ -1,5 +1,7 @@
 package com.sss.cryptoeconomy.realty;
 
+import com.sss.cryptoeconomy.PortNbt;
+
 import net.minecraft.SharedConstants;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -41,7 +43,7 @@ final class SchemeImports {
         return read(file, limits, clear, true);
     }
 
-    static final class ImportIssue extends IOException {
+    static class ImportIssue extends IOException {
         final String diagnosticCode;
         ImportIssue(String diagnosticCode,String message) { super(message); this.diagnosticCode=diagnosticCode; }
     }
@@ -80,7 +82,7 @@ final class SchemeImports {
         try {
             if(ext.equals(".litematic")){
                 long total=0;var regions=compound(root,"Regions");
-                for(String id:regions.getAllKeys()){
+                for(String id:regions.keySet()){
                     var size=compound(compound(regions,id),"Size");
                     total=Math.addExact(total,volume(new int[]{integer(size,"x"),integer(size,"y"),integer(size,"z")}));
                     if(total>RealtyImportCache.ENTRY_CELLS)break;
@@ -143,6 +145,9 @@ final class SchemeImports {
                                       LitematicReader.SlotReader reader) throws IOException {
             return LitematicReader.packSingleGrid(name, x, y, z, w, h, d, clear, limits, states, reader);
         }
+        LitematicReader.Blueprint pack(String name, boolean clear, RealtyLimits limits, BlockState[] states, net.minecraft.resources.Identifier[] missing,LitematicReader.SlotReader reader) throws IOException {
+            return LitematicReader.packSingleGrid(name,x,y,z,w,h,d,clear,limits,states,missing,reader);
+        }
     }
 
     /** Sparse vanilla structures store explicit entries only. Missing slots are never clearing air. */
@@ -184,7 +189,7 @@ final class SchemeImports {
             var alternatives = checkedList(root, "palettes", Tag.TAG_LIST);
             if (alternatives.isEmpty()) throw new IOException("Missing structure palette");
             // Vanilla multiple palettes are selectable variants, not different grids. Use its first variant consistently.
-            if (!(alternatives.get(0) instanceof ListTag first) || first.getElementType() != Tag.TAG_COMPOUND)
+            if (!(alternatives.get(0) instanceof ListTag first) || !PortNbt.listOf(first,Tag.TAG_COMPOUND))
                 throw new IOException("Invalid structure palette");
             palette = first;
         } else {
@@ -192,11 +197,12 @@ final class SchemeImports {
         }
         paletteSize(palette.size());
         var states = new BlockState[palette.size()];
+        var missing=new net.minecraft.resources.Identifier[states.length];
         var blocks = checkedList(root, "blocks", Tag.TAG_COMPOUND);
         if (blocks.size() > grid.slots()) throw new IOException("Too many structure block entries");
         var cells = new StructureSlots(grid.slots(), blocks.size());
         for (int i = 0; i < blocks.size(); i++) {
-            var block = blocks.getCompound(i);
+            var block = blocks.getCompoundOrEmpty(i);
             int[] p = listPoint(block, "pos");
             if (p[0] < 0 || p[0] >= grid.w() || p[1] < 0 || p[1] >= grid.h()
                     || p[2] < 0 || p[2] >= grid.d()) throw new IOException("Structure block is outside its size");
@@ -204,10 +210,10 @@ final class SchemeImports {
             if (id < 0 || id >= states.length) throw new IOException("Invalid structure palette index");
             int index = (p[1] * grid.d() + p[2]) * grid.w() + p[0];
             cells.put(index, id);
-            if (states[id] == null) states[id] = LitematicReader.blockState(palette.getCompound(id), sourceDataVersion);
+            if (states[id] == null&&missing[id]==null) try{states[id] = LitematicReader.blockState(palette.getCompoundOrEmpty(id), sourceDataVersion);}catch(LitematicReader.UnknownBlock unavailable){missing[id]=unavailable.id;}
         }
         cells.seal();
-        return grid.pack(fallback, clear, limits, states, cells).withAuthor(SchematicAuthor.vanilla(root));
+        return grid.pack(fallback, clear, limits, states,missing, cells).withAuthor(SchematicAuthor.vanilla(root));
     }
 
     private static LitematicReader.Blueprint sponge(CompoundTag container, String fallback, boolean clear, RealtyLimits limits, boolean centered)
@@ -222,23 +228,24 @@ final class SchemeImports {
         var grid = importGrid(offset, dimensions(root), limits, centered);
         var blockData = version == 3 ? compound(root, "Blocks") : root;
         var palette = compound(blockData, "Palette");
-        int paletteSize = palette.getAllKeys().size();
+        int paletteSize = palette.keySet().size();
         paletteSize(paletteSize);
         if (version == 2 && root.contains("PaletteMax") && integer(root, "PaletteMax") != paletteSize)
             throw new IOException("Invalid Sponge PaletteMax");
         String[] ids = new String[paletteSize];
-        for (String key : palette.getAllKeys()) {
-            int id = palette.contains(key, Tag.TAG_INT) ? palette.getInt(key) : -1;
+        for (String key : palette.keySet()) {
+            int id = PortNbt.contains(palette,key, Tag.TAG_INT) ? palette.getIntOr(key,0) : -1;
             if (id < 0 || id >= ids.length || ids[id] != null) throw new IOException("Invalid Sponge schematic palette");
             ids[id] = key;
         }
         var encoded = bytes(blockData, version == 3 ? "Data" : "BlockData");
         int[] offsetInData = {0};
         var states = new BlockState[ids.length];
-        var blueprint = grid.pack(name(root, fallback), clear, limits, states, i -> {
+        var missing=new net.minecraft.resources.Identifier[states.length];
+        var blueprint = grid.pack(name(root, fallback), clear, limits, states,missing, i -> {
             int index = varint(encoded, offsetInData);
             if (index >= ids.length) throw new IOException("Invalid Sponge schematic palette index");
-            if (states[index] == null) states[index] = LitematicReader.blockState(stateTag(ids[index]), sourceDataVersion);
+            if (states[index] == null&&missing[index]==null) try{states[index] = LitematicReader.blockState(stateTag(ids[index]), sourceDataVersion);}catch(LitematicReader.UnknownBlock unavailable){missing[index]=unavailable.id;}
             return index;
         });
         if (offsetInData[0] != encoded.length) throw new IOException("Unexpected Sponge block grid data");
@@ -290,7 +297,7 @@ final class SchemeImports {
         if (nested && (container.contains("Materials") || container.contains("Width")))
             throw new IOException("Ambiguous MCEdit schematic root");
         var root = nested ? compound(container, "Schematic") : container;
-        if (!"Alpha".equals(root.getString("Materials")))
+        if (!"Alpha".equals(root.getStringOr("Materials","")))
             throw new ImportIssue("unsupported_mcedit_format","Only Java MCEdit Alpha schematic files are supported.");
         if (root.contains("DataVersion")) dataVersion(root);
         // A modded numeric remap has no portable semantics; never interpret its indexes as vanilla.
@@ -342,17 +349,17 @@ final class SchemeImports {
      * Decode only this vanilla appearance into a modern potted state; do not copy any block entity.
      */
     private static byte[] legacyFlowerPots(CompoundTag root, Grid grid, byte[] blocks, byte[] high) {
-        if (!root.contains("TileEntities", Tag.TAG_LIST)) return null;
-        var tiles = root.getList("TileEntities", Tag.TAG_COMPOUND);
+        if (!PortNbt.contains(root,"TileEntities", Tag.TAG_LIST)) return null;
+        var tiles = PortNbt.list(root,"TileEntities", Tag.TAG_COMPOUND);
         if (tiles.size() > grid.slots()) return null;
         byte[] pots = null;
         for (int i = 0; i < tiles.size(); i++) {
-            var tile = tiles.getCompound(i);
-            String kind = tile.getString("id");
+            var tile = tiles.getCompoundOrEmpty(i);
+            String kind = tile.getStringOr("id","");
             if (!kind.equals("FlowerPot") && !kind.equals("minecraft:flower_pot")) continue;
-            if (!tile.contains("x", Tag.TAG_INT) || !tile.contains("y", Tag.TAG_INT) || !tile.contains("z", Tag.TAG_INT))
+            if (!PortNbt.contains(tile,"x", Tag.TAG_INT) || !PortNbt.contains(tile,"y", Tag.TAG_INT) || !PortNbt.contains(tile,"z", Tag.TAG_INT))
                 continue;
-            int x = tile.getInt("x"), y = tile.getInt("y"), z = tile.getInt("z");
+            int x = tile.getIntOr("x",0), y = tile.getIntOr("y",0), z = tile.getIntOr("z",0);
             if (x < 0 || x >= grid.w() || y < 0 || y >= grid.h() || z < 0 || z >= grid.d()) continue;
             int slot = (y * grid.d() + z) * grid.w() + x;
             if (legacyId(blocks, high, slot) != LEGACY_FLOWER_POT_ID) continue;
@@ -384,8 +391,8 @@ final class SchemeImports {
         static LegacyPlant read(CompoundTag tile) {
             // Vanilla wrote Item as a legacy name or a small integer and Data as an integer.
             int item;
-            if (tile.contains("Item", Tag.TAG_STRING)) {
-                item = switch (tile.getString("Item")) {
+            if (PortNbt.contains(tile,"Item", Tag.TAG_STRING)) {
+                item = switch (tile.getStringOr("Item","")) {
                     case "minecraft:sapling" -> 6;
                     case "minecraft:tallgrass" -> 31;
                     case "minecraft:deadbush" -> 32;
@@ -397,10 +404,10 @@ final class SchemeImports {
                     default -> -1;
                 };
             } else if (isLegacyInt(tile, "Item")) {
-                item = tile.getInt("Item");
+                item = tile.getIntOr("Item",0);
             } else return null;
             if (item < 0 || item > 255 || (tile.contains("Data") && !isLegacyInt(tile, "Data"))) return null;
-            int data = tile.getInt("Data");
+            int data = tile.getIntOr("Data",0);
             if (data < 0 || data > 15) return null;
             return switch (item) {
                 case 6 -> switch (data) {
@@ -435,7 +442,7 @@ final class SchemeImports {
         }
 
         private static boolean isLegacyInt(CompoundTag tag, String key) {
-            return tag.contains(key, Tag.TAG_BYTE) || tag.contains(key, Tag.TAG_SHORT) || tag.contains(key, Tag.TAG_INT);
+            return PortNbt.contains(tag,key, Tag.TAG_BYTE) || PortNbt.contains(tag,key, Tag.TAG_SHORT) || PortNbt.contains(tag,key, Tag.TAG_INT);
         }
     }
 
@@ -443,37 +450,37 @@ final class SchemeImports {
         return new int[] { unsignedShort(root, "Width"), unsignedShort(root, "Height"), unsignedShort(root, "Length") };
     }
     private static int unsignedShort(CompoundTag root, String key) throws IOException {
-        if (!root.contains(key, Tag.TAG_SHORT)) throw new IOException("Invalid schematic dimension: " + key);
-        return Short.toUnsignedInt(root.getShort(key));
+        if (!PortNbt.contains(root,key, Tag.TAG_SHORT)) throw new IOException("Invalid schematic dimension: " + key);
+        return Short.toUnsignedInt(root.getShortOr(key,(short)0));
     }
     private static int[] intArrayPoint(CompoundTag root, String key) throws IOException {
-        if (!root.contains(key, Tag.TAG_INT_ARRAY)) throw new IOException("Invalid schematic coordinate: " + key);
-        int[] point = root.getIntArray(key);
+        if (!PortNbt.contains(root,key, Tag.TAG_INT_ARRAY)) throw new IOException("Invalid schematic coordinate: " + key);
+        int[] point = PortNbt.intArray(root,key);
         if (point.length != 3) throw new IOException("Invalid schematic coordinate array length");
         return point;
     }
     private static int[] listPoint(CompoundTag root, String key) throws IOException {
         var list = checkedList(root, key, Tag.TAG_INT);
         if (list.size() != 3) throw new IOException("Invalid structure coordinate size: " + key);
-        return new int[] { list.getInt(0), list.getInt(1), list.getInt(2) };
+        return new int[] { list.getIntOr(0,0), list.getIntOr(1,0), list.getIntOr(2,0) };
     }
     private static ListTag checkedList(CompoundTag root, String key, int elementType) throws IOException {
-        if (!root.contains(key, Tag.TAG_LIST)) throw new IOException("Missing schematic list: " + key);
+        if (!PortNbt.contains(root,key, Tag.TAG_LIST)) throw new IOException("Missing schematic list: " + key);
         var list = (ListTag) root.get(key);
-        if (!list.isEmpty() && list.getElementType() != elementType)
+        if (!list.isEmpty() && !PortNbt.listOf(list,elementType))
             throw new IOException("Invalid schematic list: " + key);
         return list;
     }
     private static byte[] bytes(CompoundTag source, String key) throws IOException {
-        if (!source.contains(key, Tag.TAG_BYTE_ARRAY)) throw new IOException("Missing schematic block grid: " + key);
-        return source.getByteArray(key);
+        if (!PortNbt.contains(source,key, Tag.TAG_BYTE_ARRAY)) throw new IOException("Missing schematic block grid: " + key);
+        return PortNbt.byteArray(source,key);
     }
     private static void paletteSize(int size) throws IOException {
         if (size <= 0) throw new IOException("Missing schematic block palette");
         if (size > LitematicReader.MAX_PALETTE) throw new TooLarge(Limit.PALETTE, "Schematic palette is too large");
     }
     private static String name(CompoundTag root, String fallback) {
-        String supplied = LitematicReader.displayName(root.getCompound("Metadata").getString("Name"));
+        String supplied = LitematicReader.displayName(root.getCompoundOrEmpty("Metadata").getStringOr("Name",""));
         return supplied.isBlank() || "unnamed".equalsIgnoreCase(supplied) ? fallback : supplied;
     }
 }

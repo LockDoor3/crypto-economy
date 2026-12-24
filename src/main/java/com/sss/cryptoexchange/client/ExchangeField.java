@@ -1,7 +1,7 @@
 package com.sss.cryptoexchange.client;
 
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.network.chat.Component;
 
@@ -21,6 +21,53 @@ final class ExchangeField extends EditBox {
     private boolean information;
     private java.util.function.BooleanSupplier invalid = () -> false;
     private String observedValue;
+    private java.util.function.Predicate<String> filter = value -> true;
+    private int maximumLength = 32;
+    private net.minecraft.client.gui.components.IMEPreeditOverlay preedit;
+
+    @Override public boolean preeditUpdated(net.minecraft.client.input.PreeditEvent event) {
+        preedit = event == null ? null : new net.minecraft.client.gui.components.IMEPreeditOverlay(event,font,10);
+        return true;
+    }
+
+    @Override public void setFocused(boolean focused) {
+        super.setFocused(focused);
+        if(!focused) preedit=null;
+    }
+
+    void setFilter(java.util.function.Predicate<String> filter) { this.filter = java.util.Objects.requireNonNull(filter); }
+
+    @Override public void setMaxLength(int length) {
+        maximumLength = length;
+        super.setMaxLength(length);
+    }
+
+    @Override public void setValue(String value) {
+        if (filter == null || filter.test(value)) super.setValue(value);
+    }
+
+    @Override public void insertText(String input) {
+        String value = getValue();
+        int start=Math.min(getCursorPosition(),highlightPosition),end=Math.max(getCursorPosition(),highlightPosition);
+        start=Math.max(0,Math.min(start,value.length())); end=Math.max(start,Math.min(end,value.length()));
+        int room=maximumLength-value.length()+(end-start);
+        if(room<=0)return;
+        String text=net.minecraft.util.StringUtil.filterText(input);
+        if(text.length()>room){
+            if(Character.isHighSurrogate(text.charAt(room-1)))room--;
+            text=text.substring(0,room);
+        }
+        if(filter.test(value.substring(0,start)+text+value.substring(end)))super.insertText(input);
+    }
+
+    @Override public void deleteCharsToPos(int position) {
+        String value=getValue();
+        int cursor=Math.max(0, Math.min(getCursorPosition(),value.length()));
+        int mark=Math.max(0, Math.min(highlightPosition,value.length()));
+        int target=mark!=cursor?mark:Math.max(0,Math.min(position,value.length()));
+        if(filter.test(value.substring(0,Math.min(cursor,target))+value.substring(Math.max(cursor,target))))
+            super.deleteCharsToPos(position);
+    }
 
     ExchangeField(Font font, Area box, Component hint) {
         super(font, box.x(), box.y(), box.width(), box.height(), hint);
@@ -55,7 +102,7 @@ final class ExchangeField extends EditBox {
         caretSince = System.nanoTime();
     }
 
-    @Override public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partial) {
+    @Override public void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partial) {
         var box = new Area(getX(), getY(), getWidth(), getHeight());
         boolean error = invalid.getAsBoolean();
         boolean enabled = active && editable && !information;
@@ -96,22 +143,25 @@ final class ExchangeField extends EditBox {
         } finally {
             graphics.disableScissor();
         }
+        if(enabled && isFocused()) {
+            int caret=Math.min(x+inner-1,x+measure(value.substring(scroll,cursor)));
+            if(preedit==null) net.minecraft.client.Minecraft.getInstance().textInputManager().setTextInputArea(caret,y,caret+1,y+10);
+            else { preedit.updateInputPosition(caret,y); graphics.setPreeditOverlay(preedit); }
+        }
     }
 
-    @Override public void onClick(double x, double y) {
+    @Override public void onClick(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
+        double x=event.x();
         int target = positionAt(x);
-        if (!hasShift()) setHighlightPos(target);
+        if (!event.hasShiftDown()) setHighlightPos(target);
         mouseAnchor = highlightPosition;
         setCursorPosition(target);
     }
 
-    @Override protected void onDrag(double x, double y, double dx, double dy) {
+    @Override protected void onDrag(net.minecraft.client.input.MouseButtonEvent event, double dx, double dy) {
+        double x=event.x();
         setCursorPosition(positionAt(x));
         setHighlightPos(mouseAnchor);
-    }
-
-    private static boolean hasShift() {
-        return net.minecraft.client.gui.screens.Screen.hasShiftDown();
     }
 
     private int positionAt(double coordinate) {
@@ -151,8 +201,8 @@ final class ExchangeField extends EditBox {
         return font.width(value);
     }
 
-    private void draw(GuiGraphics graphics, String value, int x, int y, int width, int color) {
-        graphics.drawString(font, font.plainSubstrByWidth(value, width), x, y, color, false);
+    private void draw(GuiGraphicsExtractor graphics, String value, int x, int y, int width, int color) {
+        graphics.text(font, font.plainSubstrByWidth(value, width), x, y,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(color), false);
     }
 
     void setUnit(String unit) { this.unit = unit; }

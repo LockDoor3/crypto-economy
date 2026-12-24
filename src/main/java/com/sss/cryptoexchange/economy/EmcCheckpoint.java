@@ -34,15 +34,28 @@ final class EmcCheckpoint {
             }
             if (checkpoint != null) {
                 UUID stored = diskMarker(checkpoint);
-                boolean nativeSaveInterrupted = backup && !player.server.isSingleplayerOwner(player.getGameProfile())
+                boolean nativeSaveInterrupted = backup && !player.level().getServer().isSingleplayerOwner(new net.minecraft.server.players.NameAndId(player.getGameProfile()))
                         && Objects.equals(stored, committed);
                 if ((pending != null && pending.equals(stored))
                         || (!Objects.equals(loaded, committed) && Objects.equals(stored, committed))
                         || nativeSaveInterrupted) {
-                    if (!checkpoint.hasUUID("UUID") || !player.getUUID().equals(checkpoint.getUUID("UUID"))) {
+                    if (!com.sss.cryptoeconomy.PortNbt.hasUuid(checkpoint,"UUID") || !player.getUUID().equals(com.sss.cryptoeconomy.PortNbt.uuid(checkpoint,"UUID"))) {
                         throw new IOException("EMC checkpoint belongs to another player");
                     }
-                    player.load(checkpoint);
+                    // Recover using the same native player data fixer as Minecraft before applying older NBT.
+                    int version = net.minecraft.nbt.NbtUtils.getDataVersion(checkpoint, -1);
+                    if (version > net.minecraft.SharedConstants.getCurrentVersion().dataVersion().version())
+                        throw new IOException("Checkpoint is from a newer Minecraft version");
+                    CompoundTag fixed = net.minecraft.util.datafix.DataFixTypes.PLAYER.updateToCurrentVersion(
+                            player.level().getServer().getFixerUpper(), checkpoint, version);
+                    if (!player.getUUID().equals(com.sss.cryptoeconomy.PortNbt.uuid(fixed, "UUID")))
+                        throw new IOException("Player identity changed during checkpoint migration");
+                    if (!Objects.equals(stored, diskMarker(fixed)))
+                        throw new IOException("Transaction marker changed during checkpoint migration");
+                    var reporter = new net.minecraft.util.ProblemReporter.Collector();
+                    player.load(net.minecraft.world.level.storage.TagValueInput.create(reporter, player.registryAccess(), fixed));
+                    if (!reporter.isEmpty() || !Objects.equals(stored, liveMarker(player)))
+                        throw new IOException("Cannot safely restore the complete player checkpoint");
                     return stored;
                 }
                 if (stored != null && !stored.equals(committed) && !stored.equals(pending)) {
@@ -72,24 +85,24 @@ final class EmcCheckpoint {
     }
 
     private static UUID liveMarker(Player player) {
-        return marker(player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG));
+        return marker(player.getPersistentData().getCompoundOrEmpty(Player.PERSISTED_NBT_TAG));
     }
 
     static UUID diskMarker(CompoundTag player) {
-        return marker(player.getCompound("NeoForgeData").getCompound(Player.PERSISTED_NBT_TAG));
+        return marker(player.getCompoundOrEmpty("NeoForgeData").getCompoundOrEmpty(Player.PERSISTED_NBT_TAG));
     }
 
     private static UUID marker(CompoundTag tag) {
-        return tag.hasUUID(MARKER) ? tag.getUUID(MARKER) : null;
+        return com.sss.cryptoeconomy.PortNbt.hasUuid(tag,MARKER) ? com.sss.cryptoeconomy.PortNbt.uuid(tag,MARKER) : null;
     }
 
     private static void setMarker(Player player, UUID transaction) {
         CompoundTag forgeData = player.getPersistentData();
-        CompoundTag persistent = forgeData.getCompound(Player.PERSISTED_NBT_TAG);
+        CompoundTag persistent = forgeData.getCompoundOrEmpty(Player.PERSISTED_NBT_TAG);
         if (transaction == null) {
             persistent.remove(MARKER);
         } else {
-            persistent.putUUID(MARKER, transaction);
+            com.sss.cryptoeconomy.PortNbt.putUuid(persistent,MARKER, transaction);
         }
         forgeData.put(Player.PERSISTED_NBT_TAG, persistent);
     }

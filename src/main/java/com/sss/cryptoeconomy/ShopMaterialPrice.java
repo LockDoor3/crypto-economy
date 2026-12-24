@@ -9,7 +9,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.event.config.ModConfigEvent;
 
 /** Server-side access to exact, whole-cent material prices without opening a shop menu. */
-@net.neoforged.fml.common.EventBusSubscriber(modid = CryptoEconomy.ID, bus = net.neoforged.fml.common.EventBusSubscriber.Bus.MOD)
+@net.neoforged.fml.common.EventBusSubscriber(modid = CryptoEconomy.ID)
 public final class ShopMaterialPrice {
     private static final AtomicLong REVISION = new AtomicLong();
     private static final java.util.Map<MinecraftServer,PriceTable> TABLES=new java.util.WeakHashMap<>();

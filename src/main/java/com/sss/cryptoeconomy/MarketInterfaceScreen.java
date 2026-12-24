@@ -2,8 +2,8 @@ package com.sss.cryptoeconomy;
 
 import com.sss.cryptoeconomy.client.EconomyStyle;
 import com.sss.gambling.GamblingTheme;
-import net.minecraft.Util;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.util.Util;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
@@ -13,16 +13,15 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 
-@EventBusSubscriber(modid=CryptoEconomy.ID,bus=EventBusSubscriber.Bus.MOD,value=Dist.CLIENT)
-public final class MarketInterfaceScreen extends AbstractContainerScreen<MarketInterfaceMenu> {
+@EventBusSubscriber(modid=CryptoEconomy.ID,value=Dist.CLIENT)
+public final class MarketInterfaceScreen extends AbstractContainerScreen<MarketInterfaceMenu> implements com.sss.cryptoeconomy.client.ShopIconResolution{
     private Button sale,buy,less,more;
     private MarketInterfaceLayout layout;
     private final MarketSaleAnimation saleAnimation=new MarketSaleAnimation();
     private final MarketSaleAnimation purchaseAnimation=new MarketSaleAnimation();
     private long frameTime;
     MarketInterfaceScreen(MarketInterfaceMenu menu,Inventory inventory,Component title){
-        super(menu,inventory,title);
-        imageWidth=MarketInterfaceLayout.WIDTH;imageHeight=menu.advanced?232:209;
+        super(menu,inventory,title,MarketInterfaceLayout.WIDTH,menu.advanced?232:209);
     }
     @SubscribeEvent public static void register(RegisterMenuScreensEvent event){
         {
@@ -57,12 +56,12 @@ public final class MarketInterfaceScreen extends AbstractContainerScreen<MarketI
                 b->pressControl(action),narration->narration.get()){
             private final EconomyStyle.Motion motion=new EconomyStyle.Motion();
 
-            @Override public void onPress(){
+            @Override public void onPress(net.minecraft.client.input.InputWithModifiers ceInput) {
                 motion.press();
-                super.onPress();
+                super.onPress(ceInput);
             }
 
-            @Override protected void renderWidget(GuiGraphics g,int mx,int my,float partialTick){
+            @Override protected void extractContents(GuiGraphicsExtractor g,int mx,int my,float partialTick){
                 motion.update(active&&isHoveredOrFocused());
                 float press=motion.depression();
                 int ink=GamblingTheme.economyButton(g,getX(),getY(),getWidth(),getHeight(),
@@ -79,7 +78,7 @@ public final class MarketInterfaceScreen extends AbstractContainerScreen<MarketI
     private void pressControl(int id){
         if(minecraft==null||minecraft.gameMode==null)return;
         int action=id;
-        if(hasShiftDown()){
+        if(net.minecraft.client.Minecraft.getInstance().hasShiftDown()){
             if(id==MarketInterfaceEntity.MORE)action=MarketInterfaceEntity.MAX_STOCK;
             if(id==MarketInterfaceEntity.LESS)action=MarketInterfaceEntity.MIN_STOCK;
         }
@@ -93,14 +92,14 @@ public final class MarketInterfaceScreen extends AbstractContainerScreen<MarketI
     }
     @Override protected void containerTick(){super.containerTick();refresh();}
     private static Component label(String leaf,Object... args){return Component.translatable("crypto_economy.market."+leaf,args);}
-    private void centered(GuiGraphics g,Component text,int x,int y,int color){
+    private void centered(GuiGraphicsExtractor g,Component text,int x,int y,int color){
         if(font.width(text)>imageWidth-16)text=Component.literal(font.plainSubstrByWidth(text.getString(),imageWidth-22)+"…");
         EconomyStyle.label(g,font,text,leftPos+x-font.width(text)/2,topPos+y,color);
     }
     // The inherited render() calls this hook before slots/widgets; skip its duplicate vanilla menu tint.
-    @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial) { renderBg(g,partial,mx,my); }
+    @Override public void extractBackground(GuiGraphicsExtractor g,int mx,int my,float partial) {}
 
-    @Override protected void renderBg(GuiGraphics g,float delta,int mouseX,int mouseY){
+    private void renderBg(GuiGraphicsExtractor g,float delta,int mouseX,int mouseY){
         var theme=EconomyStyle.theme();
         if(!MarketTradePlateLayout.compact(topPos)) drawTradePlate(g,frameTime);
         EconomyStyle.window(g,leftPos,topPos,imageWidth,imageHeight);
@@ -130,7 +129,7 @@ public final class MarketInterfaceScreen extends AbstractContainerScreen<MarketI
         };
     }
     private int hintOffset(){return layout.hintY(font.lineHeight);}
-    private void cell(GuiGraphics g,int x,int y,EconomyStyle.Palette theme){
+    private void cell(GuiGraphicsExtractor g,int x,int y,EconomyStyle.Palette theme){
         int left=leftPos+x,top=topPos+y;
         g.fill(left,top,left+18,top+18,theme.border());
         g.fill(left+1,top+1,left+17,top+17,theme.inset());
@@ -141,21 +140,24 @@ public final class MarketInterfaceScreen extends AbstractContainerScreen<MarketI
             g.fill(left+17,top+1,left+18,top+17,rim);
         }
     }
-    @Override protected void renderLabels(GuiGraphics g,int mouseX,int mouseY){}
-    @Override public void render(GuiGraphics g,int mouseX,int mouseY,float delta){
+    @Override protected void extractLabels(GuiGraphicsExtractor g,int mouseX,int mouseY){}
+    @Override protected void extractTooltip(GuiGraphicsExtractor g,int x,int y) {}
+
+    @Override public void extractRenderState(GuiGraphicsExtractor g,int mouseX,int mouseY,float delta){
         frameTime=Util.getMillis();
         saleAnimation.add(menu.takeTradeNotice(false),frameTime);
         purchaseAnimation.add(menu.takeTradeNotice(true),frameTime);
-        g.flush();
-        renderBlurredBackground(delta);
+        
+        extractBlurredBackground(g);
         EconomyStyle.worldBackdrop(g,width,height);
-        super.render(g,mouseX,mouseY,delta);
+        renderBg(g,delta,mouseX,mouseY);
+        super.extractRenderState(g,mouseX,mouseY,delta);
         drawTradeNotice(g,frameTime);
         String hint=hintKey();
         var sample=menu.sampleSlot();
         int slotX=leftPos+sample.x,slotY=topPos+sample.y;
         if(menu.showSampleWarning()&&mouseX>=slotX-1&&mouseX<slotX+17&&mouseY>=slotY-1&&mouseY<slotY+17){
-            g.renderTooltip(font,font.split(label("sample_unresearched"),Math.max(1,Math.min(imageWidth-16,width-16))),mouseX,mouseY);
+            g.setTooltipForNextFrame(font,font.split(label("sample_unresearched"),Math.max(1,Math.min(imageWidth-16,width-16))),mouseX,mouseY);
             return;
         }
         int hintY=topPos+hintOffset();
@@ -163,16 +165,16 @@ public final class MarketInterfaceScreen extends AbstractContainerScreen<MarketI
                 &&mouseY>=hintY&&mouseY<hintY+font.lineHeight){
             Component full=label(hint);
             if(font.width(full)>imageWidth-16){
-                g.renderTooltip(font,font.split(full,Math.min(imageWidth-16,width-16)),mouseX,mouseY);
+                g.setTooltipForNextFrame(font,font.split(full,Math.min(imageWidth-16,width-16)),mouseX,mouseY);
                 return;
             }
         }
-        renderTooltip(g,mouseX,mouseY);
+        super.extractTooltip(g,mouseX,mouseY);
     }
     private int tradeAlpha(long now){
         return Math.max(saleAnimation.alpha(now),purchaseAnimation.alpha(now));
     }
-    private void drawTradeNotice(GuiGraphics g,long now){
+    private void drawTradeNotice(GuiGraphicsExtractor g,long now){
         int credit=saleAnimation.alpha(now), debit=purchaseAnimation.alpha(now);
         if(Math.max(credit,debit)<8)return;
         if(MarketTradePlateLayout.compact(topPos)) drawTradePlate(g,now);
@@ -188,15 +190,15 @@ public final class MarketInterfaceScreen extends AbstractContainerScreen<MarketI
             drawTradeAmount(g,purchaseAnimation,true,now,x,y,available,theme.negative(),debit);
         }
     }
-    private void drawTradeAmount(GuiGraphics g,MarketSaleAnimation animation,boolean purchase,long now,
+    private void drawTradeAmount(GuiGraphicsExtractor g,MarketSaleAnimation animation,boolean purchase,long now,
             int x,int y,int available,int color,int alpha){
         String amount=MarketSaleAnimation.label(animation.cents(now),purchase);
         float scale=Math.min(1f,(float)available/Math.max(1,font.width(amount)));
-        g.pose().pushPose();
-        g.pose().translate(x,y,0);
-        g.pose().scale(scale,scale,1);
-        g.drawString(font,amount,-font.width(amount)/2,0,EconomyStyle.alpha(color,alpha),!EconomyStyle.theme().light());
-        g.pose().popPose();
+        g.pose().pushMatrix();
+        g.pose().translate((float)(x),(float)(y));
+        g.pose().scale((float)(scale),(float)(scale));
+        g.text(font,amount,-font.width(amount)/2,0,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(EconomyStyle.alpha(color,alpha)),!EconomyStyle.theme().light());
+        g.pose().popMatrix();
     }
     private int tradePlateWidth(long now){
         int credit=saleAnimation.alpha(now)>=8?font.width(MarketSaleAnimation.label(saleAnimation.target(),false)):0;
@@ -204,7 +206,7 @@ public final class MarketInterfaceScreen extends AbstractContainerScreen<MarketI
         int text=credit>0&&debit>0?2*Math.max(credit,debit)+10:Math.max(credit,debit);
         return Math.min(imageWidth-16,Math.max(100,text+16));
     }
-    private void drawTradePlate(GuiGraphics g,long now){
+    private void drawTradePlate(GuiGraphicsExtractor g,long now){
         int alpha=tradeAlpha(now);
         if(alpha<8)return;
         var theme=EconomyStyle.theme();

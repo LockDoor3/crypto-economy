@@ -23,11 +23,11 @@ final class ServerRack extends Rack {
     private boolean matches(BlockState s,boolean top){return s.is(this)&&upper(s)==top;}
     @Override public BlockState getStateForPlacement(BlockPlaceContext c){
         BlockPos top=c.getClickedPos().above();
-        return top.getY()<c.getLevel().getMaxBuildHeight()&&c.getLevel().getBlockState(top).canBeReplaced(c)
+        return top.getY()<=c.getLevel().getMaxY()&&c.getLevel().getBlockState(top).canBeReplaced(c)
             ?super.getStateForPlacement(c):null;
     }
     @Override public void setPlacedBy(Level l,BlockPos p,BlockState s,LivingEntity entity,ItemStack stack){
-        if(!l.isClientSide)l.setBlock(p.above(),s.setValue(HALF,DoubleBlockHalf.UPPER),Block.UPDATE_ALL);
+        if(!l.isClientSide())l.setBlock(p.above(),s.setValue(HALF,DoubleBlockHalf.UPPER),Block.UPDATE_ALL);
         super.setPlacedBy(l,p,s,entity,stack);
     }
     @Override public BlockEntity newBlockEntity(BlockPos p,BlockState s){return upper(s)?new ServerRackTop(p,s):super.newBlockEntity(p,s);}
@@ -38,13 +38,13 @@ final class ServerRack extends Rack {
         if(upper(s)){p=p.below();s=l.getBlockState(p);}
         return matches(s,false)?super.useWithoutItem(s,l,p,player,hit):InteractionResult.PASS;
     }
-    @Override public BlockState updateShape(BlockState s,Direction d,BlockState neighbor,LevelAccessor l,BlockPos p,BlockPos other){
+    @Override public BlockState updateShape(BlockState s,LevelReader l,net.minecraft.world.level.ScheduledTickAccess ticks,BlockPos p,Direction d,BlockPos other,BlockState neighbor,net.minecraft.util.RandomSource random){
         boolean top=upper(s);
         if(d==(top?Direction.DOWN:Direction.UP)&&!matches(neighbor,!top))return Blocks.AIR.defaultBlockState();
-        return super.updateShape(s,d,neighbor,l,p,other);
+        return super.updateShape(s,l,ticks,p,d,other,neighbor,random);
     }
     @Override public BlockState playerWillDestroy(Level l,BlockPos p,BlockState s,Player player){
-        if(!l.isClientSide&&upper(s)){
+        if(!l.isClientSide()&&upper(s)){
             BlockPos base=p.below();BlockState lower=l.getBlockState(base);
             if(matches(lower,false)){
                 if(!player.isCreative()&&player.hasCorrectToolForDrops(lower))

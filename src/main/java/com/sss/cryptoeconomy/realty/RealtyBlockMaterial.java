@@ -8,7 +8,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FlowerPotBlock;
 import net.minecraft.world.level.block.CandleBlock;
-import net.minecraft.world.level.block.PinkPetalsBlock;
+import net.minecraft.world.level.block.FlowerBedBlock;
 import net.minecraft.world.level.block.SeaPickleBlock;
 import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.SnowLayerBlock;
@@ -20,10 +20,12 @@ import net.minecraft.world.level.block.state.BlockState;
 record RealtyBlockMaterial(Item first, Item second, Long fixedCents) {
     // Historical reference conversion: seven gold ingots at 2,048 EMC, 1 EMC = 1 virtual USDT cent.
     private static final RealtyBlockMaterial BELL = new RealtyBlockMaterial(Items.BELL, null, 14_336L);
+    private static final RealtyBlockMaterial POWDER_SNOW = new RealtyBlockMaterial(Items.POWDER_SNOW_BUCKET, null, null);
 
     static RealtyBlockMaterial of(BlockState state) {
         if (state.isAir() || state.is(Blocks.WATER) || state.is(Blocks.LAVA)) return null;
         if (state.is(Blocks.BELL)) return BELL;
+        if (state.is(Blocks.POWDER_SNOW)) return POWDER_SNOW;
         if (state.getBlock() instanceof FlowerPotBlock pot && !state.is(Blocks.FLOWER_POT)) {
             Item content = pot.getPotted().asItem();
             return content == Items.AIR ? null : new RealtyBlockMaterial(Items.FLOWER_POT, content, null);
@@ -40,14 +42,20 @@ record RealtyBlockMaterial(Item first, Item second, Long fixedCents) {
         if (block instanceof CandleBlock && state.hasProperty(CandleBlock.CANDLES)) return state.getValue(CandleBlock.CANDLES);
         if (block instanceof SeaPickleBlock && state.hasProperty(SeaPickleBlock.PICKLES)) return state.getValue(SeaPickleBlock.PICKLES);
         if (block instanceof TurtleEggBlock && state.hasProperty(TurtleEggBlock.EGGS)) return state.getValue(TurtleEggBlock.EGGS);
-        if (block instanceof PinkPetalsBlock && state.hasProperty(PinkPetalsBlock.AMOUNT)) return state.getValue(PinkPetalsBlock.AMOUNT);
+        if (block instanceof FlowerBedBlock && state.hasProperty(FlowerBedBlock.AMOUNT)) return state.getValue(FlowerBedBlock.AMOUNT);
         if (block instanceof SnowLayerBlock && state.hasProperty(SnowLayerBlock.LAYERS)) return state.getValue(SnowLayerBlock.LAYERS);
         return 1;
     }
 
-    boolean special() { return second != null || fixedCents != null; }
+    boolean bucketContents() { return first == Items.POWDER_SNOW_BUCKET; }
+
+    boolean special() { return second != null || fixedCents != null || bucketContents(); }
 
     BigInteger price(BiFunction<Item, Integer, BigInteger> prices, int count) {
+        if (bucketContents()) {
+            var unit = RealtyQuote.bucketContentUnit(prices, first);
+            return unit == null ? null : unit.multiply(BigInteger.valueOf(count));
+        }
         var base = prices.apply(first, count);
         if (fixedCents != null)
             return base != null ? base : BigInteger.valueOf(fixedCents).multiply(BigInteger.valueOf(count));
@@ -57,6 +65,8 @@ record RealtyBlockMaterial(Item first, Item second, Long fixedCents) {
     }
 
     void addResearchItems(Set<Item> items) {
+        // Construction buys only loose snow, never the filled container (same as water/lava).
+        if (bucketContents()) return;
         if (first != null) items.add(first);
         if (second != null) items.add(second);
     }

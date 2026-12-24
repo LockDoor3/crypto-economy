@@ -52,7 +52,7 @@ public final class LotteryWalletRecoveryTest {
         var active = LotteryState.active(lottery);
         ledger.stake = UNAVAILABLE;
         check(LotteryWalletRecovery.recover(lottery,OWNER,ledger,true,LotteryWalletRecoveryTest::unexpected) == RETRY
-                && LotteryState.active(lottery).hasUUID("id"), "ordinary saved ticket also retries unreadable receipt");
+                && com.sss.cryptoeconomy.PortNbt.hasUuid(LotteryState.active(lottery),"id"), "ordinary saved ticket also retries unreadable receipt");
         for (int i = 0; i < 5; i++)
             check(LotteryState.scratch(active, i, LotteryScratch.full(false)), "actual ticket scratch");
         check(LotteryState.finish(active, 1234), "actual ticket result");
@@ -66,12 +66,12 @@ public final class LotteryWalletRecoveryTest {
                 && ledger.payouts==0, "temporarily unwritable durable terminal retries");
         ledger.writable=true;
         check(LotteryWalletRecovery.recover(lottery,OWNER,ledger,true,t -> records.incrementAndGet()) == COMPLETE
-                && ledger.payouts==1 && ledger.settled==active.getLong("payout") && records.get()==1
+                && ledger.payouts==1 && ledger.settled==active.getLongOr("payout", 0L) && records.get()==1
                 && !lottery.contains("operation"), "recovery settles exact payout once");
         check(LotteryWalletRecovery.recover(checkpoint,OWNER,ledger,true,t -> {}) == COMPLETE
                 && ledger.payouts==1 && ledger.debits==1, "restart at earlier checkpoint is ledger-idempotent");
         var invalid = checkpoint.copy();
-        invalid.getCompound("history").putString("unrelated", "untouched");
+        invalid.getCompoundOrEmpty("history").putString("unrelated", "untouched");
         invalid.put("operation", new CompoundTag());
         check(LotteryWalletRecovery.recover(invalid,OWNER,ledger,true,LotteryWalletRecoveryTest::unexpected) == REJECTED
                 && invalid.contains("operation"), "malformed data retained but not spun in retry loop");

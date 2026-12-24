@@ -9,15 +9,13 @@
           "name": "crypto_economy:server_mining_rig"
         }
       ],
-      "conditions": [
-        {
-          "condition": "minecraft:block_state_property",
-          "block": "crypto_economy:server_mining_rig",
-          "properties": {
-            "half": "lower"
-          }
+      "condition": {
+        "type": "minecraft:match_block",
+        "blocks": "crypto_economy:server_mining_rig",
+        "state": {
+          "half": "lower"
         }
-      ]
+      }
     }
   ]
 }

@@ -19,7 +19,7 @@ final class LegacyMigration {
     static void load(ModConfigEvent.Loading event) {
         ModConfig config = event.getConfig();
         if (!GamblingApp.LEGACY_ID.equals(config.getModId())) return;
-        boolean server = config.getType() == ModConfig.Type.SERVER;
+        boolean server = config.getType() == ModConfig.Type.SYNCED;
         var marker = server ? GamblingConfig.SERVER_IMPORTED : GamblingConfig.CLIENT_IMPORTED;
         if (marker.get()) return;
         var old = config.getFullPath().resolveSibling(OLD_ID + (server ? "-server.toml" : "-client.toml"));

@@ -7,27 +7,13 @@
     "RTG"
   ],
   "key": {
-    "R": {
-      "item": "minecraft:redstone"
-    },
-    "C": {
-      "item": "minecraft:comparator"
-    },
-    "G": {
-      "item": "minecraft:gold_ingot"
-    },
-    "Q": {
-      "item": "minecraft:quartz"
-    },
-    "P": {
-      "item": "crypto_economy:laptop_processor"
-    },
-    "U": {
-      "item": "minecraft:copper_ingot"
-    },
-    "T": {
-      "item": "minecraft:repeater"
-    }
+    "R": "minecraft:redstone",
+    "C": "minecraft:comparator",
+    "G": "minecraft:gold_ingot",
+    "Q": "minecraft:quartz",
+    "P": "crypto_economy:laptop_processor",
+    "U": "minecraft:copper_ingot",
+    "T": "minecraft:repeater"
   },
   "result": {
     "id": "crypto_economy:laptop_motherboard"

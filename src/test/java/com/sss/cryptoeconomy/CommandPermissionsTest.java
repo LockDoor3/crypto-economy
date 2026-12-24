@@ -15,8 +15,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import net.minecraft.SharedConstants;
-import net.minecraft.client.server.IntegratedPlayerList;
-import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.commands.*;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -28,6 +26,11 @@ import net.minecraft.server.dedicated.DedicatedPlayerList;
 import net.minecraft.server.dedicated.DedicatedServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.PlayerList;
+import net.minecraft.server.players.NameAndId;
+import net.minecraft.server.permissions.LevelBasedPermissionSet;
+import net.minecraft.server.permissions.PermissionLevel;
+import net.minecraft.server.permissions.Permissions;
+import net.minecraft.server.notifications.NotificationService;
 import net.minecraft.server.players.ServerOpList;
 import net.minecraft.server.players.ServerOpListEntry;
 import net.minecraft.server.rcon.RconConsoleSource;
@@ -62,10 +65,11 @@ public final class CommandPermissionsTest {
         var f=owner.getDeclaredField(name);f.setAccessible(true);f.set(instance,value);
     }
     private static MinecraftServer server(boolean integrated,boolean cheats,GameProfile owner,Path opFile)throws Exception{
-        MinecraftServer server=integrated?shell(IntegratedServer.class):shell(DedicatedServer.class);
-        PlayerList list=integrated?shell(IntegratedPlayerList.class):shell(DedicatedPlayerList.class);
+        // Load client-only types only in the distinct integrated test entry point, never on a dedicated distribution.
+        MinecraftServer server=integrated?shell(Class.forName("net.minecraft.client.server.IntegratedServer").asSubclass(MinecraftServer.class)):shell(DedicatedServer.class);
+        PlayerList list=integrated?shell(Class.forName("net.minecraft.client.server.IntegratedPlayerList").asSubclass(PlayerList.class)):shell(DedicatedPlayerList.class);
         field(PlayerList.class,list,"server",server);
-        field(PlayerList.class,list,"ops",new ServerOpList(opFile.toFile()));
+        field(PlayerList.class,list,"ops",new ServerOpList(opFile.toFile(),(NotificationService)Proxy.newProxyInstance(NotificationService.class.getClassLoader(),new Class<?>[]{NotificationService.class},(p,m,a)->null)));
         server.setPlayerList(list);
         if(integrated)server.setSingleplayerProfile(owner);
         var world=(WorldData)Proxy.newProxyInstance(WorldData.class.getClassLoader(),new Class<?>[]{WorldData.class},(p,m,a)->{
@@ -79,16 +83,20 @@ public final class CommandPermissionsTest {
         ServerPlayer player=shell(ServerPlayer.class);
         field(Player.class,player,"gameProfile",profile);
         field(ServerPlayer.class,player,"server",server);
+        field(ServerPlayer.class,player,"commandSource",new HelpSink());
         return player;
     }
     private static CommandSourceStack source(CommandSource sender,Entity entity,MinecraftServer server,int level){
-        return new CommandSourceStack(sender,Vec3.ZERO,Vec2.ZERO,null,level,"PermissionTest",Component.empty(),server,entity);
+        var permissions=LevelBasedPermissionSet.forLevel(PermissionLevel.byId(level));
+        return entity==null?new CommandSourceStack(sender,Vec3.ZERO,Vec2.ZERO,null,permissions,Component.literal("PermissionTest"),server):
+                new CommandSourceStack(sender,Vec3.ZERO,Vec2.ZERO,null,permissions,server,entity);
     }
     private static CommandSourceStack nativeSource(MinecraftServer server,ServerPlayer player,int expected){
-        int level=server.getProfilePermissions(player.getGameProfile());
+        var permissions=server.getProfilePermissions(new NameAndId(player.getGameProfile()));
+        int level=permissions.level().id();
         check(level==expected,"native Minecraft permission level expected "+expected+", got "+level);
-        check(player.hasPermissions(2)==(expected>=2),"native player permission agrees");
-        return source(player,player,server,level);
+        check(player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)==(expected>=2),"native player permission agrees");
+        return source(player.commandSource(),player,server,level);
     }
     private static CommandNode<?> node(CommandNode<?> root,String path){
         CommandNode<?> result=root;
@@ -104,12 +112,11 @@ public final class CommandPermissionsTest {
         return true;
     }
     private static RootCommandNode<SharedSuggestionProvider> clientTree(CommandDispatcher<CommandSourceStack> dispatcher,CommandSourceStack source)throws Exception{
-        // This is the actual vanilla server-to-client command filter used for Tab completion.
-        var method=Commands.class.getDeclaredMethod("fillUsableCommands",CommandNode.class,CommandNode.class,CommandSourceStack.class,java.util.Map.class);
-        method.setAccessible(true);
+        // This is the actual NeoForge command node merger called by native Commands.sendCommands.
         var root=new RootCommandNode<SharedSuggestionProvider>();
-        var map=new HashMap<CommandNode<CommandSourceStack>,CommandNode<SharedSuggestionProvider>>();map.put(dispatcher.getRoot(),root);
-        method.invoke(shell(Commands.class),dispatcher.getRoot(),root,source,map);
+        var map=new HashMap<CommandNode<CommandSourceStack>,CommandNode<SharedSuggestionProvider>>();
+        net.neoforged.neoforge.server.command.CommandHelper.mergeCommandNode(dispatcher.getRoot(),root,map,source,ctx->0,
+                suggest->net.minecraft.commands.synchronization.SuggestionProviders.cast((com.mojang.brigadier.suggestion.SuggestionProvider<SharedSuggestionProvider>)(com.mojang.brigadier.suggestion.SuggestionProvider<?>)suggest));
         return root;
     }
     private static void group(CommandDispatcher<CommandSourceStack> d,CommandSourceStack source,CommandNode<?> client,List<String> paths,boolean allowed,String role){
@@ -153,17 +160,34 @@ public final class CommandPermissionsTest {
         public boolean acceptsSuccess(){return true;} public boolean acceptsFailure(){return true;} public boolean shouldInformAdmins(){return false;}
     }
 
-    public static void main(String[] args)throws Exception{
-        SharedConstants.tryDetectVersion();var boot=Bootstrap.class.getDeclaredField("isBootstrapped");boot.setAccessible(true);boot.setBoolean(null,true);
-        PortVanillaFixtures.prepareOfflineLoader();
-        BuiltInRegistries.bootStrap();
+    private static void identityChecks(CommandDispatcher<CommandSourceStack> dispatcher,MinecraftServer server,ServerPlayer authorized,ServerPlayer other)throws Exception{
+        var impersonated=source(authorized.commandSource(),other,server,4);
+        check(!admitted(dispatcher,impersonated,"shop learn")&&!admitted(dispatcher,impersonated,"shop unlearn"),"execute as other profile cannot learn/unlearn");
+        check(!admitted(dispatcher,impersonated,"crypto give"),"execute as other profile cannot administer exchange");
+        var syntheticNonOp=source(other.commandSource(),other,server,4);
+        check(!admitted(dispatcher,syntheticNonOp,"crypto give"),"permission-shaped non-op cannot administer exchange");
+        var external=source(CommandSource.NULL,null,server,4);
+        check(!admitted(dispatcher,external,"crypto give")&&!admitted(dispatcher,external,"shop learn"),"foreign source cannot administer exchange or research");
+    }
+    private static void callbackDenials(CommandDispatcher<CommandSourceStack> dispatcher,CommandSourceStack cheats,CommandSourceStack survival)throws Exception{
+        // Execution checks survive invocation of an already parsed callback under a changed source.
+        for(String command:List.of("shop learn *","shop unlearn *","shop setprice minecraft:stone 1","dumpmissingusdt","settings live_crypto off","settings mining off","settings mining payout_multiplier reset","settings realty off","gambling set minlimit 1","crypto inspect TestPlayer","crypto give TestPlayer USDT 1","crypto limit BTC 1")){
+            var parsed=dispatcher.parse(ROOT+command,cheats);var context=parsed.getContext().build(ROOT+command).copyFor(survival.withSuppressedOutput());
+            try{check(context.getCommand().run(context)==0,"callback denies changed permission: "+command);}
+            catch(CommandSyntaxException expected){checks++;}
+        }
+        check(ShopRecovery.inspect(survival.withSuppressedOutput(),null)==0,"shop recovery itself checks permission before accessing any player data");
+    }
+    public static void main(String[] args)throws Exception{run(false);}
+    static void run(boolean integratedChecks)throws Exception{
+        checks=0;
+        PortVanillaFixtures.ensureBootstrapped();
         // Use the real server config with an in-memory backing so GUI permission remains exactly configured.
         Class.forName("com.sss.gambling.GamblingConfig");
-        var spec=UnifiedConfig.serverBuilder().build();var config=CommentedConfig.inMemory();
-        PortConfigFixture.bind(spec,config);
+        if(UnifiedConfig.serverSpec()==null||!UnifiedConfig.serverSpec().isLoaded())throw new AssertionError("Real loaded mod config required");
         var publicField=Class.forName("com.sss.gambling.GamblingConfig").getDeclaredField("PUBLIC_GUI");publicField.setAccessible(true);
-        var publicGui=(net.neoforged.neoforge.common.ModConfigSpec.BooleanValue)publicField.get(null);publicGui.set(false);
-        var build=CommandBuildContext.simple(RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY),FeatureFlags.DEFAULT_FLAGS);
+        var publicGui=(net.neoforged.neoforge.common.ModConfigSpec.BooleanValue)publicField.get(null);boolean originalPublicGui=publicGui.get();publicGui.set(false);
+        var build=CommandBuildContext.simple(PortVanillaFixtures.lookup(),FeatureFlags.DEFAULT_FLAGS);
         var dispatcher=new CommandDispatcher<CommandSourceStack>();
         CryptoEconomyCommands.register(new RegisterCommandsEvent(dispatcher,Commands.CommandSelection.ALL,build));
         check(dispatcher.getRoot().getChildren().size()==1&&dispatcher.getRoot().getChild("crypto_economy")!=null,"single public root; no hidden administrative alias");
@@ -171,9 +195,10 @@ public final class CommandPermissionsTest {
         var temp=Files.createTempDirectory("eco-command-permissions-");
         var ownerProfile=new GameProfile(UUID.randomUUID(),"TestOwner");
         try{
+            if(integratedChecks){
             var offline=server(true,false,ownerProfile,temp.resolve("owner-off.json"));
             var owner=player(offline,ownerProfile);var survival=nativeSource(offline,owner,0);
-            check(offline.isSingleplayerOwner(ownerProfile)&&!offline.getPlayerList().isOp(ownerProfile),"real integrated owner without cheats");
+            check(offline.isSingleplayerOwner(new NameAndId(ownerProfile))&&!offline.getPlayerList().isOp(new NameAndId(ownerProfile)),"real integrated owner without cheats");
             matrix(dispatcher,survival,false,false,false,"integrated owner cheats off");
             for(String command:ACTIONS)rejected(dispatcher,survival,command);
             check(node(clientTree(dispatcher,survival),"gui")==null,"default GUI command still private");
@@ -185,42 +210,46 @@ public final class CommandPermissionsTest {
             var ownerOn=player(online,ownerProfile);var cheats=nativeSource(online,ownerOn,4);
             matrix(dispatcher,cheats,true,true,true,"integrated owner cheats on");
             for(String command:ACTIONS)check(executable(dispatcher,cheats,command),"authorized command parses: "+command);
+                var other=player(online,new GameProfile(UUID.randomUUID(),"OtherPlayer"));
+                identityChecks(dispatcher,online,ownerOn,other);
+                callbackDenials(dispatcher,cheats,survival);
+            }else{
             var dedicated=server(false,false,null,temp.resolve("dedicated.json"));
-            for(int level:new int[]{0,1,2,4}){
+            ServerPlayer ordinary=null,op=null;
+            CommandSourceStack survival=null,cheats=null;
+            for(int level:new int[]{0,1,2,3,4}){
                 var profile=new GameProfile(UUID.randomUUID(),"TestOp"+level);
-                if(level>0)dedicated.getPlayerList().getOps().add(new ServerOpListEntry(profile,level,false));
+                if(level>0)dedicated.getPlayerList().getOps().add(new ServerOpListEntry(new NameAndId(profile),LevelBasedPermissionSet.forLevel(PermissionLevel.byId(level)),false));
                 var p=player(dedicated,profile);var src=nativeSource(dedicated,p,level);
                 matrix(dispatcher,src,level>=2,level>=2,level>=2,"dedicated player level "+level);
                 if(level<2)for(String command:ACTIONS)rejected(dispatcher,src,command);
+                else for(String command:ACTIONS)check(executable(dispatcher,src,command),"authorized command parses at level "+level+": "+command);
+                if(level==0){ordinary=p;survival=src;}
+                if(level==4){op=p;cheats=src;}
             }
-            for(int level:new int[]{0,1,2,4}){
+            for(int level:new int[]{0,1,2,3,4}){
                 var console=source(dedicated,null,dedicated,level);
                 matrix(dispatcher,console,level>=2,false,level>=4,"server console level "+level);
                 var rcon=source(new RconConsoleSource(dedicated),null,dedicated,level);
                 matrix(dispatcher,rcon,level>=2,false,level>=4,"RCON level "+level);
             }
-            var other=player(online,new GameProfile(UUID.randomUUID(),"OtherPlayer"));
-            var impersonated=source(ownerOn,other,online,4);
-            check(!admitted(dispatcher,impersonated,"shop learn")&&!admitted(dispatcher,impersonated,"shop unlearn"),"execute as other profile cannot learn/unlearn");
-            var syntheticNonOp=source(other,other,online,4);
-            check(!admitted(dispatcher,syntheticNonOp,"crypto give"),"permission-shaped non-op cannot administer exchange");
-            var external=source(CommandSource.NULL,null,online,4);
-            check(!admitted(dispatcher,external,"crypto give")&&!admitted(dispatcher,external,"shop learn"),"foreign source cannot administer exchange or research");
-            // Execution checks survive invocation of an already parsed callback under a changed source.
-            for(String command:List.of("shop learn *","shop unlearn *","shop setprice minecraft:stone 1","dumpmissingusdt","settings live_crypto off","settings mining off","settings mining payout_multiplier reset","settings realty off","gambling set minlimit 1","crypto inspect TestPlayer","crypto give TestPlayer USDT 1","crypto limit BTC 1")){
-                var parsed=dispatcher.parse(ROOT+command,cheats);var context=parsed.getContext().build(ROOT+command).copyFor(survival.withSuppressedOutput());
-                try{check(context.getCommand().run(context)==0,"callback denies changed permission: "+command);}
-                catch(CommandSyntaxException expected){checks++;}
-            }
-            check(ShopRecovery.inspect(survival.withSuppressedOutput(),null)==0,"shop recovery itself checks permission before accessing any player data");
+            identityChecks(dispatcher,dedicated,op,ordinary);
+            callbackDenials(dispatcher,cheats,survival);
+            check(node(clientTree(dispatcher,survival),"gui")==null,"default GUI command still private");
+            publicGui.set(true);
+            check(node(clientTree(dispatcher,survival),"gui")!=null,"public GUI config still works");
+            check(node(clientTree(dispatcher,survival),"shop learn")==null,"public GUI never grants research privilege");
+            publicGui.set(false);
             var help=new HelpSink();dispatcher.execute(ROOT+"settings",source(help,null,dedicated,0));
             check("crypto_economy.command.settings_public".equals(help.key),"ordinary help does not advertise an admin command");
             dispatcher.execute(ROOT+"settings",source(help,null,dedicated,2));
             check("crypto_economy.command.settings".equals(help.key),"operator help preserved");
+            }
         }finally{
+            publicGui.set(originalPublicGui);
             for(String filename:List.of("owner-off.json","owner-on.json","dedicated.json"))Files.deleteIfExists(temp.resolve(filename));
             Files.deleteIfExists(temp);
         }
-        System.out.println("CommandPermissionsTest PASS: "+checks+" checks; native integrated owner, dedicated OP levels, console/RCON, actual filtered tree/Tab, denied execution.");
+        System.out.println("CommandPermissionsTest PASS: "+checks+" checks; "+(integratedChecks?"native integrated owner cheats on/off":"dedicated OP levels 0..4, console/RCON")+", actual filtered tree/Tab, denied execution.");
     }
 }

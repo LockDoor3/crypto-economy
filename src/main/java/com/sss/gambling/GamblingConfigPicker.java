@@ -6,7 +6,7 @@ import com.mojang.logging.LogUtils;
 import java.util.function.Supplier;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.ConfirmScreen;
@@ -39,11 +39,11 @@ final class GamblingConfigPicker extends Screen {
 
     static Component label(String key) { return Component.translatable("gambling.config." + key); }
 
-    static void centerHeading(GuiGraphics g, Font font, Component title, int left, int width, int y, int color) {
+    static void centerHeading(GuiGraphicsExtractor g, Font font, Component title, int left, int width, int y, int color) {
         if (width <= 0) return;
         var bold = title.copy().withStyle(ChatFormatting.BOLD);
         var visible = font.substrByWidth(bold, width);
-        g.drawCenteredString(font, Language.getInstance().getVisualOrder(visible), left + width / 2, y, color);
+        g.centeredText(font,Language.getInstance().getVisualOrder(visible),left + width / 2,y,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(color));
     }
 
     private boolean remote() {
@@ -94,8 +94,8 @@ final class GamblingConfigPicker extends Screen {
     }
 
     private void open(int kind) {
-        if (kind == CLIENT) minecraft.setScreen(new ClientOptions(this));
-        else if (!remote()) minecraft.setScreen(new GamblingConfigScreen(minecraft, this));
+        if (kind == CLIENT) minecraft.gui.setScreen(new ClientOptions(this));
+        else if (!remote()) minecraft.gui.setScreen(new GamblingConfigScreen(minecraft, this));
     }
 
     private void confirmReset(int kind) {
@@ -103,16 +103,16 @@ final class GamblingConfigPicker extends Screen {
         final var openedServer = minecraft.getSingleplayerServer();
         final var openedConnection = minecraft.getConnection();
         problem = null;
-        minecraft.setScreen(new ConfirmScreen(approved -> {
+        minecraft.gui.setScreen(new ConfirmScreen(approved -> {
             if (!approved) {
-                minecraft.setScreen(this);
+                minecraft.gui.setScreen(this);
                 return;
             }
             if (kind == SERVER) {
                 if (!remote() && minecraft.getSingleplayerServer() == openedServer
                         && minecraft.getConnection() == openedConnection) {
-                    minecraft.setScreen(new GamblingConfigScreen(minecraft, this, true));
-                } else minecraft.setScreen(this);
+                    minecraft.gui.setScreen(new GamblingConfigScreen(minecraft, this, true));
+                } else minecraft.gui.setScreen(this);
             } else {
                 try {
                     LaptopClientSettings.resetClientOptions();
@@ -120,7 +120,7 @@ final class GamblingConfigPicker extends Screen {
                     LogUtils.getLogger().warn("Could not save default Crypto Economy client settings", error);
                     problem = label("reset_failed");
                 }
-                minecraft.setScreen(this);
+                minecraft.gui.setScreen(this);
             }
         }, label("reset_title"), label(kind == CLIENT ? "reset_client_confirmation" : "reset_server_confirmation"),
                 label("reset"), Component.translatable("gui.cancel")));
@@ -128,8 +128,7 @@ final class GamblingConfigPicker extends Screen {
 
     @Override public void tick() { updateServerButton(); }
 
-    @Override public void render(GuiGraphics g, int x, int y, float partial) {
-        renderBackground(g, x, y, partial);
+    @Override public void extractRenderState(GuiGraphicsExtractor g, int x, int y, float partial) {
         centerHeading(g, font, title, 8, width - 16, 10, 0xffffff);
         for (int i = 0; i < cards.length; i++) {
             Card card = cards[i];
@@ -148,13 +147,13 @@ final class GamblingConfigPicker extends Screen {
             boolean twoLines = card.h() >= 26;
             int textY = card.y() + (card.h() - (twoLines ? 21 : font.lineHeight)) / 2;
             if (textRoom > 0) {
-                g.drawString(font, clipped(name, textRoom), textX, textY, 0xffedf2fa, false);
+                g.text(font,clipped(name, textRoom),textX,textY,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(0xffedf2fa),false);
                 if (twoLines) drawFilename(g, filename, textX, textY + 12, textRoom);
             }
         }
-        if (problem != null) g.drawCenteredString(font, clipped(problem, width - 16), width / 2, height - 38, 0xffffb1a9);
+        if (problem != null) g.centeredText(font,clipped(problem, width - 16),width / 2,height - 38,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(0xffffb1a9));
         // Screen.render would render/blur the background a second time in 1.21.1.
-        for (var widget : renderables) widget.render(g, x, y, partial);
+        for (var widget : renderables) widget.extractRenderState(g, x, y, partial);
     }
 
     private String clipped(Component text, int space) {
@@ -166,15 +165,15 @@ final class GamblingConfigPicker extends Screen {
                 font.plainSubstrByWidth(value, space - font.width(suffix)) + suffix;
     }
 
-    private void drawFilename(GuiGraphics g, String filename, int x, int y, int room) {
+    private void drawFilename(GuiGraphicsExtractor g, String filename, int x, int y, int room) {
         float scale = Math.min(1, room / (float) Math.max(1, font.width(filename)));
-        g.pose().pushPose();
+        g.pose().pushMatrix();
         try {
-            g.pose().translate(x, y, 0);
-            g.pose().scale(scale, scale, 1);
-            g.drawString(font, filename, 0, 0, 0xffa4afbe, false);
+            g.pose().translate((float)(x),(float)(y));
+            g.pose().scale((float)(scale),(float)(scale));
+            g.text(font,filename,0,0,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(0xffa4afbe),false);
         } finally {
-            g.pose().popPose();
+            g.pose().popMatrix();
         }
     }
 
@@ -194,14 +193,14 @@ final class GamblingConfigPicker extends Screen {
             "12..11221","12..12221","121..1121","112211.11",".11111..."
     };
 
-    private static void drawDocument(GuiGraphics g, int x, int y, boolean client) {
+    private static void drawDocument(GuiGraphicsExtractor g, int x, int y, boolean client) {
         pixels(g, x, y, DOCUMENT, 0xff4b4443, 0xffeee6d4, client ? 0xff67ba7d : 0xffa77bd5,
                 0xffb5ada4, 0xff988b81);
     }
 
     @SuppressWarnings("deprecation") // Batch same-color runs; the vanilla button renders independently.
-    private static void pixels(GuiGraphics g, int x, int y, String[] rows, int... ink) {
-        g.drawManaged(() -> {
+    private static void pixels(GuiGraphicsExtractor g, int x, int y, String[] rows, int... ink) {
+        ((Runnable)(() -> {
             for (int row = 0; row < rows.length; row++) {
                 String cells = rows[row];
                 for (int at = 0; at < cells.length();) {
@@ -212,7 +211,7 @@ final class GamblingConfigPicker extends Screen {
                     at = end;
                 }
             }
-        });
+        })).run();
     }
 
     private static final class ActionButton extends Button {
@@ -224,13 +223,14 @@ final class GamblingConfigPicker extends Screen {
             this.reset = reset;
         }
 
-        @Override public void renderString(GuiGraphics g, Font font, int color) {
+        @Override protected void extractContents(GuiGraphicsExtractor g,int mx,int my,float partial) {
+            extractDefaultSprite(g);Font font=net.minecraft.client.Minecraft.getInstance().font;int color=active?0xffffffff:0xffa0a0a0;
             int x = getX(), y = getY();
             if (reset) {
                 if (width >= 11 && height >= 11) pixels(g, x + (width - 9) / 2, y + (height - 9) / 2, RESET,
                         active ? 0xff743040 : 0xff51454d,
                         !active ? 0xff88727d : isHoveredOrFocused() ? 0xffff9197 : 0xffec6a73);
-                else super.renderString(g, font, color);
+                else extractDefaultLabel(g.textRendererForWidget(this,GuiGraphicsExtractor.HoveredTextEffects.NONE));
                 return;
             }
             boolean icon = width >= 45 && height >= 12;
@@ -239,19 +239,18 @@ final class GamblingConfigPicker extends Screen {
             String name = getMessage().getString();
             int left = x + (icon ? 16 : 3), room = Math.max(1, x + width - 4 - left);
             float scale = Math.min(1, room / (float) Math.max(1, font.width(name)));
-            g.pose().pushPose();
+            g.pose().pushMatrix();
             try {
-                g.pose().translate(left + (room - font.width(name) * scale) / 2,
-                        y + (height - font.lineHeight * scale) / 2, 0);
-                g.pose().scale(scale, scale, 1);
-                g.drawString(font, name, 0, 0, color, true);
+                g.pose().translate((float)(left + (room - font.width(name) * scale) / 2),(float)(y + (height - font.lineHeight * scale) / 2));
+                g.pose().scale((float)(scale),(float)(scale));
+                g.text(font,name,0,0,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(color),true);
             } finally {
-                g.pose().popPose();
+                g.pose().popMatrix();
             }
         }
     }
 
-    @Override public void onClose() { minecraft.setScreen(parent); }
+    @Override public void onClose() { minecraft.gui.setScreen(parent); }
     @Override public boolean isPauseScreen() { return false; }
 
     /** Local changes update the client spec immediately, independent of world/server access. */
@@ -319,16 +318,14 @@ final class GamblingConfigPicker extends Screen {
             return true;
         }
 
-        @Override public void render(GuiGraphics g,int x,int y,float partial){
-            renderBackground(g, x, y, partial);
-            centerHeading(g,font,title,8,width-16,10,0xffffff);
+        @Override public void extractRenderState(GuiGraphicsExtractor g,int x,int y,float partial){
+                centerHeading(g,font,title,8,width-16,10,0xffffff);
             var subtitle=label("client_hint");
-            g.drawCenteredString(font,font.plainSubstrByWidth(subtitle.getString(),width-16),width/2,24,0xcacaca);
+            g.centeredText(font,font.plainSubstrByWidth(subtitle.getString(),width-16),width/2,24,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(0xcacaca));
             if(rowVisible(0))g.fill(left,rowY(0)+17,left+Math.max(1,room-7),rowY(0)+18,0xff30363d);
             int available=Math.max(0,actionX()-left-6);
             for(int row=1;row<=4;row++)if(rowVisible(row)&&available>0)
-                g.drawString(font,font.plainSubstrByWidth(name(row).getString(),available),
-                        left,rowY(row)+6,0xffffff);
+                g.text(font,font.plainSubstrByWidth(name(row).getString(),available),left,rowY(row)+6,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(0xffffff));
             int visible=bottom()-TOP;
             if(visible>0&&maxScroll()>0){
                 int thumb=Math.min(visible,Math.max(8,visible*visible/(5*ROW)));
@@ -337,10 +334,10 @@ final class GamblingConfigPicker extends Screen {
                 g.fill(left+room-4,TOP+offset,left+room,TOP+offset+thumb,0xffaaaaaa);
             }
             // Screen.render would render/blur the background a second time in 1.21.1.
-        for (var widget : renderables) widget.render(g, x, y, partial);
+        for (var widget : renderables) widget.extractRenderState(g, x, y, partial);
         }
 
-        @Override public void onClose(){minecraft.setScreen(parent);}
+        @Override public void onClose(){minecraft.gui.setScreen(parent);}
         @Override public boolean isPauseScreen(){return false;}
     }
 }

@@ -31,7 +31,7 @@ public final class MiningIdentityTest {
             data.putLong("rig_"+r.id(),next);
             check(!MiningIdentity.canRecord(data,r.id(),site(i),next),"same receipt rejected");
         }
-        check(all.size()==505&&data.getLong("rig_"+old)==7,"all 505 independently accrue without historical sequence reset");
+        check(all.size()==505&&data.getLongOr("rig_"+old,0L)==7,"all 505 independently accrue without historical sequence reset");
         check(!MiningIdentity.canRecord(data,old,site(5),7),"wrong physical owner cannot submit receipt");
     }
     private static void restarts(){

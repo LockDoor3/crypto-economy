@@ -7,21 +7,11 @@
     "IHI"
   ],
   "key": {
-    "I": {
-      "tag": "c:ingots/iron"
-    },
-    "G": {
-      "item": "minecraft:diamond"
-    },
-    "R": {
-      "tag": "c:chests"
-    },
-    "C": {
-      "item": "minecraft:comparator"
-    },
-    "H": {
-      "item": "minecraft:hopper"
-    }
+    "I": "#c:ingots/iron",
+    "G": "minecraft:diamond",
+    "R": "#c:chests",
+    "C": "minecraft:comparator",
+    "H": "minecraft:hopper"
   },
   "result": {
     "id": "crypto_economy:market_interface"

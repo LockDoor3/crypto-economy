@@ -2,9 +2,9 @@ package com.sss.gambling;
 
 import com.sss.cryptoeconomy.client.EconomyStyle;
 import java.math.BigInteger;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 
@@ -52,7 +52,7 @@ public final class GamblingTheme {
                     Math.round((169+18*extra)*peak),Math.round((43+13*extra)*peak),spread);
         }
 
-        public void draw(GuiGraphics g,long now,int x,int y,int w,int h,int screenW,int screenH){
+        public void draw(GuiGraphicsExtractor g,long now,int x,int y,int w,int h,int screenW,int screenH){
             float energy=layers.energy(now);
             if(energy<=0)return;
             boolean reduced=reducedGlow();
@@ -95,13 +95,13 @@ public final class GamblingTheme {
         return 1 - Math.pow(1 - Math.max(0, Math.min(1, progress)), 3);
     }
 
-    static void panel(GuiGraphics g, int x, int y, int w, int h, int color) {
+    static void panel(GuiGraphicsExtractor g, int x, int y, int w, int h, int color) {
         if(com.sss.cryptoeconomy.client.UiEditBridge.observing())com.sss.cryptoeconomy.client.UiEditBridge.paintBox(g,"panel",x,y,w,h,()->drawLayoutPanel(g,x,y,w,h,color));else drawLayoutPanel(g,x,y,w,h,color);
 
 
     }
 
-    static void insetPanel(GuiGraphics g, int x, int y, int w, int h, int color) {
+    static void insetPanel(GuiGraphicsExtractor g, int x, int y, int w, int h, int color) {
         if(com.sss.cryptoeconomy.client.UiEditBridge.observing())com.sss.cryptoeconomy.client.UiEditBridge.paintBox(g,"panel",x,y,w,h,()->drawLayoutInsetPanel(g,x,y,w,h,color));else drawLayoutInsetPanel(g,x,y,w,h,color);
 
 
@@ -117,23 +117,23 @@ public final class GamblingTheme {
         return GamblingPalette.mix(from, to, t);
     }
 
-    static void drawText(GuiGraphics g, Font font, String text, int x, int y, int color) {
+    static void drawText(GuiGraphicsExtractor g, Font font, String text, int x, int y, int color) {
         com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font, text, x, y, color, true);
     }
 
-    static void drawText(GuiGraphics g, Font font, Component text, int x, int y, int color) {
+    static void drawText(GuiGraphicsExtractor g, Font font, Component text, int x, int y, int color) {
         drawText(g, font, text.getVisualOrderText(), x, y, color);
     }
 
-    static void drawText(GuiGraphics g, Font font, FormattedCharSequence text, int x, int y, int color) {
+    static void drawText(GuiGraphicsExtractor g, Font font, FormattedCharSequence text, int x, int y, int color) {
         com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font, text, x, y, color, true);
     }
 
-    static void drawCentered(GuiGraphics g, Font font, String text, int x, int y, int color) {
+    static void drawCentered(GuiGraphicsExtractor g, Font font, String text, int x, int y, int color) {
         com.sss.cryptoeconomy.client.UiEditBridge.drawCenteredString(g,font,text,x,y,color);
     }
 
-    static void drawCentered(GuiGraphics g, Font font, Component text, int x, int y, int color) {
+    static void drawCentered(GuiGraphicsExtractor g, Font font, Component text, int x, int y, int color) {
         com.sss.cryptoeconomy.client.UiEditBridge.drawCenteredString(g,font,text,x,y,color);
     }
 
@@ -173,7 +173,7 @@ public final class GamblingTheme {
         GamblingConfig.saveClient();
     }
 
-    public static void economyWindow(GuiGraphics g, int x, int y, int w, int h, float opacity) {
+    public static void economyWindow(GuiGraphicsExtractor g, int x, int y, int w, int h, float opacity) {
         if(com.sss.cryptoeconomy.client.UiEditBridge.observing())com.sss.cryptoeconomy.client.UiEditBridge.paintBox(g,"window",x,y,w,h,()->drawLayoutEconomyWindow(g,x,y,w,h,opacity));else drawLayoutEconomyWindow(g,x,y,w,h,opacity);
 
 
@@ -191,30 +191,30 @@ public final class GamblingTheme {
 
     }
 
-    public static void economyBolt(GuiGraphics g, int x, int y, int color, int surface, boolean active) {
+    public static void economyBolt(GuiGraphicsExtractor g, int x, int y, int color, int surface, boolean active) {
         GamblingButton.drawBolt(g, x, y, 1, color, surface, active);
     }
 
-    public static void economyRoundedBar(GuiGraphics g, float x, float y, float w, float h, int color) {
+    public static void economyRoundedBar(GuiGraphicsExtractor g, float x, float y, float w, float h, int color) {
         if(com.sss.cryptoeconomy.client.UiEditBridge.observing())com.sss.cryptoeconomy.client.UiEditBridge.paintBox(g,"bar",Math.round(x),Math.round(y),Math.round(w),Math.round(h),()->drawLayoutEconomyRoundedBar(g,x,y,w,h,color));else drawLayoutEconomyRoundedBar(g,x,y,w,h,color);
 
 
     }
 
     /** Same glow and marker geometry as the Gambling sidebar. */
-    public static void economyNavigationMarker(GuiGraphics g, int x, float y, int height) {
+    public static void economyNavigationMarker(GuiGraphicsExtractor g, int x, float y, int height) {
         GamblingShapes.rect(g, x - 1, y + 2, 5, height - 7, 2.5f, palette().navGlow());
         GamblingShapes.rect(g, x, y + 3, 2, height - 9, 1, palette().navMarker());
     }
 
-    public static void economyNoticePanel(GuiGraphics g,int x,int y,int w,int h){
+    public static void economyNoticePanel(GuiGraphicsExtractor g,int x,int y,int w,int h){
         if(com.sss.cryptoeconomy.client.UiEditBridge.observing())com.sss.cryptoeconomy.client.UiEditBridge.paintBox(g,"panel",x,y,w,h,()->drawLayoutEconomyNoticePanel(g,x,y,w,h));else drawLayoutEconomyNoticePanel(g,x,y,w,h);
 
 
 
     }
 
-    public static void economyPanel(GuiGraphics g, int x, int y, int w, int h, int fill, int edge) {
+    public static void economyPanel(GuiGraphicsExtractor g, int x, int y, int w, int h, int fill, int edge) {
         if(com.sss.cryptoeconomy.client.UiEditBridge.observing())com.sss.cryptoeconomy.client.UiEditBridge.paintBox(g,"panel",x,y,w,h,()->drawLayoutEconomyPanel(g,x,y,w,h,fill,edge));else drawLayoutEconomyPanel(g,x,y,w,h,fill,edge);
 
 
@@ -230,7 +230,7 @@ public final class GamblingTheme {
     }
 
     /** Identical vector X for every laptop close control, using the face's actual vertical travel. */
-    public static void closeGlyph(GuiGraphics g,int x,int y,int w,int h,float depth,float faceOffset,int ink) {
+    public static void closeGlyph(GuiGraphicsExtractor g,int x,int y,int w,int h,float depth,float faceOffset,int ink) {
         var glyph=com.sss.cryptoeconomy.client.CloseGlyphGeometry.at(x,y,w,h,depth,faceOffset);
         if(!glyph.visible())return;
         int clear=GamblingMesh.alpha(ink,0);
@@ -248,25 +248,25 @@ public final class GamblingTheme {
         });
     }
 
-    public static int economyButton(GuiGraphics g, int x, int y, int w, int h,
+    public static int economyButton(GuiGraphicsExtractor g, int x, int y, int w, int h,
                                     boolean enabled, boolean selected, float hover,
                                     float depression, int accentOverride) {
         return economyButton(g,x,y,w,h,enabled,selected,hover,depression,accentOverride,false);
     }
 
     /** Category navigation shares the blue sidebar's contrasting shadow, not the general button's. */
-    public static int economySidebarButton(GuiGraphics g,int x,int y,int w,int h,boolean selected,
+    public static int economySidebarButton(GuiGraphicsExtractor g,int x,int y,int w,int h,boolean selected,
                                            float hover,float depression) {
         return economyPanelButton(g,x,y,w,h,true,selected,hover,depression,0);
     }
 
     /** Active neutral controls on the blue panel use the sidebar's visible depth. */
-    public static int economyPanelButton(GuiGraphics g,int x,int y,int w,int h,boolean enabled,boolean selected,
+    public static int economyPanelButton(GuiGraphicsExtractor g,int x,int y,int w,int h,boolean enabled,boolean selected,
                                          float hover,float depression,int accentOverride) {
         return economyButton(g,x,y,w,h,enabled,selected,hover,depression,accentOverride,true);
     }
 
-    private static int economyButton(GuiGraphics g,int x,int y,int w,int h,boolean enabled,boolean selected,
+    private static int economyButton(GuiGraphicsExtractor g,int x,int y,int w,int h,boolean enabled,boolean selected,
                                      float hover,float depression,int accentOverride,boolean onPanel) {
         try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"button",x,y,w,h)) {
         var transition=EconomyStyle.settingsFrame();
@@ -304,7 +304,7 @@ public final class GamblingTheme {
 
     /** Same raised geometry as the ordinary theme card, with selection and palette eased
      * only inside the laptop settings render scope. Swatch colors themselves remain static. */
-    public static int economyThemeCardButton(GuiGraphics g,int x,int y,int w,int h,boolean enabled,
+    public static int economyThemeCardButton(GuiGraphicsExtractor g,int x,int y,int w,int h,boolean enabled,
                     EconomyStyle.Theme theme,float hover,float depression){
         var transition=EconomyStyle.settingsFrame();
         if(transition==null)return economyPanelButton(g,x,y,w,h,enabled,
@@ -315,7 +315,7 @@ public final class GamblingTheme {
         }
     }
 
-    private static int transitioningEconomyButton(GuiGraphics g,int x,int y,int w,int h,boolean enabled,
+    private static int transitioningEconomyButton(GuiGraphicsExtractor g,int x,int y,int w,int h,boolean enabled,
                     float selected,float hover,float depression,int accentOverride,boolean onPanel,EconomyStyle.ThemePaint paint){
         var p=paint.palette();
         if(w<=0||h<=0)return p.text();
@@ -336,7 +336,7 @@ public final class GamblingTheme {
     }
 
     /** The compact Mines slider painter, also reused by the laptop shop without changing its hitbox. */
-    public static void drawMinesSlider(GuiGraphics g,Font font,int x,int y,int width,int height,
+    public static void drawMinesSlider(GuiGraphicsExtractor g,Font font,int x,int y,int width,int height,
                                        Component caption,double value,boolean active){
         var p=palette();
         if (p.flat() && width >= 3 && height >= 3) {
@@ -364,7 +364,7 @@ public final class GamblingTheme {
     public static final int AMOUNT_FRAME_PADDING=BalanceDisplay.PAD;
 
     /** Same backing as the numeric portion of the header balance. */
-    public static void economyAmountFrame(GuiGraphics g,int x,int y,int width){
+    public static void economyAmountFrame(GuiGraphicsExtractor g,int x,int y,int width){
         var p=palette();
         GamblingShapes.outline(g,x,y,width,AMOUNT_FRAME_HEIGHT,GamblingShapes.INPUT,p.border,p.balanceSurface());
     }
@@ -378,17 +378,17 @@ public final class GamblingTheme {
         private BigInteger from,to;
         private long changed;
 
-        public Bounds render(GuiGraphics g,Font font,BigInteger cents,int right,int top,int totalWidth){
+        public Bounds render(GuiGraphicsExtractor g,Font font,BigInteger cents,int right,int top,int totalWidth){
             return render(g,font,cents,cents,right,top,totalWidth,Util.getMillis());
         }
 
         /** Opt-in full denominations for Exchange; other apps retain the existing balance chip. */
-        public Bounds renderNamed(GuiGraphics g, Font font, java.math.BigDecimal amount, String languageTag,
+        public Bounds renderNamed(GuiGraphicsExtractor g, Font font, java.math.BigDecimal amount, String languageTag,
                                   int right, int top, int totalWidth) {
             return renderNamed(g,font,amount,languageTag,right,top,totalWidth,null);
         }
 
-        public Bounds renderNamed(GuiGraphics g,Font font,java.math.BigDecimal amount,String languageTag,
+        public Bounds renderNamed(GuiGraphicsExtractor g,Font font,java.math.BigDecimal amount,String languageTag,
                                   int right,int top,int totalWidth,String narrowLabel) {
             int budget = Math.max(0, totalWidth - font.width("USDT") - BalanceDisplay.LABEL_GAP);
             long now = Util.getMillis();
@@ -402,7 +402,7 @@ public final class GamblingTheme {
 
         public String exactAmount(){return display.exact();}
 
-        public Bounds renderAnimated(GuiGraphics g,Font font,BigInteger cents,int right,int top,int totalWidth){
+        public Bounds renderAnimated(GuiGraphicsExtractor g,Font font,BigInteger cents,int right,int top,int totalWidth){
             long now=Util.getMillis();
             if(to==null){
                 from=to=cents;
@@ -420,7 +420,7 @@ public final class GamblingTheme {
             return interpolateBalance(from,to,changed,now);
         }
 
-        private Bounds render(GuiGraphics g,Font font,BigInteger actual,BigInteger animated,
+        private Bounds render(GuiGraphicsExtractor g,Font font,BigInteger actual,BigInteger animated,
                               int right,int top,int totalWidth,long now){
             int budget=Math.max(0,totalWidth-font.width("USDT")-BalanceDisplay.LABEL_GAP);
                 var badge=display.frame(actual,animated,font::width,right,budget,now);
@@ -429,11 +429,11 @@ public final class GamblingTheme {
         }
     }
 
-    static UsdtBadge.Bounds paintBalance(GuiGraphics g, Font font, String number, float left, int top, int right) {
+    static UsdtBadge.Bounds paintBalance(GuiGraphicsExtractor g, Font font, String number, float left, int top, int right) {
         return paintBalance(g, font, number, left, top, right, 1F);
     }
 
-    private static UsdtBadge.Bounds paintBalance(GuiGraphics g, Font font, String number, float left, int top,
+    private static UsdtBadge.Bounds paintBalance(GuiGraphicsExtractor g, Font font, String number, float left, int top,
                                                 int right, float scale) {
         var p = palette();
         int baseline = top + 5, labelWidth = font.width("USDT");
@@ -448,17 +448,17 @@ public final class GamblingTheme {
         if (scale >= 1F) {
             drawText(g, font, number, Math.round((left + right - digits) / 2), baseline, p.balanceDigits());
         } else if (scale > 0F) {
-            g.pose().pushPose();
-            g.pose().translate((left + right - digits * scale) / 2F, baseline + (1F - scale) * 4F, 0F);
-            g.pose().scale(scale, scale, 1F);
+            g.pose().pushMatrix();
+            g.pose().translate((float)((left + right - digits * scale) / 2F),(float)(baseline + (1F - scale) * 4F));
+            g.pose().scale((float)(scale),(float)(scale));
             drawText(g, font, number, 0, 0, p.balanceDigits());
-            g.pose().popPose();
+            g.pose().popMatrix();
         }
         return new UsdtBadge.Bounds(labelX, top, right - labelX, BalanceDisplay.HEIGHT);
     }
 
     /** The native Gambling statistics card treatment, without any game data or hitbox. */
-    public static void portfolioStatCard(GuiGraphics g, Font font, int x, int y, int w, int h,
+    public static void portfolioStatCard(GuiGraphicsExtractor g, Font font, int x, int y, int w, int h,
                                          Component caption, String icon, String value, String unit, int ink) {
         if (w < 20 || h < 28) return;
         var p = palette();
@@ -472,12 +472,12 @@ public final class GamblingTheme {
         if (measured <= available) drawText(g, font, label, x + 17, labelY, p.secondaryText());
         else {
             float scale = (float) available / measured;
-            g.pose().pushPose();
+            g.pose().pushMatrix();
             try {
-                g.pose().translate(x + 17, labelY, 0);
-                g.pose().scale(scale, scale, 1);
+                g.pose().translate((float)(x + 17),(float)(labelY));
+                g.pose().scale((float)(scale),(float)(scale));
                 drawText(g, font, label, 0, 0, p.secondaryText());
-            } finally { g.pose().popPose(); }
+            } finally { g.pose().popMatrix(); }
         }
         int center = x + w / 2;
         GamblingCards.text(g, font, Component.literal(value), center, y + (roomy ? 19 : 12),
@@ -488,12 +488,12 @@ public final class GamblingTheme {
 
     private GamblingTheme() {}
 
-    private static void drawLayoutPanel(GuiGraphics g,int x,int y,int w,int h,int color) {
+    private static void drawLayoutPanel(GuiGraphicsExtractor g,int x,int y,int w,int h,int color) {
         GamblingShapes.rect(g, x, y, w, h, Math.min(w, h) >= 30 ? GamblingShapes.PANEL : GamblingShapes.BUTTON, color);
     
             }
 
-    private static void drawLayoutInsetPanel(GuiGraphics g,int x,int y,int w,int h,int color) {
+    private static void drawLayoutInsetPanel(GuiGraphicsExtractor g,int x,int y,int w,int h,int color) {
         var theme = palette();
         if (theme.flat()) {
             float radius = Math.min(w, h) >= 30 ? GamblingShapes.PANEL : GamblingShapes.BUTTON;
@@ -504,7 +504,7 @@ public final class GamblingTheme {
     
             }
 
-    private static void drawLayoutEconomyWindow(GuiGraphics g,int x,int y,int w,int h,float opacity) {
+    private static void drawLayoutEconomyWindow(GuiGraphicsExtractor g,int x,int y,int w,int h,float opacity) {
         if (w <= 0 || h <= 0 || opacity <= 0) return;
         float windowAlpha = Math.min(1, opacity);
         float radius = Math.min(GamblingShapes.WINDOW, Math.min(w, h) / 2f);
@@ -521,7 +521,7 @@ public final class GamblingTheme {
     
             }
 
-    private static void drawLayoutEconomyPanel(GuiGraphics g,int x,int y,int w,int h,int fill,int edge) {
+    private static void drawLayoutEconomyPanel(GuiGraphicsExtractor g,int x,int y,int w,int h,int fill,int edge) {
         if (w <= 0 || h <= 0) return;
         float radius = Math.min(w, h) >= 30 ? GamblingShapes.PANEL : GamblingShapes.BUTTON;
         if ((edge >>> 24) == 0 || w < 3 || h < 3) GamblingShapes.rect(g, x, y, w, h, radius, fill);
@@ -529,13 +529,13 @@ public final class GamblingTheme {
     
             }
 
-    private static void drawLayoutEconomyNoticePanel(GuiGraphics g,int x,int y,int w,int h) {
+    private static void drawLayoutEconomyNoticePanel(GuiGraphicsExtractor g,int x,int y,int w,int h) {
         var p=palette();
         GamblingShapes.outline(g,x,y,w,h,5,p.border,p.inset());
     
             }
 
-    private static void drawLayoutEconomyRoundedBar(GuiGraphics g,float x,float y,float w,float h,int color) {
+    private static void drawLayoutEconomyRoundedBar(GuiGraphicsExtractor g,float x,float y,float w,float h,int color) {
         GamblingShapes.rect(g, x, y, w, h, Math.min(w, h) / 2f, color);
     
             }

@@ -21,7 +21,7 @@ public final class RealtyCatalogueAuthorTest {
         var litematic=new CompoundTag();litematic.putInt("Version",6);litematic.put("Metadata",metadata(author));
         var region=new CompoundTag();region.put("Position",coord(0,0,0));region.put("Size",coord(1,1,1));region.put("BlockStatePalette",palette());region.putLongArray("BlockStates",new long[]{0});var regions=new CompoundTag();regions.put("One",region);litematic.put("Regions",regions);
         verify(".litematic",litematic,author);
-        litematic.getCompound("Metadata").remove("Author");verify(".litematic",litematic,"");
+        litematic.getCompoundOrEmpty("Metadata").remove("Author");verify(".litematic",litematic,"");
         var nbt=new CompoundTag();nbt.putInt("DataVersion",SharedConstants.WORLD_VERSION);nbt.putString("author",author);nbt.put("size",vec(1,1,1));nbt.put("palette",palette());var bubbles=new ListTag();var cell=new CompoundTag();cell.put("pos",vec(0,0,0));cell.putInt("state",0);bubbles.add(cell);nbt.put("blocks",bubbles);
         verify(".nbt",nbt,author);nbt.putInt("author",53);verify(".nbt",nbt,"");
         for(int version=2;version<=3;version++){
@@ -30,7 +30,7 @@ public final class RealtyCatalogueAuthorTest {
             var container=new CompoundTag();if(version==3)container.put("Schematic",sponge);else container=sponge;
             verify(".schem",container,author);
             if(version==2){var wrapped=new CompoundTag();wrapped.put("Schematic",sponge);verify(".schem",wrapped,author);}
-            sponge.getCompound("Metadata").putString("Author"," ");verify(".schem",container,"");
+            sponge.getCompoundOrEmpty("Metadata").putString("Author"," ");verify(".schem",container,"");
         }
         var classic=new CompoundTag();dims(classic);classic.putString("Materials","Alpha");classic.putByteArray("Blocks",new byte[]{1});classic.putByteArray("Data",new byte[]{0});classic.putString("Author",author);
         verify(".schematic",classic,author);classic.putString("author","Other");verify(".schematic",classic,"");classic.remove("Author");classic.remove("author");verify(".schematic",classic,"");

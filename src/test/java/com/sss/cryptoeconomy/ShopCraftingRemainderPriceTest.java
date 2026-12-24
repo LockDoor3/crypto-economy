@@ -20,19 +20,14 @@ import net.minecraft.world.item.crafting.Ingredient;
 
 public final class ShopCraftingRemainderPriceTest {
     public static void main(String[] args) throws Exception {
-        SharedConstants.tryDetectVersion();
-        var initialized=Bootstrap.class.getDeclaredField("isBootstrapped");
-        initialized.setAccessible(true);
-        initialized.setBoolean(null,true);
-        PortVanillaFixtures.prepareOfflineLoader();
-        BuiltInRegistries.bootStrap();
+        PortVanillaFixtures.ensureBootstrapped();
 
         var lava=RecipePrices.standardCraftingChoice(new ItemStack(Items.LAVA_BUCKET));
         var water=RecipePrices.standardCraftingChoice(new ItemStack(Items.WATER_BUCKET));
         check(lava.fixedContentCents()==32&&water.fixedContentCents()==1,"vanilla remaining-item hook returns an empty bucket");
         check(RecipePrices.craftingChoice(new ItemStack(Items.LAVA_BUCKET),ItemStack.EMPTY).dependsOnInput(),
                 "a lava bucket with no returned empty bucket is not charged just for lava");
-        var coals=java.util.Arrays.stream(Ingredient.of(Items.COAL,Items.CHARCOAL).getItems())
+        var coals=Ingredient.of(Items.COAL,Items.CHARCOAL).items().map(h -> new ItemStack(h.value()))
                 .map(RecipePrices::standardCraftingChoice).toList();
         var clay=List.of(Choice.consumed(Items.CLAY_BALL));
         // Shape of the Powah lava recipe, with vanilla Brick standing in for the mod's output in this isolated JVM.
@@ -56,10 +51,10 @@ public final class ShopCraftingRemainderPriceTest {
         var tools=resolve(Map.of(Items.SHEARS,toolPrice,Items.CLAY_BALL,16L,Items.COAL,5L),List.of(
                 new Formula(Items.BRICK,1,List.of(clay,List.of(noWear)),0),
                 new Formula(Items.GOLD_NUGGET,1,List.of(clay,List.of(wears,Choice.consumed(Items.COAL))),0),
-                new Formula(Items.COPPER_BLOCK,1,List.of(clay,List.of(consumed)),0),
+                new Formula(Items.COPPER_BLOCK.weathering().unaffected(),1,List.of(clay,List.of(consumed)),0),
                 new Formula(Items.STICK,1,List.of(List.of(noWear)),0)));
         check(cents(tools,Items.BRICK)==16&&cents(tools,Items.GOLD_NUGGET)==18
-                &&cents(tools,Items.COPPER_BLOCK)==16+toolPrice&&!tools.containsKey(Items.STICK),
+                &&cents(tools,Items.COPPER_BLOCK.weathering().unaffected())==16+toolPrice&&!tools.containsKey(Items.STICK),
                 "three tool cases and no zero-price outputs");
 
         var honey=new ItemStack(Items.HONEY_BOTTLE);
@@ -68,10 +63,10 @@ public final class ShopCraftingRemainderPriceTest {
         check(returnsGlass.returned()==Items.GLASS_BOTTLE&&returnsGlass.returnedCount()==1,"real glass-bottle remainder");
         var bottles=resolve(Map.of(Items.HONEY_BOTTLE,50L,Items.GLASS,36L,Items.COAL,10L),List.of(
                 one(Items.GLASS_BOTTLE,3,Choice.consumed(Items.GLASS)),
-                one(Items.SUGAR,1,returnsGlass),one(Items.RED_DYE,1,returnsTwo),
-                new Formula(Items.BLUE_DYE,1,List.of(List.of(Choice.consumed(Items.COAL),returnsGlass)),0)));
+                one(Items.SUGAR,1,returnsGlass),one(Items.DYE.red(),1,returnsTwo),
+                new Formula(Items.DYE.blue(),1,List.of(List.of(Choice.consumed(Items.COAL),returnsGlass)),0)));
         check(cents(bottles,Items.GLASS_BOTTLE)==12&&cents(bottles,Items.SUGAR)==38
-                &&cents(bottles,Items.RED_DYE)==26&&cents(bottles,Items.BLUE_DYE)==10,
+                &&cents(bottles,Items.DYE.red())==26&&cents(bottles,Items.DYE.blue())==10,
                 "stable derived returns, actual return count and cheapest independent slot alternative");
         var excessive=resolve(Map.of(Items.HONEY_BOTTLE,10L,Items.GLASS_BOTTLE,12L),
                 List.of(one(Items.SUGAR,1,returnsGlass)));

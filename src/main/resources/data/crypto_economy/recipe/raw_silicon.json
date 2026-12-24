@@ -5,12 +5,8 @@
     "QSQ"
   ],
   "key": {
-    "Q": {
-      "item": "minecraft:quartz"
-    },
-    "S": {
-      "item": "minecraft:flint"
-    }
+    "Q": "minecraft:quartz",
+    "S": "minecraft:flint"
   },
   "result": {
     "id": "crypto_economy:raw_silicon"

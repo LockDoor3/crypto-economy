@@ -1,0 +1,14 @@
+{
+  "model": {
+    "type": "minecraft:condition",
+    "property": "crypto_economy:configured",
+    "on_true": {
+      "type": "minecraft:model",
+      "model": "crypto_economy:item/configuration_card_configured"
+    },
+    "on_false": {
+      "type": "minecraft:model",
+      "model": "crypto_economy:item/configuration_card"
+    }
+  }
+}

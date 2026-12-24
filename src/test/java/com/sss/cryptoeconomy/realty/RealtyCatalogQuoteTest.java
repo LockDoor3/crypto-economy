@@ -26,7 +26,7 @@ public final class RealtyCatalogQuoteTest {
         initialized.setBoolean(null, true);
         BuiltInRegistries.bootStrap();
         // Vanilla tags would normally be bound when the world's datapacks finish loading.
-        BuiltInRegistries.FLUID.bindTags(Map.of(FluidTags.WATER, List.of(
+        ((net.minecraft.core.MappedRegistry<net.minecraft.world.level.material.Fluid>)BuiltInRegistries.FLUID).bindTags(Map.of(FluidTags.WATER, List.of(
                 Fluids.WATER.builtInRegistryHolder(), Fluids.FLOWING_WATER.builtInRegistryHolder())));
 
         var waterlogged = Blocks.OAK_SLAB.defaultBlockState().setValue(SlabBlock.WATERLOGGED, true);
@@ -59,7 +59,7 @@ public final class RealtyCatalogQuoteTest {
                 "missing price leaves clearly partial known subtotal");
         var revised = bill.estimate((item, count) -> priced.apply(item, count).multiply(BigInteger.TWO));
         check(revised.knownCents().longValueExact() == 150, "same file counts can be repriced after prices change");
-        BuiltInRegistries.FLUID.bindTags(Map.of(FluidTags.WATER, List.of()));
+        ((net.minecraft.core.MappedRegistry<net.minecraft.world.level.material.Fluid>)BuiltInRegistries.FLUID).bindTags(Map.of(FluidTags.WATER, List.of()));
         var retagged = bill.estimate(priced);
         check(retagged.knownCents().longValueExact() == 75, "water remains free without a data-pack tag");
         // Source, flowing and falling levels use exactly one placement charge; water never queries either bucket.

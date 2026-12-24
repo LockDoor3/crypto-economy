@@ -9,7 +9,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.core.registries.BuiltInRegistries;
 
@@ -28,7 +28,7 @@ final class EcoGuidePages {
     sealed interface Block permits Prose, Heading, Recipe, Picture, Table {}
     record Prose(Component text) implements Block {}
     record Heading(Component text) implements Block {}
-    record Recipe(ResourceLocation item) implements Block {}
+    record Recipe(Identifier item) implements Block {}
     record Icon(ItemStack item, int size) {}
     record Picture(List<Icon> icons) implements Block {}
     record Table(List<List<Component>> rows) implements Block {}
@@ -43,7 +43,7 @@ final class EcoGuidePages {
     }
 
     private static Article read(Minecraft mc,String path) {
-        var resource=mc.getResourceManager().getResource(ResourceLocation.fromNamespaceAndPath("crypto_economy",ROOT+path));
+        var resource=mc.getResourceManager().getResource(Identifier.fromNamespaceAndPath("crypto_economy",ROOT+path));
         if(resource.isEmpty())return null;
         try(var reader=resource.get().openAsReader()) {
             List<String> lines=new ArrayList<>();
@@ -66,7 +66,7 @@ final class EcoGuidePages {
         for(;offset<lines.size()&&!lines.get(offset).equals("---");offset++) {
             String line=lines.get(offset);
             if(line.startsWith("title: "))title=Component.literal(headerValue(line));
-            if(line.startsWith("icon: "))icon=stack(ResourceLocation.tryParse(headerValue(line)));
+            if(line.startsWith("icon: "))icon=stack(Identifier.tryParse(headerValue(line)));
         }
         List<Block> blocks=new ArrayList<>();
         for(int i=offset+1;i<lines.size();i++) {
@@ -74,7 +74,7 @@ final class EcoGuidePages {
             if(line.isEmpty()||line.startsWith("# "))continue;
             if(line.startsWith("## "))blocks.add(new Heading(inline(line.substring(3))));
             else if(line.startsWith("<RecipesFor ")) {
-                ResourceLocation item=tagId(line);
+                Identifier item=tagId(line);
                 if(item!=null)blocks.add(new Recipe(item));
             } else if(line.startsWith("<ItemImage ")) {
                 Icon item=picture(line);
@@ -131,7 +131,7 @@ final class EcoGuidePages {
             if(matcher.group(1)!=null) {
                 String target=matcher.group(2).equals("index")?"home":matcher.group(2);
                 text.append(Component.literal(matcher.group(1)).withStyle(s->s.withColor(0x40D8E9).withUnderlined(true)
-                        .withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL,LINK_PREFIX+target))));
+                        .withClickEvent(new ClickEvent.OpenUrl(java.net.URI.create(LINK_PREFIX+target)))));
             } else if(matcher.group(3)!=null)text.append(Component.literal(matcher.group(3)).withStyle(s->s.withBold(true)));
             else text.append(Component.literal(matcher.group(4)));
             tail=matcher.end();
@@ -140,9 +140,9 @@ final class EcoGuidePages {
         return text;
     }
 
-    private static ResourceLocation tagId(String line) {
+    private static Identifier tagId(String line) {
         Matcher id=ATTRIBUTE.matcher(line);
-        return id.find()?ResourceLocation.tryParse(id.group(1)):null;
+        return id.find()?Identifier.tryParse(id.group(1)):null;
     }
 
     private static Icon picture(String line) {
@@ -152,7 +152,7 @@ final class EcoGuidePages {
         return item.isEmpty()?null:new Icon(item,size);
     }
 
-    private static ItemStack stack(ResourceLocation id) {
+    private static ItemStack stack(Identifier id) {
         var item=id==null?null:BuiltInRegistries.ITEM.getOptional(id).orElse(null);
         return item==null?ItemStack.EMPTY:new ItemStack(item);
     }

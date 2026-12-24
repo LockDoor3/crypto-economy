@@ -6,7 +6,7 @@ import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.network.codec.StreamCodec;
@@ -28,7 +28,7 @@ final class GamblingNetwork {
     // Roulette choice IDs 0/1 now mean red/black, not even/odd.
     private static final String PROTOCOL = "26";
     private static <T extends CustomPacketPayload> CustomPacketPayload.Type<T> payloadType(String path) {
-        return new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(GamblingApp.LEGACY_ID, "main/" + path));
+        return new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(GamblingApp.LEGACY_ID, "main/" + path));
     }
 
     record Request(int action, int menu, UUID token, long wager, long target, int choice, UUID mineRound, LotteryScratch scratch) implements CustomPacketPayload {
@@ -123,8 +123,8 @@ final class GamblingNetwork {
         }
 
         static int loadRouletteChoice(CompoundTag tag) {
-            if (!tag.contains(ROULETTE_CHOICE_TAG, Tag.TAG_INT)) return UNKNOWN_ROULETTE_CHOICE;
-            return normalizeRouletteChoice(tag.getInt("game"), tag.getInt(ROULETTE_CHOICE_TAG));
+            if (!com.sss.cryptoeconomy.PortNbt.contains(tag,ROULETTE_CHOICE_TAG, Tag.TAG_INT)) return UNKNOWN_ROULETTE_CHOICE;
+            return normalizeRouletteChoice(tag.getIntOr("game", 0), tag.getIntOr(ROULETTE_CHOICE_TAG, 0));
         }
 
         private static int normalizeRouletteChoice(int game, int choice) {
@@ -272,6 +272,6 @@ final class GamblingNetwork {
         registrar.playToClient(LegacyAccess.TYPE, LegacyAccess.CODEC, (legacy, context) -> {});
     }
 
-    static void request(Request request) { PacketDistributor.sendToServer(request); }
+    static void request(Request request) { net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(request); }
     static void reply(ServerPlayer player, State state) { PacketDistributor.sendToPlayer(player, state); }
 }

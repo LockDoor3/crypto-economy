@@ -13,7 +13,7 @@ final class UpgradeCard extends Item {
     private final int slot;
 
     UpgradeCard(int slot){
-        super(new Item.Properties());
+        super(new Item.Properties().setId(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.ITEM,Mining.id(UpgradeInventory.path(slot)))));
         this.slot=slot;
     }
     @Override public InteractionResult useOn(UseOnContext context){
@@ -23,12 +23,12 @@ final class UpgradeCard extends Item {
         var state=level.getBlockState(pos);
         if(player==null||player.isSpectator()||!player.isShiftKeyDown()||!(state.getBlock() instanceof Rack))
             return InteractionResult.PASS;
-        if(level.isClientSide)return InteractionResult.SUCCESS;
+        if(level.isClientSide())return InteractionResult.SUCCESS;
         if(state.getBlock() instanceof ServerRack&&ServerRack.upper(state))pos=pos.below();
         if(!(player instanceof ServerPlayer server)||!(level.getBlockEntity(pos) instanceof Rig rig))
             return InteractionResult.CONSUME;
         if(!rig.canAccess(server)){
-            server.displayClientMessage(Mining.tr("denied"),true);
+            server.sendSystemMessage(Mining.tr("denied"),true);
             return InteractionResult.CONSUME;
         }
         var held=context.getItemInHand();
@@ -37,9 +37,9 @@ final class UpgradeCard extends Item {
             if(!server.getAbilities().instabuild)held.shrink(installed);
             server.getInventory().setChanged();
             server.containerMenu.broadcastChanges();
-            server.displayClientMessage(Component.translatableWithFallback("crypto_mining.quick_upgrade_installed",
+            server.sendSystemMessage(Component.translatableWithFallback("crypto_mining.quick_upgrade_installed",
                     "Upgrades installed: %s",installed),true);
-        }else server.displayClientMessage(Component.translatableWithFallback("crypto_mining.quick_upgrade_full",
+        }else server.sendSystemMessage(Component.translatableWithFallback("crypto_mining.quick_upgrade_full",
                 "There is no room for this upgrade."),true);
         return InteractionResult.CONSUME;
     }

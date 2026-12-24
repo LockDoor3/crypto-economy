@@ -37,10 +37,10 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
-@net.neoforged.fml.common.EventBusSubscriber(modid=CryptoEconomy.ID,bus=net.neoforged.fml.common.EventBusSubscriber.Bus.GAME)
+@net.neoforged.fml.common.EventBusSubscriber(modid=CryptoEconomy.ID)
 public final class LaptopBlock extends HorizontalDirectionalBlock implements EntityBlock {
     private static final com.mojang.serialization.MapCodec<LaptopBlock> CODEC=com.mojang.serialization.MapCodec.unit(LaptopBlock::new);
-    @Override protected com.mojang.serialization.MapCodec<? extends HorizontalDirectionalBlock> codec(){return CODEC;}
+
     private static final BooleanProperty OPEN=BooleanProperty.create("open");
     static final IntegerProperty POWER=IntegerProperty.create("power",0,LaptopScreenCycle.SHUTDOWN);
     // Match the physical lid in the three open baked models.
@@ -84,8 +84,9 @@ public final class LaptopBlock extends HorizontalDirectionalBlock implements Ent
         return shape;
     }
 
-    LaptopBlock(){
-        super(BlockBehaviour.Properties.of().strength(0.665f,2).sound(SoundType.METAL).noOcclusion()
+    LaptopBlock(){this(BlockBehaviour.Properties.of().setId(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.BLOCK,net.minecraft.resources.Identifier.fromNamespaceAndPath(CryptoEconomy.ID,"laptop"))));}
+    LaptopBlock(BlockBehaviour.Properties properties){
+        super(properties.strength(0.665f,2).sound(SoundType.METAL).noOcclusion()
                 .lightLevel(state->!state.getValue(OPEN)||state.getValue(POWER)==LaptopScreenCycle.OFF?0:
                         state.getValue(POWER)==LaptopScreenCycle.ON?5:2));
         registerDefaultState(stateDefinition.any().setValue(FACING,Direction.NORTH).setValue(OPEN,false).setValue(POWER,0));
@@ -109,8 +110,8 @@ public final class LaptopBlock extends HorizontalDirectionalBlock implements Ent
     @Override public BlockEntity newBlockEntity(BlockPos pos,BlockState state){
         return new LaptopFinish(pos,state);
     }
-    @Override public ItemStack getCloneItemStack(net.minecraft.world.level.LevelReader level,BlockPos pos,BlockState state){
-        ItemStack picked=super.getCloneItemStack(level,pos,state);
+    @Override public ItemStack getCloneItemStack(net.minecraft.world.level.LevelReader level,BlockPos pos,BlockState state,boolean includeData,Player player){
+        ItemStack picked=super.getCloneItemStack(level,pos,state,includeData,player);
         if(level.getBlockEntity(pos) instanceof LaptopFinish finish)finish.decorateItem(picked);
         return picked;
     }
@@ -128,26 +129,16 @@ public final class LaptopBlock extends HorizontalDirectionalBlock implements Ent
     @SubscribeEvent public static void onSneakUseLaptop(PlayerInteractEvent.RightClickBlock event){
         if(!event.getEntity().isShiftKeyDown()||event.getHand()!=InteractionHand.MAIN_HAND
                 ||!(event.getLevel().getBlockState(event.getPos()).getBlock() instanceof LaptopBlock))return;
-        event.setUseBlock(net.neoforged.neoforge.common.util.TriState.TRUE);
-        event.setUseItem(net.neoforged.neoforge.common.util.TriState.FALSE);
+        event.setUseBlock(net.minecraft.util.TriState.TRUE);
+        event.setUseItem(net.minecraft.util.TriState.FALSE);
     }
 
-    @Override public void appendHoverText(ItemStack stack,net.minecraft.world.item.Item.TooltipContext level,List<Component> lines,TooltipFlag flags){
-        super.appendHoverText(stack,level,lines,flags);
-        lines.add(Component.translatable("crypto_economy.laptop.open_hint").withStyle(ChatFormatting.GRAY));
-    }
 
     @Override protected InteractionResult useWithoutItem(BlockState state,Level level,BlockPos pos,Player player,BlockHitResult hit){
         return interact(state,level,pos,player,InteractionHand.MAIN_HAND,hit);
     }
-    @Override protected net.minecraft.world.ItemInteractionResult useItemOn(ItemStack stack,BlockState state,Level level,BlockPos pos,Player player,InteractionHand hand,BlockHitResult hit){
-        return switch(interact(state,level,pos,player,hand,hit)){
-            case SUCCESS -> net.minecraft.world.ItemInteractionResult.SUCCESS;
-            case CONSUME -> net.minecraft.world.ItemInteractionResult.CONSUME;
-            case CONSUME_PARTIAL -> net.minecraft.world.ItemInteractionResult.CONSUME_PARTIAL;
-            case FAIL -> net.minecraft.world.ItemInteractionResult.FAIL;
-            default -> net.minecraft.world.ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
-        };
+    @Override protected InteractionResult useItemOn(ItemStack stack,BlockState state,Level level,BlockPos pos,Player player,InteractionHand hand,BlockHitResult hit){
+        return interact(state,level,pos,player,hand,hit);
     }
     private InteractionResult interact(BlockState state,Level level,BlockPos pos,Player player,
                                            InteractionHand hand,BlockHitResult hit){
@@ -158,7 +149,7 @@ public final class LaptopBlock extends HorizontalDirectionalBlock implements Ent
                 server.setBlock(pos,state.setValue(OPEN,!state.getValue(OPEN)).setValue(POWER,0),Block.UPDATE_CLIENTS);
                 if(level.getBlockEntity(pos) instanceof LaptopFinish finish)finish.updateDisplayApp(LaptopDisplayApp.DESKTOP);
             }
-            return InteractionResult.sidedSuccess(level.isClientSide);
+            return (level.isClientSide()?InteractionResult.SUCCESS:InteractionResult.CONSUME);
         }
         ItemStack held=player.getItemInHand(hand);
         if(held.is(Items.WATER_BUCKET)){
@@ -167,7 +158,7 @@ public final class LaptopBlock extends HorizontalDirectionalBlock implements Ent
                 server.playSound(null,pos,net.minecraft.sounds.SoundEvents.BUCKET_EMPTY,
                         net.minecraft.sounds.SoundSource.BLOCKS,.7f,1.08f);
             }
-            return InteractionResult.sidedSuccess(level.isClientSide);
+            return (level.isClientSide()?InteractionResult.SUCCESS:InteractionResult.CONSUME);
         }
         if((held.getItem() instanceof DyeItem||held.is(Items.GLOW_INK_SAC)||held.is(Items.GOLD_NUGGET))
                 &&player.mayBuild()){
@@ -185,14 +176,14 @@ public final class LaptopBlock extends HorizontalDirectionalBlock implements Ent
                 else changed=finish.enableRgb();
                 if(changed&&!player.getAbilities().instabuild)held.shrink(1);
             }
-            return InteractionResult.sidedSuccess(level.isClientSide);
+            return (level.isClientSide()?InteractionResult.SUCCESS:InteractionResult.CONSUME);
         }
         // Consume an ordinary interaction with the closed laptop, without opening apps.
-        if(!state.getValue(OPEN))return InteractionResult.sidedSuccess(level.isClientSide);
+        if(!state.getValue(OPEN))return (level.isClientSide()?InteractionResult.SUCCESS:InteractionResult.CONSUME);
         if(level instanceof ServerLevel&&player instanceof ServerPlayer user){
             LaptopMenu.openLauncher(user,pos,true);
         }
-        return InteractionResult.sidedSuccess(level.isClientSide);
+        return (level.isClientSide()?InteractionResult.SUCCESS:InteractionResult.CONSUME);
     }
 
     // Called after Forge has installed a menu anchored to this laptop, including /shop.

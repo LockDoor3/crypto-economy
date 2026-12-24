@@ -102,24 +102,24 @@ public final class LotteryTest {
         for (int i : new int[]{4, 1, 2, 3, 0}) check(LotteryState.scratch(active, i, tinyStroke()), "First touch reserves that cell");
         check(!LotteryState.scratch(active, 4, tinyStroke()), "Repeated samples do not increase scratched area");
         check(!LotteryState.scratch(active, 5, LotteryScratch.full(false)), "Sixth cell rejected even with all other cells partial");
-        CompoundTag view = LotteryState.snapshot(ledger).getCompound("active");
-        check(!view.contains("owner") && !view.contains("bonus") && view.getIntArray("cells")[7] == -1, "No hidden contents or owner in snapshot");
-        check(view.getIntArray("cells")[1] == Symbol.GOLD.ordinal(), "Confirmed selection can be shown");
-        check(LotteryState.active(ledger).getIntArray("cells")[7] == Symbol.HEART.ordinal(), "Snapshot never mutates server board");
+        CompoundTag view = LotteryState.snapshot(ledger).getCompoundOrEmpty("active");
+        check(!view.contains("owner") && !view.contains("bonus") && com.sss.cryptoeconomy.PortNbt.intArray(view,"cells")[7] == -1, "No hidden contents or owner in snapshot");
+        check(com.sss.cryptoeconomy.PortNbt.intArray(view,"cells")[1] == Symbol.GOLD.ordinal(), "Confirmed selection can be shown");
+        check(com.sss.cryptoeconomy.PortNbt.intArray(LotteryState.active(ledger),"cells")[7] == Symbol.HEART.ordinal(), "Snapshot never mutates server board");
         player.put(LotteryState.KEY, ledger);
         ledger = LotteryState.data(reload(player));
         active = LotteryState.active(ledger);
-        check(Arrays.equals(active.getIntArray("cells"), board) && LotteryState.mask(active, 4).equals(tinyStroke())
-            && active.getInt("selected") == 31 && active.getInt("revealed") == 0, "Selection, hidden board and scratch mask survive restart");
+        check(Arrays.equals(com.sss.cryptoeconomy.PortNbt.intArray(active,"cells"), board) && LotteryState.mask(active, 4).equals(tinyStroke())
+            && active.getIntOr("selected", 0) == 31 && active.getIntOr("revealed", 0) == 0, "Selection, hidden board and scratch mask survive restart");
         check(LotteryState.autoCell(active, random) == 4, "Auto finishes first partial cell");
         for (int i = 0; i < 5; i++) check(LotteryState.scratch(active, LotteryState.autoCell(active, random), LotteryScratch.full(false)), "Auto finishes selected cell");
         check(LotteryState.finish(active, 987654), "Settlement calculated from real rules");
-        check(active.getLong("payout") == 1504 && active.getInt("tnt") == 1 && active.getInt("factor") == 0,
+        check(active.getLongOr("payout", 0L) == 1504 && active.getIntOr("tnt", 0) == 1 && active.getIntOr("factor", 0) == 0,
             "Unselected heart excluded and exact payout computed");
         LotteryState.prepare(ledger, active, account.balance(), true);
         player.put(LotteryState.KEY, ledger);
         ledger = LotteryState.data(reload(player));
-        CompoundTag interrupted = ledger.getCompound("operation").copy();
+        CompoundTag interrupted = ledger.getCompoundOrEmpty("operation").copy();
         account.setBalance(account.balance().add(BigInteger.valueOf(1504)));
         check(LotteryState.recover(ledger, OWNER, account), "Recover settlement after credit");
         check(account.balance().longValueExact() == 5501 && account.entries == 1, "Credit remains single and history recorded");
@@ -127,16 +127,16 @@ public final class LotteryTest {
         check(LotteryState.recover(ledger, OWNER, account) && account.entries == 1
             && account.balance().longValueExact() == 5501, "Replayed settlement cannot duplicate history or credit");
         var snap = LotteryState.snapshot(ledger);
-        var result = snap.getList("history", Tag.TAG_COMPOUND).getCompound(0);
-        check(LotteryState.repeatSource(ledger, OWNER, ID).getLong("price") == PRICE,
+        var result = com.sss.cryptoeconomy.PortNbt.list(snap,"history", Tag.TAG_COMPOUND).getCompoundOrEmpty(0);
+        check(LotteryState.repeatSource(ledger, OWNER, ID).getLongOr("price", 0L) == PRICE,
             "Repeat price comes from server-owned completion record");
         check(LotteryState.repeatSource(ledger, OWNER, new UUID(6, 8)) == null
             && LotteryState.repeatSource(ledger, new UUID(3, 6), ID) == null, "Stale and foreign repeat IDs are rejected");
         check(!result.contains("scratch64"), "Completed history omits bulky scratch masks");
-        check(result.getIntArray("cells")[7] == Symbol.HEART.ordinal() && result.getLong("completedAt") == 987654,
+        check(com.sss.cryptoeconomy.PortNbt.intArray(result,"cells")[7] == Symbol.HEART.ordinal() && result.getLongOr("completedAt", 0L) == 987654,
             "Completed snapshot has original board and stored date");
-        check(!snap.getCompound("active").hasUUID("id") && snap.getList("history", Tag.TAG_COMPOUND).size() == 1, "One active state at most");
-        var stats = snap.getCompound("stats").getCompound("1");
+        check(!com.sss.cryptoeconomy.PortNbt.hasUuid(snap.getCompoundOrEmpty("active"),"id") && com.sss.cryptoeconomy.PortNbt.list(snap,"history", Tag.TAG_COMPOUND).size() == 1, "One active state at most");
+        var stats = snap.getCompoundOrEmpty("stats").getCompoundOrEmpty("1");
         check(LotteryState.amount(stats, "complete").intValueExact() == 1
             && LotteryState.amount(stats, "treasures").intValueExact() == 5
             && LotteryState.amount(stats, "hearts").signum() == 0, "Only chosen cells enter statistics");

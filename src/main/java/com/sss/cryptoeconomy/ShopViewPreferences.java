@@ -1,7 +1,7 @@
 package com.sss.cryptoeconomy;
 
 import com.mojang.logging.LogUtils;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 /** Durable local catalogue controls only. Never stores item stacks, quotes, buy quantities or confirmations. */
@@ -20,7 +20,7 @@ final class ShopViewPreferences {
             sort = builder.defineInRange("shopCatalogueSort", 2, 0, 2);
             studiedOnly = builder.define("shopCatalogueStudiedOnly", false);
             category = builder.define("shopCatalogueCategory", "", value -> value instanceof String key
-                    && (key.isEmpty() || (key.length() <= 256 && ResourceLocation.tryParse(key) != null)));
+                    && (key.isEmpty() || (key.length() <= 256 && Identifier.tryParse(key) != null)));
         }
         View read() { return new View(sort.get(), studiedOnly.get(), category.get()); }
         void save(View view, Runnable flush) {

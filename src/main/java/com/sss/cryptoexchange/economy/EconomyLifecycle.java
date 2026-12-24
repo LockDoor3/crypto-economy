@@ -61,7 +61,7 @@ public final class EconomyLifecycle {
         if (!(event.getEntity() instanceof ServerPlayer player)) {
             return;
         }
-        WorldEconomy economy = get(player.server);
+        WorldEconomy economy = get(player.level().getServer());
         if (economy == null) {
             throw new IllegalStateException("Exchange recovery not initialized");
         }
@@ -94,9 +94,9 @@ public final class EconomyLifecycle {
     @SubscribeEvent
     public static void playerJoined(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
-            WorldEconomy economy = get(player.server);
+            WorldEconomy economy = get(player.level().getServer());
             if (economy != null) {
-                economy.transferChat.deliver(player.server, economy, player.getUUID());
+                economy.transferChat.deliver(player.level().getServer(), economy, player.getUUID());
             }
         }
     }
@@ -104,7 +104,7 @@ public final class EconomyLifecycle {
     @SubscribeEvent
     public static void playerLeft(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
-            WorldEconomy economy = get(player.server);
+            WorldEconomy economy = get(player.level().getServer());
             if (economy != null) {
                 economy.hudFeed.remove(player.getUUID(),player.connection);
                 economy.transferDrafts.remove(player.getUUID());

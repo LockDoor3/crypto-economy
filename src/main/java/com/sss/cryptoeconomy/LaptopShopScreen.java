@@ -15,9 +15,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
-import net.minecraft.Util;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.util.Util;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.gui.components.Button;
@@ -36,10 +36,9 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.TooltipFlag;
 import net.neoforged.fml.ModList;
 import net.minecraft.core.registries.BuiltInRegistries;
-import org.lwjgl.glfw.GLFW;
 
 /** The catalogue occupies square tiles; only the quantity overlay can confirm a purchase. */
-final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> implements com.sss.cryptoeconomy.client.UiEditBridge.Page {
+final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> implements com.sss.cryptoeconomy.client.UiEditBridge.Page, com.sss.cryptoeconomy.client.ShopIconResolution {
     private static final int PAD=LaptopLayoutGrid.PAD, TARGET_ROWS=LaptopShopTileGrid.TARGET_ROWS, MIN_TILE=16, MAX_COLUMNS=LaptopShopTileGrid.MAX_COLUMNS;
     private static final int SALE_HOLD_MS=775, SALE_FADE_MS=575;
     private static final int[] PRESETS={1,8,16,32,64};
@@ -110,7 +109,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     private record TilePrice(FormattedCharSequence text,int width){}
 
     LaptopShopScreen(LaptopMenu menu,Inventory inventory,Component title){
-        super(menu,inventory,title);
+        super(menu,inventory,title,LaptopMenu.INVENTORY_WIDTH,LaptopMenu.INVENTORY_HEIGHT);
         this.inventory=inventory;
         var view=ShopViewPreferences.live().read();
         sort=view.sort();
@@ -139,8 +138,6 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         panelHeight=Math.max(1,Math.min(430,height-2*edgeY));
         panelX=(width-panelWidth)/2;
         panelY=(height-panelHeight)/2;
-        imageWidth=LaptopMenu.INVENTORY_WIDTH;
-        imageHeight=LaptopMenu.INVENTORY_HEIGHT;
         super.init();
         // Vanilla uses these as the fixed coordinates of the real inventory Slots.
         // Our themed shop panel uses the independent and responsive panel rectangle.
@@ -166,11 +163,11 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         studyFilterButton=addRenderableWidget(new Button(filter.x(),filter.y(),filter.w(),filter.h(),studyFilterAction(),
                 button->{if(!hasDialog())toggleStudyFilter();},narration->narration.get()){
             private final EconomyStyle.Motion motion=new EconomyStyle.Motion();
-            @Override public void onPress(){
+            @Override public void onPress(net.minecraft.client.input.InputWithModifiers ceInput) {
                 motion.press();
-                super.onPress();
+                super.onPress(ceInput);
             }
-            @Override protected void renderWidget(GuiGraphics g,int mx,int my,float partial){
+            @Override protected void extractContents(GuiGraphicsExtractor g,int mx,int my,float partial){
         try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
                 motion.update(active&&isHoveredOrFocused());
                 float press=active?motion.depression():0;
@@ -180,12 +177,12 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
                         EconomyStyle.buttonDepth(getWidth(),getHeight()),
                         GamblingTheme.economyButtonOffset(getWidth(),getHeight(),true,press));
                 boolean light=EconomyStyle.theme().light();
-                g.pose().pushPose();
+                g.pose().pushMatrix();
                 try {
                     // Preserve fractional travel in the rounded raised theme; flat themes already round their face.
-                    g.pose().translate(origin.x(),origin.y(),0);
+                    g.pose().translate((float)(origin.x()),(float)(origin.y()));
                     drawShopLock(g,0,0,ShopLockRaster.filterSpans(studiedOnly),studyLockInk(light,studiedOnly),light);
-                } finally {g.pose().popPose();}
+                } finally {g.pose().popMatrix();}
             
         }}
         });
@@ -196,11 +193,11 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         closeButton=addRenderableWidget(new Button(close.x(),close.y(),close.w(),close.h(),backLabel,
                 button->queueBack(),narration->narration.get()){
             private final EconomyStyle.Motion motion=new EconomyStyle.Motion();
-            @Override public void onPress(){
+            @Override public void onPress(net.minecraft.client.input.InputWithModifiers ceInput) {
                 motion.press();
-                super.onPress();
+                super.onPress(ceInput);
             }
-            @Override protected void renderWidget(GuiGraphics g,int mx,int my,float partial){
+            @Override protected void extractContents(GuiGraphicsExtractor g,int mx,int my,float partial){
         try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
                 motion.update(active&&isHoveredOrFocused());
                 EconomyStyle.headerClose(g,getX(),getY(),getWidth(),getHeight(),menu.getCarried().isEmpty(),
@@ -271,7 +268,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
                 default -> ModList.get().getModContainerById(namespace)
                         .map(container->container.getModInfo().getDisplayName()).orElse(namespace);
             };
-            Supplier<String> tags=once(()->ShopSearch.normalize(stack.getTags()
+            Supplier<String> tags=once(()->ShopSearch.normalize(stack.typeHolder().tags()
                     .map(tag->tag.location().toString()).collect(Collectors.joining("\n"))));
             Supplier<String> tooltip=once(()->{
                 try{
@@ -474,7 +471,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         int offset=(int)Math.round((track.h()-height)*(selected/(double)Math.max(1,max)));
         return new Rect(track.x()+1,track.y()+offset,track.w()-2,height);
     }
-    private static void drawScrollbar(GuiGraphics g,EconomyStyle.Palette theme,Rect track,Rect thumb,boolean active){
+    private static void drawScrollbar(GuiGraphicsExtractor g,EconomyStyle.Palette theme,Rect track,Rect thumb,boolean active){
         EconomyStyle.panel(g,track.x(),track.y(),track.w(),track.h(),theme.inset(),theme.border());
         EconomyStyle.panel(g,thumb.x(),thumb.y(),thumb.w(),thumb.h(),active?theme.accent():theme.muted(),0);
     }
@@ -491,7 +488,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         if(next!=categoryOffset)hoveredCategory=-1;
         categoryOffset=next;
     }
-    private void drawCategories(GuiGraphics g,int mx,int my){
+    private void drawCategories(GuiGraphicsExtractor g,int mx,int my){
         if(categoryWidth()==0)return;
         if(compactCategoryRail()){
             button(g,"categoryToggle",categoryToggle(),Component.literal("≡"),mx,my,categoryDrawer,true);
@@ -517,15 +514,15 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
             var b=categoryBox(i);
             String key="category"+index; try(var layoutPart=com.sss.cryptoeconomy.client.UiEditBridge.namedWidget(g,"shop.control/"+key,b.x(),b.y(),b.w(),b.h(),b.w()<44)){
             int color=paintCategoryButton(g,key,b,mx,my,category.tab()==selectedCategory);
-            g.pose().pushPose();
+            g.pose().pushMatrix();
             try{
-                g.pose().translate(0,Math.round(controlOffset(key,b,true)),0);
+                g.pose().translate((float)(0),(float)(Math.round(controlOffset(key,b,true))));
                 boolean labeled=b.w()>=44;
                 int face=b.h()-EconomyStyle.buttonDepth(b.w(),b.h());
                 renderIcon(g,category.icon(),b.x()+(labeled?7:Math.max(5,(b.w()-11)/2)),b.y()+Math.max(0,(face-11)/2),11);
                 long elapsed=index==target?now-categorySelectionSince:index==hover?now-categoryHoverSince:0;
                 if(labeled)drawCategoryLabel(g,category.name(),b,face,color,elapsed);
-            }finally{g.pose().popPose();}}
+            }finally{g.pose().popMatrix();}}
         }
         }finally{g.disableScissor();}
         if(categorySlots()==0)return;
@@ -553,7 +550,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         }
     }
 
-    private void drawCategoryLabel(GuiGraphics g,Component name,Rect button,int face,int color,long elapsed){
+    private void drawCategoryLabel(GuiGraphicsExtractor g,Component name,Rect button,int face,int color,long elapsed){
         int left=button.x()+21,right=button.right()-4;
         if(right<=left)return;
         int y=button.y()+Math.max(0,(face-font.lineHeight)/2);
@@ -566,12 +563,12 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
                  phase<2*pause+travel?1:1-(phase-2*pause-travel)/(double)travel;
         p=p*p*(3-2*p);
         g.enableScissor(left,button.y(),right,button.y()+button.h());
-        g.pose().pushPose();
+        g.pose().pushMatrix();
         try{
-            g.pose().translate(-Math.round(excess*p),0,0);
+            g.pose().translate((float)(-Math.round(excess*p)),(float)(0));
             com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,text,left,y,color,false);
         }finally{
-            g.pose().popPose();
+            g.pose().popMatrix();
             g.disableScissor();
         }
     }
@@ -773,12 +770,12 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     }
     private void activateCard(Entry item){
         if(menu.offerBlocked(item.serverId())){quickNotice("mining_disabled");return;}
-        if(!menu.isStudied(item.serverId())||hasControlDown()){
+        if(!menu.isStudied(item.serverId())||net.minecraft.client.Minecraft.getInstance().hasControlDown()){
             open(item);
             return;
         }
         int offer=item.serverId();
-        if(hasShiftDown()){
+        if(net.minecraft.client.Minecraft.getInstance().hasShiftDown()){
             buyAffordableStack(item);
             return;
         }
@@ -808,11 +805,11 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
 
     private void quickNotice(String key){
         if(minecraft!=null&&minecraft.player!=null)
-            minecraft.player.displayClientMessage(translate(key),true);
+            minecraft.player.sendOverlayMessage(translate(key));
     }
 
     private boolean currentBackContext(){
-        return minecraft!=null&&minecraft.screen==this&&minecraft.gameMode!=null&&minecraft.player!=null
+        return minecraft!=null&&minecraft.gui.screen()==this&&minecraft.gameMode!=null&&minecraft.player!=null
                 &&minecraft.player.containerMenu==menu&&!com.sss.cryptoeconomy.client.UiEditBridge.previewing(this);
     }
 
@@ -872,7 +869,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         return ready?(light?0xff204d37:0xff59de96):(light?0xff79273a:0xffff6377);
     }
 
-    private static void drawShopLock(GuiGraphics g,int x,int y,List<ShopLockRaster.Span> spans,int core,boolean light){
+    private static void drawShopLock(GuiGraphicsExtractor g,int x,int y,List<ShopLockRaster.Span> spans,int core,boolean light){
         int near=EconomyStyle.alpha(core,light?44:68),far=EconomyStyle.alpha(core,light?13:24);
         for(ShopLockRaster.Span span:spans){
             int color=switch(span.ink()){case 1->near;case 2->far;default->core;};
@@ -903,21 +900,21 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     }
 
     /** The same native slot callback is used by normal Shift-click and standard inventory helpers. */
-    private boolean quickInventoryClick(Slot slot,int index,ClickType type){
-        if(type!=ClickType.QUICK_MOVE||!ShopQuickMoves.inventorySlot(index)||slot==null
+    private boolean quickInventoryClick(Slot slot,int index,ContainerInput type){
+        if(type!=ContainerInput.QUICK_MOVE||!ShopQuickMoves.inventorySlot(index)||slot==null
                 ||slot!=menu.slots.get(index))return false;
         if(hasDialog()||!menu.offersReady())return true;
         if(!menu.requestQuickInventorySale(index))return false;
         blurSearch();
         return true;
     }
-    @Override protected void slotClicked(Slot slot,int slotId,int button,ClickType type){
+    @Override protected void slotClicked(Slot slot,int slotId,int button,ContainerInput type){
         if(backInputBlocked())return;
         if(!quickInventoryClick(slot,slotId,type))super.slotClicked(slot,slotId,button,type);
     }
 
     private boolean bulkClick(double x,double y,int button){
-        if(hasDialog()||button!=GLFW.GLFW_MOUSE_BUTTON_LEFT||!hasShiftDown()
+        if(hasDialog()||button!=0||!net.minecraft.client.Minecraft.getInstance().hasShiftDown()
                 ||!menu.getCarried().isEmpty()){
             clearBulkGesture();
             return false;
@@ -944,7 +941,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
             return true;
         }
         clearBulkGesture();
-        if(menu.bulkOffer(current)<0||!quickInventoryClick(menu.slots.get(hit),hit,ClickType.QUICK_MOVE))return false;
+        if(menu.bulkOffer(current)<0||!quickInventoryClick(menu.slots.get(hit),hit,ContainerInput.QUICK_MOVE))return false;
         // The first click is sent now, without waiting to see if another click follows.
         // Its slot may be empty when the second click arrives after the sale sync.
         bulkCandidate=hit;
@@ -981,16 +978,16 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         };
     }
 
-    private void renderDialogFocus(GuiGraphics g,Rect p,EconomyStyle.Palette palette){
+    private void renderDialogFocus(GuiGraphicsExtractor g,Rect p,EconomyStyle.Palette palette){
         Rect box=dialogActionBox(p,dialogFocus);
-        if(box!=null)g.renderOutline(box.x()-1,box.y()-1,box.w()+2,box.h()+2,palette.text());
+        if(box!=null)g.outline(box.x()-1,box.y()-1,box.w()+2,box.h()+2,palette.text());
     }
 
-    @Override public boolean mouseClicked(double x,double y,int button){
+    @Override public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent ceInput, boolean ceDouble) {double x=ceInput.x(),y=ceInput.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button());
         if(backInputBlocked())return true;
         if(bulkClick(x,y,button))return true;
         if(hasDialog()){
-            if(button==GLFW.GLFW_MOUSE_BUTTON_LEFT){
+            if(button==0){
                 Rect p=detailBox();
                 dialogFocus=ShopDialogFocus.NONE;
                 if(dialogActionBox(p,ShopDialogFocus.CANCEL).has(x,y)){
@@ -1009,10 +1006,10 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
             }
             return true;
         }
-        if(button==GLFW.GLFW_MOUSE_BUTTON_LEFT&&catalogueVisible()){
+        if(button==0&&catalogueVisible()){
             if(search!=null&&searchBox().has(x,y)){
                 focusSearch();
-                search.mouseClicked(x,y,button);
+                search.mouseClicked(ceInput,ceDouble);
                 return true;
             }
             blurSearch();
@@ -1032,7 +1029,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
                 return true;
             }
             if(studyFilterButton!=null&&studyFilterBox().has(x,y)){
-                if(studyFilterButton.mouseClicked(x,y,button))setFocused(studyFilterButton);
+                if(studyFilterButton.mouseClicked(ceInput,ceDouble))setFocused(studyFilterButton);
                 return true;
             }
             if(sortBox().has(x,y)){cycleSort();return true;}
@@ -1064,7 +1061,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
                 return true;
             }
             if(closeButton!=null&&closeBox().has(x,y)){
-                if(closeButton.mouseClicked(x,y,button))setFocused(closeButton);
+                if(closeButton.mouseClicked(ceInput,ceDouble))setFocused(closeButton);
                 return true;
             }
             if(hasScrollbar()&&scrollTrack().has(x,y)){
@@ -1077,30 +1074,30 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
             int pointedTile=tileAt(x,y);
             if(pointedTile>=0){activateCard(entry(pointedTile));return true;}
         }
-        return super.mouseClicked(x,y,button);
+        return super.mouseClicked(ceInput,ceDouble);
     }
 
-    @Override public boolean mouseDragged(double x,double y,int button,double dx,double dy){
+    @Override public boolean mouseDragged(net.minecraft.client.input.MouseButtonEvent ceInput, double dx, double dy) {double x=ceInput.x(),y=ceInput.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button());
         if(backInputBlocked())return true;
         if(hasDialog()){
-            if(!isStudyDialog()&&dragging&&button==GLFW.GLFW_MOUSE_BUTTON_LEFT)setQuantity(x,sliderBox(detailBox()));
+            if(!isStudyDialog()&&dragging&&button==0)setQuantity(x,sliderBox(detailBox()));
             return true;
         }
-        if(draggingCategories&&button==GLFW.GLFW_MOUSE_BUTTON_LEFT){dragCategoryScroll(y);return true;}
-        if(draggingScroll&&button==GLFW.GLFW_MOUSE_BUTTON_LEFT){dragScroll(y);return true;}
-        return super.mouseDragged(x,y,button,dx,dy);
+        if(draggingCategories&&button==0){dragCategoryScroll(y);return true;}
+        if(draggingScroll&&button==0){dragScroll(y);return true;}
+        return super.mouseDragged(ceInput,dx,dy);
     }
 
-    @Override public boolean mouseReleased(double x,double y,int button){
+    @Override public boolean mouseReleased(net.minecraft.client.input.MouseButtonEvent ceInput) {double x=ceInput.x(),y=ceInput.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button());
         if(backInputBlocked()){
-            if(button==GLFW.GLFW_MOUSE_BUTTON_LEFT){bulkRelease=false;dragging=draggingScroll=draggingCategories=false;}
+            if(button==0){bulkRelease=false;dragging=draggingScroll=draggingCategories=false;}
             return true;
         }
-        if(bulkRelease&&button==GLFW.GLFW_MOUSE_BUTTON_LEFT){bulkRelease=false;return true;}
+        if(bulkRelease&&button==0){bulkRelease=false;return true;}
         if(hasDialog()){dragging=false;return true;}
-        if(draggingCategories&&button==GLFW.GLFW_MOUSE_BUTTON_LEFT){draggingCategories=false;return true;}
-        if(draggingScroll&&button==GLFW.GLFW_MOUSE_BUTTON_LEFT){draggingScroll=false;return true;}
-        return super.mouseReleased(x,y,button);
+        if(draggingCategories&&button==0){draggingCategories=false;return true;}
+        if(draggingScroll&&button==0){draggingScroll=false;return true;}
+        return super.mouseReleased(ceInput);
     }
 
     @Override public boolean mouseScrolled(double x,double y,double horizontal,double delta){
@@ -1117,86 +1114,86 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         return super.mouseScrolled(x, y, horizontal, delta);
     }
 
-    @Override public boolean keyReleased(int key,int scan,int mods){
-        if(key==GLFW.GLFW_KEY_LEFT_SHIFT||key==GLFW.GLFW_KEY_RIGHT_SHIFT)clearBulkGesture();
+    @Override public boolean keyReleased(net.minecraft.client.input.KeyEvent ceInput) {int key=ceInput.key(),scan=ceInput.keycode(),mods=ceInput.modifiers();
+        if(key==com.mojang.blaze3d.platform.InputConstants.KEY_LSHIFT||key==com.mojang.blaze3d.platform.InputConstants.KEY_RSHIFT)clearBulkGesture();
         if(backInputBlocked())return true;
-        return super.keyReleased(key,scan,mods);
+        return super.keyReleased(ceInput);
     }
 
-    @Override public boolean keyPressed(int key,int scan,int mods){
+    @Override public boolean keyPressed(net.minecraft.client.input.KeyEvent ceInput) {int key=ceInput.key(),scan=ceInput.keycode(),mods=ceInput.modifiers();
         if(backInputBlocked()){
-            if(key==GLFW.GLFW_KEY_ESCAPE&&menuNavigation.pending()){menuNavigation.cancel();back();}
+            if(key==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE&&menuNavigation.pending()){menuNavigation.cancel();back();}
             return true;
         }
         // Keep Minecraft's offhand binding; a hand swap breaks the double-click gesture.
-        if(minecraft!=null&&minecraft.options.keySwapOffhand.matches(key,scan))clearBulkGesture();
+        if(minecraft!=null&&minecraft.options.keySwapOffhand.matches(ceInput))clearBulkGesture();
         if(hasDialog()){
-            if(key==GLFW.GLFW_KEY_ESCAPE)activateDialogAction(ShopDialogFocus.CANCEL);
-            else if(key==GLFW.GLFW_KEY_TAB){
-                dialogFocus=dialogFocus.next((mods&GLFW.GLFW_MOD_SHIFT)!=0,isStudyDialog()&&!cashOnlyStudy(studyQuote));
-            }else if(key==GLFW.GLFW_KEY_ENTER||key==GLFW.GLFW_KEY_KP_ENTER||key==GLFW.GLFW_KEY_SPACE){
+            if(key==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE)activateDialogAction(ShopDialogFocus.CANCEL);
+            else if(key==com.mojang.blaze3d.platform.InputConstants.KEY_TAB){
+                dialogFocus=dialogFocus.next((mods&com.mojang.blaze3d.platform.InputConstants.MOD_SHIFT)!=0,isStudyDialog()&&!cashOnlyStudy(studyQuote));
+            }else if(key==com.mojang.blaze3d.platform.InputConstants.KEY_RETURN||key==com.mojang.blaze3d.platform.InputConstants.KEY_NUMPADENTER||key==com.mojang.blaze3d.platform.InputConstants.KEY_SPACE){
                 activateDialogAction(dialogFocus);
             }else if(detail!=null&&!isStudyDialog()){
-                if(key==GLFW.GLFW_KEY_LEFT||key==GLFW.GLFW_KEY_DOWN)quantity=Math.max(1,quantity-1);
-                if(key==GLFW.GLFW_KEY_RIGHT||key==GLFW.GLFW_KEY_UP)quantity=Math.min(64,quantity+1);
+                if(key==com.mojang.blaze3d.platform.InputConstants.KEY_LEFT||key==com.mojang.blaze3d.platform.InputConstants.KEY_DOWN)quantity=Math.max(1,quantity-1);
+                if(key==com.mojang.blaze3d.platform.InputConstants.KEY_RIGHT||key==com.mojang.blaze3d.platform.InputConstants.KEY_UP)quantity=Math.min(64,quantity+1);
             }
             return true;
         }
-        if(key==GLFW.GLFW_KEY_ESCAPE){back();return true;}
+        if(key==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE){back();return true;}
         if(compactCategoryRail()&&categoryDrawer){
             switch(key){
-                case GLFW.GLFW_KEY_UP->{scrollCategories(-1);return true;}
-                case GLFW.GLFW_KEY_DOWN->{scrollCategories(1);return true;}
-                case GLFW.GLFW_KEY_PAGE_UP->{scrollCategories(-categorySlots());return true;}
-                case GLFW.GLFW_KEY_PAGE_DOWN->{scrollCategories(categorySlots());return true;}
-                case GLFW.GLFW_KEY_ENTER,GLFW.GLFW_KEY_KP_ENTER,GLFW.GLFW_KEY_LEFT,GLFW.GLFW_KEY_RIGHT->{return true;}
+                case com.mojang.blaze3d.platform.InputConstants.KEY_UP->{scrollCategories(-1);return true;}
+                case com.mojang.blaze3d.platform.InputConstants.KEY_DOWN->{scrollCategories(1);return true;}
+                case com.mojang.blaze3d.platform.InputConstants.KEY_PAGEUP->{scrollCategories(-categorySlots());return true;}
+                case com.mojang.blaze3d.platform.InputConstants.KEY_PAGEDOWN->{scrollCategories(categorySlots());return true;}
+                case com.mojang.blaze3d.platform.InputConstants.KEY_RETURN,com.mojang.blaze3d.platform.InputConstants.KEY_NUMPADENTER,com.mojang.blaze3d.platform.InputConstants.KEY_LEFT,com.mojang.blaze3d.platform.InputConstants.KEY_RIGHT->{return true;}
             }
         }
-        if(key==GLFW.GLFW_KEY_S&&(mods&GLFW.GLFW_MOD_ALT)!=0){
+        if(key==com.mojang.blaze3d.platform.InputConstants.KEY_S&&(mods&com.mojang.blaze3d.platform.InputConstants.MOD_ALT)!=0){
             cycleSort();
             return true;
         }
-        if(search!=null&&key==GLFW.GLFW_KEY_F&&(mods&GLFW.GLFW_MOD_CONTROL)!=0){
+        if(search!=null&&key==com.mojang.blaze3d.platform.InputConstants.KEY_F&&(mods&com.mojang.blaze3d.platform.InputConstants.MOD_CONTROL)!=0){
             focusSearch();
             return true;
         }
-        if(key==GLFW.GLFW_KEY_PAGE_UP||key==GLFW.GLFW_KEY_PAGE_DOWN){
-            changeScroll(scrollRow+(key==GLFW.GLFW_KEY_PAGE_UP?-rows:rows));
+        if(key==com.mojang.blaze3d.platform.InputConstants.KEY_PAGEUP||key==com.mojang.blaze3d.platform.InputConstants.KEY_PAGEDOWN){
+            changeScroll(scrollRow+(key==com.mojang.blaze3d.platform.InputConstants.KEY_PAGEUP?-rows:rows));
             return true;
         }
-        if(studyFilterButton!=null&&studyFilterButton.isFocused()&&studyFilterButton.keyPressed(key,scan,mods))return true;
-        if(closeButton!=null&&closeButton.isFocused()&&closeButton.keyPressed(key,scan,mods))return true;
-        if(search!=null&&search.isFocused()&&key!=GLFW.GLFW_KEY_ESCAPE&&key!=GLFW.GLFW_KEY_TAB){
+        if(studyFilterButton!=null&&studyFilterButton.isFocused()&&studyFilterButton.keyPressed(ceInput))return true;
+        if(closeButton!=null&&closeButton.isFocused()&&closeButton.keyPressed(ceInput))return true;
+        if(search!=null&&search.isFocused()&&key!=com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE&&key!=com.mojang.blaze3d.platform.InputConstants.KEY_TAB){
             // GLFW posts printable text separately. Handle edits and swallow the
             // inventory binding here, before AbstractContainerScreen can close us.
-            boolean edited=search.keyPressed(key,scan,mods);
-            return edited||(minecraft!=null&&minecraft.options.keyInventory.matches(key,scan));
+            boolean edited=search.keyPressed(ceInput);
+            return edited||(minecraft!=null&&minecraft.options.keyInventory.matches(ceInput));
         }
         if(search==null||!search.isFocused()){
             int step=switch(key){
-                case GLFW.GLFW_KEY_LEFT->-1;
-                case GLFW.GLFW_KEY_RIGHT->1;
-                case GLFW.GLFW_KEY_UP->-columns;
-                case GLFW.GLFW_KEY_DOWN->columns;
+                case com.mojang.blaze3d.platform.InputConstants.KEY_LEFT->-1;
+                case com.mojang.blaze3d.platform.InputConstants.KEY_RIGHT->1;
+                case com.mojang.blaze3d.platform.InputConstants.KEY_UP->-columns;
+                case com.mojang.blaze3d.platform.InputConstants.KEY_DOWN->columns;
                 default->0;
             };
             if(step!=0&&shown()>0){keyboardTile=keyboardTile<0?0:Math.max(0,Math.min(shown()-1,keyboardTile+step));return true;}
-            if((key==GLFW.GLFW_KEY_ENTER||key==GLFW.GLFW_KEY_KP_ENTER)&&keyboardTile>=0&&keyboardTile<shown()){
+            if((key==com.mojang.blaze3d.platform.InputConstants.KEY_RETURN||key==com.mojang.blaze3d.platform.InputConstants.KEY_NUMPADENTER)&&keyboardTile>=0&&keyboardTile<shown()){
                 open(entry(keyboardTile));return true;
             }
         }
-        return super.keyPressed(key,scan,mods);
+        return super.keyPressed(ceInput);
     }
 
-    @Override public boolean charTyped(char value,int mods){
+    @Override public boolean charTyped(net.minecraft.client.input.CharacterEvent ceInput) {int value=ceInput.codepoint();
         if(backInputBlocked())return true;
         if(hasDialog())return true;
-        if(search!=null&&search.isFocused())return search.charTyped(value,mods);
-        return super.charTyped(value,mods);
+        if(search!=null&&search.isFocused())return search.charTyped(ceInput);
+        return super.charTyped(ceInput);
     }
 
     // Render non-wrapping labels in bounded regions so long names/prices do not overlap.
-    private void fit(GuiGraphics g,Component text,int left,int right,int y,int color,int align){
+    private void fit(GuiGraphicsExtractor g,Component text,int left,int right,int y,int color,int align){
         fitHeight(g,text,left,right,y,font.lineHeight,color,align);
     }
 
@@ -1209,29 +1206,28 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
                 font.plainSubstrByWidth(text,width);
     }
 
-    private void fitHeight(GuiGraphics g,Component text,int left,int right,int y,int lineHeight,int color,int align){
+    private void fitHeight(GuiGraphicsExtractor g,Component text,int left,int right,int y,int lineHeight,int color,int align){
         if(right<=left)return;
         if(font.width(text)>right-left)text=Component.literal(boundedText(text.getString(),right-left));
         fitHeight(g,text.getVisualOrderText(),font.width(text),left,right,y,lineHeight,color,align);
     }
 
-    private void fitHeight(GuiGraphics g,FormattedCharSequence text,int textWidth,int left,int right,int y,
+    private void fitHeight(GuiGraphicsExtractor g,FormattedCharSequence text,int textWidth,int left,int right,int y,
                            int lineHeight,int color,int align){
         if(right<=left||textWidth<=0||textWidth>right-left)return;
         int start=align==2?right-textWidth:align==1?(left+right-textWidth)/2:left;
         com.sss.cryptoeconomy.client.UiEditBridge.drawAlignedString(g,font,text,start,y+(lineHeight-font.lineHeight)/2,color,false,left,y,right-left,lineHeight,align,textWidth);
     }
     private boolean mouseDown(){
-        return minecraft!=null&&GLFW.glfwGetMouseButton(minecraft.getWindow().getWindow(),GLFW.GLFW_MOUSE_BUTTON_LEFT)
-                ==GLFW.GLFW_PRESS;
+        return minecraft!=null&&com.sss.cryptoeconomy.client.GuiInput.held(0);
     }
 
-    private int paintCategoryButton(GuiGraphics g,String key,Rect b,int mx,int my,boolean selected){
+    private int paintCategoryButton(GuiGraphicsExtractor g,String key,Rect b,int mx,int my,boolean selected){
         var motion=buttonMotion(key,b,mx,my,true);
         return GamblingTheme.economySidebarButton(g,b.x(),b.y(),b.w(),b.h(),selected,motion.hover(),motion.depression());
     }
 
-    private int paintButton(GuiGraphics g,String key,Rect b,int mx,int my,boolean selected,boolean enabled){
+    private int paintButton(GuiGraphicsExtractor g,String key,Rect b,int mx,int my,boolean selected,boolean enabled){
         return EconomyStyle.button(g,b.x(),b.y(),b.w(),b.h(),selected,enabled,buttonMotion(key,b,mx,my,enabled));
     }
 
@@ -1245,15 +1241,15 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         return motion;
     }
 
-    private void button(GuiGraphics g,String key,Rect b,Component label,int mx,int my,boolean selected,boolean enabled){
+    private void button(GuiGraphicsExtractor g,String key,Rect b,Component label,int mx,int my,boolean selected,boolean enabled){
         try (var layoutPart=com.sss.cryptoeconomy.client.UiEditBridge.namedWidget(g,"shop.control/"+key,b.x(),b.y(),b.w(),b.h(),key.equals("categoryToggle"))) {
         int color=paintButton(g,key,b,mx,my,selected,enabled);
-        g.pose().pushPose();
+        g.pose().pushMatrix();
         try{
-            g.pose().translate(0,Math.round(controlOffset(key,b,enabled)),0);
+            g.pose().translate((float)(0),(float)(Math.round(controlOffset(key,b,enabled))));
             int faceHeight=b.h()-EconomyStyle.buttonDepth(b.w(),b.h());
             fit(g,label,b.x()+3,b.right()-3,b.y()+(faceHeight-font.lineHeight)/2,color,1);
-        }finally{g.pose().popPose();}
+        }finally{g.pose().popMatrix();}
     
         }}
 
@@ -1261,13 +1257,13 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         return GamblingTheme.economyButtonOffset(b.w(),b.h(),enabled,ShopStudyPriceLayout.depression(motionByControl.get(key)));
     }
 
-    private void renderIcon(GuiGraphics g,ItemStack stack,int x,int y,int size){
+    private void renderIcon(GuiGraphicsExtractor g,ItemStack stack,int x,int y,int size){
         try (var layoutPart=com.sss.cryptoeconomy.client.UiEditBridge.box(g,"icon",x,y,size,size)) {
-        g.pose().pushPose();
-        g.pose().translate(x,y,0);
-        g.pose().scale(size/16f,size/16f,1);
-        g.renderItem(stack,0,0);
-        g.pose().popPose();
+        g.pose().pushMatrix();
+        g.pose().translate((float)(x),(float)(y));
+        g.pose().scale((float)(size/16f),(float)(size/16f));
+        g.item(stack,0,0);
+        g.pose().popMatrix();
     
         }}
 
@@ -1288,27 +1284,27 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         return tilePrices[entry.serverId()]=new TilePrice(text,font.width(text));
     }
 
-    private void drawTilePrice(GuiGraphics g,TilePrice price,int left,int right,int y,int height,int color){
+    private void drawTilePrice(GuiGraphicsExtractor g,TilePrice price,int left,int right,int y,int height,int color){
         if(price.width()<=0||right<=left||height<=0)return;
         float scale=Math.min(1f,Math.min((float)(right-left)/price.width(),(float)height/font.lineHeight));
         if(scale==1f){
             fitHeight(g,price.text(),price.width(),left,right,y,height,color,1);
             return;
         }
-        g.pose().pushPose();
+        g.pose().pushMatrix();
         try{
-            g.pose().translate(left+(right-left-price.width()*scale)*.5f,y+(height-font.lineHeight*scale)*.5f,0);
-            g.pose().scale(scale,scale,1);
+            g.pose().translate((float)(left+(right-left-price.width()*scale)*.5f),(float)(y+(height-font.lineHeight*scale)*.5f));
+            g.pose().scale((float)(scale),(float)(scale));
             com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,price.text(),0,0,color,false);
-        }finally{g.pose().popPose();}
+        }finally{g.pose().popMatrix();}
     }
 
     private LaptopShopTileGrid.Content tileContent(){
         return LaptopShopTileGrid.content(tile,EconomyStyle.buttonDepth(tile,tile),font.lineHeight);
     }
 
-    @SuppressWarnings("deprecation") // GuiGraphics exposes its managed batch here.
-    private void drawTiles(GuiGraphics g,EconomyStyle.Palette theme,int count,int mx,int my){
+    @SuppressWarnings("deprecation") // GuiGraphicsExtractor exposes its managed batch here.
+    private void drawTiles(GuiGraphicsExtractor g,EconomyStyle.Palette theme,int count,int mx,int my){
         int first=firstVisible();
         BigInteger balance=menu.balance();
         int dim=theme.light()?theme.muted():0xffa8a8a8;
@@ -1332,40 +1328,40 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
             paintButton(g,key,b,mx,my,i==keyboardTile,enabled);
             float lift=controlOffset(key,b,enabled);
             tileLift[i]=lift;
-            g.pose().pushPose();
+            g.pose().pushMatrix();
             try{
-                g.pose().translate(0,lift,0);
+                g.pose().translate((float)(0),(float)(lift));
                 // Keep the normal per-item model path (including Forge custom models and glint).
                 renderIcon(g,item.offer().stack(),b.x()+iconX,b.y()+iconY,size);
-            }finally{g.pose().popPose();}
+            }finally{g.pose().popMatrix();}
         }
         // Render without item-model flushes between labels or between lock marks.
         // Price z, quick-purchase feedback z and lock z keep their original layering.
-        g.drawManaged(()->{
+        ((Runnable)(()->{
             for(int i=0;i<count;i++){
                 Entry item=matches.get(first+i);
                 Rect b=tileBox(i);
                 boolean learned=tileLearned[i];
-                g.pose().pushPose();
+                g.pose().pushMatrix();
                 try{
-                    g.pose().translate(0,Math.round(tileLift[i]),0);
+                    g.pose().translate((float)(0),(float)(Math.round(tileLift[i])));
                     if(content.priceVisible())drawTilePrice(g,tilePrice(item),b.x()+1,b.right()-1,b.y()+faceHeight-priceBand,
                             priceBand-1,tilePriceInk[i]);
                     int bought=learned?menu.justBoughtCount(item.serverId()):0;
                     if(bought>0){
-                        g.pose().translate(0,0,230);
+                        g.nextStratum();
                         fitHeight(g,Component.literal("+"+bought),b.x()+1,b.right()-1,b.y()+1,
                                 Math.min(9,content.priceVisible()?priceBand:faceHeight),theme.positive(),0);
                     }
-                }finally{g.pose().popPose();}
+                }finally{g.pose().popMatrix();}
             }
             boolean tiny=tile<27;
             int red=studyLockInk(theme.light(),false);
             int green=studyLockInk(theme.light(),true);
             int amber=theme.light()?0xff69410d:0xffffad55;
-            g.pose().pushPose();
+            g.pose().pushMatrix();
             try{
-                g.pose().translate(0,0,320);
+                g.nextStratum();
                 for(int i=0;i<count;i++)if(!tileLearned[i]){
                     Rect b=tileBox(i);
                     int x=b.right()-(tiny?6:11),y=b.y()+(tiny?1:3);
@@ -1373,14 +1369,14 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
                     int core=switch(tileLocks[i]){case READY->green;case PAYMENT, PREREQUISITE->amber;case BLOCKED->red;};
                     drawShopLock(g,x,y,ShopLockRaster.spans(tiny),core,theme.light());
                 }
-            }finally{g.pose().popPose();}
-        });
+            }finally{g.pose().popMatrix();}
+        })).run();
     }
 
     // The inherited render() calls this hook before slots/widgets; skip its duplicate vanilla menu tint.
-    @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial) { renderBg(g,partial,mx,my); }
+    @Override public void extractBackground(GuiGraphicsExtractor g,int mx,int my,float partial) {}
 
-    @Override protected void renderBg(GuiGraphics g,float partial,int mx,int my){
+    private void renderBg(GuiGraphicsExtractor g,float partial,int mx,int my){
         var theme=EconomyStyle.theme();
         int frameLeft=outerLeft();
         EconomyStyle.window(g,frameLeft,panelY,right()-frameLeft,panelHeight);
@@ -1415,15 +1411,15 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         drawSaleFeedback(g,theme);
         if(compactCategoryRail()&&hasDialog())return;
         if(compactCategoryRail()&&categoryDrawer){
-            g.flush();
-            g.pose().pushPose();
+            
+            g.pose().pushMatrix();
             try{
                 // Leave the drawer above the catalogue locks (320), but below tooltips.
-                g.pose().translate(0,0,350);
-                g.pose().scale(1,1,.2f);
+                g.nextStratum();
+                g.pose().scale((float)(1),(float)(1));
                 drawCategories(g,mx,my);
-                g.flush();
-            }finally{g.pose().popPose();}
+                
+            }finally{g.pose().popMatrix();}
         }else drawCategories(g,mx,my);
     }
 
@@ -1440,7 +1436,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         saleShownAt=now;
     }
 
-    private void drawSaleFeedback(GuiGraphics g,EconomyStyle.Palette theme){
+    private void drawSaleFeedback(GuiGraphicsExtractor g,EconomyStyle.Palette theme){
         if(saleShownAt<0||hasDialog())return;
         long elapsed=Util.getMillis()-saleShownAt;
         if(elapsed>=SALE_HOLD_MS+SALE_FADE_MS)return;
@@ -1454,7 +1450,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
                 saleFeedbackY(),7,EconomyStyle.alpha(theme.positive(),alpha),1);
     }
 
-    private void drawDeposit(GuiGraphics g,EconomyStyle.Palette theme,int mx,int my){
+    private void drawDeposit(GuiGraphicsExtractor g,EconomyStyle.Palette theme,int mx,int my){
         Rect slot=depositBox();
         ItemStack stack=menu.deposited();
         boolean populated=!stack.isEmpty(),learned=populated&&menu.depositStudied();
@@ -1483,25 +1479,25 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         if(autoBox.w()>=7){
             int faceHeight=autoBox.h()-EconomyStyle.buttonDepth(autoBox.w(),autoBox.h());
             int x=autoBox.x()+(autoBox.w()-7)/2,y=autoBox.y()+(faceHeight-8)/2;
-            g.pose().pushPose();
+            g.pose().pushMatrix();
             try{
-                g.pose().translate(0,controlOffset("deposit_auto",autoBox,true),0);
+                g.pose().translate((float)(0),(float)(controlOffset("deposit_auto",autoBox,true)));
                 GamblingTheme.economyBolt(g,x,y,auto?theme.accent():theme.muted(),theme.button(),auto);
-            }finally{g.pose().popPose();}
+            }finally{g.pose().popMatrix();}
         }}
     }
 
 
-    private static void drawInventoryCell(GuiGraphics g,int x,int y,EconomyStyle.Palette theme){
+    private static void drawInventoryCell(GuiGraphicsExtractor g,int x,int y,EconomyStyle.Palette theme){
         g.fill(x,y,x+18,y+18,theme.border());
         g.fill(x+1,y+1,x+17,y+17,theme.inset());
     }
 
-    private void drawInventoryPanel(GuiGraphics g,EconomyStyle.Palette theme){
+    private void drawInventoryPanel(GuiGraphicsExtractor g,EconomyStyle.Palette theme){
         if(width<LaptopMenu.INVENTORY_WIDTH)return;
         EconomyStyle.panel(g,leftPos,inventoryFrameTop(),LaptopMenu.INVENTORY_WIDTH,ShopInventoryFrame.HEIGHT,
                 theme.panel(),theme.border());
-        g.drawManaged(()->{
+        ((Runnable)(()->{
             for(int row=0;row<4;row++){
                 for(int col=0;col<9;col++){
                     int x=leftPos+ShopInventoryFrame.cellX(col);
@@ -1509,10 +1505,10 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
                     drawInventoryCell(g,x,y,theme);
                 }
             }
-        });
+        })).run();
     }
 
-    private GamblingTheme.UsdtBadge.Bounds drawHeader(GuiGraphics g){
+    private GamblingTheme.UsdtBadge.Bounds drawHeader(GuiGraphicsExtractor g){
         if(panelWidth<105||panelHeight<95)return null;
         var theme=EconomyStyle.theme();
         int titleLeft=compactCategoryRail()&&categoryWidth()>0?categoryToggle().right()+4:joinedCategoryRail()?categoryX():panelX+PAD;
@@ -1526,7 +1522,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         return balanceBadge.renderAnimated(g,font,menu.balance(),balanceRight,close.y(),Math.max(0,balanceRight-balanceLeft));
     }
 
-    private void renderStudy(GuiGraphics g,Rect p,EconomyStyle.Palette theme,int mx,int my){
+    private void renderStudy(GuiGraphicsExtractor g,Rect p,EconomyStyle.Palette theme,int mx,int my){
         var quote=studyQuote;
         ItemStack sample=quote==null?detail.offer().stack():quote.deposit()?menu.deposited():menu.offers().get(quote.offerId()).stack();
         boolean compact=compactStudy(p),pending=studyPending();
@@ -1560,7 +1556,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
             if(priceY>=start&&priceY+GamblingTheme.AMOUNT_FRAME_HEIGHT<=end)
                 drawStudyAmountChip(g,notice,priceY,price,theme.text());
             button(g,"cancel",studyCancelBox(p),Component.translatable("gui.cancel"),mx,my,false,true);
-            if(notice.has(mx,my))g.renderTooltip(font,message,mx,my);
+            if(notice.has(mx,my))g.setTooltipForNextFrame(font,message,mx,my);
             return;
         }
         if(cashOnlyStudy(quote)){
@@ -1604,19 +1600,19 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         button(g,"cancel",studyCancelBox(p),pending?translate("study_wait"):Component.translatable("gui.cancel"),mx,my,false,!pending);
     }
 
-    private void drawStudyValue(GuiGraphics g,Component text,int left,int right,int y,int ink){
+    private void drawStudyValue(GuiGraphicsExtractor g,Component text,int left,int right,int y,int ink){
         int measured=font.width(text),available=right-left;
         if(measured<=0||available<=0)return;
         float scale=Math.min(1f,(float)available/measured);
-        g.pose().pushPose();
+        g.pose().pushMatrix();
         try{
-            g.pose().translate(left+(available-measured*scale)/2f,y+(font.lineHeight-font.lineHeight*scale)/2f,0);
-            g.pose().scale(scale,scale,1);
+            g.pose().translate((float)(left+(available-measured*scale)/2f),(float)(y+(font.lineHeight-font.lineHeight*scale)/2f));
+            g.pose().scale((float)(scale),(float)(scale));
             com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,text,0,0,ink,false);
-        }finally{g.pose().popPose();}
+        }finally{g.pose().popMatrix();}
     }
 
-    private void drawStudyAmountChip(GuiGraphics g,Rect bounds,int y,Component cost,int ink){
+    private void drawStudyAmountChip(GuiGraphicsExtractor g,Rect bounds,int y,Component cost,int ink){
         int pad=GamblingTheme.AMOUNT_FRAME_PADDING;
         int widest=Math.max(1,bounds.w()-12);
         int width=ShopStudyPriceLayout.paddedWidth(font.width(cost),pad,widest);
@@ -1626,7 +1622,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         drawStudyValue(g,cost,x+pad,x+width-pad,y+(h-font.lineHeight)/2,ink);
     }
 
-    private void drawFramedStudyMethod(GuiGraphics g,Rect box,Component title,Component cost,Component status,
+    private void drawFramedStudyMethod(GuiGraphicsExtractor g,Rect box,Component title,Component cost,Component status,
                                       int statusInk,boolean enabled,int mx,int my,EconomyStyle.Palette theme){
         String key="study_cash";
         int h=GamblingTheme.AMOUNT_FRAME_HEIGHT,line=font.lineHeight;
@@ -1646,18 +1642,18 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         if(hasStatus)drawStudyValue(g,status,box.x()+6,box.right()-6,top+line+2*gap+h,statusInk);
     }
 
-    private void drawStudyMethod(GuiGraphics g,Rect box,String key,Component title,Component cost,Component status,
+    private void drawStudyMethod(GuiGraphicsExtractor g,Rect box,String key,Component title,Component cost,Component status,
                                  int statusInk,boolean enabled,int mx,int my,EconomyStyle.Palette theme){
         int color=paintButton(g,key,box,mx,my,false,enabled);
         drawStudyMethodContent(g,box,title,cost,status,statusInk,enabled,color,
                 Math.round(controlOffset(key,box,enabled)),theme);
     }
 
-    private void drawStudyMethodContent(GuiGraphics g,Rect box,Component title,Component cost,Component status,
+    private void drawStudyMethodContent(GuiGraphicsExtractor g,Rect box,Component title,Component cost,Component status,
                                         int statusInk,boolean enabled,int color,int shift,EconomyStyle.Palette theme){
-        g.pose().pushPose();
+        g.pose().pushMatrix();
         try{
-            g.pose().translate(0,shift,0);
+            g.pose().translate((float)(0),(float)(shift));
             int line=font.lineHeight,face=box.h()-EconomyStyle.buttonDepth(box.w(),box.h());
             int left=box.x()+4,right=box.right()-4,available=right-left;
             int width=font.width(status),statusRows=width>0?1:0;
@@ -1678,21 +1674,21 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
                     y+=line;
                 }
             }
-        }finally{g.pose().popPose();}
+        }finally{g.pose().popMatrix();}
     }
 
-    private void drawQuantitySlider(GuiGraphics g,Rect slider,Component label){
+    private void drawQuantitySlider(GuiGraphicsExtractor g,Rect slider,Component label){
         int height=Math.min(slider.h(),GamblingTheme.MINES_SLIDER_HEIGHT);
         int y=slider.y()+(slider.h()-height)/2;
         var readable=font.width(label)<=slider.w()-4?label:Component.literal(boundedText(label.getString(),slider.w()-4));
         GamblingTheme.drawMinesSlider(g,font,slider.x(),y,slider.w(),height,readable,(quantity-1)/63.0,true);
     }
 
-    private void renderDetails(GuiGraphics g,int mx,int my){
+    private void renderDetails(GuiGraphicsExtractor g,int mx,int my){
         var palette=EconomyStyle.theme();
         Rect p=detailBox(),bar=sliderBox(p);
-        g.pose().pushPose();
-        g.pose().translate(0,0,400);
+        g.pose().pushMatrix();
+        g.nextStratum();
         if(isStudyDialog()){
             g.fill(0,0,width,height,palette.light()?EconomyStyle.alpha(palette.text(),84):0x99000000);
             if(palette.light()){
@@ -1706,7 +1702,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
             EconomyStyle.panel(g,p.x(),p.y(),p.w(),p.h(),palette.panel(),edge);
             renderStudy(g,p,palette,mx,my);
             renderDialogFocus(g,p,palette);
-            g.pose().popPose();
+            g.pose().popMatrix();
             return;
         }
         g.fill(0,0,width,height,palette.light()?EconomyStyle.alpha(palette.text(),62):0x77000000);
@@ -1748,22 +1744,25 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         button(g,"cancel",cancelBox(p),Component.translatable("gui.cancel"),mx,my,false,true);
         button(g,"buy",buyBox(p),translate("buy"),mx,my,true,money&&space);
         renderDialogFocus(g,p,palette);
-        g.pose().popPose();
+        g.pose().popMatrix();
     }
 
-    @Override protected void renderLabels(GuiGraphics g,int x,int y){}
+    @Override protected void extractLabels(GuiGraphicsExtractor g,int x,int y){}
 
     // Expose the full panel to JEI and other Forge HUD overlays without becoming dependent on them.
-    @Override public int getGuiLeft(){return outerLeft();}
-    @Override public int getGuiTop(){return panelY;}
-    @Override public int getXSize(){return right()-outerLeft();}
-    @Override public int getYSize(){return panelHeight;}
+    // Native overlay bounds describe the visible panel, not the smaller inventory inside it.
+    @Override public int getLeftPos(){return outerLeft();}
+    @Override public int getTopPos(){return panelY;}
+    @Override public int getImageWidth(){return right()-outerLeft();}
+    @Override public int getImageHeight(){return panelHeight;}
 
-    @Override protected boolean hasClickedOutside(double x,double y,int left,int top,int button){
+    @Override protected boolean hasClickedOutside(double x,double y,int left,int top){
         return x<outerLeft()||x>=right()||y<panelY||y>=bottom();
     }
 
-    @Override public void render(GuiGraphics g,int x,int y,float partial){
+    @Override protected void extractTooltip(GuiGraphicsExtractor g,int x,int y) {}
+
+    @Override public void extractRenderState(GuiGraphicsExtractor g,int x,int y,float partial){
         if(bulkCandidate>=0&&Util.getMillis()-bulkStarted>=BULK_CLICK_MS)clearBulkGesture();
         updateOffers();
         refreshLearnedOrder();
@@ -1782,42 +1781,44 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
             studyFilterButton.active=!modal;
             studyFilterButton.setTooltip(modal?null:studyFilterTooltip);
         }
-        g.flush();
-        renderBlurredBackground(partial);
+        
+        extractBlurredBackground(g);
         EconomyStyle.worldBackdrop(g,width,height);
-        super.render(g,x,y,partial);
+        renderBg(g,partial,x,y);
+        super.extractRenderState(g,x,y,partial);
         var balanceBounds=drawHeader(g);
         // super.render just drew the actual native close widget. Never mark a hidden/modal button as shown.
         if(closeButton!=null&&closeButton.visible&&closeButton.active&&menuNavigation.pressed("back"))
             menuNavigation.rendered();
-        if(minecraft==null||minecraft.screen!=this)return;
+        if(minecraft==null||minecraft.gui.screen()!=this)return;
         if(modal){
             // The title and balance belong to the background, not the modal layer.
-            g.flush();
+            
+            g.nextStratum();
             renderDetails(g,x,y);
             return;
         }
         if(balanceBounds!=null&&new Rect(balanceBounds.x(),balanceBounds.y(),balanceBounds.w(),balanceBounds.h()).has(x,y)){
-            g.renderTooltip(font,Component.literal(balanceBadge.exactAmount()+" USDT"),x,y);
+            g.setTooltipForNextFrame(font,Component.literal(balanceBadge.exactAmount()+" USDT"),x,y);
             return;
         }
         if(search!=null&&searchBox().has(x,y)&&!search.isFocused()){
-            g.renderTooltip(font,translate("search_help"),x,y);
+            g.setTooltipForNextFrame(font,translate("search_help"),x,y);
             return;
         }
         if(compactCategoryRail()&&categoryWidth()>0&&categoryToggle().has(x,y)){
-            g.renderTooltip(font,translate("category_menu"),x,y);
+            g.setTooltipForNextFrame(font,translate("category_menu"),x,y);
             return;
         }
         if(categoryWidth()>0&&categoryRailVisible()&&categoryArea().has(x,y)){
             for(int i=0;i<visibleCategories();i++)if(categoryHit(i,x,y)){
-                g.renderTooltip(font,categories.get(categoryPosition.first()+i).name(),x,y);
+                g.setTooltipForNextFrame(font,categories.get(categoryPosition.first()+i).name(),x,y);
                 return;
             }
             return;
         }
         if(sortBox().has(x,y)){
-            g.renderTooltip(font,translate("sort_shortcut"),x,y);
+            g.setTooltipForNextFrame(font,translate("sort_shortcut"),x,y);
             return;
         }
         int pointedTile=tileAt(x,y);
@@ -1841,38 +1842,38 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
                         tooltip.add(translate("quick_shift"));
                     tooltip.add(translate(unit?"quick_quantity":"quick_bundle"));
                 }
-                g.renderTooltip(font,tooltip,stack.getTooltipImage(),stack,x,y);
-            }else g.renderTooltip(font,stack,x,y);
+                g.setTooltipForNextFrame(font,tooltip,stack.getTooltipImage(),stack,x,y);
+            }else g.setTooltipForNextFrame(font,stack,x,y);
             return;
         }
         if(depositBox().has(x,y)&&menu.deposited().isEmpty()){
-            g.renderTooltip(font,translate("deposit_help"),x,y);
+            g.setTooltipForNextFrame(font,translate("deposit_help"),x,y);
             return;
         }
         if(depositAutoBox().has(x,y)){
-            g.renderTooltip(font,List.of(translate(menu.isAutoDeposit()?"auto_on":"auto_off"),
+            g.setTooltipForNextFrame(font,List.of(translate(menu.isAutoDeposit()?"auto_on":"auto_off"),
                     translate("auto_scope"),translate("auto_rule"),translate("auto_no_leftovers")),
                     java.util.Optional.empty(),x,y);
             return;
         }
         if(depositActionBox().has(x,y)&&!menu.deposited().isEmpty()){
             ItemStack stack=menu.deposited();
-            if(MiningEquipmentTrade.blocked(stack)){g.renderTooltip(font,translate("mining_disabled"),x,y);return;}
+            if(MiningEquipmentTrade.blocked(stack)){g.setTooltipForNextFrame(font,translate("mining_disabled"),x,y);return;}
             BigInteger unit=menu.depositUnitPrice();
             var research=menu.quoteDepositStudy();
             if(research!=null){
                 int required=menu.studyStackSize(research);
                 var cost=dollars(research.fee());
-                g.renderTooltip(font,required>1?translate("deposit_study_help",cost,required)
+                g.setTooltipForNextFrame(font,required>1?translate("deposit_study_help",cost,required)
                         :translate("deposit_study_sample_only",cost),x,y);
             }else if(unit.signum()>0&&!menu.depositStudied())
-                g.renderTooltip(font,translate("study_required"),x,y);
+                g.setTooltipForNextFrame(font,translate("study_required"),x,y);
             else if(unit.signum()>0)
-                g.renderTooltip(font,translate("deposit_sell_quote",stack.getCount(),
+                g.setTooltipForNextFrame(font,translate("deposit_sell_quote",stack.getCount(),
                         dollars(unit.multiply(BigInteger.valueOf(stack.getCount())))),x,y);
-            else g.renderTooltip(font,translate(ShopSaleEligibility.damaged(stack)?"damaged_not_for_sale":"deposit_no_price"),x,y);
+            else g.setTooltipForNextFrame(font,translate(ShopSaleEligibility.damaged(stack)?"damaged_not_for_sale":"deposit_no_price"),x,y);
             return;
         }
-        renderTooltip(g,x,y);
+        super.extractTooltip(g,x,y);
     }
 }

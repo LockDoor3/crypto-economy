@@ -1,5 +1,7 @@
 package com.sss.mining;
 
+import com.sss.cryptoeconomy.PortNbt;
+
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -11,12 +13,12 @@ public final class MiningSaveIds {
     private MiningSaveIds() {}
 
     public static CompoundTag item(CompoundTag original) {
-        String old = original.getString("id");
+        String old = original.getStringOr("id","");
         return withId(original, old, MiningIds.canonicalSavedItemId(old));
     }
 
     public static CompoundTag blockEntity(CompoundTag original) {
-        String old = original.getString("id");
+        String old = original.getStringOr("id","");
         if (!(MiningIds.LEGACY_ID + ":basic_mining_rig").equals(old)) return original;
         if (REPORTED.compareAndSet(false, true)) LogUtils.getLogger().info("Migrating legacy Crypto Economy mining block entities");
         return withId(original, old, MiningIds.ID + ":basic_mining_rig");
@@ -30,15 +32,16 @@ public final class MiningSaveIds {
     }
 
     public static CompoundTag chunk(CompoundTag data) {
-        var sections = data.getList("sections", Tag.TAG_COMPOUND);
+        var sections = PortNbt.list(data,"sections", Tag.TAG_COMPOUND);
         for (int i = 0; i < sections.size(); i++) {
-            var palette = sections.getCompound(i).getCompound("block_states").getList("palette", Tag.TAG_COMPOUND);
+            var palette = PortNbt.list(sections.getCompoundOrEmpty(i).getCompoundOrEmpty("block_states"),"palette", Tag.TAG_COMPOUND);
             for (int j = 0; j < palette.size(); j++) {
-                var state = palette.getCompound(j);
-                String name = state.getString("Name");
+                var state = palette.getCompoundOrEmpty(j);
+                String key=state.contains("id")?"id":"Name";
+                String name = state.getStringOr(key,"");
                 if (name.equals("project_mining:basic_mining_rig") || name.equals("project_mining:server_mining_rig")
                         || name.equals("project_mining:asic_rock"))
-                    state.putString("Name", MiningIds.canonicalSavedItemId(name));
+                    state.putString(key, MiningIds.canonicalSavedItemId(name));
             }
         }
         return data;

@@ -79,12 +79,12 @@ public final class RealtyBlockMaterialTest {
         System.out.println("Special block pricing agrees for quote, frozen cell costs, catalog and palette rows.");
     }
     private static void testStackedMaterials(){
-        var candles=Blocks.RED_CANDLE.defaultBlockState();
+        var candles=Blocks.DYED_CANDLE.red().defaultBlockState();
         var four=candles.setValue(net.minecraft.world.level.block.CandleBlock.CANDLES,4);
         var cells=List.of(new LitematicReader.Cell(new BlockPos(0,64,0),four),
                 new LitematicReader.Cell(new BlockPos(1,64,0),candles));
         var blueprint=new LitematicReader.Blueprint("Grouped candles",cells);
-        BiFunction<Item,Integer,BigInteger> price=(i,n)->i==Items.RED_CANDLE?BigInteger.valueOf((3L*n+1)/2):null;
+        BiFunction<Item,Integer,BigInteger> price=(i,n)->i==Items.DYED_CANDLE.red()?BigInteger.valueOf((3L*n+1)/2):null;
         var quote=RealtyQuote.calculateDetailed(cells,100,price);
         check(quote.quote().materials()==8 && quote.quote().labor()==200 && quote.quote().blocks()==2,"five candle items, two placements");
         check(quote.cellCents().get(cells.get(0).pos())==107 && quote.cellCents().get(cells.get(1).pos())==101,"exact partial-cell refund allocation");
@@ -92,12 +92,12 @@ public final class RealtyBlockMaterialTest {
         var group=RealtyPaletteRows.summarize(blueprint).values().iterator().next();
         check(group.count==2 && group.units==5 && group.price(price)==8,"large palette matches final candle charge");
         check(RealtyQuote.calculateInventoryDetailed(cells,100,(i,n)->null).quote().stockBlocks().equals(Set.of("minecraft:red_candle"))
-                && RealtyInventoryMaterials.item(four)==Items.RED_CANDLE,"ordinary stacked candles qualify for exact inventory supply");
+                && RealtyInventoryMaterials.item(four)==Items.DYED_CANDLE.red(),"ordinary stacked candles qualify for exact inventory supply");
         check(RealtyBlockMaterial.units(Blocks.SEA_PICKLE.defaultBlockState().setValue(net.minecraft.world.level.block.SeaPickleBlock.PICKLES,3))==3,"three pickles");
         check(RealtyBlockMaterial.units(Blocks.TURTLE_EGG.defaultBlockState().setValue(net.minecraft.world.level.block.TurtleEggBlock.EGGS,4))==4,"four eggs");
-        check(RealtyBlockMaterial.units(Blocks.PINK_PETALS.defaultBlockState().setValue(net.minecraft.world.level.block.PinkPetalsBlock.AMOUNT,3))==3,"three petals");
+        check(RealtyBlockMaterial.units(Blocks.PINK_PETALS.defaultBlockState().setValue(net.minecraft.world.level.block.FlowerBedBlock.AMOUNT,3))==3,"three petals");
         check(RealtyBlockMaterial.units(Blocks.SNOW.defaultBlockState().setValue(net.minecraft.world.level.block.SnowLayerBlock.LAYERS,8))==8,"eight layers");
-        check(RealtyBlockMaterial.units(Blocks.REDSTONE_WIRE.defaultBlockState().setValue(net.minecraft.world.level.block.RedStoneWireBlock.POWER,15))==1,"power is not an item count");
+        check(RealtyBlockMaterial.units(Blocks.REDSTONE_WIRE.defaultBlockState().setValue(net.minecraft.world.level.block.RedstoneWireBlock.POWER,15))==1,"power is not an item count");
 
         // Large plans freeze in build order, which can differ from Y/Z/X. Cover every remainder for mixed counts.
         int[] units={1,4,8,2}; int total=java.util.Arrays.stream(units).sum();

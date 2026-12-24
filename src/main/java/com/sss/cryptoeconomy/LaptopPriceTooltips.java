@@ -16,7 +16,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 
 /** Optional overlays such as JEI use the same Forge stack tooltips as the vanilla inventory. */
-@EventBusSubscriber(modid=CryptoEconomy.ID,value=Dist.CLIENT,bus=EventBusSubscriber.Bus.GAME)
+@EventBusSubscriber(modid=CryptoEconomy.ID,value=Dist.CLIENT)
 public final class LaptopPriceTooltips {
     private static final String LABEL="crypto_economy.shop.tooltip_price_label";
     private static final String PRICE="crypto_economy.shop.tooltip_price";
@@ -88,8 +88,7 @@ public final class LaptopPriceTooltips {
     }
 
     @SubscribeEvent
-    public static void onTagsUpdated(net.neoforged.neoforge.event.TagsUpdatedEvent event){
-        if(event.getUpdateCause()!=net.neoforged.neoforge.event.TagsUpdatedEvent.UpdateCause.CLIENT_PACKET_RECEIVED)return;
+    public static void onTagsUpdated(net.neoforged.neoforge.event.TagsUpdatedEvent.ClientPacketReceived event){
         Minecraft.getInstance().execute(LaptopPriceTooltips::invalidatePriceSnapshot);
     }
 
@@ -105,7 +104,7 @@ public final class LaptopPriceTooltips {
     @SubscribeEvent
     public static void onItemTooltip(ItemTooltipEvent event){
         Minecraft client=Minecraft.getInstance();
-        if(!client.isSameThread()||client.screen==null||client.player==null)return;
+        if(!client.isSameThread()||client.gui.screen()==null||client.player==null)return;
         LaptopMenu menu=currentShop(client);
         boolean inShop=menu!=null;
         if(!inShop&&!CryptoEconomy.OUTSIDE_PRICES.get())return;

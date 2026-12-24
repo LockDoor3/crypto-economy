@@ -1,5 +1,7 @@
 package com.sss.cryptoeconomy.realty;
 
+import com.sss.cryptoeconomy.PortNbt;
+
 import java.util.*;
 import java.util.function.IntFunction;
 import java.util.function.Predicate;
@@ -7,7 +9,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Block;
 
 /** The original plan file never changes. Initially unstudied block types own contiguous runs
@@ -96,9 +98,9 @@ final class RealtyResearchQueue {
         int last=-1;
         for(var tag:rows){
             var t=(CompoundTag)tag;
-            var block=BuiltInRegistries.BLOCK.getOptional(ResourceLocation.parse(t.getString("block"))).orElseThrow();
-            int from=t.getInt("from"),end=t.getInt("end"),rank=t.getInt("release");
-            if(!t.contains("from",Tag.TAG_INT)||!t.contains("end",Tag.TAG_INT)||!t.contains("release",Tag.TAG_INT)||
+            var block=BuiltInRegistries.BLOCK.getOptional(Identifier.parse(t.getStringOr("block",""))).orElseThrow();
+            int from=t.getIntOr("from",0),end=t.getIntOr("end",0),rank=t.getIntOr("release",0);
+            if(!PortNbt.contains(t,"from",Tag.TAG_INT)||!PortNbt.contains(t,"end",Tag.TAG_INT)||!PortNbt.contains(t,"release",Tag.TAG_INT)||
                     from<0||last>=0&&last!=from||end<=from||end>size||rank<0||rank>rows.size()||!seen.add(block))
                 throw new IllegalArgumentException("Invalid research run");
             for(int i=from;i<end;i++)if(raw.apply(i)!=block)throw new IllegalArgumentException("Wrong research run block");

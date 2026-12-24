@@ -1,12 +1,11 @@
 package com.sss.cryptoeconomy;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.common.ModConfigSpec;
-import org.lwjgl.glfw.GLFW;
 
 /** The Forge mod configuration's entry point to the laptop's local preferences. */
 public final class LaptopClientSettings {
@@ -65,7 +64,7 @@ public final class LaptopClientSettings {
     }
 
     public static void openPlacement(Minecraft client, Screen parent) {
-        client.setScreen(new BalancePositionScreen(parent));
+        client.gui.setScreen(new BalancePositionScreen(parent));
     }
 
     static boolean isBalancePlacementScreen(Screen screen) { return screen instanceof BalancePositionScreen; }
@@ -107,44 +106,44 @@ public final class LaptopClientSettings {
             if (!parentAvailable()) onClose();
         }
 
-        @Override public void render(GuiGraphics g, int x, int y, float partial) {
+        @Override public void extractRenderState(GuiGraphicsExtractor g, int x, int y, float partial) {
             // Screen.render calls renderBackground again in this version. Never blur the preview.
             g.fill(0, 0, width, height, minecraft.level == null ? 0xff191b20 : 0x88000000);
             position.show(true);
             position.render(g);
-            super.render(g, x, y, partial);
+            super.extractRenderState(g, x, y, partial);
         }
 
-        @Override public void renderBackground(GuiGraphics g, int x, int y, float partial) {}
+        @Override public void extractBackground(GuiGraphicsExtractor g, int x, int y, float partial) {}
 
-        @Override public boolean mouseClicked(double x, double y, int button) {
-            if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && position.startDrag(x, y)) {
+        @Override public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent ceInput, boolean ceDouble) {double x=ceInput.x(),y=ceInput.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button());
+            if (button == 0 && position.startDrag(x, y)) {
                 setFocused(null);
                 return true;
             }
-            return super.mouseClicked(x, y, button);
+            return super.mouseClicked(ceInput,ceDouble);
         }
 
-        @Override public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
-            return (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && position.drag(x, y))
-                    || super.mouseDragged(x, y, button, dx, dy);
+        @Override public boolean mouseDragged(net.minecraft.client.input.MouseButtonEvent ceInput, double dx, double dy) {double x=ceInput.x(),y=ceInput.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button());
+            return (button == 0 && position.drag(x, y))
+                    || super.mouseDragged(ceInput,dx,dy);
         }
 
-        @Override public boolean mouseReleased(double x, double y, int button) {
-            return (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && position.endDrag())
-                    || super.mouseReleased(x, y, button);
+        @Override public boolean mouseReleased(net.minecraft.client.input.MouseButtonEvent ceInput) {double x=ceInput.x(),y=ceInput.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button());
+            return (button == 0 && position.endDrag())
+                    || super.mouseReleased(ceInput);
         }
 
-        @Override public boolean keyPressed(int key, int scanCode, int modifiers) {
-            if ((key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) && getFocused() instanceof EditBox) {
+        @Override public boolean keyPressed(net.minecraft.client.input.KeyEvent ceInput) {int key=ceInput.key(),scanCode=ceInput.keycode(),modifiers=ceInput.modifiers();
+            if ((key == com.mojang.blaze3d.platform.InputConstants.KEY_RETURN || key == com.mojang.blaze3d.platform.InputConstants.KEY_NUMPADENTER) && getFocused() instanceof EditBox) {
                 position.confirmFields();
                 return true;
             }
-            return super.keyPressed(key, scanCode, modifiers);
+            return super.keyPressed(ceInput);
         }
 
         @Override public void onClose() {
-            if (minecraft.screen == this) minecraft.setScreen(parentAvailable() ? parent : null);
+            if (minecraft.gui.screen() == this) minecraft.gui.setScreen(parentAvailable() ? parent : null);
         }
         @Override public boolean isPauseScreen() { return false; }
     }

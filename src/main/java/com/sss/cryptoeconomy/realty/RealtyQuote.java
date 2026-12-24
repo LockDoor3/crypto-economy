@@ -109,7 +109,7 @@ public final class RealtyQuote {
     }
 
     static Quote calculate(ServerPlayer player, List<LitematicReader.Cell> cells, long laborRate) {
-        var server = player.serverLevel().getServer();
+        var server = player.level().getServer();
         return calculateQuote(cells, laborRate, (item, count) -> ShopMaterialPrice.realtyCents(server, item, count));
     }
 
@@ -118,7 +118,7 @@ public final class RealtyQuote {
     }
 
     static Quote calculateForBuild(ServerPlayer player, List<LitematicReader.Cell> cells, long laborRate) {
-        var server = player.serverLevel().getServer();
+        var server = player.level().getServer();
         return price(cells, laborRate, (item,count)->ShopMaterialPrice.realtyCents(server,item,count), false, true).quote();
     }
 
@@ -136,7 +136,11 @@ public final class RealtyQuote {
 
     /** A construction cell buys the contents, not a bucket. Missing/inverted quotes never subsidise an order. */
     static BigInteger lavaUnit(BiFunction<Item,Integer,BigInteger> price){
-        var filled=price.apply(Items.LAVA_BUCKET,1);
+        return bucketContentUnit(price,Items.LAVA_BUCKET);
+    }
+
+    static BigInteger bucketContentUnit(BiFunction<Item,Integer,BigInteger> price,Item filledBucket){
+        var filled=price.apply(filledBucket,1);
         var empty=price.apply(Items.BUCKET,1);
         return filled==null||empty==null||filled.signum()<=0||empty.signum()<=0||filled.compareTo(empty)<0
                 ?null:filled.subtract(empty);
@@ -195,7 +199,7 @@ public final class RealtyQuote {
 
     /** The caller supplies only cells it intends to place and the rate already bound to the full original. */
     static PricedQuote calculateDetailed(ServerPlayer player, List<LitematicReader.Cell> cells, long laborRate) {
-        var server = player.serverLevel().getServer();
+        var server = player.level().getServer();
         return price(cells, laborRate, (item, count) -> ShopMaterialPrice.realtyCents(server, item, count), true, true);
     }
 

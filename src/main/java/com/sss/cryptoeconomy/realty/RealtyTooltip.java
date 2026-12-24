@@ -4,7 +4,7 @@ import com.sss.cryptoeconomy.client.EconomyStyle;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
@@ -15,7 +15,7 @@ final class RealtyTooltip {
     private static final FormattedCharSequence ELLIPSIS = FormattedCharSequence.forward("…", Style.EMPTY);
     private RealtyTooltip() {}
 
-    static void draw(GuiGraphics g, Font font, List<Component> lines, int anchorX, int anchorY,
+    static void draw(GuiGraphicsExtractor g, Font font, List<Component> lines, int anchorX, int anchorY,
                      int screenWidth, int screenHeight) {
         int maxLineWidth = Math.min(MAX_WIDTH, screenWidth - 2 * EDGE) - 2 * PAD_X;
         int lineHeight = font.lineHeight + 2;
@@ -61,16 +61,16 @@ final class RealtyTooltip {
         if (top < EDGE && anchorY + 9 + panelHeight <= screenHeight - EDGE) top = anchorY + 9;
         left = Math.max(EDGE, Math.min(left, screenWidth - EDGE - panelWidth));
         top = Math.max(EDGE, Math.min(top, screenHeight - EDGE - panelHeight));
-        g.pose().pushPose();
+        g.pose().pushMatrix();
         try {
-            g.pose().translate(0, 0, 450);
+            g.nextStratum();
             EconomyStyle.panel(g, left, top, panelWidth, panelHeight, palette.inset(), palette.border());
             for (int i = 0; i < rows.size(); i++) {
                 var row = rows.get(i);
-                g.drawString(font, row.text(), left + PAD_X, top + PAD_Y + i * lineHeight, row.color(), false);
+                g.text(font, row.text(), left + PAD_X, top + PAD_Y + i * lineHeight, com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(row.color()), false);
             }
         } finally {
-            g.pose().popPose();
+            g.pose().popMatrix();
         }
     }
 
@@ -89,7 +89,7 @@ final class RealtyTooltip {
         return safe.isEmpty()?null:Component.translatable("crypto_economy.realty.catalog_author",Component.literal(safe));
     }
 
-    static void drawCatalogue(GuiGraphics g, Font font, Component title, Component file, Component metadata,
+    static void drawCatalogue(GuiGraphicsExtractor g, Font font, Component title, Component file, Component metadata,
                               Component author,Component preview, CatalogueEstimate estimate, RealtyCardPrice price, int totalInk, int anchorX, int anchorY,
                               int screenWidth, int screenHeight) {
         int maxLineWidth = Math.min(MAX_WIDTH + 30, screenWidth - 2 * EDGE) - 2 * PAD_X;
@@ -157,9 +157,9 @@ final class RealtyTooltip {
         if (top < EDGE && anchorY + 9 + panelHeight <= screenHeight - EDGE) top = anchorY + 9;
         left = Math.max(EDGE, Math.min(left, screenWidth - EDGE - panelWidth));
         top = Math.max(EDGE, Math.min(top, screenHeight - EDGE - panelHeight));
-        g.pose().pushPose();
+        g.pose().pushMatrix();
         try {
-            g.pose().translate(0, 0, 450);
+            g.nextStratum();
             EconomyStyle.panel(g, left, top, panelWidth, panelHeight, palette.inset(), palette.border());
             int y = top + PAD_Y + 1;
             for (int i = 0; i < rows.size(); i++) {
@@ -169,21 +169,21 @@ final class RealtyTooltip {
                         EconomyStyle.alpha(EconomyStyle.mix(palette.border(), palette.accent(), .20f), 150));
                 var text = display.get(i);
                 if (row.exactWidth() && font.width(text) > maxLineWidth) {
-                    g.pose().pushPose();
+                    g.pose().pushMatrix();
                     try {
-                        g.pose().translate(left + PAD_X, y, 0);
-                        g.pose().scale(maxLineWidth / (float) font.width(text), 1, 1);
-                        g.drawString(font, text, 0, 0, row.color(), false);
+                        g.pose().translate((float)(left + PAD_X),(float)(y));
+                        g.pose().scale((float)(maxLineWidth / (float) font.width(text)),(float)(1));
+                        g.text(font, text, 0, 0, com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(row.color()), false);
                     } finally {
-                        g.pose().popPose();
+                        g.pose().popMatrix();
                     }
                 } else {
-                    g.drawString(font, text, left + PAD_X, y, row.color(), false);
+                    g.text(font, text, left + PAD_X, y, com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(row.color()), false);
                 }
                 y += pitch;
             }
         } finally {
-            g.pose().popPose();
+            g.pose().popMatrix();
         }
     }
 

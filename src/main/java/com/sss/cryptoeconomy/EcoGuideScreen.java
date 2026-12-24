@@ -12,7 +12,7 @@ import java.util.Set;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
@@ -23,20 +23,19 @@ import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
 import net.neoforged.fml.ModList;
 import net.minecraft.core.registries.BuiltInRegistries;
-import org.lwjgl.glfw.GLFW;
 
 /** Standalone client guide. Reads only guide text, items and the current world's recipes. */
-public final class EcoGuideScreen extends Screen {
+public final class EcoGuideScreen extends Screen implements com.sss.cryptoeconomy.client.ShopIconResolution{
     private static final int BAR=18, TOOL=17, ROW=11, PAD=5, SCROLL_BAR=4;
     private static final int NAV=150, TAB=15, READING=420, WIDE=READING+NAV;
-    private static final ResourceLocation COMPACT_FONT = ResourceLocation.fromNamespaceAndPath("minecraft","uniform");
+    private static final Identifier COMPACT_FONT = Identifier.fromNamespaceAndPath("minecraft","uniform");
     private static final int TEXT=0xFFCECFD1, DIM=0xFFA8ADB2, LINK=0xFF48D8E6, BRIGHT=0xFFF3F5F6;
     private static final String HOME="home";
     private enum Tool { SEARCH, BACK, FORWARD, WIDTH, CLOSE }
@@ -64,7 +63,7 @@ public final class EcoGuideScreen extends Screen {
         }
     }
     private record Section(int y,int h,List<FormattedCharSequence> lines,int underline) implements Element {}
-    private record RecipeBox(int y,int h,ResourceLocation item,List<Recipe<?>> options,int index) implements Element {}
+    private record RecipeBox(int y,int h,Identifier item,List<Recipe<?>> options,int index) implements Element {}
     private record ArticleTarget(int x,int y,int w,int h,String link,RecipeBox recipe) {
         boolean sameAction(ArticleTarget other){
             return link!=null?link.equals(other.link):other.recipe!=null&&recipe.item().equals(other.recipe.item());
@@ -83,8 +82,8 @@ public final class EcoGuideScreen extends Screen {
     private final List<IndexRow> index=new ArrayList<>();
     private final List<Element> article=new ArrayList<>();
     private final List<ArticleTarget> articleTargets=new ArrayList<>();
-    private final Map<ResourceLocation,List<Recipe<?>>> recipeCache=new HashMap<>();
-    private final Map<ResourceLocation,Integer> recipeChoice=new HashMap<>();
+    private final Map<Identifier,List<Recipe<?>>> recipeCache=new HashMap<>();
+    private final Map<Identifier,Integer> recipeChoice=new HashMap<>();
     private String current;
     private String query="";
     private boolean fullWidth=true, searching, narrowPinned;
@@ -165,7 +164,7 @@ public final class EcoGuideScreen extends Screen {
     }
 
     private static Component compact(Component text){
-        return Component.empty().withStyle(Style.EMPTY.withFont(COMPACT_FONT)).append(text);
+        return Component.empty().withStyle(Style.EMPTY.withFont(new net.minecraft.network.chat.FontDescription.Resource(COMPACT_FONT))).append(text);
     }
     private boolean wide(){return width>=WIDE;}
     private int frameLeft(){return fullWidth?0:Math.max(0,(width-WIDE)/2);}
@@ -240,11 +239,11 @@ public final class EcoGuideScreen extends Screen {
         int underline=lines.stream().mapToInt(line->font.width(line)).max().orElse(0);
         article.add(new Section(layoutY,h,List.copyOf(lines),Math.min(docWidth(),underline)));layoutY+=h;
     }
-    private List<Recipe<?>> recipes(ResourceLocation id){
+    private List<Recipe<?>> recipes(Identifier id){
         if(minecraft==null||minecraft.level==null)return List.of();
         return recipeCache.computeIfAbsent(id,key->List.copyOf(EcoGuideRecipes.find(minecraft,key)));
     }
-    private void addRecipe(ResourceLocation output){
+    private void addRecipe(Identifier output){
         List<Recipe<?>> options=recipes(output);
         if(options.isEmpty())return;
         int selected=clampScroll(recipeChoice.getOrDefault(output,0),options.size()-1);
@@ -275,7 +274,7 @@ public final class EcoGuideScreen extends Screen {
     }
 
     private void addArticle(EcoGuidePages.Article page){
-        Set<ResourceLocation> addedRecipes=new HashSet<>();
+        Set<Identifier> addedRecipes=new HashSet<>();
         for(var block:page.blocks()){
             if(block instanceof EcoGuidePages.Prose p)paragraph(p.text());
             else if(block instanceof EcoGuidePages.Heading h)section(h.text());
@@ -459,29 +458,29 @@ public final class EcoGuideScreen extends Screen {
     private static final int[] SEARCH={0x38,0x44,0x44,0x38,0x08,0x04,0x02},
             BACK={0x10,0x20,0x7E,0x7E,0x20,0x10,0},NEXT={0x08,0x04,0x7E,0x7E,0x04,0x08,0},
             TOGGLE={0x42,0x66,0x7E,0x7E,0x66,0x42,0},CLOSE={0x42,0x24,0x18,0x18,0x24,0x42,0};
-    private static void icon(GuiGraphics g,Tool t,int x,int y,int c){
+    private static void icon(GuiGraphicsExtractor g,Tool t,int x,int y,int c){
         int[] mask=switch(t){case SEARCH->SEARCH;case BACK->BACK;case FORWARD->NEXT;case WIDTH->TOGGLE;case CLOSE->CLOSE;};
         for(int j=0;j<mask.length;j++)for(int i=0;i<8;i++)if((mask[j]&(0x80>>>i))!=0)g.fill(x+i,y+j,x+i+1,y+j+1,c);
     }
-    private static void miniature(GuiGraphics g,ItemStack item,int x,int y,int size){
+    private static void miniature(GuiGraphicsExtractor g,ItemStack item,int x,int y,int size){
         if(item==null||item.isEmpty())return;
-        var pose=g.pose();pose.pushPose();pose.translate(x,y,0);pose.scale(size/16f,size/16f,1);
-        g.renderItem(item,0,0);pose.popPose();
+        var pose=g.pose();pose.pushMatrix();
+        try { pose.translate(x,y);pose.scale(size/16f,size/16f);g.item(item,0,0); } finally { pose.popMatrix(); }
     }
-    private boolean clippedLabel(GuiGraphics g,Component text,int x,int y,int max,int color,boolean bold){
+    private boolean clippedLabel(GuiGraphicsExtractor g,Component text,int x,int y,int max,int color,boolean bold){
         var styled=bold?text.copy().withStyle(ChatFormatting.BOLD):compact(text);
         var label=GuideLabel.fit(font,styled,max);
-        if(label.width()>0)g.drawString(font,label.visible(),x,y,color,false);
+        if(label.width()>0)g.text(font,label.visible(),x,y,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(color),false);
         return label.clipped();
     }
 
-    @Override public void render(GuiGraphics g,int mx,int my,float partial){
+    @Override public void extractRenderState(GuiGraphicsExtractor g,int mx,int my,float partial){
         // Fixed guide palette, with the game scene left visible underneath. No laptop theme or blur.
         g.fillGradient(0,0,width,height,0xD41F2227,0xC5202326);
         updateNav(mx,my);
         int start=frameLeft(),end=frameRight(),nav=navWidth(),edge=navRight();
         g.fill(start,BAR,edge,height,0x63070D12);
-        g.fill(start,0,end,BAR,0xD012181F);g.hLine(start,end-1,BAR-1,0xFF747C80);
+        g.fill(start,0,end,BAR,0xD012181F);g.horizontalLine(start,end-1,BAR-1,0xFF747C80);
         var page=pages.get(current);
         if(page!=null)clippedLabel(g,page.title(),start+5,4,toolX(Tool.SEARCH)-start-9,BRIGHT,true);
         Tool hot=toolbarAt(mx,my);
@@ -494,7 +493,7 @@ public final class EcoGuideScreen extends Screen {
 
         Component hoverLabel=null;ItemStack hovered=ItemStack.EMPTY;
         if(nav>TAB+5){
-            if(searching&&search!=null)search.render(g,mx,my,partial);
+            if(searching&&search!=null)search.extractRenderState(g,mx,my,partial);
             g.enableScissor(start,indexTop,edge,height);
             try{
                 if(index.isEmpty())clippedLabel(g,ui("no_results","No pages found"),start+4,indexTop+2,nav-8,DIM,false);
@@ -528,14 +527,14 @@ public final class EcoGuideScreen extends Screen {
             for(Element e:article){
                 int y=top+e.y()-articleScroll;
                 if(y+e.h()<=top)continue;if(y>=height)break;
-                if(e instanceof TextLine l){g.drawString(font,l.text(),dx+l.indent(),y,TEXT,false);}
+                if(e instanceof TextLine l){g.text(font,l.text(),dx+l.indent(),y,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(TEXT),false);}
                 else if(e instanceof Section s){
                     int rowY=y;
                     for(var line:s.lines()){
-                        g.drawString(font,line,dx,rowY,BRIGHT,false);
+                        g.text(font,line,dx,rowY,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(BRIGHT),false);
                         rowY+=font.lineHeight+1;
                     }
-                    if(s.underline()>0)g.hLine(dx,dx+s.underline()-1,rowY,0xFF9A9DA1);
+                    if(s.underline()>0)g.horizontalLine(dx,dx+s.underline()-1,rowY,0xFF9A9DA1);
                 }else if(e instanceof PictureRow p){
                     for(int i=0;i<p.icons().size();i++){
                         var icon=p.icons().get(i);
@@ -549,12 +548,12 @@ public final class EcoGuideScreen extends Screen {
                 }else if(e instanceof PageLink l){
                     boolean over=inside&&my>=y&&my<y+l.h()&&mx<dx+l.endX();
                     miniature(g,l.icon(),dx,y,10);
-                    if(l.label().width()>0)g.drawString(font,l.label().visible(),dx+13,y+1,over?BRIGHT:LINK,false);
-                    if(over&&l.label().width()>0)g.hLine(dx+13,dx+l.endX()-1,y+font.lineHeight+1,BRIGHT);
+                    if(l.label().width()>0)g.text(font,l.label().visible(),dx+13,y+1,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(over?BRIGHT:LINK),false);
+                    if(over&&l.label().width()>0)g.horizontalLine(dx+13,dx+l.endX()-1,y+font.lineHeight+1,BRIGHT);
                 }else if(e instanceof RecipeBox b&&minecraft!=null&&minecraft.level!=null){
                     Recipe<?> recipe=b.options().get(b.index());
                     if(b.options().size()>1){
-                        g.drawString(font,recipeSelector(b),dx,y,LINK,false);y+=ROW+1;
+                        g.text(font,recipeSelector(b),dx,y,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(LINK),false);y+=ROW+1;
                     }
                     var access=minecraft.level.registryAccess();
                     EcoGuideRecipes.draw(g,font,dx,y,inside?mx:-10000,inside?my:-10000,recipe,access);
@@ -567,7 +566,7 @@ public final class EcoGuideScreen extends Screen {
             var target=focusedArticle();
             if(target!=null){
                 int y=top+target.y()-articleScroll+target.h()-1;
-                g.hLine(dx+target.x(),dx+target.x()+target.w()-1,y,BRIGHT);
+                g.horizontalLine(dx+target.x(),dx+target.x()+target.w()-1,y,BRIGHT);
             }
         }finally{g.disableScissor();}
         scrollbar(g,end-SCROLL_BAR,top,docView(),docHeight,articleScroll);
@@ -575,10 +574,10 @@ public final class EcoGuideScreen extends Screen {
         if(hot!=null)hoverLabel=hot==Tool.WIDTH&&!canToggleWidth()?
                 ui("reading_width_unavailable","Reading width already fits this window"):toolName(hot);
         if(!hovered.isEmpty())renderRecipeTooltip(g,hovered,mx,my);
-        else if(hoverLabel!=null)g.renderTooltip(font,hoverLabel,mx,my);
+        else if(hoverLabel!=null)g.setTooltipForNextFrame(font,hoverLabel,mx,my);
     }
 
-    private void renderTableRow(GuiGraphics g,TableRow row,int x,int y){
+    private void renderTableRow(GuiGraphicsExtractor g,TableRow row,int x,int y){
         int right=x+row.edges()[row.edges().length-1];
         int background=row.row()==0?0xff3d4651:(row.row()%2==0?0xff2b323b:0xff262d35);
         g.fill(x,y,right,y+row.h(),background);
@@ -587,16 +586,16 @@ public final class EcoGuideScreen extends Screen {
             int left=x+row.edges()[i],lineY=y+4;
             if(i>0)g.fill(left,y,left+1,y+row.h()-1,0xff4b5660);
             for(var line:row.cells().get(i)){
-                g.drawString(font,line,left+4,lineY,row.row()==0?BRIGHT:TEXT,false);
+                g.text(font,line,left+4,lineY,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(row.row()==0?BRIGHT:TEXT),false);
                 lineY+=font.lineHeight+1;
             }
         }
     }
 
     /** Keep vanilla/modded tooltip lines and image; add guide metadata even with F3+H off. */
-    private void renderRecipeTooltip(GuiGraphics g,ItemStack stack,int x,int y){
+    private void renderRecipeTooltip(GuiGraphicsExtractor g,ItemStack stack,int x,int y){
         List<Component> lines=new ArrayList<>(Screen.getTooltipFromItem(minecraft,stack));
-        ResourceLocation id=BuiltInRegistries.ITEM.getKey(stack.getItem());
+        Identifier id=BuiltInRegistries.ITEM.getKey(stack.getItem());
         if(id!=null){
             String key=id.toString();
             if(lines.stream().noneMatch(line->key.equalsIgnoreCase(line.getString().strip())))
@@ -608,7 +607,7 @@ public final class EcoGuideScreen extends Screen {
                 lines.add(Component.literal(source).withStyle(ChatFormatting.BLUE,ChatFormatting.ITALIC));
         }
         // Pass the real stack to Forge so GatherComponents/Pre and item-specific tooltips keep working.
-        g.renderTooltip(font,lines,stack.getTooltipImage(),stack,x,y);
+        g.setTooltipForNextFrame(font,lines,stack.getTooltipImage(),stack,x,y);
     }
 
     private static int thumbSize(int view,int total){
@@ -617,7 +616,7 @@ public final class EcoGuideScreen extends Screen {
     private static int thumbY(int view,int total,int scroll){
         return (int)((long)(view-thumbSize(view,total))*scroll/Math.max(1,total-view));
     }
-    private static void scrollbar(GuiGraphics g,int x,int top,int view,int total,int scroll){
+    private static void scrollbar(GuiGraphicsExtractor g,int x,int top,int view,int total,int scroll){
         if(total<=view||view<=0)return;
         int y=top+thumbY(view,total,scroll);
         g.fill(x,top,x+SCROLL_BAR,top+view,0x442A2C30);
@@ -637,13 +636,13 @@ public final class EcoGuideScreen extends Screen {
         int v=clampScroll((int)Math.round((y-top-grabOffset)*max/Math.max(1,view-thumbSize(view,total))),max);
         if(idx)indexScroll=v;else articleScroll=v;
     }
-    @Override public boolean mouseDragged(double x,double y,int button,double dx,double dy){
+    @Override public boolean mouseDragged(net.minecraft.client.input.MouseButtonEvent ceInput, double dx, double dy) {double x=ceInput.x(),y=ceInput.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button());
         if(button==0&&drag!=Drag.NONE){dragTo(y);return true;}
-        return super.mouseDragged(x,y,button,dx,dy);
+        return super.mouseDragged(ceInput,dx,dy);
     }
-    @Override public boolean mouseReleased(double x,double y,int button){
+    @Override public boolean mouseReleased(net.minecraft.client.input.MouseButtonEvent ceInput) {double x=ceInput.x(),y=ceInput.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button());
         if(button==0&&drag!=Drag.NONE){drag=Drag.NONE;return true;}
-        return super.mouseReleased(x,y,button);
+        return super.mouseReleased(ceInput);
     }
     @Override public boolean mouseScrolled(double x,double y,double horizontal,double amount){
         if(y<BAR||x<frameLeft()||x>=frameRight())return false;
@@ -652,14 +651,14 @@ public final class EcoGuideScreen extends Screen {
         else articleScroll=clampScroll(articleScroll+delta,maxArticle());
         return true;
     }
-    @Override public boolean mouseClicked(double x,double y,int button){
+    @Override public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent ceInput, boolean ceDouble) {double x=ceInput.x(),y=ceInput.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button());
         if(button==3){history(false);return true;}if(button==4){history(true);return true;}
         if(button!=0||x<frameLeft()||x>=frameRight())return false;
         navKeyboard=false;toolbarFocus=-1;articleFocus=-1;
         Tool tool=toolbarAt(x,y);
         if(tool!=null){if(enabled(tool))activate(tool);return true;}
         if(searching&&search!=null){
-            if(search.mouseClicked(x,y,button)){setFocused(search);return true;}
+            if(search.mouseClicked(ceInput,ceDouble)){setFocused(search);return true;}
             search.setFocused(false);setFocused(null);
         }
         int edge=navRight();
@@ -704,23 +703,37 @@ public final class EcoGuideScreen extends Screen {
 
     private boolean openLink(FormattedCharSequence text,int x){
         if(x<0||x>=font.width(text))return false;
-        String id=guideLink(font.getSplitter().componentStyleAtWidth(text,x));
+        String id=guideLink(styleAtWidth(font,text,x));
         if(id==null)return false;
         navigate(id,true,0);
         return true;
     }
 
+    /** Hit-test the same visual-order styled glyph advances as the native font. */
+    static Style styleAtWidth(Font font,FormattedCharSequence text,int x){
+        if(x<0)return null;
+        float[] width={0};Style[] hit={null};
+        text.accept((position,style,codepoint)->{
+            width[0]+=font.getSplitter().stringWidth(FormattedCharSequence.codepoint(codepoint,style));
+            if(x<width[0]){hit[0]=style;return false;}
+            return true;
+        });
+        return hit[0];
+    }
+
     private String guideLink(Style style){
         ClickEvent click=style==null?null:style.getClickEvent();
-        if(click==null||click.getAction()!=ClickEvent.Action.OPEN_URL||!click.getValue().startsWith(EcoGuidePages.LINK_PREFIX))return null;
-        String id=click.getValue().substring(EcoGuidePages.LINK_PREFIX.length());
+        if(!(click instanceof ClickEvent.OpenUrl link))return null;
+        String value=link.uri().toString();
+        if(!value.startsWith(EcoGuidePages.LINK_PREFIX))return null;
+        String id=value.substring(EcoGuidePages.LINK_PREFIX.length());
         return pages.containsKey(id)?id:null;
     }
 
     private void tabFocus(){
         if(search!=null&&search.isFocused()){search.setFocused(false);setFocused(null);}
         int nav=Tool.values().length, firstArticle=nav+1, count=firstArticle+articleTargets.size();
-        int step=hasShiftDown()?-1:1;
+        int step=net.minecraft.client.Minecraft.getInstance().hasShiftDown()?-1:1;
         int idx=articleFocus>=0?firstArticle+articleFocus:navKeyboard?nav:toolbarFocus;
         if(idx<0)idx=step<0?0:count-1;
         do{idx=Math.floorMod(idx+step,count);}
@@ -751,27 +764,27 @@ public final class EcoGuideScreen extends Screen {
         }else super.updateNarratedWidget(out);
     }
 
-    @Override public boolean keyPressed(int key,int scan,int mods){
-        if(hasControlDown()&&key==GLFW.GLFW_KEY_F){
+    @Override public boolean keyPressed(net.minecraft.client.input.KeyEvent ceInput) {int key=ceInput.key(),scan=ceInput.keycode(),mods=ceInput.modifiers();
+        if(net.minecraft.client.Minecraft.getInstance().hasControlDown()&&key==com.mojang.blaze3d.platform.InputConstants.KEY_F){
             if(!searching)toggleSearch();
             else {navKeyboard=false;toolbarFocus=-1;articleFocus=-1;setFocused(search);}
             return true;
         }
-        if(hasAltDown()&&(key==GLFW.GLFW_KEY_LEFT||key==GLFW.GLFW_KEY_RIGHT)){history(key==GLFW.GLFW_KEY_RIGHT);return true;}
-        if(key==GLFW.GLFW_KEY_ESCAPE){if(searching)toggleSearch();else onClose();return true;}
+        if(net.minecraft.client.Minecraft.getInstance().hasAltDown()&&(key==com.mojang.blaze3d.platform.InputConstants.KEY_LEFT||key==com.mojang.blaze3d.platform.InputConstants.KEY_RIGHT)){history(key==com.mojang.blaze3d.platform.InputConstants.KEY_RIGHT);return true;}
+        if(key==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE){if(searching)toggleSearch();else onClose();return true;}
         if(searching&&search!=null&&search.isFocused()){
-            if(key==GLFW.GLFW_KEY_ENTER||key==GLFW.GLFW_KEY_KP_ENTER){
+            if(key==com.mojang.blaze3d.platform.InputConstants.KEY_RETURN||key==com.mojang.blaze3d.platform.InputConstants.KEY_NUMPADENTER){
                 for(int i=0;i<index.size();i++)if(!index.get(i).folder()){clickIndex(i);break;}
                 search.setFocused(false);setFocused(null);return true;
             }
-            if(key!=GLFW.GLFW_KEY_TAB && search.keyPressed(key,scan,mods))return true;
+            if(key!=com.mojang.blaze3d.platform.InputConstants.KEY_TAB && search.keyPressed(ceInput))return true;
         }
-        if(key==GLFW.GLFW_KEY_TAB){tabFocus();return true;}
+        if(key==com.mojang.blaze3d.platform.InputConstants.KEY_TAB){tabFocus();return true;}
         var target=focusedArticle();
-        if(target!=null&&target.recipe()!=null&&(key==GLFW.GLFW_KEY_LEFT||key==GLFW.GLFW_KEY_RIGHT)){
-            cycleRecipe(target.recipe(),key==GLFW.GLFW_KEY_RIGHT?1:-1);return true;
+        if(target!=null&&target.recipe()!=null&&(key==com.mojang.blaze3d.platform.InputConstants.KEY_LEFT||key==com.mojang.blaze3d.platform.InputConstants.KEY_RIGHT)){
+            cycleRecipe(target.recipe(),key==com.mojang.blaze3d.platform.InputConstants.KEY_RIGHT?1:-1);return true;
         }
-        if(key==GLFW.GLFW_KEY_ENTER||key==GLFW.GLFW_KEY_KP_ENTER||key==GLFW.GLFW_KEY_SPACE){
+        if(key==com.mojang.blaze3d.platform.InputConstants.KEY_RETURN||key==com.mojang.blaze3d.platform.InputConstants.KEY_NUMPADENTER||key==com.mojang.blaze3d.platform.InputConstants.KEY_SPACE){
             if(target!=null){
                 if(target.recipe()!=null)cycleRecipe(target.recipe(),1);
                 else navigate(target.link(),true,0);
@@ -780,32 +793,32 @@ public final class EcoGuideScreen extends Screen {
             if(navKeyboard){clickIndex(indexFocus);return true;}
             if(toolbarFocus>=0){Tool t=Tool.values()[toolbarFocus];if(enabled(t))activate(t);return true;}
         }
-        if(key==GLFW.GLFW_KEY_UP||key==GLFW.GLFW_KEY_DOWN){
-            int dir=key==GLFW.GLFW_KEY_DOWN?1:-1;
+        if(key==com.mojang.blaze3d.platform.InputConstants.KEY_UP||key==com.mojang.blaze3d.platform.InputConstants.KEY_DOWN){
+            int dir=key==com.mojang.blaze3d.platform.InputConstants.KEY_DOWN?1:-1;
             if(navKeyboard){indexFocus=clampScroll(indexFocus+dir,index.size()-1);ensureIndexVisible(indexFocus);}
             else articleScroll=clampScroll(articleScroll+dir*ROW,maxArticle());
             return true;
         }
-        if(key==GLFW.GLFW_KEY_PAGE_UP||key==GLFW.GLFW_KEY_PAGE_DOWN){
-            articleScroll=clampScroll(articleScroll+(key==GLFW.GLFW_KEY_PAGE_DOWN?1:-1)*Math.max(ROW,docView()-ROW),maxArticle());return true;
+        if(key==com.mojang.blaze3d.platform.InputConstants.KEY_PAGEUP||key==com.mojang.blaze3d.platform.InputConstants.KEY_PAGEDOWN){
+            articleScroll=clampScroll(articleScroll+(key==com.mojang.blaze3d.platform.InputConstants.KEY_PAGEDOWN?1:-1)*Math.max(ROW,docView()-ROW),maxArticle());return true;
         }
-        if(key==GLFW.GLFW_KEY_HOME||key==GLFW.GLFW_KEY_END){articleScroll=key==GLFW.GLFW_KEY_HOME?0:maxArticle();return true;}
-        if(key==GLFW.GLFW_KEY_BACKSPACE){history(false);return true;}
-        return super.keyPressed(key,scan,mods);
+        if(key==com.mojang.blaze3d.platform.InputConstants.KEY_HOME||key==com.mojang.blaze3d.platform.InputConstants.KEY_END){articleScroll=key==com.mojang.blaze3d.platform.InputConstants.KEY_HOME?0:maxArticle();return true;}
+        if(key==com.mojang.blaze3d.platform.InputConstants.KEY_BACKSPACE){history(false);return true;}
+        return super.keyPressed(ceInput);
     }
-    @Override public boolean charTyped(char c,int modifiers){
-        return searching&&search!=null&&search.isFocused()&&search.charTyped(c,modifiers);
+    @Override public boolean charTyped(net.minecraft.client.input.CharacterEvent ceInput) {int c=ceInput.codepoint();
+        return searching&&search!=null&&search.isFocused()&&search.charTyped(ceInput);
     }
     // EditBox cursors now animate using wall time; no tick hook needed.
     @Override public boolean isPauseScreen(){return false;}
     @Override public void onClose(){
         if(minecraft==null)return;
-        if(minecraft.screen!=this)return;
+        if(minecraft.gui.screen()!=this)return;
         // EcoGuideInput opens a Forge GUI layer, preserving the original server container.
-        minecraft.popGuiLayer();
-        if(minecraft.screen==returnScreen && returnScreen instanceof AbstractContainerScreen<?> inv &&
+        minecraft.gui.popScreenLayer();
+        if(minecraft.gui.screen()==returnScreen && returnScreen instanceof AbstractContainerScreen<?> inv &&
                 (minecraft.player==null||minecraft.player.containerMenu!=inv.getMenu())){
-            minecraft.setScreen(null);
+            minecraft.gui.setScreen(null);
         }
     }
 }

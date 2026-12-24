@@ -30,7 +30,7 @@ public final class MiningStatistics {
     }
 
     public static Summary forPlayer(ServerPlayer player){
-        MinecraftServer server=player.server;
+        MinecraftServer server=player.level().getServer();
         UUID user=player.getUUID();
         long now=server.overworld().getGameTime();
         var live=ACTIVE.get(server);
@@ -53,7 +53,7 @@ public final class MiningStatistics {
             String asset=Rules.COINS[i];
             BigDecimal mined=claims.totalMined(user,asset);
             if(hash[i]<=0&&mined.signum()==0)continue;
-            BigDecimal price=Rig.decimal(prices.getString(asset));
+            BigDecimal price=Rig.decimal(prices.getStringOr(asset,""));
             if(price.signum()<=0){
                 unknownRate|=hash[i]>0;
                 unknownTotal|=mined.signum()>0;

@@ -2,10 +2,10 @@ package com.sss.cryptoeconomy.client;
 
 import com.sss.gambling.GamblingTheme;
 import java.util.Locale;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
 
@@ -47,48 +47,48 @@ public final class EconomyStyle {
     }
 
     /** Fixed neutral dim behind the application, unrelated to the selected palette. */
-    public static void worldBackdrop(GuiGraphics g, int width, int height) {
+    public static void worldBackdrop(GuiGraphicsExtractor g, int width, int height) {
         worldBackdrop(g, width, height, 1);
     }
-    public static void worldBackdrop(GuiGraphics g, int width, int height, double opacity) {
+    public static void worldBackdrop(GuiGraphicsExtractor g, int width, int height, double opacity) {
         int darkness = (int) Math.round(180 * Math.max(0, Math.min(1, opacity)));
         if (darkness != 0) g.fill(0, 0, width, height, darkness << 24);
     }
 
-    public static void window(GuiGraphics g, int x, int y, int w, int h) {
+    public static void window(GuiGraphicsExtractor g, int x, int y, int w, int h) {
         window(g, x, y, w, h, 1);
     }
-    public static void window(GuiGraphics g, int x, int y, int w, int h, double opacity) {
+    public static void window(GuiGraphicsExtractor g, int x, int y, int w, int h, double opacity) {
         GamblingTheme.economyWindow(g, x, y, w, h, (float) Math.max(0, Math.min(1, opacity)));
     }
-    public static void panel(GuiGraphics g, int x, int y, int w, int h, int fill, int edge) {
+    public static void panel(GuiGraphicsExtractor g, int x, int y, int w, int h, int fill, int edge) {
         GamblingTheme.economyPanel(g, x, y, w, h, fill, edge);
     }
-    public static int button(GuiGraphics g, int x, int y, int w, int h,
+    public static int button(GuiGraphicsExtractor g, int x, int y, int w, int h,
             boolean hovered, boolean pressed, boolean selected, boolean enabled) {
         return button(g, x, y, w, h, pressed, selected, enabled, hovered ? 1f : 0f);
     }
-    public static int button(GuiGraphics g, int x, int y, int w, int h,
+    public static int button(GuiGraphicsExtractor g, int x, int y, int w, int h,
             boolean pressed, boolean selected, boolean enabled, float hover) {
         return button(g, x, y, w, h, pressed, selected, enabled, hover, 0);
     }
-    public static int button(GuiGraphics g, int x, int y, int w, int h,
+    public static int button(GuiGraphicsExtractor g, int x, int y, int w, int h,
             boolean pressed, boolean selected, boolean enabled, float hover, int accentOverride) {
         return GamblingTheme.economyButton(g, x, y, w, h, enabled, selected,
                 clamp(hover), pressed ? 1f : 0f, accentOverride);
     }
 
-    public static int button(GuiGraphics g, int x, int y, int w, int h,
+    public static int button(GuiGraphicsExtractor g, int x, int y, int w, int h,
             boolean selected, boolean enabled, Motion motion) {
         return button(g, x, y, w, h, selected, enabled, motion, 0);
     }
-    public static int button(GuiGraphics g, int x, int y, int w, int h,
+    public static int button(GuiGraphicsExtractor g, int x, int y, int w, int h,
             boolean selected, boolean enabled, Motion motion, int accentOverride) {
         return GamblingTheme.economyButton(g, x, y, w, h, enabled, selected,
                 motion.hover(), motion.depression(), accentOverride);
     }
 
-    public static void label(GuiGraphics g, Font font, Component message, int x, int y, int color) {
+    public static void label(GuiGraphicsExtractor g, Font font, Component message, int x, int y, int color) {
         com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font, message.getVisualOrderText(), x, y, color, !theme().light());
     }
 
@@ -121,11 +121,11 @@ public final class EconomyStyle {
             Component message, boolean selected, Button.OnPress action,java.util.function.BooleanSupplier forcedPressed) {
         return new Button(x, y, w, h, message, action, narration -> narration.get()) {
             private final Motion motion = new Motion();
-            @Override public void onPress() {
+            @Override public void onPress(net.minecraft.client.input.InputWithModifiers ceInput) {
                 motion.press();
-                super.onPress();
+                super.onPress(ceInput);
             }
-            @Override protected void renderWidget(GuiGraphics g, int mx, int my, float partialTick) {
+            @Override protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float partialTick) {
         try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
                 motion.update(active && isHoveredOrFocused());
                 var font = Minecraft.getInstance().font;
@@ -149,13 +149,13 @@ public final class EconomyStyle {
     public static final int HEADER_CLOSE_WIDTH = 19, HEADER_HEIGHT = 18;
     public static final int HEADER_TOP = 7, HEADER_RIGHT = 8, HEADER_GAP = 6;
 
-    public static void headerClose(GuiGraphics g, int x, int y, int w, int h, boolean active,
+    public static void headerClose(GuiGraphicsExtractor g, int x, int y, int w, int h, boolean active,
             float hover, float depression) {
         try(var layoutPreview=UiEditBridge.widget(g,x,y,w,h,true)){int ink = GamblingTheme.economyButton(g, x, y, w, h, active, false, hover, depression, 0);
         headerCloseGlyph(g, x, y, w, h, ink, active ? depression : 0F);}
     }
 
-    public static void headerCloseGlyph(GuiGraphics g, int x, int y, int w, int h, int ink, float depression) {
+    public static void headerCloseGlyph(GuiGraphicsExtractor g, int x, int y, int w, int h, int ink, float depression) {
         GamblingTheme.closeGlyph(g,x,y,w,h,buttonDepth(w,h),
                 GamblingTheme.economyButtonOffset(w,h,true,depression),ink);
     }

@@ -70,7 +70,7 @@ public final class RealtyPackedCheckpointTest {
         advance.invoke(job);advance.invoke(job);
         check((boolean)prove.invoke(job,1,stone),"real placement proof");
         write.invoke(store,job); check(Files.getLastModifiedTime(sidecar).equals(expectedTime),"cursor write rewrote immutable file");
-        var tag=NbtIo.readCompressed(file, net.minecraft.nbt.NbtAccounter.create(256L*1024*1024));check(tag.getInt("version")==6&&tag.getInt("count")==n&&tag.getInt("feePlacementProof")==1,"versioned manifest");
+        var tag=NbtIo.readCompressed(file, net.minecraft.nbt.NbtAccounter.create(256L*1024*1024));check(tag.getIntOr("version",0)==6&&tag.getIntOr("count",0)==n&&tag.getIntOr("feePlacementProof",0)==1,"versioned manifest");
         // Simulate an independently durable cursor half-way through this immutable plan without 1.25m reflection calls.
         int progress=n/2;tag.putInt("cursor",progress);NbtIo.writeCompressed(tag,file);
         job=null;plan=null;store=null;
@@ -99,16 +99,16 @@ public final class RealtyPackedCheckpointTest {
         } catch(InvocationTargetException expected) {
             check(expected.getCause() instanceof java.io.IOException,"clear failure on unsuccessful flush");
         }
-        check(!terminal.getBoolean(recoveredJob) && NbtIo.readCompressed(file, net.minecraft.nbt.NbtAccounter.create(256L*1024*1024)).getInt("cursor")==progress,
+        check(!terminal.getBoolean(recoveredJob) && NbtIo.readCompressed(file, net.minecraft.nbt.NbtAccounter.create(256L*1024*1024)).getIntOr("cursor",0)==progress,
                 "failed flush changes neither recoverable cursor nor settlement state");
         persist.invoke(null,recoveredStore,recoveredJob,false,(java.util.function.BooleanSupplier)()->true);
         var periodic=NbtIo.readCompressed(file, net.minecraft.nbt.NbtAccounter.create(256L*1024*1024));
-        check(periodic.getInt("cursor")==progress+1 && !periodic.getBoolean("checkpoint"),"successful periodic save records only progress");
+        check(periodic.getIntOr("cursor",0)==progress+1 && !periodic.getBooleanOr("checkpoint",false),"successful periodic save records only progress");
         persist.invoke(null,recoveredStore,recoveredJob,true,(java.util.function.BooleanSupplier)()->{
             throw new AssertionError("already durable prefix should not trigger another world save");
         });
         var canceled=NbtIo.readCompressed(file, net.minecraft.nbt.NbtAccounter.create(256L*1024*1024));
-        check(canceled.getBoolean("checkpoint") && canceled.getBoolean("abort") && canceled.getInt("cursor")==progress+1
+        check(canceled.getBooleanOr("checkpoint",false) && canceled.getBooleanOr("abort",false) && canceled.getIntOr("cursor",0)==progress+1
                 && Files.getLastModifiedTime(sidecar).equals(expectedTime), "terminal settlement reuses exact durable prefix/immutable plan");
         try(var data=new RandomAccessFile(sidecar.toFile(),"rw")){ data.seek(data.length()-1);int v=data.read();data.seek(data.length()-1);data.write(v^1);}
         Object broken=storeCtor.newInstance(file);check(!(boolean)healthy.get(broken)&&saved.get(broken)==null,"damaged plan must not authorize work");

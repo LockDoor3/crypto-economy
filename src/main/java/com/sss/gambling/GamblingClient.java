@@ -10,7 +10,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.minecraft.client.Minecraft;
 
-@EventBusSubscriber(modid = CryptoEconomy.ID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
+@EventBusSubscriber(modid = CryptoEconomy.ID, value = Dist.CLIENT)
 public final class GamblingClient {
     private GamblingClient() {}
 
@@ -32,11 +32,11 @@ public final class GamblingClient {
         var client=Minecraft.getInstance();
         if(state.menu() < -1 && state.status().equals("open_gui")){
             var screen=new GamblingScreen(state.menu());
-            client.setScreen(screen);
+            client.gui.setScreen(screen);
             screen.acceptRemote(state);
             return;
         }
-        if(client.screen instanceof GamblingScreen screen)screen.acceptRemote(state);
+        if(client.gui.screen() instanceof GamblingScreen screen)screen.acceptRemote(state);
     }
 
     static Locale locale() {

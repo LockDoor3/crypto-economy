@@ -3,13 +3,18 @@ package com.sss.cryptoeconomy;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
+
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.Direction;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.phys.Vec3;
@@ -20,18 +25,18 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 
 /** Client-only details: keyboard light, gold logo, and the laptop's screen progress strip. */
-@EventBusSubscriber(modid=CryptoEconomy.ID,bus=EventBusSubscriber.Bus.MOD,value=Dist.CLIENT)
-public final class LaptopKeyboardLight implements BlockEntityRenderer<LaptopFinish> {
-    private static final ResourceLocation MASK=ResourceLocation.fromNamespaceAndPath(CryptoEconomy.ID,"textures/entity/laptop_light.png");
-    private static final RenderType EMISSIVE=RenderType.entityTranslucentEmissive(MASK);
+@EventBusSubscriber(modid=CryptoEconomy.ID,value=Dist.CLIENT)
+public final class LaptopKeyboardLight implements BlockEntityRenderer<LaptopFinish,LaptopKeyboardLight.State> {
+    private static final Identifier MASK=Identifier.fromNamespaceAndPath(CryptoEconomy.ID,"textures/entity/laptop_light.png");
+    private static final RenderType EMISSIVE=RenderTypes.entityTranslucentEmissive(MASK);
     // Use the baked logo's exact silhouette on the open gold lid only.
-    private static final ResourceLocation LOGO_MASK=ResourceLocation.fromNamespaceAndPath(
+    private static final Identifier LOGO_MASK=Identifier.fromNamespaceAndPath(
             CryptoEconomy.ID,"textures/block/laptop_brand_mark.png");
     // Vanilla "emissive" still applies diffuse normal lighting. The open rear face tilts
     // down, so use Forge's unlit entity shader with the full-bright lightmap for this face.
-    private static final RenderType OPEN_LOGO_UNLIT=NeoForgeRenderTypes.getUnlitTranslucent(LOGO_MASK);
-    private static final RenderType SCREEN_UNLIT=NeoForgeRenderTypes.getUnlitTranslucent(
-            ResourceLocation.fromNamespaceAndPath(CryptoEconomy.ID,"textures/entity/laptop_screen_mask.png"));
+    private static final RenderType OPEN_LOGO_UNLIT=NeoForgeRenderTypes.getEntityUnlitTranslucent(LOGO_MASK);
+    private static final RenderType SCREEN_UNLIT=NeoForgeRenderTypes.getEntityUnlitTranslucent(
+            Identifier.fromNamespaceAndPath(CryptoEconomy.ID,"textures/entity/laptop_screen_mask.png"));
     private static final java.util.Map<LaptopDisplayApp,RenderType> APP_DISPLAYS=appDisplays();
     private static final float UNIT=1f/16f;
     private static final float Y=.828f*UNIT; // Above the .81 deck and below the 1.015 keycaps.
@@ -58,7 +63,7 @@ public final class LaptopKeyboardLight implements BlockEntityRenderer<LaptopFini
     }
 
     private static RenderType appTexture(String namespace,String sprite){
-        return NeoForgeRenderTypes.getUnlitTranslucent(ResourceLocation.fromNamespaceAndPath(namespace,"textures/gui/"+sprite+".png"));
+        return NeoForgeRenderTypes.getEntityUnlitTranslucent(Identifier.fromNamespaceAndPath(namespace,"textures/gui/"+sprite+".png"));
     }
 
     @SubscribeEvent public static void register(EntityRenderersEvent.RegisterRenderers event){
@@ -87,55 +92,48 @@ public final class LaptopKeyboardLight implements BlockEntityRenderer<LaptopFini
                 &&BlockEntityRenderer.super.shouldRender(finish,camera);
     }
 
-    @Override public void render(LaptopFinish finish,float partialTick,PoseStack pose,
-                                 MultiBufferSource buffers,int light,int overlay){
+    public static final class State extends BlockEntityRenderState {
+        boolean keyboard,logo,screen,shutdown;
+        int rotation;
+        float phase,progress,time;
+        LaptopDisplayApp app=LaptopDisplayApp.DESKTOP;
+    }
+    @Override public State createRenderState(){return new State();}
+    @Override public void extractRenderState(LaptopFinish finish,State state,float partialTick,Vec3 camera,ModelFeatureRenderer.CrumblingOverlay breakProgress){
+        BlockEntityRenderer.super.extractRenderState(finish,state,partialTick,camera,breakProgress);
         var level=finish.getLevel();
-        boolean keyboard=lit(finish), logo=goldLogoVisible(finish), screen=animatingScreen(finish);
-        var app=showingApp(finish)?finish.displayApp():LaptopDisplayApp.DESKTOP;
-        if(level==null||!keyboard&&!logo&&!screen&&app==LaptopDisplayApp.DESKTOP)return;
+        state.keyboard=level!=null&&lit(finish);state.logo=level!=null&&goldLogoVisible(finish);state.screen=level!=null&&animatingScreen(finish);
+        state.app=level!=null&&showingApp(finish)?finish.displayApp():LaptopDisplayApp.DESKTOP;
         Direction facing=finish.getBlockState().getValue(HorizontalDirectionalBlock.FACING);
-        // Blockstate JSON bakes y=90 for east, i.e. -90 degrees around the render Y axis.
-        int rotation=switch(facing){case EAST->-90;case SOUTH->180;case WEST->90;default->0;};
+        state.rotation=switch(facing){case EAST->-90;case SOUTH->180;case WEST->90;default->0;};
+        state.phase=level==null?0:((level.getGameTime()%CYCLE_TICKS)+partialTick)/CYCLE_TICKS;
+        state.time=level==null?0:level.getGameTime()%LOGO_CYCLE+partialTick;
+        state.progress=state.screen?finish.screenProgress(partialTick):0;
+        state.shutdown=finish.getBlockState().getValue(LaptopBlock.POWER)==LaptopScreenCycle.SHUTDOWN;
+    }
+    private static PoseStack copy(PoseStack.Pose matrix){var pose=new PoseStack();pose.last().set(matrix);return pose;}
+    @Override public void submit(State s,PoseStack pose,SubmitNodeCollector nodes,CameraRenderState camera){
+        if(!s.keyboard&&!s.logo&&!s.screen&&s.app==LaptopDisplayApp.DESKTOP)return;
         pose.pushPose();
-        if(rotation!=0){
-            pose.translate(.5,0,.5);
-            pose.mulPose(Axis.YP.rotationDegrees(rotation));
-            pose.translate(-.5,0,-.5);
-        }
-        if(keyboard){
-            var target=buffers.getBuffer(EMISSIVE);
-            var frame=pose.last();
-            float phase=((level.getGameTime()%CYCLE_TICKS)+partialTick)/CYCLE_TICKS;
-            keyboardStrips.update(phase);
-            for(int i=0;i<keyboardStrips.size();i++)strip(target,frame,keyboardStrips.key(i),keyboardStrips.rgb(i));
-        }
-        if(screen){
-            float progress=finish.screenProgress(partialTick);
-            boolean shutdown=finish.getBlockState().getValue(LaptopBlock.POWER)==LaptopScreenCycle.SHUTDOWN;
-            drawScreenProgress(pose,buffers.getBuffer(SCREEN_UNLIT),progress,shutdown);
-        }
-        if(app!=LaptopDisplayApp.DESKTOP)drawScreenApp(pose,buffers,app);
-        if(logo){
-            float time=level.getGameTime()%LOGO_CYCLE+partialTick;
-            drawLogo(pose,buffers.getBuffer(OPEN_LOGO_UNLIT),true,time);
-        }
+        if(s.rotation!=0){pose.translate(.5,0,.5);pose.rotateDegrees(Axis.YP,s.rotation);pose.translate(-.5,0,-.5);}
+        if(s.keyboard){float phase=s.phase;nodes.submitCustomGeometry(pose,EMISSIVE,(frame,target)->{
+            keyboardStrips.update(phase);for(int i=0;i<keyboardStrips.size();i++)strip(target,frame,keyboardStrips.key(i),keyboardStrips.rgb(i));
+        });}
+        if(s.screen){float progress=s.progress;boolean shutdown=s.shutdown;
+            nodes.submitCustomGeometry(pose,SCREEN_UNLIT,(matrix,target)->drawScreenProgress(copy(matrix),target,progress,shutdown));}
+        if(s.app!=LaptopDisplayApp.DESKTOP)drawScreenApp(pose,nodes,s.app);
+        if(s.logo){float time=s.time;nodes.submitCustomGeometry(pose,OPEN_LOGO_UNLIT,(matrix,target)->drawLogo(copy(matrix),target,true,time));}
         pose.popPose();
     }
-
-    private static void drawScreenApp(PoseStack pose,MultiBufferSource buffers,LaptopDisplayApp app){
-        var icon=APP_DISPLAYS.get(app);
-        if(icon==null)return;
+    private static void drawScreenApp(PoseStack pose,SubmitNodeCollector nodes,LaptopDisplayApp app){
+        var icon=APP_DISPLAYS.get(app);if(icon==null)return;
         pose.pushPose();
         pose.translate(LaptopDisplayGeometry.CENTER_X*UNIT,LaptopDisplayGeometry.ORIGIN_Y*UNIT,LaptopDisplayGeometry.ORIGIN_Z*UNIT);
-        pose.mulPose(Axis.XP.rotationDegrees(LaptopDisplayGeometry.TILT));
+        pose.rotateDegrees(Axis.XP,LaptopDisplayGeometry.TILT);
         pose.translate(-LaptopDisplayGeometry.CENTER_X*UNIT,-LaptopDisplayGeometry.ORIGIN_Y*UNIT,-LaptopDisplayGeometry.ORIGIN_Z*UNIT);
-        var frame=pose.last();
-        displayQuad(buffers.getBuffer(SCREEN_UNLIT),frame,LaptopDisplayGeometry.EDGE_X,LaptopDisplayGeometry.EDGE_Y,
-                LaptopDisplayGeometry.PANEL_Z,.5f,.5f,.5f,.5f,0x141820);
+        nodes.submitCustomGeometry(pose,SCREEN_UNLIT,(frame,target)->displayQuad(target,frame,LaptopDisplayGeometry.EDGE_X,LaptopDisplayGeometry.EDGE_Y,LaptopDisplayGeometry.PANEL_Z,.5f,.5f,.5f,.5f,0x141820));
         boolean centered=app==LaptopDisplayApp.REALTY;
-        displayQuad(buffers.getBuffer(icon),frame,LaptopDisplayGeometry.ICON_HALF,LaptopDisplayGeometry.ICON_HALF,
-                LaptopDisplayGeometry.ICON_Z,LaptopDisplayGeometry.U_MIN,LaptopDisplayGeometry.U_MAX,
-                LaptopDisplayGeometry.vMin(centered),LaptopDisplayGeometry.vMax(centered),0xffffff);
+        nodes.submitCustomGeometry(pose,icon,(frame,target)->displayQuad(target,frame,LaptopDisplayGeometry.ICON_HALF,LaptopDisplayGeometry.ICON_HALF,LaptopDisplayGeometry.ICON_Z,LaptopDisplayGeometry.U_MIN,LaptopDisplayGeometry.U_MAX,LaptopDisplayGeometry.vMin(centered),LaptopDisplayGeometry.vMax(centered),0xffffff));
         pose.popPose();
     }
 
@@ -148,7 +146,7 @@ public final class LaptopKeyboardLight implements BlockEntityRenderer<LaptopFini
             float y=LaptopDisplayGeometry.CENTER_Y+(top?halfY:-halfY);
             target.addVertex(frame.pose(),x*UNIT,y*UNIT,z*UNIT)
                     .setColor(rgb>>16&255,rgb>>8&255,rgb&255,255).setUv(worldLeft?uMax:uMin,top?vMin:vMax)
-                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT)
+                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightCoordsUtil.FULL_BRIGHT)
                     .setNormal(frame,0,0,-1);
         }
     }
@@ -157,7 +155,7 @@ public final class LaptopKeyboardLight implements BlockEntityRenderer<LaptopFini
         // The small progress strip is on the same rotated north face as the baked screen.
         pose.pushPose();
         pose.translate(8*UNIT,1.3f*UNIT,11.9f*UNIT);
-        pose.mulPose(Axis.XP.rotationDegrees(22.5f));
+        pose.rotateDegrees(Axis.XP,22.5f);
         pose.translate(-8*UNIT,-1.3f*UNIT,-11.9f*UNIT);
         float fill=shutdown?1-progress:progress;
         screenStrip(target,pose.last(),4.1f,11.9f,0x405063,150);
@@ -170,7 +168,7 @@ public final class LaptopKeyboardLight implements BlockEntityRenderer<LaptopFini
             float x=(i==0||i==3)?left:right,y=i<2?3.69f:3.38f;
             target.addVertex(frame.pose(),x*UNIT,y*UNIT,11.625f*UNIT)
                     .setColor(rgb>>16&255,rgb>>8&255,rgb&255,a).setUv(.5f,.5f)
-                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT)
+                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightCoordsUtil.FULL_BRIGHT)
                     .setNormal(frame,0,0,-1);
         }
     }
@@ -180,7 +178,7 @@ public final class LaptopKeyboardLight implements BlockEntityRenderer<LaptopFini
         if(open){
             pose.pushPose();
             pose.translate(8*UNIT,1.3f*UNIT,11.9f*UNIT);
-            pose.mulPose(Axis.XP.rotationDegrees(22.5f));
+            pose.rotateDegrees(Axis.XP,22.5f);
             pose.translate(-8*UNIT,-1.3f*UNIT,-11.9f*UNIT);
         }
         var frame=pose.last();
@@ -247,7 +245,7 @@ public final class LaptopKeyboardLight implements BlockEntityRenderer<LaptopFini
         int blue=open?Math.round(255-42*gold):Math.round(248-35*gold);
         target.addVertex(frame.pose(),x*UNIT,y*UNIT,z*UNIT)
                 .setColor(255,green,blue,255).setUv(u,v)
-                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightCoordsUtil.FULL_BRIGHT)
                 .setNormal(frame,0,open?0:1,open?1:0);
     }
 
@@ -263,7 +261,7 @@ public final class LaptopKeyboardLight implements BlockEntityRenderer<LaptopFini
                               float x,float z,int u,int v,int rgb,int alpha){
         target.addVertex(frame.pose(),x,Y,z)
                 .setColor((rgb>>>16)&255,(rgb>>>8)&255,rgb&255,alpha).setUv(u,v)
-                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightCoordsUtil.FULL_BRIGHT)
                 .setNormal(frame,0,1,0);
     }
 }

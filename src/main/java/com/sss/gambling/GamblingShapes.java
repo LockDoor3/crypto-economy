@@ -1,10 +1,8 @@
 package com.sss.gambling;
 
-import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.sss.cryptoeconomy.client.GuiMesh;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.RenderType;
-import org.joml.Matrix4f;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 final class GamblingShapes {
     static final float WINDOW = 14, PANEL = 9, BUTTON = 6, INPUT = 5.5f;
@@ -22,22 +20,21 @@ final class GamblingShapes {
         }
     }
 
-    static void rect(GuiGraphics g, float x, float y, float w, float h, float radius, int color) {
+    static void rect(GuiGraphicsExtractor g, float x, float y, float w, float h, float radius, int color) {
         gradient(g, x, y, w, h, radius, color, color, false);
     }
 
-    static void gradient(GuiGraphics g, float x, float y, float w, float h, float radius,
+    static void gradient(GuiGraphicsExtractor g, float x, float y, float w, float h, float radius,
                          int from, int to, boolean horizontal) {
         emit(g, x, y, w, h, radius, from, to, horizontal);
-        g.flush();
+        
     }
 
-    private static void emit(GuiGraphics g, float x, float y, float w, float h, float radius,
+    private static void emit(GuiGraphicsExtractor g, float x, float y, float w, float h, float radius,
                              int from, int to, boolean horizontal) {
         if (w <= 0 || h <= 0 || (from >>> 24 | to >>> 24) == 0) return;
-        var bufferSource = g.bufferSource();
-        var buffer = bufferSource.getBuffer(RenderType.gui());
-        Matrix4f pose = g.pose().last().pose();
+        var buffer = GuiMesh.colored(g,POINTS*8);
+        var pose = g.pose();
         float scale = (float) (Minecraft.getInstance().getWindow().getGuiScale() * Math.abs(pose.m00()));
         float feather = 1.2f / Math.max(1, scale);
         float r = Math.min(radius, Math.min(w, h) / 2);
@@ -53,43 +50,43 @@ final class GamblingShapes {
             float bX = bx + NORMAL_X[j] * currentRadius, bY = by + NORMAL_Y[j] * currentRadius;
             int a = rgba(from, to, horizontal ? (aX - x) / w : (aY - y) / h);
             int b = rgba(from, to, horizontal ? (bX - x) / w : (bY - y) / h);
-            vertex(buffer, pose, mx, my, centerColor);
-            vertex(buffer, pose, bX, bY, b);
-            vertex(buffer, pose, aX, aY, a);
-            vertex(buffer, pose, aX, aY, a);
-            vertex(buffer, pose, ax + NORMAL_X[i] * outerRadius, ay + NORMAL_Y[i] * outerRadius, a & 0xFFFFFF);
-            vertex(buffer, pose, aX, aY, a);
-            vertex(buffer, pose, bX, bY, b);
-            vertex(buffer, pose, bx + NORMAL_X[j] * outerRadius, by + NORMAL_Y[j] * outerRadius, b & 0xFFFFFF);
+            vertex(buffer, mx, my, centerColor);
+            vertex(buffer, bX, bY, b);
+            vertex(buffer, aX, aY, a);
+            vertex(buffer, aX, aY, a);
+            vertex(buffer, ax + NORMAL_X[i] * outerRadius, ay + NORMAL_Y[i] * outerRadius, a & 0xFFFFFF);
+            vertex(buffer, aX, aY, a);
+            vertex(buffer, bX, bY, b);
+            vertex(buffer, bx + NORMAL_X[j] * outerRadius, by + NORMAL_Y[j] * outerRadius, b & 0xFFFFFF);
         }
+        buffer.draw();
     }
 
-    static void raised(GuiGraphics g, int x, int y, int w, int h, float radius,
+    static void raised(GuiGraphicsExtractor g, int x, int y, int w, int h, float radius,
                        float depth, float pressed, int base, int surface, int highlight) {
         emit(g, x, y + depth, w, h - depth, radius, base, base, false);
         emit(g, x, y + pressed, w, h - depth, radius, highlight, surface, false);
-        g.flush();
+        
     }
 
-    static void outline(GuiGraphics g, float x, float y, float w, float h, float radius, int edge, int fill) {
+    static void outline(GuiGraphicsExtractor g, float x, float y, float w, float h, float radius, int edge, int fill) {
         emit(g, x, y, w, h, radius, edge, edge, false);
         emit(g, x + 1, y + 1, w - 2, h - 2, Math.max(1, radius - 1), fill, fill, false);
-        g.flush();
+        
     }
 
-    static void glow(GuiGraphics g, float x, float y, float w, float h, float radius, int color, float strength) {
+    static void glow(GuiGraphicsExtractor g, float x, float y, float w, float h, float radius, int color, float strength) {
         if (strength <= 0) return;
         for (int i = 5; i >= 1; i--) {
             int ink = GamblingMesh.alpha(color, Math.round(strength * (7 + (5 - i) * 5)));
             emit(g, x - i, y - i, w + 2 * i, h + 2 * i, radius + i, ink, ink, false);
         }
-        g.flush();
+        
     }
 
-    static void softGlow(GuiGraphics g, float x, float y, float w, float h, float radius, int color,
+    static void softGlow(GuiGraphicsExtractor g, float x, float y, float w, float h, float radius, int color,
                          float reach, int layers, float strength) {
-        var buffer = g.bufferSource().getBuffer(RenderType.gui());
-        var pose = g.pose().last().pose();
+        var buffer = GuiMesh.colored(g,Math.max(1,layers)*POINTS*4);
         int maxOpacity = Math.round(Math.min(150, 37 * strength));
         float inner = radius;
         int innerInk = GamblingMesh.alpha(color, maxOpacity);
@@ -101,15 +98,15 @@ final class GamblingShapes {
                 int j = (i + 1) % POINTS;
                 float ax = cornerX(x, w, radius, i), ay = cornerY(y, h, radius, i);
                 float bx = cornerX(x, w, radius, j), by = cornerY(y, h, radius, j);
-                vertex(buffer, pose, ax + NORMAL_X[i] * inner, ay + NORMAL_Y[i] * inner, innerInk);
-                vertex(buffer, pose, bx + NORMAL_X[j] * inner, by + NORMAL_Y[j] * inner, innerInk);
-                vertex(buffer, pose, bx + NORMAL_X[j] * outer, by + NORMAL_Y[j] * outer, outerInk);
-                vertex(buffer, pose, ax + NORMAL_X[i] * outer, ay + NORMAL_Y[i] * outer, outerInk);
+                vertex(buffer, ax + NORMAL_X[i] * inner, ay + NORMAL_Y[i] * inner, innerInk);
+                vertex(buffer, bx + NORMAL_X[j] * inner, by + NORMAL_Y[j] * inner, innerInk);
+                vertex(buffer, bx + NORMAL_X[j] * outer, by + NORMAL_Y[j] * outer, outerInk);
+                vertex(buffer, ax + NORMAL_X[i] * outer, ay + NORMAL_Y[i] * outer, outerInk);
             }
             inner = outer;
             innerInk = outerInk;
         }
-        g.flush();
+        buffer.draw();
     }
 
     private static float cornerX(float x, float w, float radius, int i) {
@@ -128,9 +125,7 @@ final class GamblingShapes {
         return GamblingMesh.alpha(GamblingTheme.mix(a, b, t), Math.round((a >>> 24) * (1 - t) + (b >>> 24) * t));
     }
 
-    private static void vertex(VertexConsumer buffer, Matrix4f pose, float x, float y, int color) {
-        buffer.addVertex(pose, x, y, 0).setColor(color >> 16 & 255, color >> 8 & 255, color & 255, color >>> 24);
-    }
+    private static void vertex(GuiMesh buffer, float x, float y, int color) { buffer.vertex(x,y,color); }
 
     private GamblingShapes() {}
 }

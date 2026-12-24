@@ -27,14 +27,14 @@ public final class ShopCloseNavigationRegressionTest {
     String shop=Files.readString(Path.of("src/main/java/com/sss/cryptoeconomy/LaptopShopScreen.java")).replace("\r\n","\n");
     check(shop.contains("button->queueBack(),")&&shop.contains("menuNavigation.request(\"back\",()->!hasDialog()&&menu.getCarried().isEmpty()&&!backWaiting(),this::back)"),"native button queues guarded back; not immediate");
     check(shop.contains("menuNavigation.pressed(\"back\")||backWaiting()?1f:motion.depression()"),"force real face pressed while pending");
-    check(shop.indexOf("super.render(g,x,y,partial);")<shop.indexOf("menuNavigation.rendered();"),"real widget painted before frame gate");
+    check(shop.indexOf("super.extractRenderState(g,x,y,partial);")<shop.indexOf("menuNavigation.rendered();"),"real widget painted before frame gate");
     check(shop.contains("closeButton.visible&&closeButton.active&&menuNavigation.pressed(\"back\")"),"hidden/covered widget cannot mark shown");
     check(shop.contains("closeButton.active=!modal&&menu.getCarried().isEmpty()"),"carried stack cannot enter close animation");
     check(shop.contains("minecraft.player.containerMenu==menu&&!com.sss.cryptoeconomy.client.UiEditBridge.previewing(this)"),"stale container/editor protected");
     check(shop.contains("if(backInputBlocked())return true;\n        if(bulkClick"),"pending close intercepts before sale");
     check(shop.contains("if(backInputBlocked())return;\n        if(!quickInventoryClick"),"direct native inventory slot entry is gated during close");
     check(shop.contains("if(backInputBlocked())return true;\n        if(hasDialog())"),"pending close intercepts other input");
-    check(shop.contains("if(key==GLFW.GLFW_KEY_ESCAPE&&menuNavigation.pending()){menuNavigation.cancel();back();}")&&shop.contains("if(key==GLFW.GLFW_KEY_ESCAPE){back();return true;}"),"Escape can still return normally");
+    check(shop.contains("if(key==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE&&menuNavigation.pending()){menuNavigation.cancel();back();}")&&shop.contains("if(key==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE){back();return true;}"),"Escape can still return normally");
     check(shop.contains("nextBackAt=Util.getMillis()+220;")&&shop.contains("handleInventoryButtonClick(menu.containerId,LaptopMenu.BACK)"),"one actual native server route with bounded resend guard");
     check(shop.contains("containerTick(){super.containerTick();menuNavigation.tick();}")&&shop.contains("removed(){menuNavigation.cancel();super.removed();}")&&shop.contains("onClose(){menuNavigation.cancel();super.onClose();}"),"lifecycle cleanup and native tick");
     System.out.println("Shop close/filter geometry passed: "+cases+" centering cases, actual native button route and input/lifecycle assertions.");

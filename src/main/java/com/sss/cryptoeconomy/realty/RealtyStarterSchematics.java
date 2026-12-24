@@ -25,7 +25,22 @@ final class RealtyStarterSchematics {
     private RealtyStarterSchematics() {}
 
     static void install(Path game) throws IOException {
-        install(game, name -> RealtyStarterSchematics.class.getResourceAsStream(RESOURCE_ROOT + name));
+        // FML 12's class resource lookup constructs a jar: URI with the raw entry name.
+        // A space in a packaged .schem then triggers URISyntaxException before any stream opens.
+        // Open the entry directly from the actual loaded mod contents, not through a URI.
+        if(net.neoforged.fml.loading.FMLLoader.getCurrentOrNull()!=null){
+            var mods=net.neoforged.fml.ModList.get();
+            var file=mods==null?null:mods.getModFileById(com.sss.cryptoeconomy.CryptoEconomy.ID);
+            if(file==null)throw new IOException("Starter schematic mod contents unavailable");
+            install(game,file.getFile().getContents());
+        }else{
+            install(game, name -> RealtyStarterSchematics.class.getResourceAsStream(RESOURCE_ROOT + name));
+        }
+    }
+
+    /** The loader owns its mod contents; close each entry stream, not the shared archive. */
+    static void install(Path game,net.neoforged.fml.jarcontents.JarContents contents)throws IOException {
+        install(game,name->contents.openFile(RESOURCE_ROOT.substring(1)+name));
     }
 
     /** Package-private injection point: tests exercise the very same startup installation. */

@@ -27,7 +27,7 @@ public final class GamblingReceiptRecoveryTest {
 
     private static CompoundTag player() {
         var p = new CompoundTag(); var pending = new CompoundTag();
-        pending.putUUID("id", ROUND); pending.putLong("wager", 100); p.put("pending", pending); return p;
+        com.sss.cryptoeconomy.PortNbt.putUuid(pending,"id", ROUND); pending.putLong("wager", 100); p.put("pending", pending); return p;
     }
     private static void check(boolean ok) { if (!ok) throw new AssertionError("Receipt recovery invariant"); }
 
@@ -48,7 +48,7 @@ public final class GamblingReceiptRecoveryTest {
         for (int game : new int[]{CRASH, MINES}) {
             var state = player(); var book = new Book(); book.stake = UNAVAILABLE;
             var expected = new Result(ROUND, game, 100, 235, 2, 235, 12345, 271);
-            GamblingPending.remember(state.getCompound("pending"), expected);
+            GamblingPending.remember(state.getCompoundOrEmpty("pending"), expected);
             check(!GamblingPending.recover(state, book, e -> { throw new AssertionError(); }));
             var reloaded = state.copy(); var records = new AtomicInteger();
             book.stake = APPLIED;

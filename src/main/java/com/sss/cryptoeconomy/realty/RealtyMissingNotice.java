@@ -14,7 +14,7 @@ final class RealtyMissingNotice {
         var study=rows.stream().filter(r->r.needsStudy()&&r.count()>0).toList();
         for(int i=0;i<study.size();i+=ROWS_PER_MESSAGE){
             var names=Component.empty();for(int j=i;j<Math.min(study.size(),i+ROWS_PER_MESSAGE);j++){
-                if(j>i)names.append(", ");var row=study.get(j);names.append(row.item().getDescription()).append(" ×"+row.count());
+                if(j>i)names.append(", ");var row=study.get(j);names.append(new net.minecraft.world.item.ItemStack(row.item()).getHoverName()).append(" ×"+row.count());
             }
             result.add(Component.translatableWithFallback("crypto_economy.realty.owner_needs_study","Study in the shop: %s.",names));
         }
@@ -26,7 +26,7 @@ final class RealtyMissingNotice {
         if(missing.size()==1){
             var row=missing.get(0);
             return List.of(Component.translatableWithFallback("crypto_economy.realty.owner_waiting_material",
-                    "Missing material: %s ×%s. Refill the reserve.",row.item().getDescription(),row.count()));
+                    "Missing material: %s ×%s. Refill the reserve.",new net.minecraft.world.item.ItemStack(row.item()).getHoverName(),row.count()));
         }
         var result=new ArrayList<Component>();
         for(int start=0;start<missing.size();start+=ROWS_PER_MESSAGE) {
@@ -34,7 +34,7 @@ final class RealtyMissingNotice {
             for(int i=start;i<Math.min(missing.size(),start+ROWS_PER_MESSAGE);i++){
                 if(i>start) list.append(", ");
                 var row=missing.get(i);
-                list.append(row.item().getDescription()).append(" ×"+row.count());
+                list.append(new net.minecraft.world.item.ItemStack(row.item()).getHoverName()).append(" ×"+row.count());
             }
             result.add(Component.translatableWithFallback("crypto_economy.realty.owner_waiting_materials",
                     "Missing materials: %s. Refill the reserve.",list));

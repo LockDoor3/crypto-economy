@@ -5,7 +5,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import net.minecraft.server.MinecraftServer;
 import java.util.List;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.common.ModConfigSpec;
@@ -19,16 +19,18 @@ final class LaptopCatalog {
             .defineListAllowEmpty("offers",List.of(),LiteOffer::wellFormed);
     static void contributeConfig(){ ShopViewPreferences.contribute(); } // Define both the offers and view preferences before the shared specs are built.
 
-    static void setWorldUnitPrice(ResourceLocation id,BigInteger cents){
+    static void setWorldUnitPrice(Identifier id,BigInteger cents){
         if(!ShopPriceLimits.valid(cents))throw new IllegalArgumentException("Invalid unit price");
-        if(ShopPriceEligibility.unpricedVanillaItem(id)||ShopPriceEligibility.unpricedItem(BuiltInRegistries.ITEM.get(id))){
+        id=Identifier.tryParse(LegacyPriceBaseline.canonicalId(id.toString()));
+        var item=BuiltInRegistries.ITEM.getOptional(id).orElse(Items.AIR);
+        if(item==Items.AIR||ShopPriceEligibility.unpricedVanillaItem(id)||ShopPriceEligibility.unpricedItem(item)){
             throw new IllegalArgumentException("This item has no USDT price");
         }
         var previous=List.copyOf(ROWS.get());
         var next=new java.util.ArrayList<String>();
         for(String row:previous){
             var offer=LiteOffer.parse(row);
-            if(offer==null||!id.equals(ResourceLocation.tryParse(offer.id())))next.add(row);
+            if(offer==null||!id.equals(Identifier.tryParse(offer.id())))next.add(row);
         }
         next.add(id+"|1|"+cents);
         // This is a Forge SERVER config, in this world's serverconfig, not defaultconfigs.
@@ -46,12 +48,12 @@ final class LaptopCatalog {
     private record LiteOffer(String id,int count,BigInteger price) {
         static LiteOffer parse(String s){
             String[] fields=s.split("\\|",-1);
-            if(fields.length!=3||ResourceLocation.tryParse(fields[0])==null)return null;
+            if(fields.length!=3||Identifier.tryParse(fields[0])==null)return null;
             try{
                 int count=Integer.parseInt(fields[1]);
                 BigInteger price=ShopPriceLimits.parseConfigured(fields[2]);
                 return count>0&&count<=64&&price!=null?
-                        new LiteOffer(com.sss.mining.MiningIds.canonicalSavedItemId(fields[0]),count,price):null;
+                        new LiteOffer(LegacyPriceBaseline.canonicalId(com.sss.mining.MiningIds.canonicalSavedItemId(fields[0])),count,price):null;
             }catch(NumberFormatException invalid){return null;}
         }
         static boolean wellFormed(Object value){return value instanceof String s&&parse(s)!=null;}
@@ -85,13 +87,20 @@ final class LaptopCatalog {
         Offer quote=null;
         for(String row:ROWS.get()){
             var rule=LiteOffer.parse(row);
-            if(rule==null||BuiltInRegistries.ITEM.get(ResourceLocation.tryParse(rule.id()))!=item)continue;
+            if(rule==null||BuiltInRegistries.ITEM.getValue(Identifier.tryParse(rule.id()))!=item)continue;
             var stack=new ItemStack(item,rule.count());
             if(stack.getCount()<=stack.getMaxStackSize())quote=new Offer(stack,rule.price());
         }
         if(quote==null){
             BigInteger cents=ShopPriceOverrides.snapshot(server).get(item);
-            if(cents==null)cents=RecipePrices.unitPrices(server).get(item);
+            if(cents==null){
+                if(item==Items.POWDER_SNOW_BUCKET){
+                    // Explicit full-bucket prices (world or TOML) always win. Otherwise
+                    // derive from the same authoritative empty-bucket offer used for trade.
+                    var bucket=baseOffer(server,new ItemStack(Items.BUCKET));
+                    cents=bucket==null?null:ReviewedShopPrices.powderSnowCents(bucket.cents(),bucket.stack().getCount());
+                }else cents=RecipePrices.unitPrices(server).get(item);
+            }
             if(cents==null)return null;
             quote=new Offer(new ItemStack(item),cents);
         }
@@ -130,13 +139,18 @@ final class LaptopCatalog {
         for(String row:ROWS.get()){
             var offer=LiteOffer.parse(row);
             if(offer==null)continue;
-            var item=BuiltInRegistries.ITEM.get(ResourceLocation.tryParse(offer.id()));
+            var item=BuiltInRegistries.ITEM.getValue(Identifier.tryParse(offer.id()));
             // Do not remove legacy authored rows from disk; ignore them only while the ore rule applies.
             if(item==null||item==Items.AIR||ShopPriceEligibility.unpricedItem(item))continue;
             var stack=new ItemStack(item,offer.count());
             if(stack.getCount()>stack.getMaxStackSize())continue;
             offers.put(item,new Offer(stack,offer.price()));
         }
+        // A derived powder-snow row must match live buy/sell quotes when the empty
+        // bucket is overridden. baseOffer preserves an explicit full-bucket override.
+        var snow=baseOffer(server,new ItemStack(Items.POWDER_SNOW_BUCKET));
+        if(snow==null)offers.remove(Items.POWDER_SNOW_BUCKET);
+        else offers.put(Items.POWDER_SNOW_BUCKET,snow);
         var rows=new java.util.ArrayList<Offer>();
         for(var offer:offers.values()){
             if(!offer.stack().is(Items.FIREWORK_ROCKET)){rows.add(offer);continue;}

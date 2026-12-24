@@ -21,10 +21,11 @@ final class RealtyRemoteClient{
         if(c.getConnection()==null||waiting.size()>=48)return CompletableFuture.failedFuture(new IllegalStateException("Realty unavailable"));
         var id=UUID.randomUUID();var future=new CompletableFuture<byte[]>();
         try{var data=RealtyMultiplayer.bytes(out,RealtyMultiplayer.CLIENT_MAX);waiting.put(id,new Pending(c.getConnection(),System.nanoTime()+180_000_000_000L,future));
-            RealtyMultiplayer.sendRequest(new RealtyMultiplayer.Req(id,op,data));}
+            net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new RealtyMultiplayer.Req(id,op,data));}
         catch(RuntimeException e){waiting.remove(id);future.completeExceptionally(e);}
         return future.thenApply(data->{var b=RealtyMultiplayer.read(data);try{return in.apply(b);}finally{b.release();}});
     }
+    @net.neoforged.bus.api.SubscribeEvent static void clientPayloads(net.neoforged.neoforge.client.network.event.RegisterClientPayloadHandlersEvent event){event.register(RealtyMultiplayer.Reply.TYPE,(m,c)->receive(m));}
     static void receive(RealtyMultiplayer.Reply r){var p=waiting.remove(r.id());if(p==null)return;
         if(!r.ok()||p.connection()!=Minecraft.getInstance().getConnection())p.result().completeExceptionally(new IllegalStateException("Request unavailable"));
         else p.result().complete(r.body());}

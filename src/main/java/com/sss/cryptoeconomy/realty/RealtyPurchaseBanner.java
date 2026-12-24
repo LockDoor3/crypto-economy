@@ -5,10 +5,10 @@ import com.sss.cryptoeconomy.CryptoEconomy;
 import com.sss.cryptoeconomy.client.EconomyStyle;
 import java.util.LinkedHashSet;
 import java.util.UUID;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.sounds.SoundEvents;
@@ -20,7 +20,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 
 /** Local HUD acknowledgment of a completed construction; never sends or changes payments. */
-@EventBusSubscriber(modid = CryptoEconomy.ID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.GAME)
+@EventBusSubscriber(modid = CryptoEconomy.ID, value = Dist.CLIENT)
 public final class RealtyPurchaseBanner {
     private static ClientPacketListener connection;
     private static final LinkedHashSet<UUID> RECEIVED = new LinkedHashSet<>();
@@ -53,7 +53,7 @@ public final class RealtyPurchaseBanner {
     @SubscribeEvent
     public static void render(RenderGuiEvent.Post event) {
         Minecraft client=Minecraft.getInstance();
-        if(client.screen==null)draw(client,event.getGuiGraphics());
+        if(client.gui.screen()==null)draw(client,event.getGuiGraphics());
     }
 
     @SubscribeEvent
@@ -63,15 +63,15 @@ public final class RealtyPurchaseBanner {
                 ||screen instanceof RealtyMissingMaterialsScreen||screen instanceof RealtyCatalogScreen
                 ||screen instanceof RealtyPlacementScreen){
             var graphics=event.getGuiGraphics();
-            graphics.pose().pushPose();
+            graphics.pose().pushMatrix();
             try{
-                graphics.pose().translate(0,0,500);
+                graphics.nextStratum();
                 draw(Minecraft.getInstance(),graphics);
-            }finally{graphics.pose().popPose();}
+            }finally{graphics.pose().popMatrix();}
         }
     }
 
-    private static void draw(Minecraft client,GuiGraphics g){
+    private static void draw(Minecraft client,GuiGraphicsExtractor g){
         if(active==null)return;
         syncConnection(client);
         var banner = active;
@@ -81,7 +81,7 @@ public final class RealtyPurchaseBanner {
             active = null;
             return;
         }
-        if(client.options.hideGui||client.player==null)return;
+        if(client.gui.hud.isHidden()||client.player==null)return;
         var font=client.font;
         var layout=RealtyPurchaseMotion.layout(g.guiWidth(),g.guiHeight(),font.lineHeight,font.width(banner.price()));
         if(layout.scale()<=0)return;
@@ -100,17 +100,17 @@ public final class RealtyPurchaseBanner {
         float dividerReach=titleLine.halfLength()*frame.line();
         var palette = EconomyStyle.theme();
         int rgb = EconomyStyle.mix(palette.border(), palette.accent(), .72f);
-        g.pose().pushPose();
+        g.pose().pushMatrix();
         try {
-            g.pose().translate(layout.centerX(), layout.y(), 0);
-            g.pose().scale(layout.scale(), layout.scale(), 1);
-            g.pose().pushPose();
+            g.pose().translate((float)(layout.centerX()),(float)(layout.y()));
+            g.pose().scale((float)(layout.scale()),(float)(layout.scale()));
+            g.pose().pushMatrix();
             try {
-                g.pose().scale(titleLine.titleScale(),titleLine.titleScale(),1);
+                g.pose().scale((float)(titleLine.titleScale()),(float)(titleLine.titleScale()));
                 // Integer font positioning otherwise shifts odd-width text half a font pixel right.
-                g.pose().translate(-.5f*(measuredName&1),0,0);
+                g.pose().translate((float)(-.5f*(measuredName&1)),(float)(0));
                 drawString(g, font, name, 0, 0xffffff, frame.alpha());
-            } finally { g.pose().popPose(); }
+            } finally { g.pose().popMatrix(); }
             if (dividerReach > 0) drawDivider(g, font.lineHeight + 3, dividerReach,titleLine.verticalScale(),rgb, frame.alpha(),
                     millionGlow,RealtyPurchaseMotion.glowSweep(age));
             long cents = RealtyPurchaseMotion.animatedCents(banner.cents(), age);
@@ -118,50 +118,50 @@ public final class RealtyPurchaseBanner {
             int priceY=font.lineHeight+7+frame.priceOffset();
             float priceAlpha=frame.alpha()*frame.priceAlpha();
             int priceColor=RealtyPurchaseMotion.priceColor(banner.cents(),age);
-            g.pose().pushPose();
+            g.pose().pushMatrix();
             try {
-                g.pose().translate(-.5f*(font.width(amount)&1),0,0);
+                g.pose().translate((float)(-.5f*(font.width(amount)&1)),(float)(0));
                 if(millionGlow>0)drawPriceGlow(g,font,amount,priceY,priceColor,priceAlpha*millionGlow);
                 drawString(g, font, amount, priceY,
                         EconomyStyle.mix(priceColor,0xffffff,millionGlow*.20f), priceAlpha);
-            } finally { g.pose().popPose(); }
+            } finally { g.pose().popMatrix(); }
         } finally {
-            g.pose().popPose();
+            g.pose().popMatrix();
         }
     }
 
-    private static void drawString(GuiGraphics g, Font font, String title, int y, int rgb, float alpha) {
+    private static void drawString(GuiGraphicsExtractor g, Font font, String title, int y, int rgb, float alpha) {
         int opacity = Math.round(alpha * 255);
         // Font treats alpha values 0 to 3 as fully opaque.
         if (opacity > 3 && !title.isEmpty())
-            g.drawString(font, title, -font.width(title) / 2, y, EconomyStyle.alpha(rgb, opacity), true);
+            g.text(font, title, -font.width(title) / 2, y, EconomyStyle.alpha(rgb, opacity), true);
     }
 
-    private static void drawPriceGlow(GuiGraphics g,Font font,String amount,int y,int rgb,float strength) {
+    private static void drawPriceGlow(GuiGraphicsExtractor g,Font font,String amount,int y,int rgb,float strength) {
         int opacity=Math.round(50*strength);
         if(opacity<=3)return;
         int color=EconomyStyle.alpha(rgb,opacity);
         int x=-font.width(amount)/2;
-        g.drawString(font,amount,x-1,y,color,false);
-        g.drawString(font,amount,x+1,y,color,false);
-        g.drawString(font,amount,x,y-1,color,false);
-        g.drawString(font,amount,x,y+1,color,false);
+        g.text(font,amount,x-1,y,color,false);
+        g.text(font,amount,x+1,y,color,false);
+        g.text(font,amount,x,y-1,color,false);
+        g.text(font,amount,x,y+1,color,false);
     }
 
-    private static void drawDivider(GuiGraphics g, int y, float halfLength,float verticalScale,int rgb, float alpha,
+    private static void drawDivider(GuiGraphicsExtractor g, int y, float halfLength,float verticalScale,int rgb, float alpha,
                                     float glow,float sweep) {
         int reach=Math.max(1,(int)Math.ceil(halfLength));
         int core=EconomyStyle.mix(rgb,0xffffff,glow*.18f);
         int clear = EconomyStyle.alpha(core, 0);
         int middle = EconomyStyle.alpha(core, Math.round((225+30*glow) * alpha));
-        g.pose().pushPose();
+        g.pose().pushMatrix();
         try {
-            g.pose().translate(0, y, 0);
+            g.pose().translate((float)(0),(float)(y));
             // A two-pixel core with one darker feather above and below, at any HUD/GUI scale.
             // Horizontal subpixel scale keeps the length tied to the exact measured font width.
-            g.pose().scale(halfLength/reach,verticalScale,1);
-            g.pose().mulPose(Axis.ZP.rotationDegrees(-90));
-            g.drawManaged(() -> {
+            g.pose().scale((float)(halfLength/reach),(float)(verticalScale));
+            g.pose().rotate((float)Math.toRadians(-90));
+            ((Runnable)(() -> {
                 if(glow>0){
                     int center=Math.round(sweep*reach);
                     int radius=Math.max(2,reach/4);
@@ -186,9 +186,9 @@ public final class RealtyPurchaseBanner {
                     if(left<center)g.fillGradient(0,left,2,center,clear,shine);
                     if(center<right)g.fillGradient(0,center,2,right,shine,clear);
                 }
-            });
+            })).run();
         } finally {
-            g.pose().popPose();
+            g.pose().popMatrix();
         }
     }
 

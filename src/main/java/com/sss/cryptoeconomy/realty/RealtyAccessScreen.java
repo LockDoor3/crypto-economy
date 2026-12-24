@@ -8,19 +8,19 @@ import com.sss.cryptoexchange.economy.RealtyAccess;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.List;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /** Local-world entry check. Only the dedicated confirmation control can request a payment. */
 public final class RealtyAccessScreen extends Screen {
     private final com.sss.cryptoeconomy.client.MenuNavigationPress menuNavigation = new com.sss.cryptoeconomy.client.MenuNavigationPress(
-            () -> minecraft != null && minecraft.screen == this && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this));
-    private static final ResourceLocation HOUSE = ResourceLocation.fromNamespaceAndPath(CryptoEconomy.ID,
+            () -> minecraft != null && minecraft.gui.screen() == this && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this));
+    private static final Identifier HOUSE = Identifier.fromNamespaceAndPath(CryptoEconomy.ID,
             "textures/gui/laptop_apps/realty.png");
     private static final int GOLD = 0xffdfbd57, POLL_TICKS = 40, TIMEOUT_TICKS = 240;
     private final Screen laptop;
@@ -75,8 +75,8 @@ public final class RealtyAccessScreen extends Screen {
                     l.y()+EconomyStyle.HEADER_TOP,EconomyStyle.HEADER_CLOSE_WIDTH,EconomyStyle.HEADER_HEIGHT,
                     closeLabel,b->menuNavigation.request("close",()->!confirming,this::onClose),narration->narration.get()){
                 private final EconomyStyle.Motion motion=new EconomyStyle.Motion();
-                @Override public void onPress(){motion.press();super.onPress();}
-                @Override protected void renderWidget(GuiGraphics g,int mx,int my,float partial){
+                @Override public void onPress(net.minecraft.client.input.InputWithModifiers ceInput) {motion.press();super.onPress(ceInput);}
+                @Override protected void extractContents(GuiGraphicsExtractor g,int mx,int my,float partial){
         try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
                     motion.update(active&&isHoveredOrFocused());
                     EconomyStyle.headerClose(g,getX(),getY(),getWidth(),getHeight(),
@@ -122,7 +122,7 @@ public final class RealtyAccessScreen extends Screen {
 
     private void openOrders(){
         if(!confirming&&view!=null&&view.hasOrders()&&minecraft!=null)
-            minecraft.setScreen(new RealtyOrdersScreen(this));
+            minecraft.gui.setScreen(new RealtyOrdersScreen(this));
     }
 
     private void request(boolean buy){
@@ -144,7 +144,7 @@ public final class RealtyAccessScreen extends Screen {
             RealtyRemoteClient.request(RealtyMultiplayer.Op.ACCESS,b->{b.writeBoolean(buy);b.writeLong(confirmedCents);},b->{
                 var st=new RealtyAccess.Status(b.readBoolean(),b.readBoolean(),new BigInteger(b.readUtf(64)),b.readLong());
                 var v=new View(st,b.readBoolean());var code=b.readUtf(64);RealtyRemoteClient.limits=RealtyMultiplayer.limits(b);return new Reply(v,code);
-            }).whenComplete((v,e)->{if(at==revision&&client.screen==this&&client.player!=null&&client.player.getUUID().equals(owner))
+            }).whenComplete((v,e)->{if(at==revision&&client.gui.screen()==this&&client.player!=null&&client.player.getUUID().equals(owner))
                 apply(e==null?v:new Reply(null,"unavailable"),client);});return;
         }
         server.execute(()->{
@@ -162,7 +162,7 @@ public final class RealtyAccessScreen extends Screen {
             }
             Reply resolved=reply;
             client.execute(()->{
-                if(at!=revision||client.screen!=this||client.getSingleplayerServer()!=server||client.player==null
+                if(at!=revision||client.gui.screen()!=this||client.getSingleplayerServer()!=server||client.player==null
                         ||!client.player.getUUID().equals(owner))return;
                 apply(resolved,client);
             });
@@ -174,7 +174,7 @@ public final class RealtyAccessScreen extends Screen {
                 view=resolved.view();
                 balanceMotion.accept(view==null?null:new BigDecimal(view.status().balanceCents(),2),Util.getMillis());
                 if(view!=null&&view.status().available()&&view.status().unlocked()){
-                    client.setScreen(new RealtyCatalogScreen(laptop));
+                    client.gui.setScreen(new RealtyCatalogScreen(laptop));
                     return;
                 }
                 if(view==null||!view.status().available()||"unavailable".equals(resolved.code()))notice="access_unavailable";
@@ -191,7 +191,7 @@ public final class RealtyAccessScreen extends Screen {
 
     @Override public void tick(){
         menuNavigation.tick();
-        if (minecraft == null || minecraft.screen != this) return;
+        if (minecraft == null || minecraft.gui.screen() != this) return;
         ++ticks;
         if((checking||confirming)&&ticks-started>=TIMEOUT_TICKS){
             ++revision;checking=confirming=false;view=null;notice="access_unavailable";syncControls();
@@ -211,10 +211,11 @@ public final class RealtyAccessScreen extends Screen {
         super.removed();
     }
 
-    // The custom backdrop is already drawn before foreground. Never blur the completed GUI.
-    @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial) {}
+    // Background is submitted explicitly before foreground. Never request a second blur.
+    @Override public void extractBackground(GuiGraphicsExtractor g,int mx,int my,float partial) {}
 
-    @Override public void render(GuiGraphics g,int mx,int my,float partial){
+    @Override public void extractRenderState(GuiGraphicsExtractor g,int mx,int my,float partial){
+        extractBlurredBackground(g);
         EconomyStyle.worldBackdrop(g,width,height);
         if(layout==null){
             int overlayText = EconomyStyle.theme().text();
@@ -235,7 +236,7 @@ public final class RealtyAccessScreen extends Screen {
         EconomyStyle.panel(g,heroX,heroY,middle,hh,EconomyStyle.mix(theme.inset(),GOLD,theme.light()?.05f:.11f),border);
         int iconX=offer()?heroX+(l.tight()?5:9):cx-icon/2;
         Component tip=null;
-        g.blit(HOUSE,iconX,heroY+(hh-icon)/2,icon,icon,0F,0F,64,64,64,64);
+        g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED,HOUSE,iconX,heroY+(hh-icon)/2,0F,0F,icon,icon,64,64,64,64);
         if(offer()){
             int textX=iconX+icon+(l.tight()?6:14);
             int room=heroX+middle-textX-6, base=heroY+(l.tight()?3:12);
@@ -259,7 +260,7 @@ public final class RealtyAccessScreen extends Screen {
         String infoKey=confirming?"access_paying":checking&&!offer()?"access_checking":notice;
         if(infoKey!=null)
             line(g,t(infoKey),cx,info+(offer()?23:0),middle,notice==null?theme.muted():theme.negative(),1f,true);
-        super.render(g,mx,my,partial);
+        super.extractRenderState(g,mx,my,partial);
         if(over(pay,mx,my))tip=paymentHint();
         else if(over(close,mx,my))tip=close.getMessage();
         int tx=mx,ty=my;
@@ -283,18 +284,18 @@ public final class RealtyAccessScreen extends Screen {
                 &&my>=b.getY()&&my<b.getY()+b.getHeight();
     }
 
-    private void line(GuiGraphics g,Component text,int x,int y,int max,int ink,float scale,boolean center){
+    private void line(GuiGraphicsExtractor g,Component text,int x,int y,int max,int ink,float scale,boolean center){
         String full=text.getString();
         int measured=font.width(full);
         scale=Math.min(scale,Math.max(.74f,max/(float)Math.max(1,measured)));
         float effective=max/scale;
         String display=measured<=effective?full:font.plainSubstrByWidth(full,
                 Math.max(1,(int)effective-font.width(":")))+":";
-        g.pose().pushPose();
+        g.pose().pushMatrix();
         try{
-            g.pose().translate(x,y,0);
-            g.pose().scale(scale,scale,1);
+            g.pose().translate((float)(x),(float)(y));
+            g.pose().scale((float)(scale),(float)(scale));
             com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,display,center?-font.width(display)/2:0,0,ink,false);
-        }finally{g.pose().popPose();}
+        }finally{g.pose().popMatrix();}
     }
 }

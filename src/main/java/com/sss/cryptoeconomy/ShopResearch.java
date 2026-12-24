@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
@@ -19,7 +19,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 
 /** One-time item unlocks, saved in the same player record as the consumed inventory.
  *  Forge copies the PlayerPersisted tag when replacing a player on death or respawn. */
-@net.neoforged.fml.common.EventBusSubscriber(modid=CryptoEconomy.ID,bus=net.neoforged.fml.common.EventBusSubscriber.Bus.GAME)
+@net.neoforged.fml.common.EventBusSubscriber(modid=CryptoEconomy.ID)
 public final class ShopResearch {
     private static final String KEY=CryptoEconomy.ID+"_studied_items";
 
@@ -30,22 +30,34 @@ public final class ShopResearch {
     }
 
     static boolean knows(ServerPlayer player,ItemStack item){
-        return knownId(player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG).getCompound(KEY), key(item));
+        return knownId(player.getPersistentData().getCompoundOrEmpty(Player.PERSISTED_NBT_TAG).getCompoundOrEmpty(KEY), key(item));
     }
 
     /** Read-only query used by construction before placing a purchased ingredient. */
     public static boolean knowsMaterial(ServerPlayer player,Item item){
         if(item==null)return false;
         var id=BuiltInRegistries.ITEM.getKey(item);
-        return id!=null&&knownId(player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG).getCompound(KEY),id.toString());
+        return id!=null&&knownId(player.getPersistentData().getCompoundOrEmpty(Player.PERSISTED_NBT_TAG).getCompoundOrEmpty(KEY),id.toString());
     }
 
     private static boolean knownId(CompoundTag learned, String id) {
-        return com.sss.mining.MiningIds.savedItemIds(id).stream().anyMatch(learned::getBoolean);
+        String canonical=canonicalId(id);
+        if(learned.getBooleanOr(canonical,false))return true;
+        for(String key:com.sss.mining.MiningIds.savedItemIds(canonical))if(learned.getBooleanOr(key,false))return true;
+        for(String key:LegacyPriceBaseline.allIds(canonical))if(learned.getBooleanOr(key,false))return true;
+        return false;
+    }
+
+    private static String canonicalId(String id){return LegacyPriceBaseline.canonicalId(com.sss.mining.MiningIds.canonicalSavedItemId(id));}
+    private static java.util.Set<String> savedIds(String id){
+        var canonical=canonicalId(id);
+        var ids=new java.util.LinkedHashSet<>(com.sss.mining.MiningIds.savedItemIds(canonical));
+        ids.addAll(LegacyPriceBaseline.allIds(canonical));
+        return ids;
     }
 
     /** A bounded summary for server checks; no player data is mutated. */
-    public record MissingMaterials(List<ResourceLocation> sample, int count) {
+    public record MissingMaterials(List<Identifier> sample, int count) {
         public MissingMaterials { sample=List.copyOf(sample); }
     }
 
@@ -59,17 +71,17 @@ public final class ShopResearch {
         return missingMaterialIds(player.getPersistentData(), ids);
     }
 
-    static MissingMaterials missingMaterialIds(CompoundTag forge, Iterable<ResourceLocation> ids) {
-        var learned=forge.getCompound(Player.PERSISTED_NBT_TAG).getCompound(KEY);
-        var missing=new TreeSet<ResourceLocation>(java.util.Comparator.comparing(ResourceLocation::toString));
+    static MissingMaterials missingMaterialIds(CompoundTag forge, Iterable<Identifier> ids) {
+        var learned=forge.getCompoundOrEmpty(Player.PERSISTED_NBT_TAG).getCompoundOrEmpty(KEY);
+        var missing=new TreeSet<Identifier>(java.util.Comparator.comparing(Identifier::toString));
         for(var id:ids)if(!knownId(learned,id.toString()))missing.add(id);
         return new MissingMaterials(missing.stream().limit(8).toList(), missing.size());
     }
 
     static void mark(ServerPlayer player,ItemStack item){
         CompoundTag forge=player.getPersistentData();
-        CompoundTag persistent=forge.getCompound(Player.PERSISTED_NBT_TAG);
-        CompoundTag learned=persistent.getCompound(KEY);
+        CompoundTag persistent=forge.getCompoundOrEmpty(Player.PERSISTED_NBT_TAG);
+        CompoundTag learned=persistent.getCompoundOrEmpty(KEY);
         learned.putBoolean(key(item),true);
         persistent.put(KEY,learned);
         forge.put(Player.PERSISTED_NBT_TAG,persistent);
@@ -85,11 +97,11 @@ public final class ShopResearch {
     }
 
     static int grantIds(CompoundTag forge,Iterable<String> ids){
-        CompoundTag persistent=forge.getCompound(Player.PERSISTED_NBT_TAG);
-        CompoundTag learned=persistent.getCompound(KEY);
+        CompoundTag persistent=forge.getCompoundOrEmpty(Player.PERSISTED_NBT_TAG);
+        CompoundTag learned=persistent.getCompoundOrEmpty(KEY);
         int changed=0;
         for(String id:ids)if(!knownId(learned,id)){
-            learned.putBoolean(id,true);
+            learned.putBoolean(canonicalId(id),true);
             changed++;
         }
         if(changed>0){
@@ -107,18 +119,18 @@ public final class ShopResearch {
 
     /** Null clears only this player's study record; no inventory or wallet data is changed. */
     static int revokeIds(CompoundTag forge,String id){
-        var persistent=forge.getCompound(Player.PERSISTED_NBT_TAG);
-        var learned=persistent.getCompound(KEY);
+        var persistent=forge.getCompoundOrEmpty(Player.PERSISTED_NBT_TAG);
+        var learned=persistent.getCompoundOrEmpty(KEY);
         if(!persistent.contains(KEY))return 0;
         int removed;
         if(id==null){
-            removed=(int)learned.getAllKeys().stream().filter(learned::getBoolean)
-                    .map(com.sss.mining.MiningIds::canonicalSavedItemId).distinct().count();
+            removed=(int)learned.keySet().stream().filter(key -> learned.getBooleanOr(key, false))
+                    .map(ShopResearch::canonicalId).distinct().count();
             persistent.remove(KEY);
         }else{
-            id=com.sss.mining.MiningIds.canonicalSavedItemId(id);
+            id=canonicalId(id);
             removed=knownId(learned,id)?1:0;
-            com.sss.mining.MiningIds.savedItemIds(id).forEach(learned::remove);
+            savedIds(id).forEach(learned::remove);
             if(learned.isEmpty())persistent.remove(KEY);else persistent.put(KEY,learned);
         }
         forge.put(Player.PERSISTED_NBT_TAG,persistent);
@@ -131,8 +143,8 @@ public final class ShopResearch {
     }
 
     static void syncMarket(ServerPlayer player){
-        CompoundTag learned=player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG).getCompound(KEY);
-        MarketUnlocks index=MarketUnlocks.get(player.serverLevel());
+        CompoundTag learned=player.getPersistentData().getCompoundOrEmpty(Player.PERSISTED_NBT_TAG).getCompoundOrEmpty(KEY);
+        MarketUnlocks index=MarketUnlocks.get(player.level());
         String playerKey=player.getUUID().toString();
         if(updateMarketMirror(index.players,playerKey,learned))index.setDirty();
     }
@@ -143,7 +155,7 @@ public final class ShopResearch {
             players.remove(playerKey);
             return true;
         }
-        if(learned.equals(players.getCompound(playerKey)))return false;
+        if(learned.equals(players.getCompoundOrEmpty(playerKey)))return false;
         players.put(playerKey,learned.copy());
         return true;
     }
@@ -151,30 +163,30 @@ public final class ShopResearch {
     static boolean knowsMarket(ServerLevel level,UUID owner,ItemStack stack){
         var online=level.getServer().getPlayerList().getPlayer(owner);
         if(online!=null)return knows(online,stack);
-        return knownId(MarketUnlocks.get(level).players.getCompound(owner.toString()), key(stack));
+        return knownId(MarketUnlocks.get(level).players.getCompoundOrEmpty(owner.toString()), key(stack));
     }
 
     private static final class MarketUnlocks extends SavedData{
         private final CompoundTag players;
         private MarketUnlocks(){this(new CompoundTag());}
-        private MarketUnlocks(CompoundTag data){players=data.getCompound("Players");}
+        private MarketUnlocks(CompoundTag data){players=data.getCompoundOrEmpty("Players");}
         static MarketUnlocks get(ServerLevel level){
-            return level.getServer().overworld().getDataStorage().computeIfAbsent(
-                    new SavedData.Factory<>(MarketUnlocks::new,(tag,lookup)->new MarketUnlocks(tag),null),"crypto_economy_market_unlocks");
+            return level.getServer().getDataStorage().computeIfAbsent(TYPE);
         }
-        @Override public CompoundTag save(CompoundTag tag,net.minecraft.core.HolderLookup.Provider lookup){tag.put("Players",players.copy());return tag;}
+        private CompoundTag save(){CompoundTag tag=new CompoundTag();tag.put("Players",players.copy());return tag;}
+        private static final net.minecraft.world.level.saveddata.SavedDataType<MarketUnlocks> TYPE=new net.minecraft.world.level.saveddata.SavedDataType<>(net.minecraft.resources.Identifier.fromNamespaceAndPath(CryptoEconomy.ID,"market_unlocks"),MarketUnlocks::new,CompoundTag.CODEC.xmap(MarketUnlocks::new,MarketUnlocks::save),null);
     }
 
     static int count(Inventory inventory,ItemStack item){
         int total=0;
-        for(ItemStack slot:inventory.items)if(!slot.isEmpty()&&ItemStack.isSameItemSameComponents(slot,item))total+=slot.getCount();
+        for(ItemStack slot:inventory.getNonEquipmentItems())if(!slot.isEmpty()&&ItemStack.isSameItemSameComponents(slot,item))total+=slot.getCount();
         return total;
     }
 
     static boolean consume(Inventory inventory,ItemStack item,int amount){
         if(amount<0||count(inventory,item)<amount)return false;
         if(amount==0)return true;
-        for(int i=0;i<inventory.items.size()&&amount>0;i++){
+        for(int i=0;i<inventory.getNonEquipmentItems().size()&&amount>0;i++){
             ItemStack slot=inventory.getItem(i);
             if(slot.isEmpty()||!ItemStack.isSameItemSameComponents(slot,item))continue;
             int used=Math.min(amount,slot.getCount());
@@ -186,7 +198,7 @@ public final class ShopResearch {
     }
 
     static int find(Inventory inventory,ItemStack item){
-        for(int i=0;i<inventory.items.size();i++){
+        for(int i=0;i<inventory.getNonEquipmentItems().size();i++){
             ItemStack slot=inventory.getItem(i);
             if(!slot.isEmpty()&&ItemStack.isSameItemSameComponents(slot,item))return i;
         }

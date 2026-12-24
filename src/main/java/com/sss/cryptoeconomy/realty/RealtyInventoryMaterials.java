@@ -1,5 +1,7 @@
 package com.sss.cryptoeconomy.realty;
 
+import com.sss.cryptoeconomy.PortNbt;
+
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
@@ -7,7 +9,7 @@ import java.util.UUID;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
@@ -25,14 +27,14 @@ final class RealtyInventoryMaterials {
 
     static Item item(BlockState state) {
         var material = RealtyBlockMaterial.of(state);
-        if (state.hasBlockEntity() || material == null || material.special()) return null;
+        if (state.hasBlockEntity() || RealtyContainerRemoval.bed(state) || material == null || material.special()) return null;
         return material.first() instanceof BlockItem item && item.getBlock() == state.getBlock() ? item : null;
     }
 
     static Map<Block,Item> resolve(Collection<String> ids) {
         var result = new HashMap<Block,Item>();
         for (String id : ids) {
-            var key = ResourceLocation.tryParse(id);
+            var key = Identifier.tryParse(id);
             if (key == null) throw new IllegalArgumentException("Invalid realty inventory material id");
             var block = BuiltInRegistries.BLOCK.getOptional(key).orElseThrow();
             var item = item(block.defaultBlockState());
@@ -85,14 +87,14 @@ final class RealtyInventoryMaterials {
 
     // Invalid serialized balances are locked, never clamped into spendable stock or overwritten by deposits.
     private static int balance(CompoundTag forge, Item item) {
-        if(forge.contains(Player.PERSISTED_NBT_TAG) && !forge.contains(Player.PERSISTED_NBT_TAG,Tag.TAG_COMPOUND))return -1;
-        var persisted=forge.getCompound(Player.PERSISTED_NBT_TAG);
-        if(persisted.contains(RESERVES) && !persisted.contains(RESERVES,Tag.TAG_COMPOUND))return -1;
-        var wallet=persisted.getCompound(RESERVES);
+        if(forge.contains(Player.PERSISTED_NBT_TAG) && !PortNbt.contains(forge,Player.PERSISTED_NBT_TAG,Tag.TAG_COMPOUND))return -1;
+        var persisted=forge.getCompoundOrEmpty(Player.PERSISTED_NBT_TAG);
+        if(persisted.contains(RESERVES) && !PortNbt.contains(persisted,RESERVES,Tag.TAG_COMPOUND))return -1;
+        var wallet=persisted.getCompoundOrEmpty(RESERVES);
         String key=itemKey(item);
         if(!wallet.contains(key))return 0;
-        if(!wallet.contains(key,Tag.TAG_INT))return -1;
-        int count=wallet.getInt(key);
+        if(!PortNbt.contains(wallet,key,Tag.TAG_INT))return -1;
+        int count=wallet.getIntOr(key,0);
         return count>=0 && count<=CAPACITY ? count : -1;
     }
 
@@ -101,7 +103,7 @@ final class RealtyInventoryMaterials {
     }
 
     private static void setReserved(CompoundTag persisted, Item item, int count) {
-        var reserves = persisted.getCompound(RESERVES);
+        var reserves = persisted.getCompoundOrEmpty(RESERVES);
         if (count > 0) reserves.putInt(itemKey(item), count);
         else reserves.remove(itemKey(item));
         if (reserves.isEmpty()) persisted.remove(RESERVES);
@@ -126,7 +128,7 @@ final class RealtyInventoryMaterials {
         }
         int amount=bound-left;
         if(amount<=0)return 0;
-        var persisted = forge.getCompound(Player.PERSISTED_NBT_TAG);
+        var persisted = forge.getCompoundOrEmpty(Player.PERSISTED_NBT_TAG);
         setReserved(persisted,item,previous+amount);
         forge.put(Player.PERSISTED_NBT_TAG,persisted);
         debits.forEach(ItemStack::shrink);
@@ -187,7 +189,7 @@ final class RealtyInventoryMaterials {
                 for(int i=0;i<inventory.getContainerSize();i++)
                     if(i!=debit.slot()&&inventory.getItem(i)==stack)return false;
             }
-            var persisted=data.getCompound(Player.PERSISTED_NBT_TAG);
+            var persisted=data.getCompoundOrEmpty(Player.PERSISTED_NBT_TAG);
             setReserved(persisted,item,previous);data.put(Player.PERSISTED_NBT_TAG,persisted);
             for(var debit:debits)inventory.setItem(debit.slot(),new ItemStack(item,debit.before()));
             inventory.setChanged();
@@ -203,7 +205,7 @@ final class RealtyInventoryMaterials {
         if(needed==0)return new PlacementReservation(item,previous,0,java.util.List.of());
         var debits=planExact(inventory,item,needed);
         if(debits==null)return null;
-        var persisted=data.getCompound(Player.PERSISTED_NBT_TAG);
+        var persisted=data.getCompoundOrEmpty(Player.PERSISTED_NBT_TAG);
         setReserved(persisted,item,previous+needed);data.put(Player.PERSISTED_NBT_TAG,persisted);
         for(var debit:debits)debit.stack().shrink(debit.amount());
         inventory.setChanged();
@@ -213,21 +215,21 @@ final class RealtyInventoryMaterials {
     enum PlacementReceipt { NONE, EXACT, AMBIGUOUS }
 
     static PlacementReceipt receiptState(CompoundTag forge, UUID order, int step, Item expectedItem, int expectedUnits) {
-        if (forge.contains(Player.PERSISTED_NBT_TAG) && !forge.contains(Player.PERSISTED_NBT_TAG,Tag.TAG_COMPOUND))
+        if (forge.contains(Player.PERSISTED_NBT_TAG) && !PortNbt.contains(forge,Player.PERSISTED_NBT_TAG,Tag.TAG_COMPOUND))
             return PlacementReceipt.AMBIGUOUS;
-        var persisted=forge.getCompound(Player.PERSISTED_NBT_TAG);
+        var persisted=forge.getCompoundOrEmpty(Player.PERSISTED_NBT_TAG);
         if (!persisted.contains(CHECKPOINT)) return PlacementReceipt.NONE;
-        if (!persisted.contains(CHECKPOINT,Tag.TAG_COMPOUND)) return PlacementReceipt.AMBIGUOUS;
-        var tag=persisted.getCompound(CHECKPOINT);
-        if (!tag.hasUUID("order")) return PlacementReceipt.AMBIGUOUS;
-        if (!order.equals(tag.getUUID("order"))) return PlacementReceipt.NONE;
-        if (!tag.contains("step",Tag.TAG_INT) || tag.getInt("step")<0) return PlacementReceipt.AMBIGUOUS;
-        int position=tag.getInt("step");
+        if (!PortNbt.contains(persisted,CHECKPOINT,Tag.TAG_COMPOUND)) return PlacementReceipt.AMBIGUOUS;
+        var tag=persisted.getCompoundOrEmpty(CHECKPOINT);
+        if (!PortNbt.hasUuid(tag,"order")) return PlacementReceipt.AMBIGUOUS;
+        if (!order.equals(PortNbt.uuid(tag,"order"))) return PlacementReceipt.NONE;
+        if (!PortNbt.contains(tag,"step",Tag.TAG_INT) || tag.getIntOr("step",0)<0) return PlacementReceipt.AMBIGUOUS;
+        int position=tag.getIntOr("step",0);
         if (position<step) return PlacementReceipt.NONE;
         // Old two-field markers are harmless behind the cursor, but cannot prove a pending debit's contents.
         if (position!=step || expectedItem==null || expectedUnits<=0
-                || !tag.contains("item",Tag.TAG_STRING) || !tag.contains("units",Tag.TAG_INT)
-                || !itemKey(expectedItem).equals(tag.getString("item")) || expectedUnits!=tag.getInt("units"))
+                || !PortNbt.contains(tag,"item",Tag.TAG_STRING) || !PortNbt.contains(tag,"units",Tag.TAG_INT)
+                || !itemKey(expectedItem).equals(tag.getStringOr("item","")) || expectedUnits!=tag.getIntOr("units",0))
             return PlacementReceipt.AMBIGUOUS;
         return PlacementReceipt.EXACT;
     }
@@ -239,10 +241,10 @@ final class RealtyInventoryMaterials {
         if (receipt==PlacementReceipt.AMBIGUOUS) throw new IllegalStateException("Ambiguous realty placement receipt");
         int amount = reserved(forge, item);
         if (units <= 0 || amount < units) throw new IllegalStateException("Realty reserve changed during placement");
-        var persisted = forge.getCompound(Player.PERSISTED_NBT_TAG);
+        var persisted = forge.getCompoundOrEmpty(Player.PERSISTED_NBT_TAG);
         setReserved(persisted,item,amount-units);
         var tag = new CompoundTag();
-        tag.putUUID("order",order);
+        PortNbt.putUuid(tag,"order",order);
         tag.putInt("step",step);
         tag.putString("item",itemKey(item));
         tag.putInt("units",units);

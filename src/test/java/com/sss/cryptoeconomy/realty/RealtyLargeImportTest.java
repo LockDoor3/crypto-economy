@@ -42,7 +42,7 @@ public final class RealtyLargeImportTest {
 
     private static void dense(Path path) throws Exception {
         var nbt = root();
-        nbt.getCompound("Regions").put("dense", region(0, 0, 0, 250, 100, 200, true, false));
+        nbt.getCompoundOrEmpty("Regions").put("dense", region(0, 0, 0, 250, 100, 200, true, false));
         NbtIo.writeCompressed(nbt, path);
         long start = System.nanoTime();
         var actual = LitematicReader.read(path);
@@ -55,7 +55,7 @@ public final class RealtyLargeImportTest {
 
     private static void sparse(Path path) throws Exception {
         var nbt = root();
-        nbt.getCompound("Regions").put("sparse", region(0, 0, 0, 250, 100, 200, false, true));
+        nbt.getCompoundOrEmpty("Regions").put("sparse", region(0, 0, 0, 250, 100, 200, false, true));
         NbtIo.writeCompressed(nbt, path);
         long start = System.nanoTime();
         var actual = LitematicReader.read(path);
@@ -82,7 +82,7 @@ public final class RealtyLargeImportTest {
 
     private static void overlaps(Path path) throws Exception {
         var nbt = root();
-        var regions = nbt.getCompound("Regions");
+        var regions = nbt.getCompoundOrEmpty("Regions");
         regions.put("a", region(0,0,0,250,50,200,true,false));
         regions.put("b", region(1,0,0,250,50,200,true,false));
         NbtIo.writeCompressed(nbt, path);
@@ -97,18 +97,18 @@ public final class RealtyLargeImportTest {
 
     private static void upperLimits(Path path) throws Exception {
         var nbt = root();
-        var regions = nbt.getCompound("Regions");
+        var regions = nbt.getCompoundOrEmpty("Regions");
         regions.put("a", region(0,0,0,250,100,200,false,true));
         regions.put("b", region(0,0,0,1,1,1,true,false));
         NbtIo.writeCompressed(nbt, path);
         rejects(path, LitematicReader.Limit.CELLS); // 5,000,001 region slots even if positions overlap
         nbt = root();
-        nbt.getCompound("Regions").put("wide", region(0,0,0,251,100,200,false,true));
+        nbt.getCompoundOrEmpty("Regions").put("wide", region(0,0,0,251,100,200,false,true));
         NbtIo.writeCompressed(nbt, path);
         rejects(path, LitematicReader.Limit.CELLS);
         nbt = root();
         nbt.putInt("Version", 8);
-        nbt.getCompound("Regions").put("new", region(0,0,0,1,1,1,true,false));
+        nbt.getCompoundOrEmpty("Regions").put("new", region(0,0,0,1,1,1,true,false));
         NbtIo.writeCompressed(nbt, path);
         try {
             LitematicReader.read(path);

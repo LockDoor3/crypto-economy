@@ -17,10 +17,7 @@ public final class ShopQuickMovesTest {
     private static int cases;
     private static void ok(boolean result,String name){if(!result)throw new AssertionError(name);cases++;}
     public static void main(String[] args)throws Exception{
-        SharedConstants.tryDetectVersion();
-        var boot=Bootstrap.class.getDeclaredField("isBootstrapped");boot.setAccessible(true);boot.setBoolean(null,true);
-        PortVanillaFixtures.prepareOfflineLoader();
-        BuiltInRegistries.bootStrap();
+        PortVanillaFixtures.ensureBootstrapped();
         var queue=new ShopQuickMoves();
         ItemStack[] slots=new ItemStack[36];Arrays.fill(slots,ItemStack.EMPTY);
         slots[0]=new ItemStack(Items.STONE,64);
@@ -86,7 +83,7 @@ public final class ShopQuickMovesTest {
         Path source=Path.of("src/main/java/com/sss/cryptoeconomy");
         String screen=Files.readString(source.resolve("LaptopShopScreen.java"));
         String menu=Files.readString(source.resolve("LaptopMenu.java"));
-        ok(screen.contains("protected void slotClicked(Slot slot,int slotId,int button,ClickType type)")
+        ok(screen.contains("protected void slotClicked(Slot slot,int slotId,int button,ContainerInput type)")
                 &&screen.contains("if(!quickInventoryClick(slot,slotId,type))super.slotClicked"),"native slot hook");
         ok(menu.contains("ShopDeposit.hasPending(viewer)||lastAcceptedTick==viewer.tickCount")
                 &&menu.contains("deposit.sellInventory(chosen.copy()"),"serialized native receipt route");

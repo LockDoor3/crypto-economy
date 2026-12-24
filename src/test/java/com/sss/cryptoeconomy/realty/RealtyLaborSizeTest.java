@@ -105,22 +105,22 @@ public final class RealtyLaborSizeTest {
             }
 
             var badVolume=schematic(1);
-            badVolume.getCompound("Regions").getCompound("test").put("Size", point(251,200,200));
+            badVolume.getCompoundOrEmpty("Regions").getCompoundOrEmpty("test").put("Size", point(251,200,200));
             NbtIo.writeCompressed(badVolume,file);
             limited(file, LitematicReader.Limit.CELLS);
             var axis=schematic(1);
-            axis.getCompound("Regions").getCompound("test").put("Position",point(2049,0,0));
+            axis.getCompoundOrEmpty("Regions").getCompoundOrEmpty("test").put("Position",point(2049,0,0));
             NbtIo.writeCompressed(axis,file);
             limited(file, LitematicReader.Limit.AXIS);
             var manyRegions=schematic(1);
-            for(int i=0;i<256;i++) manyRegions.getCompound("Regions").put("extra"+i,new CompoundTag());
+            for(int i=0;i<256;i++) manyRegions.getCompoundOrEmpty("Regions").put("extra"+i,new CompoundTag());
             NbtIo.writeCompressed(manyRegions,file);
             limited(file,LitematicReader.Limit.REGIONS);
             var palette=schematic(1);
             var oversized=new ListTag();
             var state=new CompoundTag(); state.putString("Name","minecraft:stone");
             for(int i=0;i<=65_536;i++) oversized.add(state);
-            palette.getCompound("Regions").getCompound("test").put("BlockStatePalette",oversized);
+            palette.getCompoundOrEmpty("Regions").getCompoundOrEmpty("test").put("BlockStatePalette",oversized);
             NbtIo.writeCompressed(palette,file);
             limited(file,LitematicReader.Limit.PALETTE);
             var largeNBT=schematic(1);

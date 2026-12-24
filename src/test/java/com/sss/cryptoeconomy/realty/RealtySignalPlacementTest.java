@@ -1,5 +1,7 @@
 package com.sss.cryptoeconomy.realty;
 
+import com.sss.cryptoeconomy.PortNbt;
+
 import java.nio.file.*;
 import java.util.*;
 import net.minecraft.SharedConstants;
@@ -40,7 +42,7 @@ public final class RealtySignalPlacementTest {
         var note=Blocks.NOTE_BLOCK.defaultBlockState().setValue(NoteBlock.NOTE,8);equal(note,note.setValue(POWERED,true));
         different(note,note.setValue(NoteBlock.NOTE,9));different(note,note.setValue(NoteBlock.INSTRUMENT,NoteBlockInstrument.BASS));
         var lectern=Blocks.LECTERN.defaultBlockState();equal(lectern,lectern.setValue(POWERED,true));different(lectern,lectern.setValue(LecternBlock.HAS_BOOK,true));
-        var rod=Blocks.LIGHTNING_ROD.defaultBlockState();equal(rod,rod.setValue(POWERED,true));
+        var rod=Blocks.LIGHTNING_ROD.weathering().unaffected().defaultBlockState();equal(rod,rod.setValue(POWERED,true));
         different(rod,rod.setValue(WATERLOGGED,true));different(rod,rod.setValue(FACING,Direction.WEST));
         for(var b:List.of(Blocks.SCULK_SENSOR,Blocks.CALIBRATED_SCULK_SENSOR)){
             var s=b.defaultBlockState();equal(s,s.setValue(SculkSensorBlock.PHASE,SculkSensorPhase.ACTIVE).setValue(POWER,10));
@@ -74,10 +76,10 @@ public final class RealtySignalPlacementTest {
             check(read(fixture).getOrDefault(east,0L)==1L,"placement entry point");
         }finally{Files.deleteIfExists(fixture);}
         if(args.length>0){
-            Path f=Path.of(args[0]);var raw=NbtIo.readCompressed(f, net.minecraft.nbt.NbtAccounter.create(256L*1024*1024));var regions=raw.getCompound("Regions");int states=0,lockedEastStates=0;
-            for(var key:regions.getAllKeys())for(var t:regions.getCompound(key).getList("BlockStatePalette",Tag.TAG_COMPOUND)){
-                var c=(CompoundTag)t;states++;var pr=c.getCompound("Properties");
-                if(c.getString("Name").equals("minecraft:hopper")&&"false".equals(pr.getString("enabled"))&&"east".equals(pr.getString("facing")))lockedEastStates++;
+            Path f=Path.of(args[0]);var raw=NbtIo.readCompressed(f, net.minecraft.nbt.NbtAccounter.create(256L*1024*1024));var regions=raw.getCompoundOrEmpty("Regions");int states=0,lockedEastStates=0;
+            for(var key:regions.keySet())for(var t:PortNbt.list(regions.getCompoundOrEmpty(key),"BlockStatePalette",Tag.TAG_COMPOUND)){
+                var c=(CompoundTag)t;states++;var pr=c.getCompoundOrEmpty("Properties");
+                if(c.getStringOr("Name","").equals("minecraft:hopper")&&"false".equals(pr.getStringOr("enabled",""))&&"east".equals(pr.getStringOr("facing","")))lockedEastStates++;
             }
             var cells=read(f);long n=cells.values().stream().mapToLong(Long::longValue).sum(),hoppers=cells.entrySet().stream().filter(e->e.getKey().is(Blocks.HOPPER)).mapToLong(Map.Entry::getValue).sum();
             long invalid=cells.entrySet().stream().filter(e->e.getKey().is(Blocks.HOPPER)&&!e.getKey().getValue(HopperBlock.ENABLED)).count();

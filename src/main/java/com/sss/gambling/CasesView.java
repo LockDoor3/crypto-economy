@@ -1,13 +1,12 @@
 package com.sss.gambling;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import java.math.BigInteger;
 import java.util.Locale;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -172,7 +171,7 @@ final class CasesView {
         for (int i = from; i < reel.length; i++) reel[i] = difficulty.pick(rng);
     }
 
-    boolean draw(GuiGraphics g, Font font, int x, int y, int w, int h, Difficulty selected,
+    boolean draw(GuiGraphicsExtractor g, Font font, int x, int y, int w, int h, Difficulty selected,
                  GamblingNetwork.Result result, long now, boolean expanded) {
         insetPanel(g, x, y, w, h, palette().background);
         if (landing == null && reelDifficulty != selected) fill(selected, 0);
@@ -268,7 +267,7 @@ final class CasesView {
         return t * t * (3 - 2 * t);
     }
 
-    private static void frameParticles(GuiGraphics g, Font font, ResultLayout layout, int trackX,
+    private static void frameParticles(GuiGraphicsExtractor g, Font font, ResultLayout layout, int trackX,
                                        int trackBottom, int trackWidth, int item, long age, long emitUntil,
                                        float fade, float zoom) {
         float divider = layout.divider(zoom);
@@ -284,14 +283,14 @@ final class CasesView {
         }
     }
 
-    private void card(GuiGraphics g, Font font, float x, float y, int w, int h, int index,
+    private void card(GuiGraphicsExtractor g, Font font, float x, float y, int w, int h, int index,
                       float scale, float flash, boolean glowOnly, long now) {
         int item = reel[index];
         String label = landing != null && index == LANDING ? landingLabel : LABELS[reelDifficulty.ordinal()][item];
-        g.pose().pushPose();
+        g.pose().pushMatrix();
         try {
-            g.pose().translate(x, y, 0);
-            g.pose().scale(scale, scale, 1);
+            g.pose().translate((float)(x),(float)(y));
+            g.pose().scale((float)(scale),(float)(scale));
             float left = -w / 2f, top = -h / 2f;
             if (glowOnly || flash == 0) CasesEffects.cardGlow(g, left, top, w, h, item, flash);
             if (glowOnly) return;
@@ -304,11 +303,11 @@ final class CasesView {
             if (iconSize > 0) scaledItem(g, item, 0, top + 2 + (h - caption - 2) / 2f, iconSize / 16, 1);
             centered(g, font, label, 0, top + h - caption + 1, w - 8, labelScale, cardText());
         } finally {
-            g.pose().popPose();
+            g.pose().popMatrix();
         }
     }
 
-    private static void pointer(GuiGraphics g, float x, float y, Difficulty difficulty) {
+    private static void pointer(GuiGraphicsExtractor g, float x, float y, Difficulty difficulty) {
         var theme = palette();
         int sides = switch (difficulty) { case EASY -> 3; case MEDIUM -> 4; case HARD -> 6; };
         GamblingShapes.glow(g, x - 5, y - 5, 10, 10, 5, theme.accent,
@@ -340,7 +339,7 @@ final class CasesView {
         return new GamblingMesh.Point(center.x() + Math.cos(angle) * radius, center.y() + Math.sin(angle) * radius);
     }
 
-    private static void drawResult(GuiGraphics g, Font font, ResultLayout layout,
+    private static void drawResult(GuiGraphicsExtractor g, Font font, ResultLayout layout,
                                    GamblingNetwork.Result result, long elapsed, long exitAge,
                                    float fade, float zoom, boolean exact) {
         var outcome = Outcome.decode(result.detail());
@@ -351,10 +350,10 @@ final class CasesView {
         int item = outcome.item();
         long net = result.payout() - result.wager();
         float scale = layout.scale();
-        g.pose().pushPose();
+        g.pose().pushMatrix();
         try {
-            g.pose().translate(layout.center, layout.origin(zoom), 0);
-            g.pose().scale(scale * zoom, scale * zoom, 1);
+            g.pose().translate((float)(layout.center),(float)(layout.origin(zoom)));
+            g.pose().scale((float)(scale * zoom),(float)(scale * zoom));
             double seconds = (elapsed + exitAge) / 1000.0;
             float radius = 24 * (.78f + .22f * circle) + (float) Math.sin(seconds * 2.3) * .55f;
             CasesEffects.medal(g, item, 34, radius, seconds, circle * fade);
@@ -395,7 +394,7 @@ final class CasesView {
                 }
             }
         } finally {
-            g.pose().popPose();
+            g.pose().popMatrix();
         }
     }
 
@@ -446,7 +445,7 @@ final class CasesView {
         return false;
     }
 
-    CasesTooltip drawDrops(GuiGraphics g, Font font, int width, int height, int mx, int my, long now) {
+    CasesTooltip drawDrops(GuiGraphicsExtractor g, Font font, int width, int height, int mx, int my, long now) {
         var theme = palette();
         var b = dropBounds(width, height);
         float dt = dropsFrame == 0 ? 1 : (float) -Math.expm1(-(now - dropsFrame) / 85d);
@@ -474,15 +473,15 @@ final class CasesView {
             int inset = 2;
             var panel = new GamblingCards.Box(c.x() + inset, c.y() + inset, c.w() - inset * 2, c.h() - inset * 2);
             g.enableScissor(c.x(), c.y(), c.x() + c.w(), c.y() + c.h());
-            g.pose().pushPose();
+            g.pose().pushMatrix();
             try {
                 float zoom = 1 + Math.min(.045f, 4f / Math.max(panel.w(), panel.h())) * hover;
-                g.pose().translate(panel.center(), panel.y() + panel.h() / 2f, 0);
-                g.pose().scale(zoom, zoom, 1);
-                g.pose().translate(-panel.center(), -panel.y() - panel.h() / 2f, 0);
+                g.pose().translate((float)(panel.center()),(float)(panel.y() + panel.h() / 2f));
+                g.pose().scale((float)(zoom),(float)(zoom));
+                g.pose().translate((float)(-panel.center()),(float)(-panel.y() - panel.h() / 2f));
                 drawDropCard(g, font, panel, i, effects, hover, now);
             } finally {
-                g.pose().popPose();
+                g.pose().popMatrix();
                 g.disableScissor();
             }
         }
@@ -491,7 +490,7 @@ final class CasesView {
             t("round.multiplier", multiplier(previewDifficulty.drops.get(hovered).multiplier()))));
     }
 
-    private void drawDropCard(GuiGraphics g, Font font, GamblingCards.Box b, int tier, boolean effects, float hover, long now) {
+    private void drawDropCard(GuiGraphicsExtractor g, Font font, GamblingCards.Box b, int tier, boolean effects, float hover, long now) {
         var p = palette();
         int tone = border(tier);
         if (effects && tier >= 3) {
@@ -522,7 +521,7 @@ final class CasesView {
         int itemRoom = Math.max(12, title - b.y() - 4);
         int size = Math.min(45, Math.min(b.w() - 14, itemRoom - 2));
         scaledItem(g, tier, b.center(), b.y() + (itemRoom + 1) / 2f, size / 16f, 1);
-        g.flush();
+        
         GamblingCards.text(g, font, itemName(tier), b.center(), title + 1, b.w() - 8, 1.02f, cardText());
         GamblingCards.text(g, font, rarity(tier), b.center(), title + 11, b.w() - 8, .91f, rarityText(tier));
         var pill = new GamblingCards.Box(b.x() + 5, bottom, b.w() - 10, pillHeight);
@@ -530,52 +529,43 @@ final class CasesView {
             tone, true, 0);
     }
 
-    private static void fitted(GuiGraphics g, Font font, String text, int x, int y, int width, int ink) {
+    private static void fitted(GuiGraphicsExtractor g, Font font, String text, int x, int y, int width, int ink) {
         int textWidth = font.width(text);
         if (width <= 0 || textWidth <= 0) return;
         float scale = Math.min(1, width / (float) textWidth);
-        g.pose().pushPose();
+        g.pose().pushMatrix();
         try {
-            g.pose().translate(x, y, 0);
-            g.pose().scale(scale, scale, 1);
+            g.pose().translate((float)(x),(float)(y));
+            g.pose().scale((float)(scale),(float)(scale));
             drawText(g, font, text, 0, 0, ink);
         } finally {
-            g.pose().popPose();
+            g.pose().popMatrix();
         }
     }
 
-    private static void centered(GuiGraphics g, Font font, String text, float x, float y,
+    private static void centered(GuiGraphicsExtractor g, Font font, String text, float x, float y,
                                  float width, float preferredScale, int ink) {
         int textWidth = font.width(text);
         if (textWidth <= 0 || width <= 0) return;
         float scale = Math.min(preferredScale, width / textWidth);
-        g.pose().pushPose();
+        g.pose().pushMatrix();
         try {
-            g.pose().translate(x - textWidth * scale / 2, y, 0);
-            g.pose().scale(scale, scale, 1);
+            g.pose().translate((float)(x - textWidth * scale / 2),(float)(y));
+            g.pose().scale((float)(scale),(float)(scale));
             drawText(g, font, text, 0, 0, ink);
         } finally {
-            g.pose().popPose();
+            g.pose().popMatrix();
         }
     }
 
-    private static void scaledItem(GuiGraphics g, int tier, float x, float y, float scale, float visibility) {
-        g.pose().pushPose();
-        float[] shaderColor = RenderSystem.getShaderColor();
-        float red = shaderColor[0], green = shaderColor[1], blue = shaderColor[2], opacity = shaderColor[3];
-        try {
-            g.pose().translate(x, y, 0);
-            g.pose().scale(scale, scale, 1);
-            if (visibility < 1) {
-                g.flush();
-                RenderSystem.setShaderColor(red, green, blue, opacity * visibility);
-            }
-            item(g, tier, -8, -8);
-            if (visibility < 1) g.flush();
-        } finally {
-            if (visibility < 1) RenderSystem.setShaderColor(red, green, blue, opacity);
-            g.pose().popPose();
-        }
+    private static void scaledItem(GuiGraphicsExtractor g,int tier,float x,float y,float scale,float visibility){
+        if(visibility<=0)return;
+        // Item extraction has no global alpha state. Retain the original reveal interval using a
+        // smooth size reveal; ordinary visible cards still use their original exact geometry.
+        float reveal=visibility>=1?1:(float)Math.sqrt(visibility);
+        g.pose().pushMatrix();
+        try{g.pose().translate(x,y);g.pose().scale(scale*reveal,scale*reveal);item(g,tier,-8,-8);}
+        finally{g.pose().popMatrix();}
     }
 
     static int accent(int item) { return ACCENTS[item]; }
@@ -587,9 +577,9 @@ final class CasesView {
     }
     static int rarityText(int item) { return (palette().flat() ? LIGHT_RARITY : ACCENTS)[item]; }
     static int cardText() { return palette().flat() ? palette().text : 0xFFF6F4FC; }
-    static void item(GuiGraphics g, int tier, int x, int y) {
+    static void item(GuiGraphicsExtractor g, int tier, int x, int y) {
         if (tier != SUPREME) {
-            g.renderFakeItem(ITEMS[tier], x, y);
+            g.fakeItem(ITEMS[tier], x, y);
             return;
         }
         star(g, x + 8, y + 4.2f);
@@ -597,14 +587,14 @@ final class CasesView {
         star(g, x + 12.1f, y + 11);
     }
 
-    private static void star(GuiGraphics g, float x, float y) {
-        g.pose().pushPose();
+    private static void star(GuiGraphicsExtractor g, float x, float y) {
+        g.pose().pushMatrix();
         try {
-            g.pose().translate(x, y, 0);
-            g.pose().scale(.48f, .48f, 1);
-            g.renderFakeItem(ITEMS[DIVINE], -8, -8);
+            g.pose().translate((float)(x),(float)(y));
+            g.pose().scale((float)(.48f),(float)(.48f));
+            g.fakeItem(ITEMS[DIVINE], -8, -8);
         } finally {
-            g.pose().popPose();
+            g.pose().popMatrix();
         }
     }
 

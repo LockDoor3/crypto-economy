@@ -13,7 +13,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 
 /** Client-thread only, bounded positional hum mix; no references to mined block entities. */
-@EventBusSubscriber(modid=CryptoEconomy.ID,bus=EventBusSubscriber.Bus.GAME,value=Dist.CLIENT)
+@EventBusSubscriber(modid=CryptoEconomy.ID,value=Dist.CLIENT)
 public final class MiningHumClient {
     private static final MiningHumMixer MIX=new MiningHumMixer();
     private static final MiningHumMixer.Voices<Loop> VOICES=new MiningHumMixer.Voices<>(new MiningHumMixer.Voices.Backend<>() {

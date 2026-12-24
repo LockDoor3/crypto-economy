@@ -1,5 +1,7 @@
 package com.sss.mining;
 
+import com.sss.cryptoeconomy.PortNbt;
+
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -23,26 +25,26 @@ public final class UpgradeInventoryTest {
 
         var migrated=UpgradeInventory.load(rig,UpgradeInventoryTest::nativeItem);
         check(original.equals(rig),"Loading changed the original serialized world data");
-        var ready=migrated.installed().getList("Items",Tag.TAG_COMPOUND);
+        var ready=PortNbt.list(migrated.installed(),"Items",Tag.TAG_COMPOUND);
         check(ready.size()==2,"Installed item count changed");
-        assertStack(ready.getCompound(0),"crypto_economy:rtx_2060_super",0,1);
+        assertStack(ready.getCompoundOrEmpty(0),"crypto_economy:rtx_2060_super",0,1);
         check(MiningIds.legacySavedItemId("crypto_economy:basic_mining_rig").equals("project_mining:basic_mining_rig"),
                 "Old unlocks must remain usable");
         check(MiningIds.canonicalSavedItemId("project_mining:retired_item").equals("project_mining:retired_item"),
                 "Unrecognized items must not be remapped");
-        assertStack(ready.getCompound(1),"crypto_economy:upgrade_speed",6,32);
+        assertStack(ready.getCompoundOrEmpty(1),"crypto_economy:upgrade_speed",6,32);
         assertStack(migrated.input(),"crypto_economy:upgrade_energy",-1,7);
         assertStack(migrated.output(),"crypto_economy:upgrade_muffling",-1,1);
-        assertStack(migrated.dormant().getCompound(0),"removed_mod:custom_upgrade",7,3);
-        check(rig.getInt("Install")==17,"Installation timer was consumed during NBT migration");
+        assertStack(migrated.dormant().getCompoundOrEmpty(0),"removed_mod:custom_upgrade",7,3);
+        check(rig.getIntOr("Install",0)==17,"Installation timer was consumed during NBT migration");
 
         var persisted=save(migrated);
-        var rows=persisted.getCompound("Items").getList("Items",Tag.TAG_COMPOUND);
+        var rows=PortNbt.list(persisted.getCompoundOrEmpty("Items"),"Items",Tag.TAG_COMPOUND);
         rows.add(stack("project_mining:upgrade_energy",7,32));
         persisted.put("UpgradeInput",stack("removed_mod:staged_upgrade",-1,4));
         var reloaded=UpgradeInventory.load(persisted,UpgradeInventoryTest::nativeItem);
-        ready=reloaded.installed().getList("Items",Tag.TAG_COMPOUND);
-        assertStack(ready.getCompound(2),"crypto_economy:upgrade_energy",7,32);
+        ready=PortNbt.list(reloaded.installed(),"Items",Tag.TAG_COMPOUND);
+        assertStack(ready.getCompoundOrEmpty(2),"crypto_economy:upgrade_energy",7,32);
         check(reloaded.input().isEmpty(),"Unavailable staging input became active");
         check(reloaded.dormant().size()==2,"Unavailable item or input was lost");
         var unchanged=UpgradeInventory.load(save(reloaded),UpgradeInventoryTest::nativeItem);
@@ -50,11 +52,11 @@ public final class UpgradeInventoryTest {
 
         var withAddon=UpgradeInventory.load(save(reloaded),tag->true);
         assertStack(withAddon.input(),"removed_mod:staged_upgrade",-1,4);
-        assertStack(withAddon.dormant().getCompound(0),"removed_mod:custom_upgrade",7,3);
+        assertStack(withAddon.dormant().getCompoundOrEmpty(0),"removed_mod:custom_upgrade",7,3);
         var cleared=save(withAddon);
-        cleared.getCompound("Items").getList("Items",Tag.TAG_COMPOUND).remove(2);
+        PortNbt.list(cleared.getCompoundOrEmpty("Items"),"Items",Tag.TAG_COMPOUND).remove(2);
         var resumed=UpgradeInventory.load(cleared,tag->true);
-        assertStack(resumed.installed().getList("Items",Tag.TAG_COMPOUND).getCompound(2),
+        assertStack(PortNbt.list(resumed.installed(),"Items",Tag.TAG_COMPOUND).getCompoundOrEmpty(2),
                 "removed_mod:custom_upgrade",7,3);
         check(resumed.dormant().isEmpty(),"Restored item stayed in dormant storage");
         assertServerSpeedCards();
@@ -84,9 +86,9 @@ public final class UpgradeInventoryTest {
         inventory.put("Items",installed);
         rig.put("Items",inventory);
         var restored=UpgradeInventory.load(rig,UpgradeInventoryTest::nativeItem);
-        assertStack(restored.installed().getList("Items",Tag.TAG_COMPOUND).getCompound(0),"crypto_economy:upgrade_speed",6,96);
-        assertStack(UpgradeInventory.load(save(restored),UpgradeInventoryTest::nativeItem).installed()
-                .getList("Items",Tag.TAG_COMPOUND).getCompound(0),"crypto_economy:upgrade_speed",6,96);
+        assertStack(PortNbt.list(restored.installed(),"Items",Tag.TAG_COMPOUND).getCompoundOrEmpty(0),"crypto_economy:upgrade_speed",6,96);
+        assertStack(PortNbt.list(UpgradeInventory.load(save(restored),UpgradeInventoryTest::nativeItem).installed()
+                ,"Items",Tag.TAG_COMPOUND).getCompoundOrEmpty(0),"crypto_economy:upgrade_speed",6,96);
     }
 
     private static CompoundTag save(UpgradeInventory.Data data){
@@ -99,7 +101,7 @@ public final class UpgradeInventoryTest {
         return saved;
     }
     private static boolean nativeItem(CompoundTag stack){
-        return stack.getString("id").startsWith("crypto_economy:");
+        return stack.getStringOr("id","").startsWith("crypto_economy:");
     }
     private static CompoundTag stack(String id,int slot,int count){
         var stack=new CompoundTag();

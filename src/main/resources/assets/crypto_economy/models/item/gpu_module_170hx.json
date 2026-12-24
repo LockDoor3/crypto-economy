@@ -3,8 +3,8 @@
   "textures": {
     "particle": "crypto_economy:block/server_mining_rig_side",
     "side": "crypto_economy:block/server_mining_rig_side",
-    "top": "crypto_economy:item/gpu_module_170hx_top",
-    "front": "crypto_economy:item/gpu_module_170hx",
+    "top": "crypto_economy:block/mining_gpu/gpu_module_170hx_top",
+    "front": "crypto_economy:block/mining_gpu/gpu_module_170hx",
     "cap": "crypto_economy:block/server_mining_rig_cap"
   },
   "elements": [

@@ -1,7 +1,7 @@
 package com.sss.gambling;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import java.util.function.DoubleToIntFunction;
 
 import static com.sss.gambling.GamblingMesh.*;
@@ -12,11 +12,11 @@ final class GamblingPlots {
     private static final int SPECTRUM_STOPS = 4;
     private static final double[] STROKE_RADII = {0, 1.65, 2.2, 2.7, 3.4, 4.3, 5.4, 6.8, 8.5};
 
-    static void dial(GuiGraphics g, double x, double y, double r, double chance, double pointer, int flash, float glow) {
+    static void dial(GuiGraphicsExtractor g, double x, double y, double r, double chance, double pointer, int flash, float glow) {
         var theme = palette();
         double inner = r * 0.82;
         double start = 0.5 - chance / 2;
-        var matrix = g.pose().last().pose();
+        var matrix = g.pose();
         double pixelsPerUnit = Minecraft.getInstance().getWindow().getGuiScale() * Math.hypot(matrix.m00(), matrix.m01());
         double feather = GamblingVisualLayout.dialFeather(pixelsPerUnit);
         int segments = GamblingVisualLayout.dialSegments((r + 4.35) * pixelsPerUnit);
@@ -61,7 +61,7 @@ final class GamblingPlots {
         mesh.arc(x, y, inner, outer, start + chance, 1 - chance, feather, segments, phase -> inactive);
     }
 
-    static void balanceHalo(GuiGraphics g, double x, double y, int labelWidth, int color, int opacity, boolean low) {
+    static void balanceHalo(GuiGraphicsExtractor g, double x, double y, int labelWidth, int color, int opacity, boolean low) {
         double left = x - labelWidth / 2.0 + 2, right = x + labelWidth / 2.0 - 2;
         double radius = 7.5;
         int segments = low ? 8 : 14;
@@ -90,7 +90,7 @@ final class GamblingPlots {
         return baseline - height * (Math.pow(ceiling, position) - 1) / (ceiling - 1);
     }
 
-    static void curve(GuiGraphics g, double x, double baseline, double width, double height,
+    static void curve(GuiGraphicsExtractor g, double x, double baseline, double width, double height,
                       double ceiling, double end, int color, int flash, float glow, double cashout, int neutral) {
         if (width <= 0 || height <= 0) return;
         int segments = Math.max(1, (int) Math.ceil(width * end));
@@ -187,7 +187,7 @@ final class GamblingPlots {
         }
     }
 
-    static void roulettePointers(GuiGraphics g, double x, double topTip, double bottomTip) {
+    static void roulettePointers(GuiGraphicsExtractor g, double x, double topTip, double bottomTip) {
         GamblingMesh.draw(g, mesh -> {
             pointer(mesh, x, topTip, -1);
             pointer(mesh, x, bottomTip, 1);

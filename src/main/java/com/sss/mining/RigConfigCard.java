@@ -10,7 +10,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.InteractionResultHolder;
+
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -25,10 +25,11 @@ import net.neoforged.fml.common.Mod;
 /** Mine-owned card containing settings only, never inventory, energy, work, or an owner. */
 @net.neoforged.fml.common.EventBusSubscriber(modid=CryptoEconomy.ID)
 public final class RigConfigCard extends Item {
-    RigConfigCard(){super(new Item.Properties());}
+    RigConfigCard(){super(new Item.Properties().setId(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.ITEM,Mining.id("configuration_card"))));}
 
-    @Override public void appendHoverText(ItemStack card,TooltipContext context,List<Component> lines,TooltipFlag flags){
-        super.appendHoverText(card,context,lines,flags);
+    @Override public void appendHoverText(ItemStack card,TooltipContext context,net.minecraft.world.item.component.TooltipDisplay display,java.util.function.Consumer<Component> builder,TooltipFlag flags){
+        super.appendHoverText(card,context,display,builder,flags);
+        List<Component> lines=new java.util.ArrayList<>();
         var settings=read(card);
         Component market=MarketConfigurationCard.description(card);
         Component label=settings==null?market:Component.translatable(settings.kind().descriptionId());
@@ -36,22 +37,23 @@ public final class RigConfigCard extends Item {
                 .copy().withStyle(ChatFormatting.GRAY));
         if(hasPayload(card))
             lines.add(Mining.tr("configuration_card.reset_hint").copy().withStyle(ChatFormatting.DARK_GRAY));
+        lines.forEach(builder);
     }
 
-    @Override public InteractionResultHolder<ItemStack> use(Level level,Player player,InteractionHand hand){
+    @Override public InteractionResult use(Level level,Player player,InteractionHand hand){
         ItemStack card=player.getItemInHand(hand);
         // Vanilla can call Item.use after a targeted block returns PASS.
         // Confirm a miss on both sides before changing the held card server-side.
         if(player.isSpectator()||!player.isShiftKeyDown()||!hasPayload(card)
                 ||player.pick(player.blockInteractionRange(),1.0F,false).getType()!=HitResult.Type.MISS)
-            return InteractionResultHolder.pass(card);
+            return InteractionResult.PASS;
         if(player instanceof ServerPlayer serverPlayer){
             var updated=card.copyWithCount(1);
             MiningStackData.remove(updated,RigConfigData.TAG);
             MiningStackData.remove(updated,MarketConfigurationCard.TAG);
             if(writeOne(serverPlayer,card,updated))message(serverPlayer,"configuration_card.reset");
         }
-        return InteractionResultHolder.sidedSuccess(card,level.isClientSide);
+        return level.isClientSide()?InteractionResult.SUCCESS:InteractionResult.SUCCESS_SERVER;
     }
 
     private static boolean hasPayload(ItemStack card){
@@ -60,7 +62,7 @@ public final class RigConfigCard extends Item {
     }
     static boolean configured(ItemStack card){return read(card)!=null||MarketConfigurationCard.description(card)!=null;}
     private static RigConfigData.Settings read(ItemStack card){
-        return RigConfigData.read(MiningStackData.tag(card).getCompound(RigConfigData.TAG),Rules.COINS.length);
+        return RigConfigData.read(MiningStackData.tag(card).getCompoundOrEmpty(RigConfigData.TAG),Rules.COINS.length);
     }
 
     @SubscribeEvent public static void interact(PlayerInteractEvent.RightClickBlock event){
@@ -73,7 +75,7 @@ public final class RigConfigCard extends Item {
         if((!market&&!(state.getBlock() instanceof Rack))||!card.is(Mining.CONFIGURATION_CARD.get()))return;
         if(state.getBlock() instanceof ServerRack&&ServerRack.upper(state))pos=pos.below();
         event.setCanceled(true);
-        event.setCancellationResult(InteractionResult.sidedSuccess(level.isClientSide));
+        event.setCancellationResult(level.isClientSide()?InteractionResult.SUCCESS:InteractionResult.SUCCESS_SERVER);
         if(!(event.getEntity() instanceof ServerPlayer player))return;
         if(market){
             var candidate=player.isShiftKeyDown()?card.copyWithCount(1):card;
@@ -110,7 +112,7 @@ public final class RigConfigCard extends Item {
         }else{
             int free=inventory.getFreeSlot();
             if(free<0){
-                player.displayClientMessage(Component.translatableWithFallback(
+                player.sendSystemMessage(Component.translatableWithFallback(
                         "crypto_mining.configuration_card.make_room","Make room for one configuration card."),true);
                 return false;
             }
@@ -150,6 +152,6 @@ public final class RigConfigCard extends Item {
         return rig.asic()?RigConfigData.Kind.ASIC:RigConfigData.Kind.BASIC;
     }
     private static void message(ServerPlayer player,String key,Object... values){
-        player.displayClientMessage(Mining.tr(key,values),true);
+        player.sendSystemMessage(Mining.tr(key,values),true);
     }
 }

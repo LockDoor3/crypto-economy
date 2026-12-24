@@ -1,5 +1,7 @@
 package com.sss.mining;
 
+import com.sss.cryptoeconomy.PortNbt;
+
 import java.math.*;
 import java.util.*;
 import net.minecraft.core.*;
@@ -11,8 +13,12 @@ import net.minecraft.world.level.block.entity.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
-import net.neoforged.neoforge.energy.IEnergyStorage;
-import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.transfer.energy.EnergyHandler;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import com.mojang.serialization.MapCodec;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
 
 final class Rig extends BlockEntity implements MenuProvider {
     Ports io=new Ports(this);
@@ -35,7 +41,7 @@ final class Rig extends BlockEntity implements MenuProvider {
     boolean owns(Player p){return p.getUUID().equals(owner);}
     void changed(){
         dirty=true;
-        if(level!=null&&!level.isClientSide){
+        if(level!=null&&!level.isClientSide()){
             setChanged();
             level.sendBlockUpdated(worldPosition,getBlockState(),getBlockState(),2);
         }
@@ -43,14 +49,19 @@ final class Rig extends BlockEntity implements MenuProvider {
     // Serialised progress/energy must dirty the chunk every tick. No analog output exists on these rigs;
     // the full vanilla notification is still used for inventory, visible state and settlement changes.
     void markProgressDirty(){
-        if(level!=null&&!level.isClientSide&&!getBlockState().hasAnalogOutputSignal())
+        if(level!=null&&!level.isClientSide()&&!getBlockState().hasAnalogOutputSignal())
             level.blockEntityChanged(worldPosition);
         else setChanged();
     }
     // The energy port remains directional; the six compute bays are the same from every side.
-    IItemHandler computePort(Direction side){return asic()?null:io.compute;}
-    IEnergyStorage energyPort(Direction side){return side==getBlockState().getValue(Rack.FACE).getOpposite()?io.power:null;}
+    ResourceHandler<ItemResource> computePort(Direction side){return asic()?null:io.compute;}
+    EnergyHandler energyPort(Direction side){return side==getBlockState().getValue(Rack.FACE).getOpposite()?io.power:null;}
     @Override public void setRemoved(){super.setRemoved();io.invalidate();}
+    @Override public void preRemoveSideEffects(BlockPos pos,BlockState state){
+        releaseIdentity();
+        // Contents are already encoded by Rack's drop whitelist; never spill or duplicate.
+        super.preRemoveSideEffects(pos,state);
+    }
     @Override public void clearRemoved(){super.clearRemoved();resetPorts();}
     void resetPorts(){
         Ports old=io;
@@ -58,7 +69,7 @@ final class Rig extends BlockEntity implements MenuProvider {
         io=new Ports(this);
         io.energy=old.energy;
         for(int i=0;i<old.slots.getSlots();i++)io.slots.setStackInSlot(i,old.slots.getStackInSlot(i));
-        if(level!=null&&!level.isClientSide)level.invalidateCapabilities(worldPosition);
+        if(level!=null&&!level.isClientSide())level.invalidateCapabilities(worldPosition);
         dirty=true;
     }
     @Override public void setBlockState(BlockState state){
@@ -133,31 +144,31 @@ final class Rig extends BlockEntity implements MenuProvider {
         setChanged();
     }
     private String identitySite(){
-        return level.dimension().location()+"|"+worldPosition.asLong()+"|"+(asic()?"asic":serverRack()?"server":"basic");
+        return level.dimension().identifier()+"|"+worldPosition.asLong()+"|"+(asic()?"asic":serverRack()?"server":"basic");
     }
     private CompoundTag pendingIdentity(){
         var t=new CompoundTag();t.putLong("Seq",sequence);t.putInt("Ticks",progress);
         t.putString("Work",work.toPlainString());t.putInt("Coin",coin);
         t.putString("Kind",asic()?"asic":serverRack()?"server":"basic");
-        if(owner!=null)t.putUUID("Owner",owner);
-        if(recipient!=null)t.putUUID("To",recipient);
+        if(owner!=null)PortNbt.putUuid(t,"Owner",owner);
+        if(recipient!=null)PortNbt.putUuid(t,"To",recipient);
         var f=new CompoundTag();fractions.forEach((k,v)->f.putString(k,v.toPlainString()));
         t.put("Remainders",f);t.put("Paused",paused.copy());return t;
     }
     void bindIdentity(boolean placed){
-        if(level==null||level.isClientSide)return;
+        if(level==null||level.isClientSide())return;
         var binding=Claims.get(level.getServer()).bindIdentity(serial,identitySite(),sequence,pendingIdentity(),placed);
         boolean changed=!serial.equals(binding.id())||sequence!=binding.sequence()||binding.reset();
         serial=binding.id();sequence=binding.sequence();
         if(binding.reset()){
             // Copying NBT is not evidence that these previous ticks were newly mined.
-            work=BigDecimal.ZERO;progress=0;fractions.clear();paused.getAllKeys().clear();
+            work=BigDecimal.ZERO;progress=0;fractions.clear();for(String key:List.copyOf(paused.keySet()))paused.remove(key);
         }
         identityVerified=true;
         if(changed||binding.changed())setChanged();
     }
     void releaseIdentity(){
-        if(level!=null&&!level.isClientSide)
+        if(level!=null&&!level.isClientSide())
             Claims.get(level.getServer()).releaseIdentity(serial,identitySite(),pendingIdentity());
         identityVerified=false;
     }
@@ -209,9 +220,9 @@ final class Rig extends BlockEntity implements MenuProvider {
         }
         recipient=target;coin=asset;
         String key=target+"_"+asset;
-        var saved=paused.getCompound(key);
-        progress=Math.max(0,Math.min(72000,saved.getInt("Ticks")));
-        work=decimal(saved.getString("Work"));paused.remove(key);
+        var saved=paused.getCompoundOrEmpty(key);
+        progress=Math.max(0,Math.min(72000,saved.getIntOr("Ticks",0)));
+        work=decimal(saved.getStringOr("Work",""));paused.remove(key);
         setChanged();
     }
     /** The user's switch is persistent; policy suspension is a separate, transient state. */
@@ -222,7 +233,7 @@ final class Rig extends BlockEntity implements MenuProvider {
         if(work.signum()>0&&recipient!=null){
             int d=Rules.spread.get()*100;
             String key=recipient+"_"+coin;
-            var payment=Yield.split(work.multiply(BigDecimal.valueOf(10000+level.random.nextInt(2*d+1)-d))
+            var payment=Yield.split(work.multiply(BigDecimal.valueOf(10000+level.getRandom().nextInt(2*d+1)-d))
                 .add(fractions.getOrDefault(key,BigDecimal.ZERO)));
             if(payment.amount().signum()>0)Claims.get(level.getServer()).record(level.getServer(),serial,identitySite(),++sequence,recipient,coin,payment.amount(),level.getServer().overworld().getGameTime());
             fractions.put(key,payment.remainder());
@@ -232,50 +243,54 @@ final class Rig extends BlockEntity implements MenuProvider {
     }
     private ListTag dormantUpgrades=new ListTag();
 
-    protected void saveAdditional(CompoundTag t,HolderLookup.Provider lookup){
-        super.saveAdditional(t,lookup);
-        t.put("UpgradeInput",staging.getItem(0).saveOptional(lookup));
-        t.put("UpgradeOutput",staging.getItem(1).saveOptional(lookup));
+    private static final MapCodec<CompoundTag> FLAT_NBT=MapCodec.assumeMapUnsafe(CompoundTag.CODEC);
+    @Override protected void saveAdditional(ValueOutput output){
+        super.saveAdditional(output);
+        output.store("UpgradeInput",ItemStack.OPTIONAL_CODEC,staging.getItem(0));
+        output.store("UpgradeOutput",ItemStack.OPTIONAL_CODEC,staging.getItem(1));
+        var t=new CompoundTag();
         t.putInt("Install",installTicks);
-        t.putBoolean("Public",publicAccess);t.putUUID("Serial",serial);t.putLong("Seq",sequence);
-        if(owner!=null)t.putUUID("Owner",owner);
-        if(recipient!=null)t.putUUID("To",recipient);
+        t.putBoolean("Public",publicAccess);PortNbt.putUuid(t,"Serial",serial);t.putLong("Seq",sequence);
+        if(owner!=null)PortNbt.putUuid(t,"Owner",owner);
+        if(recipient!=null)PortNbt.putUuid(t,"To",recipient);
         t.putString("OwnerName",ownerName);t.putString("Name",name);
-        CompoundTag contents=io.slots.serializeNBT(lookup);
-        // Keep unavailable item data separate from active slots; rack drops copy the whole envelope.
-        if(!dormantUpgrades.isEmpty())contents.put(UpgradeInventory.DORMANT,dormantUpgrades.copy());
-        t.put("Items",contents);t.putInt("Energy",io.energy);
+        // Preserve the exact old inventory envelope, including unavailable upgrade items.
+        io.slots.writeLegacy(output.child("Items"),dormantUpgrades);
+        t.putInt("Energy",io.energy);
         t.putInt("Coin",coin);t.putInt("Mode",mode);t.putBoolean("On",enabled);
         t.putInt("Ticks",progress);t.putString("Work",work.toPlainString());
         CompoundTag f=new CompoundTag();
         fractions.forEach((k,v)->f.putString(k,v.toPlainString()));t.put("Remainders",f);t.put("Paused",paused.copy());
+        output.store(FLAT_NBT,t);
     }
     static BigDecimal decimal(String s){return s.matches("[0-9]{1,40}([.][0-9]{1,24})?")?new BigDecimal(s):BigDecimal.ZERO;}
-    protected void loadAdditional(CompoundTag t,HolderLookup.Provider lookup){
-        super.loadAdditional(t,lookup);
+    @Override protected void loadAdditional(ValueInput input){
+        super.loadAdditional(input);
+        CompoundTag t=input.read(FLAT_NBT).orElseGet(CompoundTag::new);
+        HolderLookup.Provider lookup=input.lookup();
         identityVerified=false;
         var load=UpgradeInventory.load(t,stack->!MiningStackData.parse(lookup,stack).isEmpty());
         dormantUpgrades=load.dormant();
         staging.setItem(0,MiningStackData.parse(lookup,load.input()));
         staging.setItem(1,MiningStackData.parse(lookup,load.output()));
         installTarget=upgradeType(staging.getItem(0));
-        installTicks=Math.min(19,Math.max(0,t.getInt("Install")));
-        publicAccess=t.getBoolean("Public");
-        if(t.hasUUID("Serial"))serial=t.getUUID("Serial");
-        sequence=Math.max(0,t.getLong("Seq"));
-        owner=t.hasUUID("Owner")?t.getUUID("Owner"):null;
-        recipient=t.hasUUID("To")?t.getUUID("To"):null;
-        ownerName=t.getString("OwnerName");name=t.getString("Name");
-        if(load.installed().getInt("Size")==9){
-            io.slots.deserializeNBT(lookup,MiningStackData.inventory(load.installed()));
+        installTicks=Math.min(19,Math.max(0,t.getIntOr("Install",0)));
+        publicAccess=t.getBooleanOr("Public",false);
+        if(PortNbt.hasUuid(t,"Serial"))serial=PortNbt.uuid(t,"Serial");
+        sequence=Math.max(0,t.getLongOr("Seq",0L));
+        owner=PortNbt.hasUuid(t,"Owner")?PortNbt.uuid(t,"Owner"):null;
+        recipient=PortNbt.hasUuid(t,"To")?PortNbt.uuid(t,"To"):null;
+        ownerName=t.getStringOr("OwnerName","");name=t.getStringOr("Name","");
+        if(load.installed().getIntOr("Size",0)==9){
+            io.slots.readLegacy(lookup,MiningStackData.inventory(load.installed()));
             if(asic())for(int i=0;i<6;i++)io.slots.setStackInSlot(i,ItemStack.EMPTY);
         }
-        io.energy=Math.max(0,Math.min(capacity(),t.getInt("Energy")));
-        coin=Math.floorMod(t.getInt("Coin"),9);mode=Math.floorMod(t.getInt("Mode"),3);enabled=t.getBoolean("On");
-        progress=Math.max(0,Math.min(72000,t.getInt("Ticks")));work=decimal(t.getString("Work"));
-        paused.getAllKeys().clear();paused.merge(t.getCompound("Paused"));
-        fractions.clear();CompoundTag f=t.getCompound("Remainders");
-        for(String k:f.getAllKeys())fractions.put(k,decimal(f.getString(k)));
+        io.energy=Math.max(0,Math.min(capacity(),t.getIntOr("Energy",0)));
+        coin=Math.floorMod(t.getIntOr("Coin",0),9);mode=Math.floorMod(t.getIntOr("Mode",0),3);enabled=t.getBooleanOr("On",false);
+        progress=Math.max(0,Math.min(72000,t.getIntOr("Ticks",0)));work=decimal(t.getStringOr("Work",""));
+        for(String key:List.copyOf(paused.keySet()))paused.remove(key);paused.merge(t.getCompoundOrEmpty("Paused"));
+        fractions.clear();CompoundTag f=t.getCompoundOrEmpty("Remainders");
+        for(String k:f.keySet())fractions.put(k,decimal(f.getStringOr(k,"")));
         dirty=true;
     }
     public CompoundTag getUpdateTag(HolderLookup.Provider lookup){
@@ -289,30 +304,34 @@ final class Rig extends BlockEntity implements MenuProvider {
     final float[] fanAngles=new float[6];
     double fanClock=-1;
     float fanSpeedMultiplier=1;
-    private volatile net.neoforged.neoforge.client.model.data.ModelData rackModelData = net.neoforged.neoforge.client.model.data.ModelData.EMPTY;
+    private volatile net.neoforged.neoforge.model.data.ModelData rackModelData = net.neoforged.neoforge.model.data.ModelData.EMPTY;
 
-    @Override public net.neoforged.neoforge.client.model.data.ModelData getModelData(){
+    @Override public net.neoforged.neoforge.model.data.ModelData getModelData(){
         return rackModelData;
     }
 
-    public void handleUpdateTag(CompoundTag t,HolderLookup.Provider lookup){
-        volume=t.getInt("Volume");
-        fanSpeedMultiplier=t.contains("FanSpeedPct")?Math.max(100,t.getInt("FanSpeedPct"))/100f:1;
+    @Override public void handleUpdateTag(ValueInput input){
+        CompoundTag t=input.read(FLAT_NBT).orElseGet(CompoundTag::new);
+        handleUpdateTag(t,input.lookup());
+    }
+    void handleUpdateTag(CompoundTag t,HolderLookup.Provider lookup){
+        volume=t.getIntOr("Volume",0);
+        fanSpeedMultiplier=t.contains("FanSpeedPct")?Math.max(100,t.getIntOr("FanSpeedPct",0))/100f:1;
         int packed=0;
         int previousFans=runningFans;
         runningFans=0;
         for(int i=0;i<6;i++){
-            int card=t.getInt("G"+i);
+            int card=t.getIntOr("G"+i,0);
             if(card>0&&(card<=Rules.GPUS.length||serverRack()&&card==7)){
                 packed|=card<<(i*3);
-                if(t.getBoolean("Run"+i))runningFans|=1<<i;
+                if(t.getBooleanOr("Run"+i,false))runningFans|=1<<i;
             }
         }
         if(packed!=renderedCards || (serverRack() && previousFans!=runningFans)){
             renderedCards=packed;
-            rackModelData=net.neoforged.neoforge.client.model.data.ModelData.builder()
+            rackModelData=net.neoforged.neoforge.model.data.ModelData.builder()
                 .with(RackModelData.CARDS,packed).with(RackModelData.RUNNING,runningFans).build();
-            if(level!=null&&level.isClientSide){
+            if(level!=null&&level.isClientSide()){
                 requestModelDataUpdate();
                 var state=getBlockState();
                 level.sendBlockUpdated(worldPosition,state,state,2);
@@ -326,14 +345,14 @@ final class Rig extends BlockEntity implements MenuProvider {
         // Detached preview rigs have no chunk model.
         if(level!=null)return;
         for(int i=0;i<6;i++){
-            int n=t.getInt("G"+i);
-            display[i]=n==7?new ItemStack(Mining.MODULE.get()):n>0&&n<=6?new ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(Mining.id(Rules.GPUS[n-1]))):ItemStack.EMPTY;
+            int n=t.getIntOr("G"+i,0);
+            display[i]=n==7?new ItemStack(Mining.MODULE.get()):n>0&&n<=6?new ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(Mining.id(Rules.GPUS[n-1]))):ItemStack.EMPTY;
             if(!display[i].isEmpty()&&n!=7){
                 MiningStackData.update(display[i],tag->tag.putBoolean("Mounted",true));
-                boolean spinning=t.getBoolean("Run"+i);
+                boolean spinning=t.getBooleanOr("Run"+i,false);
                 MiningStackData.update(display[i],tag->tag.putBoolean("Spinning",spinning));
             }
         }
     }
-    public void onDataPacket(net.minecraft.network.Connection c,ClientboundBlockEntityDataPacket p,HolderLookup.Provider lookup){if(p.getTag()!=null)handleUpdateTag(p.getTag(),lookup);}
+    @Override public void onDataPacket(net.minecraft.network.Connection c,ValueInput input){handleUpdateTag(input);}
 }

@@ -9,7 +9,7 @@ import java.util.concurrent.*;
 import java.util.function.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.network.codec.StreamCodec;
@@ -22,27 +22,27 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 public final class RealtyMultiplayer {
     enum Op { ACCESS,BALANCE,BEGIN,CHUNK,SEAL,QUOTE,START,END,HOME,MATERIALS,CARD,MATPAGE }
     record Req(UUID id,Op op,byte[] body) implements CustomPacketPayload {
-        static final Type<Req> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath(CryptoEconomy.ID,"realty_request"));
+        static final Type<Req> TYPE=new Type<>(Identifier.fromNamespaceAndPath(CryptoEconomy.ID,"realty_request"));
         @Override public Type<Req> type(){return TYPE;}
         void write(FriendlyByteBuf b){b.writeUUID(id);b.writeEnum(op);b.writeByteArray(body);}
         static Req read(FriendlyByteBuf b){var v=new Req(b.readUUID(),b.readEnum(Op.class),b.readByteArray(CLIENT_MAX));if(b.isReadable())throw new IllegalArgumentException("Trailing realty request");return v;}
     }
     record Reply(UUID id,boolean ok,byte[] body) implements CustomPacketPayload {
-        static final Type<Reply> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath(CryptoEconomy.ID,"realty_reply"));
+        static final Type<Reply> TYPE=new Type<>(Identifier.fromNamespaceAndPath(CryptoEconomy.ID,"realty_reply"));
         @Override public Type<Reply> type(){return TYPE;}
         void write(FriendlyByteBuf b){b.writeUUID(id);b.writeBoolean(ok);b.writeByteArray(body);}
         static Reply read(FriendlyByteBuf b){var v=new Reply(b.readUUID(),b.readBoolean(),b.readByteArray(SERVER_MAX));if(b.isReadable())throw new IllegalArgumentException("Trailing realty reply");return v;}
     }
-    record Placement(BlockPos origin,int turns,boolean mirror,RealtySpeed speed,boolean replace,boolean full,Set<ResourceLocation> hidden) {
+    record Placement(BlockPos origin,int turns,boolean mirror,RealtySpeed speed,boolean replace,boolean full,Set<Identifier> hidden) {
         void write(FriendlyByteBuf b){b.writeBlockPos(origin);b.writeByte(turns);b.writeBoolean(mirror);b.writeEnum(speed);b.writeBoolean(replace);b.writeBoolean(full);
             b.writeVarInt(hidden.size());for(var k:hidden)b.writeUtf(k.toString(),180);}
         static Placement read(FriendlyByteBuf b){
             var origin=b.readBlockPos();int turn=b.readUnsignedByte();if(turn>3)throw new IllegalArgumentException();
             boolean mirror=b.readBoolean();var speed=b.readEnum(RealtySpeed.class);boolean replace=b.readBoolean(),full=b.readBoolean();
-            int n=between(b.readVarInt(),0,1024);var hidden=new HashSet<ResourceLocation>();for(int i=0;i<n;i++)hidden.add(ResourceLocation.parse(b.readUtf(180)));
+            int n=between(b.readVarInt(),0,1024);var hidden=new HashSet<Identifier>();for(int i=0;i<n;i++)hidden.add(Identifier.parse(b.readUtf(180)));
             return new Placement(origin,turn,mirror,speed,replace,full,Set.copyOf(hidden));}
     }
-    private static final String V="4";
+    private static final String V="5";
     static final ExecutorService IMPORT=new ThreadPoolExecutor(1,1,30,TimeUnit.SECONDS,new ArrayBlockingQueue<>(4),r->{Thread t=new Thread(r,"Eco realty grid");t.setDaemon(true);return t;});
     private static final Map<ServerPlayer,State> ACTIVE=new WeakHashMap<>();
     private static final Map<ServerPlayer,int[]> CLOCK=new WeakHashMap<>();
@@ -64,11 +64,10 @@ public final class RealtyMultiplayer {
         registrar.playToServer(Req.TYPE,StreamCodec.ofMember(Req::write,Req::read),(m,c)->{
             if(c.player() instanceof ServerPlayer player)request(player,m);
         });
-        registrar.playToClient(Reply.TYPE,StreamCodec.ofMember(Reply::write,Reply::read),(m,c)->RealtyRemoteClient.receive(m));
+        registrar.playToClient(Reply.TYPE,StreamCodec.ofMember(Reply::write,Reply::read));
     }
-    static void sendRequest(Req request){PacketDistributor.sendToServer(request);}
     static void send(ServerPlayer p,UUID id,Consumer<FriendlyByteBuf> out){
-        if(p.server.getPlayerList().getPlayer(p.getUUID())!=p)return;
+        if(p.level().getServer().getPlayerList().getPlayer(p.getUUID())!=p)return;
         try{PacketDistributor.sendToPlayer(p,new Reply(id,out!=null,out==null?new byte[0]:bytes(out,SERVER_MAX)));}
         catch(RuntimeException fail){
             DiagnosticProbe.reject("realty","transport_reply","encode_or_send_failed");
@@ -85,7 +84,7 @@ public final class RealtyMultiplayer {
     static RealtyLimits limits(FriendlyByteBuf b){return new RealtyLimits(b.readVarInt(),b.readVarInt(),b.readVarInt(),b.readVarLong(),b.readVarLong(),b.readVarInt());}
     private static boolean throttle(ServerPlayer p,Op op){
         int[] times=CLOCK.computeIfAbsent(p,k->{int[] t=new int[Op.values().length+2];Arrays.fill(t,-10000);return t;});
-        int tick=p.server.getTickCount();int idx=Op.values().length;if(times[idx]!=tick){times[idx]=tick;times[idx+1]=0;}if(++times[idx+1]>32)return true;
+        int tick=p.level().getServer().getTickCount();int idx=Op.values().length;if(times[idx]!=tick){times[idx]=tick;times[idx+1]=0;}if(++times[idx+1]>32)return true;
         int interval=switch(op){case BEGIN->20;case ACCESS,BALANCE->4;case MATERIALS->3;case QUOTE,CARD->1; default->0;};
         if(tick-times[op.ordinal()]<interval)return true;times[op.ordinal()]=tick;return false;
     }
@@ -106,7 +105,7 @@ public final class RealtyMultiplayer {
                 boolean orders=!s.unlocked()&&!RealtyBuild.orders(p).isEmpty();
                 send(p,m.id,o->{o.writeBoolean(s.available());o.writeBoolean(s.unlocked());o.writeUtf(s.balanceCents().toString(),64);
                     o.writeLong(s.priceCents());o.writeBoolean(orders);o.writeUtf(result.code(),64);limits(o,RealtyLimits.snapshot());});}
-            case BALANCE->{if(!mayUseOrders(p))throw new IllegalStateException();if(existing!=null)existing.expires=p.server.getTickCount()+2400;var v=GameWallet.balance(p.server,p.getUUID());send(p,m.id,o->{o.writeUtf(v.toString(),64);limits(o,RealtyLimits.snapshot());});}
+            case BALANCE->{if(!mayUseOrders(p))throw new IllegalStateException();if(existing!=null)existing.expires=p.level().getServer().getTickCount()+2400;var v=GameWallet.balance(p.level().getServer(),p.getUUID());send(p,m.id,o->{o.writeUtf(v.toString(),64);limits(o,RealtyLimits.snapshot());});}
             case HOME->{if(existing!=null){remove(p);existing.laptop.reopenAfterRealty(p);}send(p,m.id,o->{});}
             case BEGIN->{
                 var origin=LaptopOrigin.captureRealty(p);if(origin==null&&existing!=null&&mayUseOrders(p))origin=existing.laptop;
@@ -115,13 +114,13 @@ public final class RealtyMultiplayer {
                 // Both uploaded and inflated plans are globally bounded. No client-controlled file writes.
                 if(ACTIVE.values().stream().filter(RealtyMultiplayer::occupies).count()-(occupies(existing)?1:0)>=RealtyGridTransfer.MAX_SESSIONS)throw new IllegalStateException();
                 remove(p);var offer=RealtyBuild.beginOffer(p,origin.realtyPreviewCenter(p.position()));if(offer==null)throw new IllegalStateException();offer.remoteOrigin=origin;
-                var s=new State(origin,offer,size,title,p.server.getTickCount());ACTIVE.put(p,s);send(p,m.id,o->{o.writeUUID(s.token);limits(o,offer.limits);});}
+                var s=new State(origin,offer,size,title,p.level().getServer().getTickCount());ACTIVE.put(p,s);send(p,m.id,o->{o.writeUUID(s.token);limits(o,offer.limits);});}
             case CARD->{if(!mayUseOrders(p))throw new IllegalStateException();RealtyRemoteCards.answer(p,b,o->send(p,m.id,o));}
             default->{
                 var s=existing;if(s==null||!b.readUUID().equals(s.token)||!s.live||!s.offer.dimension.equals(p.level().dimension())
                         ||!(p.containerMenu==p.inventoryMenu||LaptopOrigin.captureRealty(p)==s.laptop)||!s.laptop.previewValid(p)
                         ||!RealtyPlacementRange.withinPreviewTravel(s.offer.previewCenter,p.position()))throw new IllegalStateException();
-                s.expires=p.server.getTickCount()+2400;
+                s.expires=p.level().getServer().getTickCount()+2400;
                 switch(m.op){
                     case CHUNK->{int offset=b.readVarInt();int n=b.readableBytes();if(s.loading||s.compressed==null||n<1||n>RealtyGridTransfer.CHUNK
                             ||offset!=s.received||n>s.compressed.length-offset)throw new IllegalArgumentException();
@@ -129,7 +128,7 @@ public final class RealtyMultiplayer {
                     case SEAL->{if(s.loading||s.compressed==null||s.received!=s.compressed.length)throw new IllegalStateException();s.loading=true;
                         var raw=s.compressed;s.compressed=null;var limits=s.offer.limits;
                         CompletableFuture.supplyAsync(()->{try{return RealtyGridTransfer.decode(raw,s.title,limits);}catch(IOException e){throw new CompletionException(e);}},IMPORT)
-                            .whenComplete((bp,f)->p.server.execute(()->{
+                            .whenComplete((bp,f)->p.level().getServer().execute(()->{
                                 if(ACTIVE.get(p)!=s||!s.live)return;
                                 s.loading=false;var offer=f==null&&s.laptop.valid(p)?RealtyBuild.bindOriginal(p,s.offer,bp):null;
                                 if(offer==null){
@@ -152,7 +151,7 @@ public final class RealtyMultiplayer {
                         CompletableFuture<RealtyBuild.Result> future;try{future=RealtyLargePreflight.large(cells.size(),air.size(),pose.full)
                                 ?RealtyLargePreflight.start(p,s.offer,pose.origin,ticket,cells,pose.speed,pose.replace,pose.full,air,prep.quote,s.title,()->s.live)
                                 :CompletableFuture.completedFuture(RealtyBuild.start(p,s.offer,pose.origin,ticket,cells,pose.speed,pose.replace,pose.full,air,prep.quote,s.title));}catch(RuntimeException failed){s.starting=false;throw failed;}
-                        future.whenComplete((v,e)->p.server.execute(()->{s.starting=false;if(e!=null||v==null){
+                        future.whenComplete((v,e)->p.level().getServer().execute(()->{s.starting=false;if(e!=null||v==null){
                             DiagnosticProbe.reject("realty","transport_start","build_execution_failed");send(p,m.id,null);
                         }else{
                             send(p,m.id,o->{o.writeBoolean(v.accepted());o.writeUtf(v.code(),64);o.writeVarInt(v.placed());o.writeVarInt(v.blocks());});if(v.accepted())remove(p);}}));}
@@ -170,7 +169,7 @@ public final class RealtyMultiplayer {
         if(s.loading){send(p,m.id,null);return;}
         int revision=++s.revision;var source=s.source;
         var selected=pose.hidden.isEmpty()?CompletableFuture.completedFuture(source):CompletableFuture.supplyAsync(()->source.visibleSolids(pose.hidden,()->s.live&&s.revision==revision),IMPORT);
-        selected.whenComplete((visible,e)->p.server.execute(()->{
+        selected.whenComplete((visible,e)->p.level().getServer().execute(()->{
             if(e!=null||!s.live||revision!=s.revision||!RealtyBuild.currentOffer(p,s.offer)){
                 if(e!=null)DiagnosticProbe.reject("realty","transport_survey","geometry_filter_failed");
                 send(p,m.id,null);return;
@@ -181,7 +180,7 @@ public final class RealtyMultiplayer {
                 var f=RealtyLargePreflight.large(cells.size(),air.size(),pose.full)
                     ?RealtyLargePreflight.quote(p,s.offer,pose.origin,cells,pose.speed,pose.replace,pose.full,air,()->s.live&&s.revision==revision)
                     :CompletableFuture.completedFuture(RealtyBuild.preflight(p,s.offer,pose.origin,cells,pose.speed,pose.replace,pose.full,air));
-                f.whenComplete((v,error)->p.server.execute(()->{
+                f.whenComplete((v,error)->p.level().getServer().execute(()->{
                     if(error!=null||v==null||!s.live||revision!=s.revision||!RealtyBuild.currentOffer(p,s.offer)){
                         if(error!=null||v==null)DiagnosticProbe.reject("realty","transport_survey","preflight_failed");
                         send(p,m.id,null);return;
@@ -203,11 +202,11 @@ public final class RealtyMultiplayer {
     @net.neoforged.bus.api.SubscribeEvent public static void logout(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent e){
         if(e.getEntity() instanceof ServerPlayer p){remove(p);CLOCK.remove(p);}}
     @net.neoforged.bus.api.SubscribeEvent public static void stopping(net.neoforged.neoforge.event.server.ServerStoppingEvent e){
-        for(var p:List.copyOf(ACTIVE.keySet()))if(p.server==e.getServer())remove(p);
-        CLOCK.keySet().removeIf(p->p.server==e.getServer());
+        for(var p:List.copyOf(ACTIVE.keySet()))if(p.level().getServer()==e.getServer())remove(p);
+        CLOCK.keySet().removeIf(p->p.level().getServer()==e.getServer());
     }
     @net.neoforged.bus.api.SubscribeEvent public static void upkeep(net.neoforged.neoforge.event.tick.ServerTickEvent.Post e){
         if(e.getServer().getTickCount()%20!=0)return;
-        for(var p:List.copyOf(ACTIVE.keySet()))if(p.server==e.getServer()){var s=ACTIVE.get(p);
-            if(s!=null&&!s.starting&&(p.isRemoved()||p.server.getTickCount()-s.expires>=0)){remove(p);}}}
+        for(var p:List.copyOf(ACTIVE.keySet()))if(p.level().getServer()==e.getServer()){var s=ACTIVE.get(p);
+            if(s!=null&&!s.starting&&(p.isRemoved()||p.level().getServer().getTickCount()-s.expires>=0)){remove(p);}}}
 }

@@ -36,13 +36,15 @@ final class EconomyCommands {
     private EconomyCommands() {}
 
     private static boolean mayAdminister(CommandSourceStack source) {
-        if (!source.hasPermission(2)) return false;
+        if (!source.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)) return false;
         var server = source.getServer();
         if (source.source == server || source.source instanceof net.minecraft.server.rcon.RconConsoleSource) {
-            return source.hasPermission(4);
+            return source.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_OWNER);
         }
-        return server != null && source.source instanceof ServerPlayer player
-                && server.getPlayerList().isOp(player.getGameProfile());
+        // Native 26.3 players expose a distinct CommandSource; execute-as must not impersonate an operator.
+        var player = source.getPlayer();
+        return server != null && player != null && source.source == player.commandSource()
+                && server.getPlayerList().isOp(player.nameAndId());
     }
 
     private static void requireAdministrator(CommandSourceStack source) throws CommandSyntaxException {
@@ -262,18 +264,18 @@ final class EconomyCommands {
         }
         ServerPlayer online = server.getPlayerList().getPlayerByName(name);
         if (online != null) {
-            offerTransfer(source, sender, economy, online.getUUID(), online.getGameProfile().getName(), asset, amount);
+            offerTransfer(source, sender, economy, online.getUUID(), online.getGameProfile().name(), asset, amount);
         } else {
             var playerDirectory = server.getWorldPath(LevelResource.PLAYER_DATA_DIR);
-            server.getProfileCache().getAsync(name).thenCompose(profile -> {
+            java.util.concurrent.CompletableFuture.supplyAsync(() -> server.services().nameToIdCache().get(name), net.minecraft.util.Util.ioPool()).thenCompose(profile -> {
                 if (profile.isEmpty()) return java.util.concurrent.CompletableFuture.completedFuture(profile);
-                var file = playerDirectory.resolve(profile.orElseThrow().getId() + ".dat");
+                var file = playerDirectory.resolve(profile.orElseThrow().id() + ".dat");
                 return economy.submit(ledger -> Files.isRegularFile(file))
                         .thenApply(known -> profile.filter(ignored -> known));
             }).whenCompleteAsync((recipient, error) -> {
                 if (error == null && recipient.isPresent()) {
                     var value = recipient.orElseThrow();
-                    offerTransfer(source, sender, economy, value.getId(), value.getName(), asset, amount);
+                    offerTransfer(source, sender, economy, value.id(), value.name(), asset, amount);
                 } else {
                     reject("exchange","transfer_request",error!=null?"recipient_lookup_failed":"recipient_unknown");
                     source.sendFailure(Component.translatable("chat.crypto_exchange.transfer_unknown"));
@@ -295,7 +297,7 @@ final class EconomyCommands {
         economy.transferDrafts.put(sender.getUUID(), new WorldEconomy.TransferDraft(request, recipient, name, asset, terms,
                 System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(30)));
         Component confirm = Component.translatable("chat.crypto_exchange.transfer_confirm_action").withStyle(style ->
-                style.withColor(net.minecraft.ChatFormatting.GREEN).withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND,
+                style.withColor(net.minecraft.ChatFormatting.GREEN).withClickEvent(new ClickEvent.RunCommand(
                         CryptoEconomyCommands.CRYPTO_CLICK_PREFIX + "transfer_confirm " + request)));
         String unit = asset == null ? "USDT" : asset.name();
         source.sendSuccess(() -> Component.translatable("gui.crypto_exchange.transfer_fee_confirm", name, confirm)
@@ -320,7 +322,7 @@ final class EconomyCommands {
         }
         economy.transferDrafts.remove(sender.getUUID());
         UUID senderId = sender.getUUID();
-        String senderName = sender.getGameProfile().getName();
+        String senderName = sender.getGameProfile().name();
         economy.submit(ledger -> {
                     BigDecimal price = null;
                     if (draft.asset() != null) {

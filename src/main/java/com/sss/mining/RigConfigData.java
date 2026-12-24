@@ -1,5 +1,7 @@
 package com.sss.mining;
 
+import com.sss.cryptoeconomy.PortNbt;
+
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -32,7 +34,7 @@ final class RigConfigData {
             out.putBoolean("Public",publicAccess);
             out.putInt("Coin",coin);
             out.putString("Name",name);
-            if(recipient!=null)out.putUUID("Recipient",recipient);
+            if(recipient!=null)PortNbt.putUuid(out,"Recipient",recipient);
             return out;
         }
     }
@@ -40,14 +42,14 @@ final class RigConfigData {
     private RigConfigData(){}
 
     static Settings read(CompoundTag raw,int coinCount){
-        if(raw==null||!raw.contains("Version",Tag.TAG_INT)||raw.getInt("Version")!=SCHEMA
-                ||!raw.contains("Block",Tag.TAG_STRING)||!raw.contains("Redstone",Tag.TAG_INT)
-                ||!raw.contains("Coin",Tag.TAG_INT)||!raw.contains("Name",Tag.TAG_STRING)
-                ||!raw.contains("Public",Tag.TAG_BYTE)||raw.getByte("Public")<0||raw.getByte("Public")>1
-                ||raw.contains("Recipient")&&!raw.hasUUID("Recipient"))return null;
-        var settings=new Settings(Kind.read(raw.getString("Block")),raw.getInt("Redstone"),
-                raw.getBoolean("Public"),raw.getInt("Coin"),raw.hasUUID("Recipient")?raw.getUUID("Recipient"):null,
-                raw.getString("Name"));
+        if(raw==null||!PortNbt.contains(raw,"Version",Tag.TAG_INT)||raw.getIntOr("Version",0)!=SCHEMA
+                ||!PortNbt.contains(raw,"Block",Tag.TAG_STRING)||!PortNbt.contains(raw,"Redstone",Tag.TAG_INT)
+                ||!PortNbt.contains(raw,"Coin",Tag.TAG_INT)||!PortNbt.contains(raw,"Name",Tag.TAG_STRING)
+                ||!PortNbt.contains(raw,"Public",Tag.TAG_BYTE)||raw.getByteOr("Public",(byte)0)<0||raw.getByteOr("Public",(byte)0)>1
+                ||raw.contains("Recipient")&&!PortNbt.hasUuid(raw,"Recipient"))return null;
+        var settings=new Settings(Kind.read(raw.getStringOr("Block","")),raw.getIntOr("Redstone",0),
+                raw.getBooleanOr("Public",false),raw.getIntOr("Coin",0),PortNbt.hasUuid(raw,"Recipient")?PortNbt.uuid(raw,"Recipient"):null,
+                raw.getStringOr("Name",""));
         return settings.valid(coinCount)?settings:null;
     }
 }

@@ -14,12 +14,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
-import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.Util;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.util.Util;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.AbstractWidget;
-import net.minecraft.client.gui.components.EditBox;
+import com.sss.cryptoeconomy.client.ValidatedEditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipPositioner;
@@ -32,9 +31,9 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 import static com.sss.gambling.GamblingNetwork.*;
 import static com.sss.gambling.GamblingTheme.*;
 
-class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEditBridge.Page {
+class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEditBridge.Page, com.sss.cryptoeconomy.client.ShopIconResolution{
     private final com.sss.cryptoeconomy.client.MenuNavigationPress menuNavigation = new com.sss.cryptoeconomy.client.MenuNavigationPress(
-            () -> minecraft != null && minecraft.screen == this && menuPresent() && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this));
+            () -> minecraft != null && minecraft.gui.screen() == this && menuPresent() && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this));
     private int rouletteDuration = SpinAnimation.NORMAL_MS;
     private static final int HISTORY_ROW = 22;
     private static final int SHORT_NUMERIC_INPUT_LENGTH = 24;
@@ -88,8 +87,8 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
     private SimpleSoundInstance caseSpinSound;
     private long caseSpinSoundAt = -1;
     private final ResultGlowAnimation resultGlow = new ResultGlowAnimation();
-    private EditBox wager, target;
-    private EditBox autoField;
+    private ValidatedEditBox wager, target;
+    private ValidatedEditBox autoField;
     // Coalesce continuous slider/text edits, including exits without mouse release or a bet.
     private boolean clientPreferenceDirty;
 
@@ -111,7 +110,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
     private GamblingButton play;
     private GamblingButton autoToggle;
     private final MineAutoOpen mineAuto = new MineAutoOpen();
-    private EditBox mineOpenField;
+    private ValidatedEditBox mineOpenField;
     private GamblingButton mineOpenToggle, mineOpenAction, mineRandomButton;
     private final GamblingButton[] mineOpenPresets = new GamblingButton[MINE_PRESETS.length];
     private final GamblingButton[] mineOpenSpeeds = new GamblingButton[MINE_SPEEDS.length];
@@ -158,7 +157,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
     private final PlinkoView plinko = new PlinkoView();
     private RowsSlider plinkoSlider;
     private GamblingButton plinkoPrevious, plinkoNext, plinkoMass;
-    private EditBox plinkoPurchase;
+    private ValidatedEditBox plinkoPurchase;
     private String plinkoWagerText = "";
     private int purchaseRows, purchaseDifficulty;
 
@@ -308,9 +307,9 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
     private boolean panViewport(double mx, double my, double wheel) {
         if (!compactViewport() || !insideViewport(mx, my) || wheel == 0) return false;
         int oldX = x, oldY = y, step = -24 * (int) Math.signum(wheel);
-        boolean horizontal = hasShiftDown() && w > layout.width() || h == layout.height();
+        boolean horizontal = net.minecraft.client.Minecraft.getInstance().hasShiftDown() && w > layout.width() || h == layout.height();
         boolean ownScroll = section == SETTINGS || section == HISTORY || section == STATS;
-        if (ownScroll && !hasShiftDown() && mx >= body) return false;
+        if (ownScroll && !net.minecraft.client.Minecraft.getInstance().hasShiftDown() && mx >= body) return false;
         if (horizontal) panX = Math.max(0, Math.min(w - layout.width(), panX + step));
         else panY = Math.max(0, Math.min(h - layout.height(), panY + step));
         applyLayout(layout);
@@ -860,7 +859,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
             updateMessage();
         }
 
-        @Override public void renderWidget(GuiGraphics g, int mx, int my, float partial) {
+        @Override public void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float partial) {
         try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
             GamblingTheme.drawMinesSlider(g,font,getX(),getY(),width,height,getMessage(),value,active);
         
@@ -904,18 +903,18 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
             changePreference(option, min + (int) Math.round(value * (max - min)));
         }
 
-        @Override public void onRelease(double x, double y) {
-            super.onRelease(x, y);
+        @Override public void onRelease(net.minecraft.client.input.MouseButtonEvent ceInput) {double x=ceInput.x(),y=ceInput.y();
+            super.onRelease(ceInput);
             flushPreferences();
         }
 
-        @Override public boolean keyPressed(int key, int scan, int modifiers) {
+        @Override public boolean keyPressed(net.minecraft.client.input.KeyEvent ceInput) {int key=ceInput.key(),scan=ceInput.keycode(),modifiers=ceInput.modifiers();
             int step = switch (key) {
-                case org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT, org.lwjgl.glfw.GLFW.GLFW_KEY_DOWN -> -1;
-                case org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT, org.lwjgl.glfw.GLFW.GLFW_KEY_UP -> 1;
+                case com.mojang.blaze3d.platform.InputConstants.KEY_LEFT, com.mojang.blaze3d.platform.InputConstants.KEY_DOWN -> -1;
+                case com.mojang.blaze3d.platform.InputConstants.KEY_RIGHT, com.mojang.blaze3d.platform.InputConstants.KEY_UP -> 1;
                 default -> 0;
             };
-            if (step == 0) return super.keyPressed(key, scan, modifiers);
+            if (step == 0) return super.keyPressed(ceInput);
             int next = Math.max(min, Math.min(max, option.get() + step));
             value = (next - min) / (double) (max - min);
             applyValue();
@@ -924,7 +923,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
             return true;
         }
 
-        @Override public void renderWidget(GuiGraphics g, int mx, int my, float partial) {
+        @Override public void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float partial) {
         try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
             long now = Util.getMillis();
             double target = (option.get() - min) / (double) (max - min);
@@ -945,7 +944,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         }}
     }
 
-    private void drawSettings(GuiGraphics g, int mx, int my, float partial) {
+    private void drawSettings(GuiGraphicsExtractor g, int mx, int my, float partial) {
         int left = body + 8, right = body + bodyWidth - 7;
         int top = settingsTop(), bottom = settingsBottom();
         g.enableScissor(left - 1, top, right, bottom);
@@ -954,7 +953,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
                     left, casesQualityHeading, palette().accentText(), right - left);
             for (var row : settingsRows) {
                 var widget = row.control;
-                widget.render(g, mx, my >= top && my < bottom ? my : -1, partial);
+                widget.extractRenderState(g, mx, my >= top && my < bottom ? my : -1, partial);
                 int textY = widget.getY() + widget.getHeight() + 4;
                 for (var line : row.lines) {
                     GamblingTheme.drawText(g, font, line, left + 4, textY, palette().secondaryText());
@@ -1036,14 +1035,14 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
             historyMotion.snap(scroll);
         }
 
-        @Override public void onClick(double mx, double my) {
+        @Override public void onClick(net.minecraft.client.input.MouseButtonEvent ceInput, boolean ceDouble) {double mx=ceInput.x(),my=ceInput.y();
             int top=thumbY();
             grab=my>=top&&my<top+thumb()?my-top:thumb()/2.0;
             move(my);
         }
-        @Override protected void onDrag(double mx, double my, double dx, double dy) { move(my); }
+        @Override protected void onDrag(net.minecraft.client.input.MouseButtonEvent ceInput, double dx, double dy) {double mx=ceInput.x(),my=ceInput.y(); move(my); }
 
-        @Override public void renderWidget(GuiGraphics g, int mx, int my, float partial) {
+        @Override public void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float partial) {
         try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
             panel(g, getX(), getY(), width, height, palette().background);
             int start = thumbY();
@@ -1081,7 +1080,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
     private int stakeQuickY(){return stakeLayout().quickY();}
     private int stakeQuickHeight(){return GamblingStakeLayout.QUICK_HEIGHT;}
     private int stakeWidth() { return body + bodyWidth - 8 - stakePadding() - stakeX(); }
-    private void drawStakeCaption(GuiGraphics g, Component caption) {
+    private void drawStakeCaption(GuiGraphicsExtractor g, Component caption) {
         String label = caption.getString();
         String suffix = "(USDT)";
         if (label.endsWith(suffix)) label = label.substring(0, label.length() - suffix.length()).stripTrailing();
@@ -1125,17 +1124,17 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         }
     }
 
-    private EditBox input(int x, int y, int w, String name, String text) {
+    private ValidatedEditBox input(int x, int y, int w, String name, String text) {
         return input(x, y, w, name, text, false);
     }
 
-    private EditBox input(int x, int y, int w, String name, String text, boolean multiplier) {
+    private ValidatedEditBox input(int x, int y, int w, String name, String text, boolean multiplier) {
         return input(x, y, w, name, text, multiplier, 19);
     }
 
-    private EditBox input(int x, int y, int w, String name, String text, boolean multiplier, int boxHeight) {
+    private ValidatedEditBox input(int x, int y, int w, String name, String text, boolean multiplier, int boxHeight) {
         int horizontalInset = 6, verticalInset = (boxHeight - 9) / 2;
-        EditBox box = new EditBox(font, x + horizontalInset, y + verticalInset, w - 2 * horizontalInset, 9, t(name)) {
+        ValidatedEditBox box = new ValidatedEditBox(font, x + horizontalInset, y + verticalInset, w - 2 * horizontalInset, 9, t(name)) {
             private boolean editable = true;
 
             private int fieldX() { return getX() - horizontalInset; }
@@ -1146,11 +1145,10 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
                         && my >= fieldY() && my < fieldY() + boxHeight;
             }
 
-            @Override public boolean mouseClicked(double mx, double my, int button) {
+            @Override public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent ceInput, boolean ceDouble) {double mx=ceInput.x(),my=ceInput.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button());
                 if (!isMouseOver(mx, my)) return false;
-                // Keep EditBox's glyph layout and caret behavior while accepting clicks on its padding.
-                return super.mouseClicked(Math.max(getX(), Math.min(mx, getX() + getWidth() - 0.01)),
-                        Math.max(getY(), Math.min(my, getY() + getHeight() - 0.01)), button);
+                // Keep ValidatedEditBox's glyph layout and caret behavior while accepting clicks on its padding.
+                return super.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(Math.max(getX(), Math.min(mx, getX() + getWidth() - 0.01)),Math.max(getY(), Math.min(my, getY() + getHeight() - 0.01)),ceInput.buttonInfo()),ceDouble);
             }
 
             @Override public void setEditable(boolean editable) {
@@ -1158,7 +1156,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
                 super.setEditable(editable);
             }
 
-            @Override public void renderWidget(GuiGraphics g, int mx, int my, float partial) {
+            @Override public void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float partial) {
         try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
                 var theme = palette();
                 int fieldWidth = getWidth() + 2 * horizontalInset;
@@ -1176,7 +1174,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
                 }
                 setTextColor(theme.text);
                 setTextColorUneditable(theme.secondaryText());
-                super.renderWidget(new GamblingInputGraphics(g, theme, getValue().isEmpty()), mx, my, partial);
+                super.extractWidgetRenderState(new GamblingInputGraphics(g, theme, getValue().isEmpty()), mx, my, partial);
             
         }}
         };
@@ -1225,12 +1223,12 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
 
     private int plinkoRows() {
         var lock = plinko.lock();
-        return lock == null ? GamblingConfig.PLINKO_ROWS.get() : lock.getInt("rows");
+        return lock == null ? GamblingConfig.PLINKO_ROWS.get() : lock.getIntOr("rows",0);
     }
 
     private int plinkoDifficulty() {
         var lock = plinko.lock();
-        return lock == null ? GamblingConfig.PLINKO_DIFFICULTY.get() : lock.getInt("difficulty");
+        return lock == null ? GamblingConfig.PLINKO_DIFFICULTY.get() : lock.getIntOr("difficulty",0);
     }
 
     private long plinkoLimit(int rows, int difficulty, boolean mass) {
@@ -1248,13 +1246,13 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
     private void buildPlinko() {
         int left=stakeX(),room=stakeWidth();
         var lock = plinko.lock();
-        betAmount = new BetAmountControl(lock == null ? plinkoWagerText : UsdtAmounts.input(lock.getLong("stake")));
+        betAmount = new BetAmountControl(lock == null ? plinkoWagerText : UsdtAmounts.input(lock.getLongOr("stake",0L)));
         plinkoSlider = addRenderableWidget(new RowsSlider(left,stakeLayout().nextY(),room));
         plinkoPrevious = raisedButton(left,stakeLayout().difficultyY(),18,GamblingStakeLayout.DIFFICULTY_HEIGHT, Component.literal("‹"), () -> changePlinkoDifficulty(-1)).symbolOnly();
         plinkoNext = raisedButton(left+room-18,stakeLayout().difficultyY(),18,GamblingStakeLayout.DIFFICULTY_HEIGHT, Component.literal("›"), () -> changePlinkoDifficulty(1)).symbolOnly();
         plinkoMass = new GamblingButton(left, actionY() - 29, room, 26, PlinkoView.t("mass"), false,
                 b -> openPlinkoPurchase(number(wager), plinkoRows(), plinkoDifficulty())) {
-            @Override public void renderWidget(GuiGraphics g, int mx, int my, float partial) {
+            @Override public void extractContents(GuiGraphicsExtractor g, int mx, int my, float partial) {
         try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
                 var p = palette();
                 int fill = mix(p.card, PlinkoView.CORAL, active ? (isHoveredOrFocused() ? .54f : .37f) : .15f);
@@ -1290,7 +1288,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
             updatePlay();
         }
 
-        @Override public void renderWidget(GuiGraphics g, int mx, int my, float partial) {
+        @Override public void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float partial) {
         try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
             renderCountSlider(g, getX(), getY(), width, height, getMessage(),
                     (plinkoRows() - PlinkoRules.MIN_ROWS) / (double) (PlinkoRules.MAX_ROWS - PlinkoRules.MIN_ROWS), active);
@@ -1298,7 +1296,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         }}
     }
 
-    private void renderCountSlider(GuiGraphics g, int left, int top, int room, int height,
+    private void renderCountSlider(GuiGraphicsExtractor g, int left, int top, int room, int height,
                                    Component caption, double value, boolean active) {
         var p = palette();
         panel(g, left, top, room, height, p.card);
@@ -1341,7 +1339,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         updatePlay();
     }
 
-    private void drawPlinko(GuiGraphics g, int mx, int my, long now) {
+    private void drawPlinko(GuiGraphicsExtractor g, int mx, int my, long now) {
         int left=body+LaptopLayoutGrid.PAD,right=crashControlsX(),top=y+GamblingStakeLayout.PANEL_TOP,room=stakeWidth();
         insetPanel(g,right,top,room+2*stakePadding(),bottom-top,palette().background);
         drawStakeCaption(g, t("stake"));
@@ -1396,7 +1394,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         purchaseDifficulty = difficulty;
         var field = plinkoPurchaseField(plinkoDialogForPurchase());
         message = "";
-        plinkoPurchase = new EditBox(font, field.x(), field.y(), field.w(), field.h(), t("stake"));
+        plinkoPurchase = new ValidatedEditBox(font, field.x(), field.y(), field.w(), field.h(), t("stake"));
         plinkoPurchase.setBordered(false);
         plinkoPurchase.setMaxLength(64);
         plinkoPurchase.setFilter(UsdtAmounts::accepts);
@@ -1437,20 +1435,20 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         return GamblingCards.cell(new GamblingCards.Box(box.x() + 7, box.y() + box.h() - 60, box.w() - 14, 14), 3, 1, 3, mode);
     }
 
-    private void plinkoDialogButton(GuiGraphics g, GamblingCards.Box box, Component label, int mx, int my, boolean active) {
+    private void plinkoDialogButton(GuiGraphicsExtractor g, GamblingCards.Box box, Component label, int mx, int my, boolean active) {
         var p = palette();
         int fill = active ? mix(p.card, PlinkoView.CORAL, box.contains(mx, my) ? .65f : .36f) : p.disabled();
         GamblingShapes.outline(g, box.x(), box.y(), box.w(), box.h(), 5, p.border, fill);
         GamblingCards.text(g, font, label, box.center(), box.y() + (box.h() - 8) / 2, box.w() - 3, 1, active ? p.text : p.secondaryText());
     }
 
-    private void drawPlinkoDialog(GuiGraphics g, int mx, int my, float partial, long now) {
+    private void drawPlinkoDialog(GuiGraphicsExtractor g, int mx, int my, float partial, long now) {
         var p = palette();
         var dialog = plinkoDialog();
         var box = dialog.box();
         int left = box.x() + 7, room = box.w() - 14, center = box.center(), floor = box.y() + box.h();
-        g.pose().pushPose();
-        g.pose().translate(0, 0, 670);
+        g.pose().pushMatrix();
+        g.nextStratum();
         boolean buying = plinkoPurchase != null;
         if (dialog.centered()) g.fill(0, 0, width, height, 0xb0000000);
         GamblingShapes.outline(g, box.x(), box.y(), box.w(), box.h(), 8, mix(p.border, PlinkoView.CORAL, .65f), p.panel);
@@ -1461,7 +1459,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
             GamblingCards.text(g, font, t("stake"), center, floor - 89, room, .85f, p.text);
             GamblingShapes.outline(g, left, floor - 77, room, 16, 5, plinkoPurchase.isFocused() ? p.accent : p.inputBorder(), p.input);
             plinkoPurchase.setTextColor(p.text);
-            plinkoPurchase.render(g, mx, my, partial);
+            plinkoPurchase.extractRenderState(g, mx, my, partial);
             for (int i = 0; i < 3; i++)
                 plinkoDialogButton(g, plinkoQuick(box, i), i == 2 ? t("max") : Component.literal(i == 0 ? "½" : "2×"), mx, my, sent == 0);
             long stake = number(plinkoPurchase), limit = plinkoLimit(purchaseRows, purchaseDifficulty, true);
@@ -1475,7 +1473,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
             plinkoDialogButton(g, plinkoConfirm(box, true), Component.translatable("gui.yes"), mx, my, valid && plinkoReady());
         } else {
             var round = plinko.summary();
-            long paid = round.getLong("payout"), cost = round.getLong("cost"), net = paid - cost;
+            long paid = round.getLongOr("payout",0L), cost = round.getLongOr("cost",0L), net = paid - cost;
             boolean mass = PlinkoState.mass(round);
             float headerScale = plinkoSummaryHeaderScale(box.h());
             GamblingCards.text(g, font, PlinkoView.t(mass ? "mass" : "launch"), center,
@@ -1488,7 +1486,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
                     box.y() + Math.round(50 * headerScale), room, .9f * headerScale, p.secondaryText());
             GamblingCards.text(g, font, Component.literal(signed(BigInteger.valueOf(net)) + " USDT  ·  " + PlinkoView.ratio(paid, cost)),
                     center, box.y() + Math.round(62 * headerScale), room, headerScale, net > 0 ? p.winText() : net < 0 ? p.loss() : p.text);
-            GamblingCards.text(g, font, PlinkoView.t("ball_count", round.getIntArray("paths").length), center,
+            GamblingCards.text(g, font, PlinkoView.t("ball_count", com.sss.cryptoeconomy.PortNbt.intArray(round,"paths").length), center,
                     box.y() + Math.round(74 * headerScale), room, .85f * headerScale, p.secondaryText());
             var done = plinkoConfirm(box, false);
             plinkoDialogButton(g, done, Component.translatable("gui.done"), mx, my, true);
@@ -1500,7 +1498,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
                         bounds, round, bounds.contains(mx, my) ? mx : -1, my, now);
             }
         }
-        g.pose().popPose();
+        g.pose().popMatrix();
     }
 
     private static float plinkoSummaryHeaderScale(int height) {
@@ -1515,7 +1513,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
                     && canRepeatPlinko(Util.getMillis())) {
                 var round = plinko.summary();
                 if (section == HISTORY) select(PLINKO);
-                if (section == PLINKO) openPlinkoPurchase(round.getLong("stake"), round.getInt("rows"), round.getInt("difficulty"));
+                if (section == PLINKO) openPlinkoPurchase(round.getLongOr("stake",0L), round.getIntOr("rows",0), round.getIntOr("difficulty",0));
             }
             return;
         }
@@ -1535,10 +1533,10 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
             }
             return;
         }
-        plinkoPurchase.setFocused(plinkoPurchase.mouseClicked(mx, my, 0));
+        plinkoPurchase.setFocused(plinkoPurchase.mouseClicked(com.sss.cryptoeconomy.client.GuiInput.leftClick(mx,my),false));
     }
 
-    private void drawPlinkoStats(GuiGraphics g, int left, int top, int room, int mx, int my) {
+    private void drawPlinkoStats(GuiGraphicsExtractor g, int left, int top, int room, int mx, int my) {
         int columns = room >= 320 ? 3 : 2;
         int rows = 12 / columns;
         int available = bottom - top;
@@ -1679,7 +1677,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
 
     private int slotsStatsTop() { return y + (slotsStats.best ? 123 : 102); }
 
-    private void drawSlotsStats(GuiGraphics g, int x, int w, int mx, int my) {
+    private void drawSlotsStats(GuiGraphicsExtractor g, int x, int w, int mx, int my) {
         var tooltip = slotsStats.draw(g, font, visible, x, slotsStatsTop(), w, bottom, mx, my);
         if (!tooltip.isEmpty()) setTooltipForNextRenderPass(tooltip.stream()
                 .flatMap(row -> font.split(row, Math.min(256, width - 18)).stream()).toList(),
@@ -1755,7 +1753,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         navigation[section].depress(changed);
     }
 
-    private static long number(EditBox box) {
+    private static long number(ValidatedEditBox box) {
         return box == null ? 0 : Math.max(0,UsdtAmounts.parse(box.getValue()));
     }
 
@@ -1990,15 +1988,15 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
                 "lottery_bought", "lottery_scratch", "lottery_result").contains(incoming.status())) rouletteHiddenAt = 0;
         }
         if (incoming.status().equals("plinko_started")) plinkoPurchase = null;
-        if (section == PLINKO && plinko.lock() != null && wager != null) wager.setValue(UsdtAmounts.input(plinko.lock().getLong("stake")));
+        if (section == PLINKO && plinko.lock() != null && wager != null) wager.setValue(UsdtAmounts.input(plinko.lock().getLongOr("stake",0L)));
         boolean rejected = !backgroundPlinko && !List.of("ready", "running", "result").contains(incoming.status());
         mineAuto.confirm(incoming.mines().active(), incoming.mines().revealed(), rejected, now);
         state = incoming;
         if (section == LOTTERY && wager != null && lottery.active() && number(wager) != lottery.price()) {
             wager.setValue(UsdtAmounts.input(lottery.price()));
         }
-        if (section == SLOTS && wager != null && slotsView.active() && number(wager) != incoming.slots().getLong("wager")) {
-            wager.setValue(UsdtAmounts.input(incoming.slots().getLong("wager")));
+        if (section == SLOTS && wager != null && slotsView.active() && number(wager) != incoming.slots().getLongOr("wager",0L)) {
+            wager.setValue(UsdtAmounts.input(incoming.slots().getLongOr("wager",0L)));
         }
         if (incoming.mines().active()) mineCount = incoming.mines().count();
         received = now;
@@ -2310,10 +2308,10 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
     @Override
     public void tick() {
         menuNavigation.tick();
-        if (minecraft == null || minecraft.screen != this) return;
+        if (minecraft == null || minecraft.gui.screen() != this) return;
         long now = Util.getMillis();
         if (!menuPresent()) {
-            minecraft.setScreen(null);
+            minecraft.gui.setScreen(null);
             return;
         }
         if (com.sss.cryptoeconomy.client.UiEditBridge.previewing(this)) return;
@@ -2381,12 +2379,12 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
     }
 
     @Override
-    public void resize(net.minecraft.client.Minecraft client, int width, int height) {
+    public void resize(int width, int height) {
         lottery.release();
         var focus = getFocused();
         int input = focus == wager && wager != null ? 1 : focus == target && target != null ? 2
                 : focus == autoField && autoField != null ? 3 : focus == mineOpenField && mineOpenField != null ? 4 : 0;
-        EditBox oldInput = input == 0 ? null : (EditBox) focus;
+        ValidatedEditBox oldInput = input == 0 ? null : (ValidatedEditBox) focus;
         int cursor = oldInput == null ? 0 : oldInput.getCursorPosition();
         int highlight = cursor;
         if (oldInput != null && !oldInput.getHighlighted().isEmpty()) {
@@ -2396,12 +2394,12 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
             oldInput.setCursorPosition(cursor);
         }
         var previousTiles = section == MINES ? mineTiles.clone() : null;
-        super.resize(client, width, height);
+        super.resize(width,height);
         resizePlinkoPurchase();
         if (previousTiles != null) {
             for (int i = 0; i < mineTiles.length; i++) mineTiles[i].copyPulse(previousTiles[i]);
         }
-        EditBox restored = switch (input) {
+        ValidatedEditBox restored = switch (input) {
             case 1 -> wager; case 2 -> target; case 3 -> autoField; case 4 -> mineOpenField; default -> null;
         };
         if (restored != null && restored.isActive()) {
@@ -2411,10 +2409,13 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         }
     }
 
+    @Override public void extractBackground(GuiGraphicsExtractor g,int mx,int my,float partial) {}
+
     @Override
-    public void render(GuiGraphics g, int mx, int my, float partial) {
+    public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float partial) {
+        lottery.beginFrame();
         // Blur the world only, before any custom panel, widget or modal is painted.
-        if (minecraft.level != null) renderBlurredBackground(partial);
+        if (minecraft.level != null) extractBlurredBackground(g);
         tooltipLines = List.of();
         casesTooltip = null;
         rouletteTooltipBadge = null;
@@ -2432,8 +2433,8 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
             return;
         }
 
-        g.pose().pushPose();
-        g.pose().translate(0, 0, 500);
+        g.pose().pushMatrix();
+        g.nextStratum();
         EconomyStyle.worldBackdrop(g, width, height);
         boolean clip = compactViewport();
         if (clip) g.enableScissor(layout.x(), layout.y(), layout.x() + layout.width(), layout.y() + layout.height());
@@ -2443,7 +2444,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
             drawWindow(g, homeInfoGame == 0 ? hoverX : -1, homeInfoGame == 0 ? hoverY : -1, partial, now, anim);
         } finally {
             if (clip) g.disableScissor();
-            g.pose().popPose();
+            g.pose().popMatrix();
         }
         if (homeInfoGame != 0) {
             flushOverlay(g);
@@ -2472,7 +2473,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         menuNavigation.rendered();
     }
 
-    private void drawWindow(GuiGraphics g, int mx, int my, float partial, long now, boolean anim) {
+    private void drawWindow(GuiGraphicsExtractor g, int mx, int my, float partial, long now, boolean anim) {
         bigWinParticles.draw(g, now, x, y, w, h, width, height, 1);
         if (section == SLOTS) slotsView.perimeter(g,x,y,w,h,now);
         if (section == LOTTERY) lottery.perimeter(g, x, y, w, h, now);
@@ -2481,7 +2482,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         panel(g, body, y + GAME_FRAME_TOP, bodyWidth, h - 42, palette().panel);
         drawHeader(g, mx, my, now);
         int divider = sidebar.dividerY();
-        g.hLine(sidebar.buttonX(), sidebar.buttonX() + sidebar.buttonWidth() - 1, divider, palette().border);
+        g.horizontalLine(sidebar.buttonX(), sidebar.buttonX() + sidebar.buttonWidth() - 1, divider, palette().border);
         drawContent(g, now, anim, mx, my);
         if (section >= CRASH && section <= CASES) {
             int barLeft = body + GAME_INSET + font.width(t(SECTIONS[section])) + HISTORY_HEADER_GAP;
@@ -2495,14 +2496,13 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         boolean leftHeld = homeInfoGame == 0 && !plinkoDialogVisible() && !caseDrops
                 && !lottery.modal() && (section != SLOTS || !slotsView.modal(now))
                 && resizeTransition == null && mx >= 0
-                && org.lwjgl.glfw.GLFW.glfwGetMouseButton(minecraft.getWindow().getWindow(),
-                        org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT) == org.lwjgl.glfw.GLFW.GLFW_PRESS;
+                && com.sss.cryptoeconomy.client.GuiInput.held(0);
         for (int i = 0; i < navigation.length; i++) {
             navigation[i].updateHeldHoverPulse(mx, my, leftHeld, now);
             navigation[i].navigation(i == section ? previousSection == section ? 1 : nav : i == previousSection ? 1 - nav : 0);
         }
         // Screen.render would render/blur the background a second time in 1.21.1.
-        for (var widget : renderables) widget.render(g, mx, my, partial);
+        for (var widget : renderables) widget.extractRenderState(g, mx, my, partial);
         if (section == SETTINGS) drawSettings(g, mx, my, partial);
         var selected = navigation[section];
         navIndicatorY = previousSection == section || Float.isNaN(navIndicatorY)
@@ -2514,7 +2514,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         }
     }
 
-    private void drawHeader(GuiGraphics g, int mx, int my, long now) {
+    private void drawHeader(GuiGraphicsExtractor g, int mx, int my, long now) {
         var p = palette();
         int right = x + w - 33, top = y + 7, baseline = y + 12;
         int labelWidth = font.width("USDT");
@@ -2554,7 +2554,6 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         setTooltipForNextRenderPass(balanceTooltipLines, DefaultTooltipPositioner.INSTANCE, false);
     }
 
-    @Override
     public void setTooltipForNextRenderPass(List<FormattedCharSequence> lines, ClientTooltipPositioner positioner,
                                             boolean focused) {
         if (tooltipFromFocus && !focused) return;
@@ -2564,7 +2563,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         tooltipFromFocus = focused;
     }
 
-    private void drawTooltip(GuiGraphics g, int mx, int my) {
+    private void drawTooltip(GuiGraphicsExtractor g, int mx, int my) {
         flushOverlay(g);
         var info = casesTooltip;
         List<FormattedCharSequence> header = List.of();
@@ -2595,17 +2594,17 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         var position = positioner.positionTooltip(width, height, mx, my, fittedW, fittedH);
         int x = Math.max(5, Math.min(width - fittedW - 5, position.x()));
         int y = Math.max(5, Math.min(height - fittedH - 5, position.y()));
-        g.pose().pushPose();
+        g.pose().pushMatrix();
         try {
-            g.pose().translate(x, y, 650);
-            g.pose().scale(scale, scale, 1);
+            g.nextStratum();g.pose().translate((float)(x),(float)(y));
+            g.pose().scale((float)(scale),(float)(scale));
             int edge = info == null ? palette().tooltipBorder()
                     : mix(palette().tooltipBorder(), CasesView.border(info.item()), .44f);
             GamblingShapes.outline(g, -4, -4, w + 8, h + 8, 5, edge, palette().tooltip());
             if (info != null) {
                 CasesView.item(g, info.item(), 1, 1);
                 for (int i = 0; i < header.size(); i++) drawText(g, font, header.get(i), 22, i * 11, palette().text);
-                g.hLine(0, w - 1, headerHeight - 4, edge);
+                g.horizontalLine(0, w - 1, headerHeight - 4, edge);
             }
             int rowY = headerHeight;
             for (int i = 0; i < lines.size(); i++) {
@@ -2623,9 +2622,9 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
                     rowY += 11;
                 }
             }
-            g.flush();
+            
         } finally {
-            g.pose().popPose();
+            g.pose().popMatrix();
         }
     }
 
@@ -2636,19 +2635,9 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         return light ? 0xff505963 : 0xff7c8591;
     }
 
-    private static void flushOverlay(GuiGraphics g) {
-        // Item models have their own depth offset. Complete their batches before starting the overlay.
-        g.flush();
-        boolean depthMask = org.lwjgl.opengl.GL11.glGetBoolean(org.lwjgl.opengl.GL11.GL_DEPTH_WRITEMASK);
-        try {
-            RenderSystem.depthMask(true);
-            RenderSystem.clear(org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT, net.minecraft.client.Minecraft.ON_OSX);
-        } finally {
-            RenderSystem.depthMask(depthMask);
-        }
-    }
+    private static void flushOverlay(GuiGraphicsExtractor g) {g.nextStratum();}
 
-    private void drawContent(GuiGraphics g, long now, boolean anim, int mx, int my) {
+    private void drawContent(GuiGraphicsExtractor g, long now, boolean anim, int mx, int my) {
         int left = body + 8, top = y + 44, room = bodyWidth - 16;
         double blend = anim ? ease((now - changed) / (double) TRANSITION) : 1;
         int text = mix(palette().secondaryText(), palette().text, (float) blend);
@@ -2752,7 +2741,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
             if (statsFilter == CASES) drawCasesStatistics(g, left, top + 59, room, mx, my);
             else if (statsFilter == SLOTS) drawSlotsStats(g, left, room, mx, my);
             else if (statsFilter == PLINKO) drawPlinkoStats(g, left, top + 39, room, mx, my);
-            else if (statsFilter == LOTTERY) lotteryStats.statistics(g, font, visible.lottery().getCompound("stats"),
+            else if (statsFilter == LOTTERY) lotteryStats.statistics(g, font, visible.lottery().getCompoundOrEmpty("stats"),
                 lotteryStatsTab, new GamblingCards.Box(left, y + 102, room, bottom - y - 102));
             else drawStatistics(g, left, top + 39, room, mx, my);
         }
@@ -2778,7 +2767,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         }
     }
 
-    private void drawHistory(GuiGraphics g, int left, int y, int room, int rows, int offset, int shift, int mx, int my) {
+    private void drawHistory(GuiGraphicsExtractor g, int left, int y, int room, int rows, int offset, int shift, int mx, int my) {
         List<Result> list = filteredHistory();
         if (list.isEmpty()) draw(g, t(historyFilter == 0 ? "empty" : "history.empty.game").getString(), left, y, palette().secondaryText(), room);
         int end=y+rows*HISTORY_ROW-3;
@@ -2809,7 +2798,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
             insetPanel(g, left, row, room, HISTORY_ROW - 3, openTicket ? palette().hover
                 : i % 2 == 0 ? palette().background : palette().card);
             if (openTicket) setTooltipForNextRenderPass(font.split(plinkoRound == null ? LotteryView.t("history_view")
-                : PlinkoView.t("ball_count", plinkoRound.getIntArray("paths").length), Math.min(160, width - 16)),
+                : PlinkoView.t("ball_count", com.sss.cryptoeconomy.PortNbt.intArray(plinkoRound,"paths").length), Math.min(160, width - 16)),
                 DefaultTooltipPositioner.INSTANCE, false);
             String change = signed(BigInteger.valueOf(delta)) + " USDT";
             int changeWidth = Math.min(room / 2, font.width(change));
@@ -2857,7 +2846,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         }
     }
 
-    private void drawHome(GuiGraphics g, int left, int top, int room) {
+    private void drawHome(GuiGraphicsExtractor g, int left, int top, int room) {
         centered(g, getTitle().getString(), left + room / 2, top - 2, 1.35f, room, palette().text);
         if (palette().flat()) {
             int center = left + room / 2;
@@ -2968,18 +2957,18 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         return Math.min(1f, Math.min(width / (float) content.width(), height / (float) content.height()));
     }
 
-    private void drawHomeInformation(GuiGraphics g, int mx, int my) {
+    private void drawHomeInformation(GuiGraphicsExtractor g, int mx, int my) {
         var info = homeInfoLayout();
         var content = info.content();
         var p = palette();
         int game = homeInfoGame, accent = GamblingCards.gameColor(game);
         int edge = mix(p.dialogBorder(), accent, .42f);
-        g.pose().pushPose();
+        g.pose().pushMatrix();
         try {
-            g.pose().translate(0, 0, 600);
+            g.nextStratum();
             g.fill(0, 0, width, height, 0x9a000000);
-            g.pose().translate(info.left(), info.top(), 0);
-            g.pose().scale(info.scale(), info.scale(), 1);
+            g.pose().translate((float)(info.left()),(float)(info.top()));
+            g.pose().scale((float)(info.scale()),(float)(info.scale()));
             GamblingShapes.outline(g, 0, 0, content.width(), content.height(), 8, edge, p.panel);
             int headerLeft = 13, headerTop = 11;
             GamblingButton.gameIcon(g, game, headerLeft, headerTop, 18);
@@ -3007,7 +2996,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
             GamblingCards.buttonFace(g, font, info.close(), t("home.modal_close"), accent, true,
                     info.closeContains(mx, my) ? 1 : 0);
         } finally {
-            g.pose().popPose();
+            g.pose().popMatrix();
         }
     }
 
@@ -3071,7 +3060,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         return Math.max(1, (h - (historyTop() - y) - 25) / HISTORY_ROW);
     }
 
-    private void drawRoulettePage(GuiGraphics g, int left, int top, int room, int mx, int my, long now) {
+    private void drawRoulettePage(GuiGraphicsExtractor g, int left, int top, int room, int mx, int my, long now) {
         int right = crashControlsX(), cardTop = top + 14;
         int centerRoom = right - left - 6, controls = left + room - right;
         int panelHeight = bottom - cardTop;
@@ -3106,7 +3095,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         }
     }
 
-    private void drawRouletteWheel(GuiGraphics g, int centerX, int centerY, int diameter, long now) {
+    private void drawRouletteWheel(GuiGraphicsExtractor g, int centerX, int centerY, int diameter, long now) {
         boolean moving = spinning(now);
         double rotation = moving
                 ? rouletteSpinFrom + (rouletteSpinTo - rouletteSpinFrom)
@@ -3150,7 +3139,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         return CRASH_INITIAL_CEILING + (8 - CRASH_INITIAL_CEILING) * blend;
     }
 
-    private void crashChart(GuiGraphics g, int x, int y, int w, int h, int at, int color, Result cashout,
+    private void crashChart(GuiGraphicsExtractor g, int x, int y, int w, int h, int at, int color, Result cashout,
                             long now, boolean animated) {
         insetPanel(g, x, y, w, h, palette().flat() ? palette().inset() : palette().background);
         boolean active = running();
@@ -3189,7 +3178,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
             double height = (value - 1) / (ceiling - 1);
             if (height > 1.01) continue;
             int lineY = y0 - (int) Math.round(plotHeight * Math.min(1, height));
-            g.hLine(x0, x1, lineY, palette().chartGrid());
+            g.horizontalLine(x0, x1, lineY, palette().chartGrid());
             GamblingTheme.drawText(g, font, "x" + value, x + 5, lineY - 4, palette().secondaryText());
         }
         double end = Math.log(multiplier) / Math.log(ceiling);
@@ -3224,7 +3213,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
                 glow > 0 ? resultGlow.color() : color, 0.45f + glow * 0.75f);
     }
 
-    private void drawUpgrader(GuiGraphics g, int left, int top, int width, int controls, long now, boolean anim) {
+    private void drawUpgrader(GuiGraphicsExtractor g, int left, int top, int width, int controls, long now, boolean anim) {
         long stake = number(wager), targetPayout = number(target);
         double chance = state != null && stake > 0 && targetPayout > stake
                 ? GamblingRules.upgradeChance(stake, targetPayout, state.limits().rtp()) : 0;
@@ -3260,9 +3249,9 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
             double resultAge = anim ? Math.max(0, elapsed - upgradeDuration) : 400;
             float tint = result ? (float) ease(resultAge / 360.0) : 0;
             float flash = result ? resultGlow.amount(UPGRADER, now, anim) : 0;
-            g.pose().pushPose();
-            g.pose().translate(cx, cy, 0);
-            g.pose().scale(wheelScale, wheelScale, 1);
+            g.pose().pushMatrix();
+            g.pose().translate((float)(cx),(float)(cy));
+            g.pose().scale((float)(wheelScale),(float)(wheelScale));
             try {
                 GamblingPlots.dial(g, 0, 0, radius, dialChance, dialPointer, resultColor, flash);
                 if (!showingRoll && (target == null || target.getValue().isBlank())) {
@@ -3281,35 +3270,35 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
                 if (result) glowingText(g, t(status).getString(), 0, 8, 1, radius * 2 - 21, ink, resultColor, .20f + flash * .23f);
                 else centered(g, t(status).getString(), 0, 8, 1f, radius * 2 - 21, color);
             } finally {
-                g.pose().popPose();
+                g.pose().popMatrix();
             }
         }
     }
 
-    private void glowingText(GuiGraphics g, String label, int x, int y, float size, int width,
+    private void glowingText(GuiGraphicsExtractor g, String label, int x, int y, float size, int width,
                              int ink, int glow, float strength) {
         int measured = Math.max(1, font.width(label));
         float scale = Math.min(size, (float) width / measured);
-        g.pose().pushPose();
+        g.pose().pushMatrix();
         try {
-            g.pose().translate(x, y, 0);
+            g.pose().translate((float)(x),(float)(y));
             int glowColor = GamblingMesh.alpha(glow, (int) (strength * 28));
             for (int i = 0; i < 8; i++) {
                 double angle = i * Math.PI / 4;
-                g.pose().pushPose();
-                g.pose().translate(1.05 * Math.cos(angle), 1.05 * Math.sin(angle), 0);
-                g.pose().scale(scale, scale, 1);
+                g.pose().pushMatrix();
+                g.pose().translate((float)(1.05 * Math.cos(angle)),(float)(1.05 * Math.sin(angle)));
+                g.pose().scale((float)(scale),(float)(scale));
                 com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font, label, -measured / 2, 0, glowColor, false);
-                g.pose().popPose();
+                g.pose().popMatrix();
             }
-            g.pose().scale(scale, scale, 1);
+            g.pose().scale((float)(scale),(float)(scale));
             com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font, label, -measured / 2, 0, ink, false);
         } finally {
-            g.pose().popPose();
+            g.pose().popMatrix();
         }
     }
 
-    private void drawCasesStatistics(GuiGraphics g, int x, int top, int room, int mx, int my) {
+    private void drawCasesStatistics(GuiGraphicsExtractor g, int x, int top, int room, int mx, int my) {
         CasesStatistics stats = visible.casesStats();
         int foot = stats.partial() ? 14 : 0;
         int limit = bottom - foot;
@@ -3335,7 +3324,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         if (stats.partial()) draw(g, t("cases.stats.partial").getString(), x, limit + 3, palette().secondaryText(), room);
     }
 
-    private void drawStatsScrollbar(GuiGraphics g, int x, int top, int end, int content) {
+    private void drawStatsScrollbar(GuiGraphicsExtractor g, int x, int top, int end, int content) {
         if (detailsStatsMaxScroll == 0) return;
         int track = end - top;
         int thumb = Math.max(8, track * track / content);
@@ -3343,7 +3332,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         GamblingShapes.rect(g, x, top + (track - thumb) * detailsStatsScroll / detailsStatsMaxScroll,
                 4, thumb, 2, palette().border);
     }
-    private void drawCasesRarities(GuiGraphics g, int x, int y, int width, CasesStatistics stats) {
+    private void drawCasesRarities(GuiGraphicsExtractor g, int x, int y, int width, CasesStatistics stats) {
         long total = Math.max(stats.rounds(), visible.gameTotals().get(CASES).rounds());
         int labelWidth = Math.min(92, width / 3), barWidth = width - labelWidth - 57;
         for (int item = 0; item < stats.drops().size(); item++) {
@@ -3363,7 +3352,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         }
     }
 
-    private void drawCasesDifficulties(GuiGraphics g, int x, int y, int width, CasesStatistics stats, int mx, int my) {
+    private void drawCasesDifficulties(GuiGraphicsExtractor g, int x, int y, int width, CasesStatistics stats, int mx, int my) {
         for (var difficulty : CasesRules.Difficulty.ALL) {
             var totals = stats.difficulties().get(difficulty.ordinal());
             BigInteger net = totals.paid().subtract(totals.wagered());
@@ -3400,7 +3389,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         }
     }
 
-    private void drawStatistics(GuiGraphics g, int x, int y, int width, int mx, int my) {
+    private void drawStatistics(GuiGraphicsExtractor g, int x, int y, int width, int mx, int my) {
         boolean cases = statsFilter == CASES;
         int columns = width >= (cases ? 292 : 320) ? 3 : 2;
         int rows = ((cases ? 9 : 6) + columns - 1) / columns;
@@ -3409,7 +3398,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         drawStatistics(g, x, y, width, mx, my, columns, cardHeight);
     }
 
-    private void drawStatistics(GuiGraphics g, int x, int y, int room, int mx, int my, int columns, int cardHeight) {
+    private void drawStatistics(GuiGraphicsExtractor g, int x, int y, int room, int mx, int my, int columns, int cardHeight) {
         Totals stats = visible.gameTotals().get(statsFilter);
         BigInteger turnover = new BigInteger(stats.turnover()), paid = new BigInteger(stats.paid()), net = new BigInteger(stats.net());
         double wins = stats.rounds() == 0 ? 0 : (double) stats.wins() / stats.rounds();
@@ -3429,15 +3418,15 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
             cards.add(new StatCard(t("cases.stats.biggest"), "↓", BigInteger.valueOf(cases.biggestPayout()), false, p.accent));
         }
         if (statsFilter == PLINKO) {
-            var plinkoStats = visible.plinko().getCompound("stats");
-            cards.add(new StatCard(PlinkoView.t("balls"), "#", EmcFormatter.exact(plinkoStats.getLong("balls")), p.text));
-            cards.add(new StatCard(PlinkoView.t("single"), "•", EmcFormatter.exact(plinkoStats.getLong("single")), p.text));
-            cards.add(new StatCard(PlinkoView.t("mass_rounds"), "+", EmcFormatter.exact(plinkoStats.getLong("mass")), p.text));
-            cards.add(new StatCard(PlinkoView.t("best_ball"), "×", plinkoStats.getInt("bestBall") == 0 ? "—"
-                    : PlinkoView.ratio(plinkoStats.getInt("bestBall"), 10), p.accent));
-            cards.add(new StatCard(PlinkoView.t("best_mass"), "×", plinkoStats.getLong("bestCost") == 0 ? "—"
-                    : PlinkoView.ratio(plinkoStats.getLong("bestPaid"), plinkoStats.getLong("bestCost")), p.accent));
-            cards.add(new StatCard(PlinkoView.t("maximum_paid"), "↓", BigInteger.valueOf(plinkoStats.getLong("max")), false, p.accent));
+            var plinkoStats = visible.plinko().getCompoundOrEmpty("stats");
+            cards.add(new StatCard(PlinkoView.t("balls"), "#", EmcFormatter.exact(plinkoStats.getLongOr("balls",0L)), p.text));
+            cards.add(new StatCard(PlinkoView.t("single"), "•", EmcFormatter.exact(plinkoStats.getLongOr("single",0L)), p.text));
+            cards.add(new StatCard(PlinkoView.t("mass_rounds"), "+", EmcFormatter.exact(plinkoStats.getLongOr("mass",0L)), p.text));
+            cards.add(new StatCard(PlinkoView.t("best_ball"), "×", plinkoStats.getIntOr("bestBall",0) == 0 ? "—"
+                    : PlinkoView.ratio(plinkoStats.getIntOr("bestBall",0), 10), p.accent));
+            cards.add(new StatCard(PlinkoView.t("best_mass"), "×", plinkoStats.getLongOr("bestCost",0L) == 0 ? "—"
+                    : PlinkoView.ratio(plinkoStats.getLongOr("bestPaid",0L), plinkoStats.getLongOr("bestCost",0L)), p.accent));
+            cards.add(new StatCard(PlinkoView.t("maximum_paid"), "↓", BigInteger.valueOf(plinkoStats.getLongOr("max",0L)), false, p.accent));
         }
         int gap = 6;
         for (int i = 0; i < cards.size(); i++) {
@@ -3457,7 +3446,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         }
     }
 
-    private void drawStatCard(GuiGraphics g, GamblingCards.Box box, StatCard card, int mx, int my, boolean fitLabel) {
+    private void drawStatCard(GuiGraphicsExtractor g, GamblingCards.Box box, StatCard card, int mx, int my, boolean fitLabel) {
         var p = palette();
         insetPanel(g, box.x(), box.y(), box.w(), box.h(), p.background);
         boolean roomy = box.h() >= 40;
@@ -3467,12 +3456,12 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         int labelWidth = box.w() - 22;
         if (fitLabel && font.width(name) > labelWidth) {
             float scale = labelWidth / (float) Math.max(1, font.width(name));
-            g.pose().pushPose();
+            g.pose().pushMatrix();
             try {
-                g.pose().translate(box.x() + 17, labelY, 0);
-                g.pose().scale(scale, scale, 1);
+                g.pose().translate((float)(box.x() + 17),(float)(labelY));
+                g.pose().scale((float)(scale),(float)(scale));
                 drawText(g, font, name, 0, 0, p.secondaryText());
-            } finally { g.pose().popPose(); }
+            } finally { g.pose().popMatrix(); }
         } else {
             draw(g, name, box.x() + 17, labelY, p.secondaryText(), labelWidth);
         }
@@ -3489,7 +3478,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         }
     }
 
-    private void drawWinLossBar(GuiGraphics g, int x, int barY, int room, Totals stats, double wins) {
+    private void drawWinLossBar(GuiGraphicsExtractor g, int x, int barY, int room, Totals stats, double wins) {
         var p = palette();
         double losses = stats.rounds() == 0 ? 0 : (double) stats.losses() / stats.rounds();
         GamblingShapes.rect(g, x, barY, room, 8, 4, p.card);
@@ -3500,7 +3489,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         String lossesText = t("stats.losses", (stats.partial() && statsFilter == 0 ? "≥" : "") + EmcFormatter.exact(stats.losses())).getString();
         draw(g, lossesText, x + room / 2, barY + 13, p.loss(), room - room / 2);
     }
-    private static void statsSegment(GuiGraphics g, int x, int y, int width, int from, int to, int color) {
+    private static void statsSegment(GuiGraphicsExtractor g, int x, int y, int width, int from, int to, int color) {
         if (to <= from) return;
         g.enableScissor(from, y - 1, to, y + 9);
         try {
@@ -3523,7 +3512,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         return factor > 0 ? GamblingRules.cappedPayout(amount, factor, 100) : amount;
     }
 
-    private void drawPayout(GuiGraphics g, int x, int width, long emc, Result cashout, int mx, int my,
+    private void drawPayout(GuiGraphicsExtractor g, int x, int width, long emc, Result cashout, int mx, int my,
                             int below, int minimumTop) {
         int center = x + width / 2;
         int titleHeight = font.lineHeight;
@@ -3568,20 +3557,20 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         }
     }
 
-    private void drawAutoPanel(GuiGraphics g, int x, int width) {
+    private void drawAutoPanel(GuiGraphicsExtractor g, int x, int width) {
         insetPanel(g, x, autoY(), width, bottom - autoY(), palette().background);
         draw(g, t("auto").getString(), x + 5, autoY() + 2, palette().secondaryText(), width - 10);
         GamblingTheme.drawText(g, font, "×", x + width - 12, autoY() + 17, autoEnabled().get() ? palette().text : palette().secondaryText());
     }
 
-    private void drawMineAutoPanel(GuiGraphics g, int x, int width) {
+    private void drawMineAutoPanel(GuiGraphicsExtractor g, int x, int width) {
         insetPanel(g, x, autoY(), width, bottom - autoY(), palette().background);
         String title = t("mines.auto.title").getString();
         int space = mineOpenToggle.getX() - x - 9;
         centered(g, title, x + 5 + space / 2, autoY() + 8, 1, space, palette().secondaryText());
     }
 
-    private void drawUpgradeLimit(GuiGraphics g, int x, int width, int mx,int my,GamblingStakeLayout.UpgraderShortcuts shortcuts) {
+    private void drawUpgradeLimit(GuiGraphicsExtractor g, int x, int width, int mx,int my,GamblingStakeLayout.UpgraderShortcuts shortcuts) {
         int y = shortcuts.limitY(), height = shortcuts.limitHeight();
         insetPanel(g, x, y, width, height, palette().panel);
         BigInteger amount = state == null ? BigInteger.ZERO : BigInteger.valueOf(upgradeLimit(number(wager)));
@@ -3601,7 +3590,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         if (state != null && mx >= x && mx < x + width && my >= y && my < y + height) exactTooltip(amount, false);
     }
 
-    private void drawRouletteResult(GuiGraphics g, RouletteLayout wheel, int mx, int my, long now) {
+    private void drawRouletteResult(GuiGraphicsExtractor g, RouletteLayout wheel, int mx, int my, long now) {
         if (rouletteCard == null || wheel.diameter() < 20 || spinning(now)) return;
         double hide = rouletteHiddenAt == 0 ? 1 : 1 - ease((now - rouletteHiddenAt) / 160.0);
         if (hide <= 0) return;
@@ -3641,34 +3630,34 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         }
     }
 
-    private void resultText(GuiGraphics g, String text, int x, float y, float scale, int width, int ink, double opacity) {
+    private void resultText(GuiGraphicsExtractor g, String text, int x, float y, float scale, int width, int ink, double opacity) {
         int alpha = (int) (255 * opacity);
         if (alpha < 5 || scale <= 0) return;
         int measured = Math.max(1, font.width(text));
         float fitted = Math.min(scale, width / (float) measured);
-        g.pose().pushPose();
+        g.pose().pushMatrix();
         try {
-            g.pose().translate(x - measured * fitted / 2, y, 0);
-            g.pose().scale(fitted, fitted, 1);
+            g.pose().translate((float)(x - measured * fitted / 2),(float)(y));
+            g.pose().scale((float)(fitted),(float)(fitted));
             GamblingTheme.drawText(g, font, text, 0, 0, GamblingMesh.alpha(ink, alpha));
-        } finally { g.pose().popPose(); }
+        } finally { g.pose().popMatrix(); }
     }
 
-    private void centered(GuiGraphics g, String text, int x, int y, float maxScale, int maxWidth, int color) {
+    private void centered(GuiGraphicsExtractor g, String text, int x, int y, float maxScale, int maxWidth, int color) {
         int measured = Math.max(1, font.width(text));
         float scale = Math.min(maxScale, (float) maxWidth / measured);
-        g.pose().pushPose();
-        g.pose().translate(x, y, 0);
-        g.pose().scale(scale, scale, 1);
+        g.pose().pushMatrix();
+        g.pose().translate((float)(x),(float)(y));
+        g.pose().scale((float)(scale),(float)(scale));
         GamblingTheme.drawText(g, font, text, -measured / 2, 0, color);
-        g.pose().popPose();
+        g.pose().popMatrix();
     }
 
     private BigInteger animatedBalance(long now) {
         return GamblingTheme.interpolateBalance(balanceFrom,balanceTo,balanceAt,now);
     }
 
-    private void draw(GuiGraphics g, String text, int x, int y, int color, int max) {
+    private void draw(GuiGraphicsExtractor g, String text, int x, int y, int color, int max) {
         GamblingTheme.drawText(g, font, truncate(text, max), x, y, color);
     }
 
@@ -3703,7 +3692,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
     }
 
     @Override
-    public boolean mouseClicked(double x, double y, int button) {
+    public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent ceInput, boolean ceDouble) {double x=ceInput.x(),y=ceInput.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button());
         if (plinkoDialogVisible() && !dismissPlinkoForControl(x, y, button)) {
             if (button == 0) clickPlinkoDialog(x, y);
             return true;
@@ -3730,7 +3719,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         if (compactViewport() && !insideViewport(x, y)) return true;
         if (section == 0 && button == 0 && closing == 0) {
             for (var info : homeInformation) {
-                if (info.mouseClicked(x, y, button)) return true;
+                if (info.mouseClicked(ceInput,ceDouble)) return true;
             }
         }
         if (section == LOTTERY && button == 0 && closing == 0) {
@@ -3760,69 +3749,69 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         }
         if (section == SETTINGS && x >= body && x < body + bodyWidth && y >= this.y + 34
                 && (y < settingsTop() || y >= settingsBottom())) return false;
-        return closing == 0 && super.mouseClicked(x, y, button);
+        return closing == 0 && super.mouseClicked(ceInput,ceDouble);
     }
 
     @Override
-    public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+    public boolean mouseDragged(net.minecraft.client.input.MouseButtonEvent ceInput, double dx, double dy) {double x=ceInput.x(),y=ceInput.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button());
         if (button == 0 && section == LOTTERY && closing == 0 && resizeTransition == null
                 && (!compactViewport() || insideViewport(x, y))
                 && lottery.drag(x, y, LotteryLayout.brushArea(lotteryBoard()), Util.getMillis())) return true;
-        return super.mouseDragged(x, y, button, dx, dy);
+        return super.mouseDragged(ceInput,dx,dy);
     }
 
     @Override
-    public boolean mouseReleased(double x, double y, int button) {
+    public boolean mouseReleased(net.minecraft.client.input.MouseButtonEvent ceInput) {double x=ceInput.x(),y=ceInput.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button());
         if (button == 0 && lottery.release()) return true;
-        return super.mouseReleased(x, y, button);
+        return super.mouseReleased(ceInput);
     }
 
-    @Override public boolean keyPressed(int key, int scan, int modifiers) {
+    @Override public boolean keyPressed(net.minecraft.client.input.KeyEvent ceInput) {int key=ceInput.key(),scan=ceInput.keycode(),modifiers=ceInput.modifiers();
         if (plinkoDialogVisible()) {
-            if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) onClose();
-            else if (plinkoPurchase != null) plinkoPurchase.keyPressed(key, scan, modifiers);
+            if (key == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE) onClose();
+            else if (plinkoPurchase != null) plinkoPurchase.keyPressed(ceInput);
             return true;
         }
         if (homeInfoGame != 0) {
-            if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE || key == org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER) homeInfoGame = 0;
+            if (key == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE || key == com.mojang.blaze3d.platform.InputConstants.KEY_RETURN) homeInfoGame = 0;
             return true;
         }
         if (lottery.modal()) {
-            if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) lottery.dismiss();
+            if (key == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE) lottery.dismiss();
             return true;
         }
         if (resizeTransition != null && getFocused() != fullscreenButton
-                && key != org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) return true;
+                && key != com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE) return true;
         if (section == SLOTS && slotsView.modal(Util.getMillis())) {
-            if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) cancelSlotsDialog();
+            if (key == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE) cancelSlotsDialog();
             return true;
         }
-        if (!caseDrops && balanceHovered && !(getFocused() instanceof EditBox)
-                && key == org.lwjgl.glfw.GLFW.GLFW_KEY_C && hasControlDown()) {
+        if (!caseDrops && balanceHovered && !(getFocused() instanceof ValidatedEditBox)
+                && key == com.mojang.blaze3d.platform.InputConstants.KEY_C && net.minecraft.client.Minecraft.getInstance().hasControlDown()) {
             minecraft.keyboardHandler.setClipboard(UsdtAmounts.input(balanceTo));
             return true;
         }
         if (compactViewport() && getFocused() instanceof AbstractWidget control
                 && !insideViewport(control.getX() + control.getWidth() / 2d, control.getY() + control.getHeight() / 2d)
-                && key != org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) {
+                && key != com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE) {
             setFocused(null);
             return true;
         }
         if (section == SLOTS && wager != null && wager.isFocused() && !slotsView.active()
                 && play != null && play.active
-                && (key == org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER || key == org.lwjgl.glfw.GLFW.GLFW_KEY_KP_ENTER)) {
+                && (key == com.mojang.blaze3d.platform.InputConstants.KEY_RETURN || key == com.mojang.blaze3d.platform.InputConstants.KEY_NUMPADENTER)) {
             startSlots();
             return true;
         }
-        if (!caseDrops) return super.keyPressed(key, scan, modifiers);
-        if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) caseDrops = false;
+        if (!caseDrops) return super.keyPressed(ceInput);
+        if (key == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE) caseDrops = false;
         return true;
     }
 
-    @Override public boolean charTyped(char value, int modifiers) {
-        if (plinkoPurchase != null) return plinkoPurchase.charTyped(value, modifiers);
+    @Override public boolean charTyped(net.minecraft.client.input.CharacterEvent ceInput) {int value=ceInput.codepoint();
+        if (plinkoPurchase != null) return plinkoPurchase.charTyped(ceInput);
         if (plinkoDialogVisible()) return true;
-        return homeInfoGame != 0 || lottery.modal() || caseDrops || section == SLOTS && slotsView.modal(Util.getMillis()) || super.charTyped(value, modifiers);
+        return homeInfoGame != 0 || lottery.modal() || caseDrops || section == SLOTS && slotsView.modal(Util.getMillis()) || super.charTyped(ceInput);
     }
 
     @Override
@@ -3856,7 +3845,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
                     minecraft.gameMode.handleInventoryButtonClick(menuId, LaptopOrigin.HOME_BUTTON);
                 }
             } else minecraft.player.closeContainer();
-        } else minecraft.setScreen(null);
+        } else minecraft.gui.setScreen(null);
     }
 
     @Override

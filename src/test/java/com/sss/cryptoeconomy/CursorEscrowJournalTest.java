@@ -42,7 +42,7 @@ public final class CursorEscrowJournalTest {
             ok(!CursorEscrowJournal.deliverable(reserve,CursorEscrowJournal.marker(reserve,CursorEscrowJournal.Phase.RESERVED)),"disconnect reserve intent not sufficient");
             var reserved=journal.transition(reserve,CursorEscrowJournal.Phase.RESERVED,-1);
             ok(CursorEscrowJournal.deliverable(reserved,CursorEscrowJournal.marker(reserved,CursorEscrowJournal.Phase.RESERVED)),"confirmed clean reserve and exact marker");
-            var mismatch=CursorEscrowJournal.marker(reserved,CursorEscrowJournal.Phase.RESERVED);mismatch.getCompound("Stack").putInt("count",17);
+            var mismatch=CursorEscrowJournal.marker(reserved,CursorEscrowJournal.Phase.RESERVED);mismatch.getCompoundOrEmpty("Stack").putInt("count",17);
             ok(!CursorEscrowJournal.deliverable(reserved,mismatch),"exact stack including count");
             var delivery=journal.transition(reserved,CursorEscrowJournal.Phase.DELIVERY_INTENT,5);
             ok(delivery!=null&&!CursorEscrowJournal.deliverable(delivery,CursorEscrowJournal.marker(reserved,CursorEscrowJournal.Phase.RESERVED)),"interrupted delivery never issues twice");

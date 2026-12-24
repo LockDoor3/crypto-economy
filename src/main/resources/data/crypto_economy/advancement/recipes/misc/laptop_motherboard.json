@@ -6,9 +6,7 @@
       "conditions": {
         "items": [
           {
-            "items": [
-              "crypto_economy:laptop_processor"
-            ]
+            "items": "crypto_economy:laptop_processor"
           }
         ]
       }
@@ -16,7 +14,7 @@
     "has_the_recipe": {
       "trigger": "minecraft:recipe_unlocked",
       "conditions": {
-        "recipe": "crypto_economy:laptop_motherboard"
+        "recipes": "crypto_economy:laptop_motherboard"
       }
     }
   },
@@ -30,6 +28,5 @@
     "recipes": [
       "crypto_economy:laptop_motherboard"
     ]
-  },
-  "sends_telemetry_event": false
+  }
 }

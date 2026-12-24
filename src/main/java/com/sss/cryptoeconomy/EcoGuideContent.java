@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Locale;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -15,7 +15,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 /** Client-side guide index. Resolve icons and recipe outputs after the item registry is ready. */
 public final class EcoGuideContent {
     public record Page(String id, Component category, ItemStack icon, Component title,
-                       List<Component> paragraphs, List<ResourceLocation> recipes) {}
+                       List<Component> paragraphs, List<Identifier> recipes) {}
 
     private static final String MOD = "crypto_economy";
     private static final String PREFIX = "guide.crypto_economy.";
@@ -26,7 +26,7 @@ public final class EcoGuideContent {
     /** Return the guide article, rather than a namespace-wide shortcut on unrelated items. */
     public static String pageFor(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return null;
-        ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        Identifier id = BuiltInRegistries.ITEM.getKey(stack.getItem());
         return id != null && MOD.equals(id.getNamespace()) ? article(id.getPath()) : null;
     }
 
@@ -48,9 +48,9 @@ public final class EcoGuideContent {
     }
 
     private static final class Index {
-        static final List<ResourceLocation> MOD_ITEMS = BuiltInRegistries.ITEM.keySet().stream()
+        static final List<Identifier> MOD_ITEMS = BuiltInRegistries.ITEM.keySet().stream()
                 .filter(key -> MOD.equals(key.getNamespace()))
-                .sorted(Comparator.comparing(ResourceLocation::getPath)).toList();
+                .sorted(Comparator.comparing(Identifier::getPath)).toList();
         static final List<Page> PAGES = List.of(
                 page("home","start",Items.BOOK,2),
                 page("laptop","laptop",Items.BOOK,5,"components","shop","exchange","payouts","games","realty"),
@@ -81,17 +81,16 @@ public final class EcoGuideContent {
     }
 
     private static Page page(String id, String group, Item fallbackIcon, int n, String... related) {
-        List<ResourceLocation> itemIds = Index.MOD_ITEMS.stream()
+        List<Identifier> itemIds = Index.MOD_ITEMS.stream()
                 .filter(key -> id.equals(article(key.getPath())))
-                .sorted(Comparator.comparingInt((ResourceLocation key) -> recipeOrder(id,key.getPath()))
-                        .thenComparing(ResourceLocation::getPath)).toList();
+                .sorted(Comparator.comparingInt((Identifier key) -> recipeOrder(id,key.getPath()))
+                        .thenComparing(Identifier::getPath)).toList();
         Item icon = itemIds.isEmpty() ? null : BuiltInRegistries.ITEM.getOptional(itemIds.get(0)).orElse(null);
         ArrayList<Component> text = new ArrayList<>();
         for (int i = 1; i <= n; i++) text.add(Component.translatable(PREFIX + id + ".p" + i));
         for (String target : related) {
             text.add(Component.translatable(PREFIX + "see", Component.translatable(PREFIX + target + ".title"))
-                    .withStyle(s -> s.withColor(0x40D8E9).withClickEvent(new ClickEvent(
-                            ClickEvent.Action.OPEN_URL, "guide://page/" + target))));
+                    .withStyle(s -> s.withColor(0x40D8E9).withClickEvent(new ClickEvent.OpenUrl(java.net.URI.create("guide://page/" + target)))));
         }
         return new Page(id, Component.translatable(PREFIX + "category." + group),
                 new ItemStack(icon == null || icon == Items.AIR ? fallbackIcon : icon),

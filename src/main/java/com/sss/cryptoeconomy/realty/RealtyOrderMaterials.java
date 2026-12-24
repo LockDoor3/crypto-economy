@@ -20,7 +20,7 @@ import java.util.UUID;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.state.BlockState;
 
 /** Material-only accounting from the immutable placement plan, never the current shop price or the finished world. */
@@ -37,7 +37,7 @@ public final class RealtyOrderMaterials {
 
     private RealtyOrderMaterials() {}
 
-    public record Row(ResourceLocation id, int planned, int placed, long plannedCents, long spentCents) {
+    public record Row(Identifier id, int planned, int placed, long plannedCents, long spentCents) {
         public Row {
             Objects.requireNonNull(id, "Material ID");
             if (planned <= 0 || placed < 0 || placed > planned || plannedCents < 0 || spentCents < 0
@@ -94,7 +94,7 @@ public final class RealtyOrderMaterials {
             long plannedCents, spentCents;
         }
 
-        private final HashMap<ResourceLocation, Totals> counts = new HashMap<>();
+        private final HashMap<Identifier, Totals> counts = new HashMap<>();
         private Snapshot cached;
         private int flowPlanned,flowPlaced;
 
@@ -140,7 +140,7 @@ public final class RealtyOrderMaterials {
             return cost - breakFee - labor;
         }
 
-        void plan(ResourceLocation id, long materialCents) {
+        void plan(Identifier id, long materialCents) {
             if (materialCents < 0) throw new IllegalArgumentException("Negative material charge");
             var row = counts.computeIfAbsent(Objects.requireNonNull(id), unused -> new Totals());
             row.plannedCents = Math.addExact(row.plannedCents, materialCents);
@@ -149,7 +149,7 @@ public final class RealtyOrderMaterials {
             cached = null;
         }
 
-        void advance(ResourceLocation id, long materialCents) {
+        void advance(Identifier id, long materialCents) {
             var row = counts.get(id);
             if (row == null || row.placed >= row.planned || materialCents < 0
                     || materialCents > row.plannedCents - row.spentCents)
@@ -160,24 +160,24 @@ public final class RealtyOrderMaterials {
             cached = null;
         }
 
-        java.util.Set<ResourceLocation> blockIds(){return java.util.Collections.unmodifiableSet(counts.keySet());}
+        java.util.Set<Identifier> blockIds(){return java.util.Collections.unmodifiableSet(counts.keySet());}
 
-        int remaining(ResourceLocation id) {
+        int remaining(Identifier id) {
             var row = counts.get(id);
             return row == null ? 0 : row.planned - row.placed;
         }
 
-        int remainingUnits(ResourceLocation id) {
+        int remainingUnits(Identifier id) {
             var row=counts.get(id);
             return row==null ? 0 : row.plannedUnits-row.placedUnits;
         }
 
-        int plannedUnits(ResourceLocation id) {
+        int plannedUnits(Identifier id) {
             var row=counts.get(id);
             return row==null ? 0 : row.plannedUnits;
         }
 
-        boolean multiUnit(ResourceLocation id) {
+        boolean multiUnit(Identifier id) {
             var row=counts.get(id);
             return row!=null && row.plannedUnits>row.planned;
         }
@@ -237,7 +237,7 @@ public final class RealtyOrderMaterials {
             if (count < 0 || count > MAX_ROWS) throw new IOException("Invalid realty material row count");
             int flowPlanned=version>=2?in.readInt():0,flowPlaced=version>=2?in.readInt():0;
             var rows = new ArrayList<Row>(count);
-            var ids = new HashSet<ResourceLocation>();
+            var ids = new HashSet<Identifier>();
             long bytes = Integer.BYTES * (version>=2?5:3) + Long.BYTES * 4;
             for (int i = 0; i < count; i++) {
                 int length = in.readInt();
@@ -246,7 +246,7 @@ public final class RealtyOrderMaterials {
                 byte[] idBytes = new byte[length];
                 in.readFully(idBytes);
                 String encoded = new String(idBytes, StandardCharsets.UTF_8);
-                var id = ResourceLocation.tryParse(encoded);
+                var id = Identifier.tryParse(encoded);
                 if (id == null || !id.toString().equals(encoded) || !ids.add(id))
                     throw new IOException("Invalid or duplicate realty material ID");
                 rows.add(new Row(id, in.readInt(), in.readInt(), in.readLong(), in.readLong()));

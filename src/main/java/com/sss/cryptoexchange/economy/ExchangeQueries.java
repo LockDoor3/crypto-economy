@@ -56,14 +56,14 @@ public final class ExchangeQueries {
             @Override public boolean acceptsFailure() { return true; }
             @Override public boolean shouldInformAdmins() { return false; }
         });
-        player.server.getCommands().performPrefixedCommand(source, CryptoEconomyCommands.CRYPTO_PATH + action.command());
+        player.level().getServer().getCommands().performPrefixedCommand(source, CryptoEconomyCommands.CRYPTO_PATH + action.command());
     }
 
     public static void handle(ServerPlayer player, Request request) {
         if (!active(player, request) || request.offset() < 0 || (request.query() == Query.HISTORY && request.offset() > 1000)) {
             return;
         }
-        var world = EconomyLifecycle.get(player.server);
+        var world = EconomyLifecycle.get(player.level().getServer());
         if (world == null) {
             return;
         }
@@ -78,7 +78,7 @@ public final class ExchangeQueries {
         switch (request.query()) {
             case SHOP_STATS -> world.submit(ledger -> ledger.shopTotals(player.getUUID()).stream()
                     .map(totals -> new ShopTotals(totals.received(),totals.spent(),totals.realtySpent())).toList())
-                    .whenComplete((totals,error) -> player.server.execute(() -> respond(player,menu,
+                    .whenComplete((totals,error) -> player.level().getServer().execute(() -> respond(player,menu,
                         new Reply(request.menu(),request.query(),request.asset(),request.interval(),request.offset(),request.futures(),
                                 null,null,null,null,null,null,null,totals))));
             case MINING_STATS -> respond(player, menu, new Reply(request.menu(), request.query(),
@@ -98,14 +98,14 @@ public final class ExchangeQueries {
                 var uuid = player.getUUID();
                 world.submit(ledger -> account(world, ledger, uuid, (int) Math.min(request.offset(), PortfolioSnapshots.WALLET_HOUR), request.asset(),
                         request.futures())).whenComplete((account, error) ->
-                        player.server.execute(() -> respond(player, menu, reply(request, null, account, null, null))));
+                        player.level().getServer().execute(() -> respond(player, menu, reply(request, null, account, null, null))));
             }
             case CANDLES -> world.markets.candles(request.asset(), request.interval(), request.offset(), request.futures())
                     .whenComplete((data, error) -> {
                         var candles = error != null ? List.<Candle>of() : data.stream().map(candle ->
                                 new Candle(candle.opened(), candle.open(), candle.high(), candle.low(),
                                         candle.close(), candle.volume())).toList();
-                        player.server.execute(() -> respond(player, menu, new Reply(request.menu(), request.query(), request.asset(), request.interval(),
+                        player.level().getServer().execute(() -> respond(player, menu, new Reply(request.menu(), request.query(), request.asset(), request.interval(),
                                 request.offset(), request.futures(), null, null, candles, null, null,
                                 world.markets.candleState(error, request.futures()))));
                     });
@@ -124,7 +124,7 @@ public final class ExchangeQueries {
                         ? ledger.displayHistory(uuid, request.interval(), (int) request.offset())
                         : ledger.historyRows(uuid, (int) request.offset(), count, entry -> historyCategory(request.interval(), entry.operation())))
                         .stream().map(row -> historyEntry(uuid, row, soldItems, buildings)).toList())
-                        .whenComplete((history, error) -> player.server.execute(() -> respond(player, menu,
+                        .whenComplete((history, error) -> player.level().getServer().execute(() -> respond(player, menu,
                                 reply(request, null, null, null, history))));
             }
         }
@@ -205,7 +205,7 @@ public final class ExchangeQueries {
     }
 
     private static boolean active(ServerPlayer player, int menuId) {
-        return player.server.getPlayerList().getPlayer(player.getUUID()) == player
+        return player.level().getServer().getPlayerList().getPlayer(player.getUUID()) == player
                 && player.containerMenu instanceof ExchangeMenu menu
                 && menu.containerId == menuId && menu.stillValid(player);
     }

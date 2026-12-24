@@ -32,10 +32,11 @@ import net.neoforged.bus.api.SubscribeEvent;
 public final class MarketInterfaceBlock extends HorizontalDirectionalBlock implements EntityBlock {
     private final float hardness;
     private static final com.mojang.serialization.MapCodec<MarketInterfaceBlock> CODEC=com.mojang.serialization.Codec.FLOAT.fieldOf("hardness").xmap(MarketInterfaceBlock::new,b->b.hardness);
-    @Override protected com.mojang.serialization.MapCodec<? extends HorizontalDirectionalBlock> codec(){return CODEC;}
+
     MarketInterfaceBlock(){this(3f);}
-    MarketInterfaceBlock(float hardness){
-        super(Properties.of().strength(hardness,6).sound(SoundType.METAL));
+    MarketInterfaceBlock(float hardness){this(hardness,Properties.of().setId(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.BLOCK,net.minecraft.resources.Identifier.fromNamespaceAndPath(CryptoEconomy.ID,hardness==1.5f?"advanced_market_interface":"market_interface"))));}
+    MarketInterfaceBlock(float hardness,Properties properties){
+        super(properties.strength(hardness,6).sound(SoundType.METAL));
         this.hardness=hardness;
         registerDefaultState(stateDefinition.any().setValue(FACING,Direction.NORTH));
     }
@@ -62,28 +63,22 @@ public final class MarketInterfaceBlock extends HorizontalDirectionalBlock imple
     @Override protected InteractionResult useWithoutItem(BlockState state,Level level,BlockPos pos,Player player,BlockHitResult hit){
         return interact(state,level,pos,player,InteractionHand.MAIN_HAND,hit);
     }
-    @Override protected net.minecraft.world.ItemInteractionResult useItemOn(ItemStack stack,BlockState state,Level level,BlockPos pos,Player player,InteractionHand hand,BlockHitResult hit){
-        return switch(interact(state,level,pos,player,hand,hit)){
-            case SUCCESS -> net.minecraft.world.ItemInteractionResult.SUCCESS;
-            case CONSUME -> net.minecraft.world.ItemInteractionResult.CONSUME;
-            case CONSUME_PARTIAL -> net.minecraft.world.ItemInteractionResult.CONSUME_PARTIAL;
-            case FAIL -> net.minecraft.world.ItemInteractionResult.FAIL;
-            default -> net.minecraft.world.ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
-        };
+    @Override protected InteractionResult useItemOn(ItemStack stack,BlockState state,Level level,BlockPos pos,Player player,InteractionHand hand,BlockHitResult hit){
+        return interact(state,level,pos,player,hand,hit);
     }
     private InteractionResult interact(BlockState state,Level level,BlockPos pos,Player player,
                                            InteractionHand hand,BlockHitResult hit){
         if(player.isSpectator())return InteractionResult.PASS;
         if(player instanceof ServerPlayer user&&level.getBlockEntity(pos) instanceof MarketInterfaceEntity market){
             if(!market.isOwner(user)){
-                user.displayClientMessage(Component.translatable("crypto_economy.market.owner_denied",
+                user.sendSystemMessage(Component.translatable("crypto_economy.market.owner_denied",
                         market.ownerDisplay(user)),true);
                 return InteractionResult.CONSUME;
             }
             user.openMenu(new SimpleMenuProvider((id,inv,p)->new MarketInterfaceMenu(id,inv,market),
                     getName()),pos);
         }
-        return InteractionResult.sidedSuccess(level.isClientSide);
+        return (level.isClientSide()?InteractionResult.SUCCESS:InteractionResult.CONSUME);
     }
     private static Component ownerLine(MarketInterfaceEntity market,ServerPlayer player){
         return Component.translatable("crypto_economy.market.owner_label",market.ownerDisplay(player));
@@ -95,27 +90,22 @@ public final class MarketInterfaceBlock extends HorizontalDirectionalBlock imple
                 ||!(event.getEntity() instanceof ServerPlayer player)||player.isSpectator()
                 ||!(event.getLevel().getBlockState(event.getPos()).getBlock() instanceof MarketInterfaceBlock)
                 ||!(event.getLevel().getBlockEntity(event.getPos()) instanceof MarketInterfaceEntity market))return;
-        player.displayClientMessage(ownerLine(market,player),true);
+        player.sendSystemMessage(ownerLine(market,player),true);
         if(!market.canBreak(player))event.setCanceled(true);
     }
 
     @Override public boolean onDestroyedByPlayer(BlockState state,Level level,BlockPos pos,Player player,
-                                                  boolean harvest,net.minecraft.world.level.material.FluidState fluid){
+                                                  ItemStack toolStack,boolean harvest,net.minecraft.world.level.material.FluidState fluid){
         if(level instanceof ServerLevel&&level.getBlockEntity(pos) instanceof MarketInterfaceEntity market
                 &&(market.hasPendingTrade()||!market.canBreak(player)))return false;
-        return super.onDestroyedByPlayer(state,level,pos,player,harvest,fluid);
+        return super.onDestroyedByPlayer(state,level,pos,player,toolStack,harvest,fluid);
     }
     @Override public float getExplosionResistance(BlockState state,net.minecraft.world.level.BlockGetter level,
                                                    BlockPos pos,net.minecraft.world.level.Explosion explosion){
         return level.getBlockEntity(pos) instanceof MarketInterfaceEntity market&&market.hasPendingTrade()
                 ? 3600000f:super.getExplosionResistance(state,level,pos,explosion);
     }
-    @Override public void onRemove(BlockState state,Level level,BlockPos pos,BlockState next,boolean moving){
-        if(state.getBlock()!=next.getBlock()&&level instanceof ServerLevel server
-                &&level.getBlockEntity(pos) instanceof MarketInterfaceEntity market)market.dropInventory(server);
-        super.onRemove(state,level,pos,next,moving);
-    }
     @Override public net.minecraft.world.level.material.PushReaction getPistonPushReaction(BlockState state){
-        return net.minecraft.world.level.material.PushReaction.BLOCK;
+        return net.minecraft.world.level.material.PushReaction.IMMOVEABLE;
     }
 }

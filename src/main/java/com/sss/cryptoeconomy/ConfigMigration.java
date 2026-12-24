@@ -57,7 +57,7 @@ public final class ConfigMigration {
         // NeoForge 1.21.1 loads the instance SERVER config by default; a world file overrides it.
         // Move only our unified file here, not legacy files of other mods.
         prepareLayout(FMLPaths.CONFIGDIR.get(), true, "global-server", UnifiedConfig.serverSpec());
-        if (FMLEnvironment.dist == Dist.CLIENT)
+        if (FMLEnvironment.getDist() == Dist.CLIENT)
             run(FMLPaths.CONFIGDIR.get(), templates, false, "client", UnifiedConfig.clientSpec());
     }
 

@@ -12,7 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -41,9 +41,9 @@ final class SlotsStatsView {
         scroll = Math.max(0, Math.min(maximum, scroll - (int) Math.signum(delta) * 28));
     }
 
-    List<Component> draw(GuiGraphics g, Font font, GamblingNetwork.State data, int x, int top, int w, int bottom, int mx, int my) {
+    List<Component> draw(GuiGraphicsExtractor g, Font font, GamblingNetwork.State data, int x, int top, int w, int bottom, int mx, int my) {
         if (bottom <= top) return List.of();
-        var rows = best ? SlotsRankings.read(data.slots().getCompound(SlotsRankings.KEY), byPayout) : List.<SlotsRankings.Win>of();
+        var rows = best ? SlotsRankings.read(data.slots().getCompoundOrEmpty(SlotsRankings.KEY), byPayout) : List.<SlotsRankings.Win>of();
         int columns = w >= 300 ? 3 : 2;
         int cards = COUNTERS.length - 1;
         int gridHeight = ((cards + columns - 1) / columns) * (CARD_HEIGHT + CARD_GAP) - CARD_GAP;
@@ -68,14 +68,14 @@ final class SlotsStatsView {
         return hover;
     }
 
-    private static List<Component> overview(GuiGraphics g, Font font, GamblingNetwork.State data,
+    private static List<Component> overview(GuiGraphicsExtractor g, Font font, GamblingNetwork.State data,
                                             int x, int y, int w, int mx, int my, int columns, int gridHeight) {
         var p = palette();
-        var slots = data.slots().getCompound("statistics");
+        var slots = data.slots().getCompoundOrEmpty("statistics");
         var total = data.gameTotals().get(GamblingNetwork.SLOTS);
         BigInteger spent = new BigInteger(total.turnover()), paid = new BigInteger(total.paid());
         BigInteger net = paid.subtract(spent);
-        BigInteger largest = BigInteger.valueOf(slots.getLong("largest"));
+        BigInteger largest = BigInteger.valueOf(slots.getLongOr("largest",0L));
         BigInteger[] amounts = {spent, paid, net, null, largest};
         var grid = new GamblingCards.Box(x, y, w, gridHeight);
         int cards = COUNTERS.length - 1, rows = (cards + columns - 1) / columns;
@@ -85,8 +85,8 @@ final class SlotsStatsView {
             var label = t("stats." + COUNTERS[i]);
             int counterCount = SlotsState.COUNTERS.length;
             BigInteger emc = i < counterCount ? null : amounts[i - counterCount];
-            String value = i < counterCount ? EmcFormatter.exact(slots.getLong(COUNTERS[i]))
-                    : emc == null ? SlotsView.ratio(slots.getLong("best"), SlotsRules.UNIT) : shortEmc(emc);
+            String value = i < counterCount ? EmcFormatter.exact(slots.getLongOr(COUNTERS[i],0L))
+                    : emc == null ? SlotsView.ratio(slots.getLongOr("best",0L), SlotsRules.UNIT) : shortEmc(emc);
             if (i == 11 && net.signum() > 0) value = "+" + value;
             int color = i == 11 ? net.signum() < 0 ? p.loss() : net.signum() > 0 ? p.winText() : p.text
                     : i >= counterCount ? p.accentText() : p.text;
@@ -152,7 +152,7 @@ final class SlotsStatsView {
         return formatter.format(rtp) + "%";
     }
 
-    private static List<Component> drawWins(GuiGraphics g, Font font, List<SlotsRankings.Win> rows, int x, int y,
+    private static List<Component> drawWins(GuiGraphicsExtractor g, Font font, List<SlotsRankings.Win> rows, int x, int y,
                                             int w, int mx, int my, int top, int bottom) {
         var p = palette();
         if (rows.isEmpty()) {
@@ -180,7 +180,7 @@ final class SlotsStatsView {
             ItemStack icon = win.superBonus() ? Icons.HEART : win.bonus() ? Icons.STAR : win.secondChance() ? Icons.TOTEM : ItemStack.EMPTY;
             int start = 29;
             if (split > 78 && !icon.isEmpty()) {
-                g.renderFakeItem(icon, x + 25, row + 5);
+                g.fakeItem(icon, x + 25, row + 5);
                 start += 14;
             }
             fit(g, font, (win.maxWin() ? t("max_win").getString() + " · " : "") + type(win).getString(),
@@ -223,19 +223,19 @@ final class SlotsStatsView {
         return UsdtAmounts.compact(value);
     }
 
-    private static void right(GuiGraphics g, Font font, String text, int x, int y, int room, int color) {
+    private static void right(GuiGraphicsExtractor g, Font font, String text, int x, int y, int room, int color) {
         fit(g, font, text, x - Math.min(room, font.width(text)), y, room, color);
     }
 
-    private static void fit(GuiGraphics g, Font font, String text, int x, int y, int room, int color) {
+    private static void fit(GuiGraphicsExtractor g, Font font, String text, int x, int y, int room, int color) {
         if (room <= 0) return;
         float scale = Math.min(1, room / (float) Math.max(1, font.width(text)));
-        g.pose().pushPose();
+        g.pose().pushMatrix();
         try {
-            g.pose().translate(x, y, 0);
-            g.pose().scale(scale, scale, 1);
+            g.pose().translate((float)(x),(float)(y));
+            g.pose().scale((float)(scale),(float)(scale));
             drawText(g, font, text, 0, 0, color);
-        } finally { g.pose().popPose(); }
+        } finally { g.pose().popMatrix(); }
     }
 
     private static boolean hit(int mx, int my, int x, int y, int w, int h) {

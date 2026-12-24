@@ -1,9 +1,7 @@
 {
   "type": "minecraft:smelting",
   "category": "misc",
-  "ingredient": {
-    "item": "crypto_economy:raw_silicon"
-  },
+  "ingredient": "crypto_economy:raw_silicon",
   "result": {
     "id": "crypto_economy:processed_silicon"
   },

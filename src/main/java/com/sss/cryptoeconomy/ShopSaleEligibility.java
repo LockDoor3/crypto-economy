@@ -6,8 +6,8 @@ import java.util.HashSet;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.nbt.*;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.EnchantedBookItem;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ItemStack;
 
 /** Price comparison for SALES only. The real stack, its capabilities and escrow evidence
@@ -20,9 +20,9 @@ final class ShopSaleEligibility {
         var tag=customTag(stack);
         // Vanilla isDamaged ignores Unbreakable; Forge items can also report damage from capabilities.
         if(stack.isDamaged()||stack.getDamageValue()!=0)return true;
-        if(tag!=null&&tag.contains("Damage")&&!(tag.get("Damage") instanceof IntTag d&&d.getAsInt()==0))return true;
+        if(tag!=null&&tag.contains("Damage")&&!(tag.get("Damage") instanceof IntTag d&&d.intValue()==0))return true;
         return tag!=null&&tag.contains("Work")&&MiningItemWear.tracked(stack.getItem())
-                &&!(tag.get("Work") instanceof LongTag work&&work.getAsLong()==0L);
+                &&!(tag.get("Work") instanceof LongTag work&&work.longValue()==0L);
     }
     static boolean matches(ItemStack actual,ItemStack canonical){
         if(actual==null||canonical==null||actual.isEmpty()||canonical.isEmpty()||!actual.is(canonical.getItem())
@@ -39,18 +39,18 @@ final class ShopSaleEligibility {
             if(!Objects.equals(wanted,defaults.get(type)))return false;
             if(type==DataComponents.REPAIR_COST&&value instanceof Integer cost&&cost>=0)continue;
             if(type==DataComponents.DAMAGE&&value instanceof Integer damage&&damage==0)continue;
-            if((type==DataComponents.ENCHANTMENTS||type==DataComponents.STORED_ENCHANTMENTS&&actual.getItem() instanceof EnchantedBookItem)
+            if((type==DataComponents.ENCHANTMENTS||type==DataComponents.STORED_ENCHANTMENTS&&actual.is(Items.ENCHANTED_BOOK))
                     &&value instanceof ItemEnchantments ench&&validEnchantments(ench))continue;
             return false;
         }
         CompoundTag a=customTag(actual),b=customTag(canonical);
-        if(a!=null)for(String key:a.getAllKeys()){
+        if(a!=null)for(String key:a.keySet()){
             Tag v=a.get(key),want=b==null?null:b.get(key);
             if(Objects.equals(v,want))continue;
             // Do not ignore a different explicitly priced variant.
             if(want!=null||!unpricedMetadata(actual,key,v))return false;
         }
-        if(b!=null)for(String key:b.getAllKeys()){
+        if(b!=null)for(String key:b.keySet()){
             if(a!=null&&a.contains(key))continue;
             if(!zeroWear(canonical,key,b.get(key)))return false;
         }
@@ -68,21 +68,21 @@ final class ShopSaleEligibility {
     private static boolean unpricedMetadata(ItemStack stack,String key,Tag value){
         if(zeroWear(stack,key,value))return true;
         // Anvil enchantment/repair leaves this standard non-price field on a fully repaired tool/book.
-        if(key.equals("RepairCost"))return value instanceof IntTag cost&&cost.getAsInt()>=0;
-        if(!key.equals("Enchantments")&&!(key.equals("StoredEnchantments")&&stack.getItem() instanceof EnchantedBookItem))return false;
-        if(!(value instanceof ListTag list)||list.size()>256||(!list.isEmpty()&&list.getElementType()!=Tag.TAG_COMPOUND))return false;
+        if(key.equals("RepairCost"))return value instanceof IntTag cost&&cost.intValue()>=0;
+        if(!key.equals("Enchantments")&&!(key.equals("StoredEnchantments")&&stack.is(Items.ENCHANTED_BOOK)))return false;
+        if(!(value instanceof ListTag list)||list.size()>256||(!list.isEmpty()&&!com.sss.cryptoeconomy.PortNbt.listOf(list,Tag.TAG_COMPOUND)))return false;
         for(int i=0;i<list.size();i++){
-            CompoundTag e=list.getCompound(i);
-            if(e.size()!=2||!e.contains("id",Tag.TAG_STRING)||e.getString("id").isEmpty()||e.getString("id").length()>256
-                    ||ResourceLocation.tryParse(e.getString("id"))==null)return false;
+            CompoundTag e=list.getCompoundOrEmpty(i);
+            if(e.size()!=2||!com.sss.cryptoeconomy.PortNbt.contains(e,"id",Tag.TAG_STRING)||e.getStringOr("id", "").isEmpty()||e.getStringOr("id", "").length()>256
+                    ||Identifier.tryParse(e.getStringOr("id", ""))==null)return false;
             Tag lvl=e.get("lvl");
             if(!(lvl instanceof ShortTag||lvl instanceof IntTag||lvl instanceof ByteTag)
-                    ||e.getInt("lvl")<1||e.getInt("lvl")>32767)return false;
+                    ||e.getIntOr("lvl", 0)<1||e.getIntOr("lvl", 0)>32767)return false;
         }
         return true;
     }
     private static boolean zeroWear(ItemStack stack,String key,Tag value){
-        return key.equals("Damage")&&stack.getItem().isDamageable(stack)&&value instanceof IntTag d&&d.getAsInt()==0
-                ||key.equals("Work")&&MiningItemWear.tracked(stack.getItem())&&value instanceof LongTag w&&w.getAsLong()==0L;
+        return key.equals("Damage")&&stack.getItem().isDamageable(stack)&&value instanceof IntTag d&&d.intValue()==0
+                ||key.equals("Work")&&MiningItemWear.tracked(stack.getItem())&&value instanceof LongTag w&&w.longValue()==0L;
     }
 }

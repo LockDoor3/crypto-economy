@@ -1,7 +1,7 @@
 package com.sss.mining;
 
 import net.minecraft.core.HolderLookup;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.*;
@@ -9,11 +9,11 @@ import net.minecraft.world.level.Level;
 import net.minecraft.core.registries.BuiltInRegistries;
 
 final class ModuleRecipe extends CustomRecipe {
-    ModuleRecipe(CraftingBookCategory category){super(category);}
+    ModuleRecipe(){}
     @Override public boolean matches(CraftingInput inv,Level level){return validInputs(inv);}
     private static boolean validInputs(CraftingInput inv){
         int count=0;
-        var cmp=BuiltInRegistries.ITEM.get(Mining.id("cmp_170hx"));
+        var cmp=BuiltInRegistries.ITEM.getValue(Mining.id("cmp_170hx"));
         for(int i=0;i<inv.size();i++){
             ItemStack s=inv.getItem(i);
             if(s.isEmpty())continue;
@@ -22,7 +22,7 @@ final class ModuleRecipe extends CustomRecipe {
         }
         return count==3;
     }
-    @Override public ItemStack assemble(CraftingInput inv,HolderLookup.Provider access){
+    @Override public ItemStack assemble(CraftingInput inv){
         if(!validInputs(inv))return ItemStack.EMPTY;
         long quotient=0,rem=0;
         for(int i=0;i<inv.size();i++){
@@ -33,7 +33,7 @@ final class ModuleRecipe extends CustomRecipe {
         if(wear>0)MiningStackData.update(result,t->t.putLong("Work",wear));
         return result;
     }
-    @Override public ItemStack getResultItem(HolderLookup.Provider access){return new ItemStack(Mining.MODULE.get());}
-    @Override public boolean canCraftInDimensions(int w,int h){return w*h>=3;}
-    @Override public RecipeSerializer<?> getSerializer(){return Mining.MODULE_RECIPE.get();}
+    public ItemStack getResultItem(HolderLookup.Provider access){return new ItemStack(Mining.MODULE.get());}
+    public boolean canCraftInDimensions(int w,int h){return w*h>=3;}
+    @Override public RecipeSerializer<? extends CustomRecipe> getSerializer(){return Mining.MODULE_RECIPE.get();}
 }

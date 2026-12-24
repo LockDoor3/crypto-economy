@@ -12,55 +12,55 @@ final class SlotsState {
     static final String[] COUNTERS = {"rounds", "spins", "free", "cascades", "bonus", "super", "bought", "second", "max"};
 
     static boolean canAdvance(CompoundTag previous, boolean starting) {
-        boolean active = previous.getBoolean("active");
-        return starting ? !active : active && previous.hasUUID("id");
+        boolean active = previous.getBooleanOr("active", false);
+        return starting ? !active : active && com.sss.cryptoeconomy.PortNbt.hasUuid(previous,"id");
     }
 
     static boolean record(CompoundTag player, CompoundTag next) {
-        var previous = player.getCompound(STATE);
-        boolean sameRound = previous.hasUUID("id") && previous.getUUID("id").equals(next.getUUID("id"));
+        var previous = player.getCompoundOrEmpty(STATE);
+        boolean sameRound = com.sss.cryptoeconomy.PortNbt.hasUuid(previous,"id") && com.sss.cryptoeconomy.PortNbt.uuid(previous,"id").equals(com.sss.cryptoeconomy.PortNbt.uuid(next,"id"));
         if (sameRound) {
-            if (!previous.getBoolean("active") || next.getInt("spins") != previous.getInt("spins") + 1) return false;
+            if (!previous.getBooleanOr("active", false) || next.getIntOr("spins", 0) != previous.getIntOr("spins", 0) + 1) return false;
         } else {
-            int spin = next.getInt("spins");
-            boolean purchase = spin == 0 && next.getInt("buy") > 0 && next.getBoolean("active")
-                    && next.getInt("remaining") > 0 && next.getLong("payout") == 0;
-            if (previous.getBoolean("active") || spin != 1 && !purchase) return false;
+            int spin = next.getIntOr("spins", 0);
+            boolean purchase = spin == 0 && next.getIntOr("buy", 0) > 0 && next.getBooleanOr("active", false)
+                    && next.getIntOr("remaining", 0) > 0 && next.getLongOr("payout", 0L) == 0;
+            if (previous.getBooleanOr("active", false) || spin != 1 && !purchase) return false;
         }
         player.put(STATE, next);
         return true;
     }
 
     static SlotsRules.Round load(CompoundTag tag) {
-        var round = new SlotsRules.Round(tag.getLong("wager"), tag.getLong("spent"), board(tag), 0);
-        round.payout = tag.getLong("payout");
-        round.bonusStart = tag.getLong("bonusStart");
-        round.mode = tag.getInt("mode");
-        round.remaining = tag.getInt("remaining");
-        round.completed = tag.getInt("completed");
-        round.second = tag.getInt("second");
-        round.grantedBonus = tag.getInt("granted");
-        round.spins = tag.getInt("spins");
-        round.free = tag.getInt("free");
-        round.cascades = tag.getInt("cascades");
-        round.bonuses = tag.getInt("bonus");
-        round.supers = tag.getInt("super");
+        var round = new SlotsRules.Round(tag.getLongOr("wager", 0L), tag.getLongOr("spent", 0L), board(tag), 0);
+        round.payout = tag.getLongOr("payout", 0L);
+        round.bonusStart = tag.getLongOr("bonusStart", 0L);
+        round.mode = tag.getIntOr("mode", 0);
+        round.remaining = tag.getIntOr("remaining", 0);
+        round.completed = tag.getIntOr("completed", 0);
+        round.second = tag.getIntOr("second", 0);
+        round.grantedBonus = tag.getIntOr("granted", 0);
+        round.spins = tag.getIntOr("spins", 0);
+        round.free = tag.getIntOr("free", 0);
+        round.cascades = tag.getIntOr("cascades", 0);
+        round.bonuses = tag.getIntOr("bonus", 0);
+        round.supers = tag.getIntOr("super", 0);
         round.superMultiplier = superMultiplier(tag);
-        round.totems = tag.getInt("totems");
-        round.buy = tag.getInt("buy");
+        round.totems = tag.getIntOr("totems", 0);
+        round.buy = tag.getIntOr("buy", 0);
         return round;
     }
 
     static int superMultiplier(CompoundTag tag) {
-        if (tag.getInt("mode") != SlotsRules.SUPER) return 1;
+        if (tag.getIntOr("mode", 0) != SlotsRules.SUPER) return 1;
         // An older journal only has the effective sum. Carry it forward without replaying paid steps.
-        int saved = tag.contains("superMultiplier", Tag.TAG_INT) ? tag.getInt("superMultiplier") : tag.getInt("coins");
+        int saved = com.sss.cryptoeconomy.PortNbt.contains(tag,"superMultiplier", Tag.TAG_INT) ? tag.getIntOr("superMultiplier", 0) : tag.getIntOr("coins", 0);
         return Math.max(1, Math.min(SlotsRules.SUPER_MULTIPLIER_CAP, saved));
     }
 
     static CompoundTag save(UUID id, SlotsRules.Round round, SlotsRules.Spin spin) {
         var tag = new CompoundTag();
-        tag.putUUID("id", id);
+        com.sss.cryptoeconomy.PortNbt.putUuid(tag,"id", id);
         tag.putLong("wager", round.wager);
         tag.putLong("spent", round.spent);
         tag.putLong("payout", round.payout);
@@ -101,34 +101,34 @@ final class SlotsState {
     }
 
     static int[] board(CompoundTag tag) {
-        int[] board = tag.getIntArray("board");
+        int[] board = com.sss.cryptoeconomy.PortNbt.intArray(tag,"board");
         return board.length == SlotsRules.CELLS ? board : SlotsRules.initialBoard();
     }
 
     static List<CompoundTag> steps(CompoundTag tag) {
-        var list = tag.getList("steps", Tag.TAG_COMPOUND);
+        var list = com.sss.cryptoeconomy.PortNbt.list(tag,"steps", Tag.TAG_COMPOUND);
         var steps = new ArrayList<CompoundTag>(list.size());
         for (Tag item : list) steps.add((CompoundTag) item);
         return steps;
     }
 
     static void tally(CompoundTag player, SlotsRules.Round round) {
-        var stats = player.getCompound(STATS);
+        var stats = player.getCompoundOrEmpty(STATS);
         int[] increments = {1, round.spins, round.free, round.cascades, round.bonuses, round.supers,
                 round.buy == 0 ? 0 : 1, round.totems == 0 ? 0 : 1, round.maxWin() ? 1 : 0};
         for (int i = 0; i < COUNTERS.length; i++) {
             String key = COUNTERS[i];
-            stats.putLong(key, stats.getLong(key) + increments[i]);
+            stats.putLong(key, stats.getLongOr(key, 0L) + increments[i]);
         }
-        stats.putLong("best", Math.max(stats.getLong("best"), round.multiplierHundredths()));
-        stats.putLong("largest", Math.max(stats.getLong("largest"), round.payout));
+        stats.putLong("best", Math.max(stats.getLongOr("best", 0L), round.multiplierHundredths()));
+        stats.putLong("largest", Math.max(stats.getLongOr("largest", 0L), round.payout));
         player.put(STATS, stats);
     }
 
     static CompoundTag snapshot(CompoundTag player) {
-        var state = player.getCompound(STATE).copy();
-        state.put("statistics", player.getCompound(STATS).copy());
-        state.put(SlotsRankings.KEY, player.getCompound(SlotsRankings.KEY).copy());
+        var state = player.getCompoundOrEmpty(STATE).copy();
+        state.put("statistics", player.getCompoundOrEmpty(STATS).copy());
+        state.put(SlotsRankings.KEY, player.getCompoundOrEmpty(SlotsRankings.KEY).copy());
         return state;
     }
 

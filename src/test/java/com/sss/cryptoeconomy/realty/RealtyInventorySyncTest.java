@@ -16,8 +16,8 @@ public final class RealtyInventorySyncTest {
         SharedConstants.tryDetectVersion();
         var field=Bootstrap.class.getDeclaredField("isBootstrapped");field.setAccessible(true);field.setBoolean(null,true);
         BuiltInRegistries.bootStrap();
-        var server=new Inventory(null);
-        var client=new Inventory(null);
+        var server=new Inventory(null,new net.minecraft.world.entity.EntityEquipment());
+        var client=new Inventory(null,new net.minecraft.world.entity.EntityEquipment());
         var data=new CompoundTag();
         var slab=Items.STONE_BRICK_SLAB;
         server.setItem(14,new ItemStack(slab,64));

@@ -8,22 +8,21 @@ import com.sss.cryptoexchange.economy.MarketAsset;
 import com.sss.cryptoexchange.economy.FuturesMath;
 import com.sss.cryptoexchange.network.ExchangeWire;
 import com.sss.cryptoexchange.economy.TransferTerms;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.AbstractSliderButton;
-import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.contents.TranslatableContents;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
 import com.sss.cryptoexchange.economy.ExchangeMenu;
 import net.minecraft.client.gui.screens.inventory.MenuAccess;
 import net.minecraft.world.entity.player.Inventory;
-import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.InputConstants;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -46,7 +45,7 @@ import static com.sss.cryptoexchange.client.ExchangePreferences.*;
 import static com.sss.cryptoexchange.client.ExchangeTheme.*;
 import static com.sss.cryptoexchange.network.ExchangeWire.Query;
 
-public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeMenu>, com.sss.cryptoeconomy.client.UiEditBridge.Page {
+public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeMenu>, com.sss.cryptoeconomy.client.UiEditBridge.Page, com.sss.cryptoeconomy.client.ShopIconResolution{
     private enum Lower { POSITIONS, ORDERS }
     private record Choice(Component label, Runnable action, int color, boolean serverChoice) {
         Choice(Component label, Runnable action, int color) { this(label, action, color, false); }
@@ -77,7 +76,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         return amount == null ? "-" : CompactAmounts.moneyFull(amount) + " USDT";
     }
 
-    private static final ResourceLocation LOGO = ResourceLocation.fromNamespaceAndPath(CryptoExchange.RESOURCE_ID, "textures/gui/logo.png");
+    private static final Identifier LOGO = Identifier.fromNamespaceAndPath(CryptoExchange.RESOURCE_ID, "textures/gui/logo.png");
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault());
     private static final DateTimeFormatter HISTORY_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
     private static final String[] HISTORY_HEADERS = {"history_date", "history_type", "history_action", "history_currency", "history_amount"};
@@ -90,7 +89,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
     private final ExchangeChart.ChartText chartText = new ExchangeChart.ChartText() {
         @Override public int width(String value) { return textWidth(value, false); }
         @Override public boolean modernFont() { return false; }
-        @Override public void draw(GuiGraphics graphics, String value, int x, int y, int maxWidth, int color) {
+        @Override public void draw(GuiGraphicsExtractor graphics, String value, int x, int y, int maxWidth, int color) {
             fitText(graphics, value, x, y, maxWidth, color);
         }
     };
@@ -153,7 +152,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
     private Lower lower = Lower.ORDERS;
     private HistoryFilter filter = HistoryFilter.ALL;
     private Area window, quoteBar, chartPanel, chartPlot, trade, lowerPanel, content;
-    private EditBox amount, threshold, stop, take, search, modalInput, modalSecond, spotTotal;
+    private ExchangeField amount, threshold, stop, take, search, modalInput, modalSecond, spotTotal;
     private boolean spotByTotal, updatingSpot;
     private String spotTotalText = "";
     private AbstractButton drawerSort;
@@ -199,7 +198,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
     private int focusedModalChoice = -1;
     private final java.util.Map<Area, EconomyStyle.Motion> buttonMotion = new java.util.HashMap<>();
     private final java.util.Map<Area,String> navigationKeys=new java.util.HashMap<>();
-    private final com.sss.cryptoeconomy.client.MenuNavigationPress navigation=new com.sss.cryptoeconomy.client.MenuNavigationPress(()->minecraft!=null&&minecraft.screen==this);
+    private final com.sss.cryptoeconomy.client.MenuNavigationPress navigation=new com.sss.cryptoeconomy.client.MenuNavigationPress(()->minecraft!=null&&minecraft.gui.screen()==this);
     private boolean navigationAvailable(){return valid()&&!closing&&!welcome&&dialog==null;}
     private Runnable navigationAction(Area area,String key,Runnable action){
         navigationKeys.put(area,key);
@@ -532,7 +531,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
                 ()->{action.run();refreshWidgets();});
     }
 
-    private void renderSimpleSettings(GuiGraphics graphics){
+    private void renderSimpleSettings(GuiGraphicsExtractor graphics){
         var sections=ExchangeSimpleLayout.settingsSections(ExchangeSimpleLayout.settingsPanel(simpleContent()),!simpleMode());
         if(sections.compact().height()>0){
             pixelFrame(graphics,box(sections.compact()),CARD_FRAME,CHART);
@@ -578,7 +577,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         refreshWidgets();
     }
 
-    private void renderSimpleWallet(GuiGraphics graphics){
+    private void renderSimpleWallet(GuiGraphicsExtractor graphics){
         var layout=ExchangeSimpleLayout.wallet(simpleContent());
         var hero=box(layout.hero());
         var a=box(layout.assets());
@@ -685,22 +684,22 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         scroll.render(graphics,mouseX,mouseY);
     }
 
-    private void walletCentered(GuiGraphics graphics,Component title,Area bounds,int color){
+    private void walletCentered(GuiGraphicsExtractor graphics,Component title,Area bounds,int color){
         int width=Math.min(bounds.width(),font.width(title));
         text(graphics,title,bounds.x()+(bounds.width()-width)/2,bounds.y(),width,color,false);
     }
 
-    private void walletAmount(GuiGraphics graphics,Area bounds,String value){
+    private void walletAmount(GuiGraphicsExtractor graphics,Area bounds,String value){
         if(bounds.width()<=0||bounds.height()<font.lineHeight)return;
         int pixels=textWidth(value,false);
         float scale=Math.min(1.82F,Math.min(bounds.width()/(float)Math.max(1,pixels),
                 bounds.height()/(float)(font.lineHeight+1)));
-        graphics.pose().pushPose();
+        graphics.pose().pushMatrix();
         graphics.pose().translate(bounds.x()+Math.max(0,(bounds.width()-scale*pixels)/2F),
-                bounds.y()+Math.max(0,(bounds.height()-scale*font.lineHeight)/2F),0);
-        graphics.pose().scale(scale,scale,1F);
+                bounds.y()+Math.max(0,(bounds.height()-scale*font.lineHeight)/2F));
+        graphics.pose().scale(scale,scale);
         text(graphics,Component.literal(value),0,0,pixels+1,TEXT,false);
-        graphics.pose().popPose();
+        graphics.pose().popMatrix();
     }
 
     private static String signedMoney(BigDecimal value){
@@ -710,7 +709,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         return (value.signum()>0?"+":"")+CompactAmounts.format(value,2);
     }
 
-    private void simpleCoinIcon(GuiGraphics g,MarketAsset asset,int x,int y,int size){
+    private void simpleCoinIcon(GuiGraphicsExtractor g,MarketAsset asset,int x,int y,int size){
         if(CoinAtlas.hasIcon(asset.name()))CoinAtlas.draw(g,asset.name(),x,y,size);
         else{
             var p=EconomyStyle.theme();
@@ -719,7 +718,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         }
     }
 
-    private void simpleRight(GuiGraphics graphics,String line,int left,int right,int y,int color){
+    private void simpleRight(GuiGraphicsExtractor graphics,String line,int left,int right,int y,int color){
         int w=Math.min(right-left,textWidth(line,false));
         if(w>0)fitText(graphics,line,right-w,y,w,color);
     }
@@ -772,7 +771,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         button(box(actions.get(2)),label("sell"),null,false,RED,()->openSimpleCoin(prefs.asset,-1));
     }
 
-    private void renderSimpleCoin(GuiGraphics graphics,int mx,int my){
+    private void renderSimpleCoin(GuiGraphicsExtractor graphics,int mx,int my){
         if(simpleTradeForm){
             Area form=simpleFormArea();
             pixelFrame(graphics,form,CARD_FRAME,CHART);
@@ -1171,7 +1170,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         }
     }
 
-    private EditBox protectionField(int x, int y, int width, boolean stopRule) {
+    private ExchangeField protectionField(int x, int y, int width, boolean stopRule) {
         var field = field(new Area(x + 5, y + 13, width - 10, 14), label("price_usdt"), stopRule ? stopText : takeText);
         field.setFilter(ExchangeScreen::decimalInput);
         field.setResponder(value -> {
@@ -1299,7 +1298,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         }
     }
 
-    private static void updateField(EditBox field, String value) {
+    private static void updateField(ExchangeField field, String value) {
         if (!value.equals(field.getValue())) field.setValue(value);
     }
 
@@ -1524,7 +1523,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         if (take != null) takeText = take.getValue();
     }
 
-    private EditBox field(Area box, Component hint, String value) {
+    private ExchangeField field(Area box, Component hint, String value) {
         var widget = new ExchangeField(font, box, hint);
         widget.setMaxLength(46);
         widget.setTextColor(TEXT);
@@ -1560,7 +1559,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         if (!valid()) {
             if (minecraft.player != null && minecraft.player.containerMenu == exchangeMenu) minecraft.player.closeContainer();
             navigation.cancel();
-            minecraft.setScreen(null);
+            minecraft.gui.setScreen(null);
             return;
         }
         navigation.tick();
@@ -1596,7 +1595,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
                     minecraft.gameMode.handleInventoryButtonClick(menu, com.sss.cryptoeconomy.LaptopOrigin.HOME_BUTTON);
                 }
             } else minecraft.player.closeContainer();
-        } else minecraft.setScreen(null);
+        } else minecraft.gui.setScreen(null);
     }
 
     private boolean valid() {
@@ -1784,8 +1783,8 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
 
     private void collectChoices(Component component, List<Choice> buttons) {
         ClickEvent click = component.getStyle().getClickEvent();
-        if (click != null && click.getAction() == ClickEvent.Action.RUN_COMMAND) {
-            String command = click.getValue();
+        if (click instanceof ClickEvent.RunCommand run) {
+            String command = run.command();
             if (command.matches(com.sss.cryptoeconomy.CryptoEconomyCommands.CRYPTO_CLICK_PREFIX + "(?:futures (?:confirm|decline)|transfer_confirm) [0-9a-f-]{36}")) {
                 buttons.add(new Choice(label(command.contains("decline") ? "cancel" : "confirm"), () -> {
                     dismiss();
@@ -2192,7 +2191,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         assetDetails = true;
     }
 
-    private void renderAssetInfo(GuiGraphics graphics, Area area) {
+    private void renderAssetInfo(GuiGraphicsExtractor graphics, Area area) {
         var asset = prefs.asset;
         var row = marketRows().get(asset);
         var quote = quote();
@@ -2330,20 +2329,20 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
 
     // The background is composed explicitly before the frame. Screen.render renders it again
     // in 1.21.1 unless overridden, which would blur already-painted menu content.
-    @Override public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partial) {}
+    @Override public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partial) {}
 
     @Override
     @SuppressWarnings("deprecation")
-    public void render(GuiGraphics graphics, int mx, int my, float partial) {
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mx, int my, float partial) {
         if (window == null) return;
-        graphics.flush();
-        renderBlurredBackground(partial);
+        
+        extractBlurredBackground(graphics);
         EconomyStyle.worldBackdrop(graphics, width, height, 1F);
-        graphics.drawManaged(() -> drawFrame(graphics, closing ? -1 : mx, closing ? -1 : my, partial));
+        drawFrame(graphics, closing ? -1 : mx, closing ? -1 : my, partial);
         navigation.rendered();
     }
 
-    private void drawFrame(GuiGraphics graphics, int mx, int my, float partial) {
+    private void drawFrame(GuiGraphicsExtractor graphics, int mx, int my, float partial) {
         visibleLists.clear();
         orderTargets.clear();
         portfolioTargets.clear();
@@ -2382,7 +2381,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         if (search != null) search.setVisible(drawerProgress >= .9);
         if (drawerSort != null) drawerSort.visible = drawerProgress >= .9;
         boolean modal = welcome || dialog != null;
-        super.render(graphics, modal ? -1 : mx, modal ? -1 : my, partial);
+        super.extractRenderState(graphics, modal ? -1 : mx, modal ? -1 : my, partial);
         renderBalances(graphics);
         if (statusText != null && tick < statusUntil && dialog == null && !welcome && !simpleMode()) {
             Area notice = new Area(window.x() + 9, window.bottom()-36, window.width() - 18, 17);
@@ -2392,7 +2391,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         if (modal) {
             // Complete the font batch before the higher-Z translucent scrim; otherwise
             // queued badge digits can fail depth testing behind the already drawn scrim.
-            graphics.flush();
+            
             exactTooltip = null;
             renderDialog(graphics, mx, my, partial);
         }
@@ -2400,7 +2399,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         directButtonHover.keySet().retainAll(drawnDirectButtons);
     }
 
-    private void renderHeader(GuiGraphics graphics) {
+    private void renderHeader(GuiGraphicsExtractor graphics) {
         int x = window.x() + 7, y = window.y() + 4;
         if(simpleMode()){
             if(trading()){
@@ -2411,20 +2410,20 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
                         new ExchangeSimpleLayout.Box(window.x(),window.y(),window.width(),window.height()),usdtBadge.x(),y+9);
                 walletCentered(graphics,simpleTabLabel(tab),box(a),TEXT);
             }
-            graphics.hLine(window.x()+2,window.right()-3,window.y()+HEADER_DIVIDER_Y,themed(LINE));
+            graphics.horizontalLine(window.x()+2,window.right()-3,window.y()+HEADER_DIVIDER_Y,themed(LINE));
             return;
         }
-        graphics.flush();
+        
         if (!CoinAtlas.drawShape(graphics, LOGO, x, y, 28)) {
-            graphics.blit(LOGO, x, y, 28, 28, 0F, 0F, 200, 200, 200, 200);
+            graphics.blit(LOGO, x, y, x + 28, y + 28, 0F, 1F, 0F, 1F);
         }
         if (window.width() >= 480) {
             text(graphics, Component.literal("Crypto Exchange"), x + 32, y + 10, 87, TEXT, true);
         }
-        graphics.hLine(window.x() + 2, window.right() - 3, window.y() + HEADER_DIVIDER_Y, themed(LINE));
+        graphics.horizontalLine(window.x() + 2, window.right() - 3, window.y() + HEADER_DIVIDER_Y, themed(LINE));
     }
 
-    private void renderBalances(GuiGraphics graphics) {
+    private void renderBalances(GuiGraphicsExtractor graphics) {
         if (usdtBadge == null) return;
         BigDecimal free = account == null ? null : account.free();
         var drawn = balanceDisplay.renderNamed(graphics, font, free, minecraft.getLanguageManager().getSelected(),
@@ -2433,22 +2432,22 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         if (drawn != null) hoverMoney(new Area(drawn.x(), drawn.y(), drawn.w(), drawn.h()), free, USDT_SUFFIX);
     }
 
-    private void fitText(GuiGraphics graphics, String value, int x, int y, int max, int color) {
+    private void fitText(GuiGraphicsExtractor graphics, String value, int x, int y, int max, int color) {
         fitText(graphics, value, x, y, max, color, 1F);
     }
 
-    private void fitText(GuiGraphics graphics, String value, int x, int y, int max, int color, float maxScale) {
+    private void fitText(GuiGraphicsExtractor graphics, String value, int x, int y, int max, int color, float maxScale) {
         if (max <= 0) return;
         int length = textWidth(value, false);
         float scale = Math.min(maxScale, max / (float) Math.max(1, length));
-        graphics.pose().pushPose();
-        graphics.pose().translate(x, y + (1 - scale) * 4, 0);
-        graphics.pose().scale(scale, scale, 1);
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(x, y + (1 - scale) * 4);
+        graphics.pose().scale(scale, scale);
         text(graphics, Component.literal(value), 0, 0, length + 1, color, false);
-        graphics.pose().popPose();
+        graphics.pose().popMatrix();
     }
 
-    private void numberText(GuiGraphics graphics, Area box, int padding, BigDecimal number, String unit, int color, boolean right) {
+    private void numberText(GuiGraphicsExtractor graphics, Area box, int padding, BigDecimal number, String unit, int color, boolean right) {
         int max = box.width() - padding - 4;
         if (max <= 0) return;
         boolean usdt=USDT_SUFFIX.equals(unit);
@@ -2466,7 +2465,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         hoverExact(box, number, unit);
     }
 
-    private void moneyText(GuiGraphics graphics, Area box, BigDecimal amount, String unit, int color, boolean right) {
+    private void moneyText(GuiGraphicsExtractor graphics, Area box, BigDecimal amount, String unit, int color, boolean right) {
         int width = box.width() - 6;
         if (width <= 0) return;
         String suffix = unit.isEmpty() ? USDT_SUFFIX : unit;
@@ -2487,7 +2486,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         return new Area(quoteBar.right() - 49, quoteBar.y() + (quoteBar.height() - 18) / 2, 43, 18);
     }
 
-    private void renderTrading(GuiGraphics graphics, int mx, int my) {
+    private void renderTrading(GuiGraphicsExtractor graphics, int mx, int my) {
         surface(graphics, quoteBar, PANEL);
         int x = quoteBar.x() + 78, y = quoteBar.y() + 7;
         int availableRight = marketInfoArea().x() - 4;
@@ -2559,7 +2558,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         if (drawerProgress > 0) renderDrawer(graphics);
     }
 
-    private void renderTradePreview(GuiGraphics graphics) {
+    private void renderTradePreview(GuiGraphicsExtractor graphics) {
         if (!futures()) {
             if (spotTotal == null) return;
             var geometry=spotGeometry();
@@ -2638,14 +2637,14 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         return maximum == null ? "—" : CompactAmounts.maximumQuantity(maximum) + " " + prefs.asset.name();
     }
 
-    private void renderTradeLimitLine(GuiGraphics graphics, Area area, net.minecraft.network.chat.MutableComponent line, boolean inlineWarning) {
+    private void renderTradeLimitLine(GuiGraphicsExtractor graphics, Area area, net.minecraft.network.chat.MutableComponent line, boolean inlineWarning) {
         if (inlineWarning) line.append(" · ").append(label("trade_limit_exceeded"));
         centerScaled(graphics, line.getString(), trade.x() + trade.width() / 2, area.y(),
                 area.width(), 1F, inlineWarning ? RED : MUTED, false);
         hoverExact(area, tradeLimit.coinCap(), " " + prefs.asset.name());
     }
 
-    private void renderAvailableTrade(GuiGraphics graphics,Area area){
+    private void renderAvailableTrade(GuiGraphicsExtractor graphics,Area area){
         if(area.width()<12||area.height()<9)return;
         boolean exceeded=tradeLimit.exceeded();
         com.sss.gambling.EconomyInputStyle.frame(graphics,area.x(),area.y(),area.width(),area.height(),false,false,exceeded);
@@ -2666,7 +2665,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
             exactTooltip=label("trade_limit_exceeded");
     }
 
-    private void marketStat(GuiGraphics graphics, int x, int y, int width, String key, BigDecimal value, String unit, int color) {
+    private void marketStat(GuiGraphicsExtractor graphics, int x, int y, int width, String key, BigDecimal value, String unit, int color) {
         fitText(graphics, label(key).getString(), x, y, width - 4, MUTED);
         Area box = new Area(x, y + 10, width - 3, 13);
         if (key.equals("change")) fitText(graphics, CompactAmounts.withUnit(CompactAmounts.money(value), unit),
@@ -2707,7 +2706,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         return bar.update(area, count, rowHeight, offset, setOffset, prefs.animationSpeed);
     }
 
-    private void renderLower(GuiGraphics graphics) {
+    private void renderLower(GuiGraphicsExtractor graphics) {
         surface(graphics, lowerPanel, PANEL);
         Area body = lowerBody();
         if (account == null) {
@@ -2721,7 +2720,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         }
     }
 
-    private void renderPositionTable(GuiGraphics graphics, Area body) {
+    private void renderPositionTable(GuiGraphicsExtractor graphics, Area body) {
         if (body.height() < 13) return;
         var positions = account.positions();
         var scroll = bar(ListPane.POSITIONS);
@@ -2740,7 +2739,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
             fitText(graphics, name, cell.x() + 2, cell.y() + 1, cell.width() - 4, MUTED);
             if (cell.contains(mouseX, mouseY) && textWidth(name, false) > cell.width() - 4) exactTooltip = title;
         }
-        graphics.hLine(header.x(), header.right() - 1, header.bottom(), themed(LINE));
+        graphics.horizontalLine(header.x(), header.right() - 1, header.bottom(), themed(LINE));
         if (positions.isEmpty()) {
             displayDataState(graphics, area, 3, true, false, "no_positions");
             return;
@@ -2808,7 +2807,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
                 lowerPanel.width() - 2 * inset, lowerPanel.height() - offset - 4);
     }
 
-    private void renderOrderRows(GuiGraphics graphics, Area body) {
+    private void renderOrderRows(GuiGraphicsExtractor graphics, Area body) {
         if (body.height() < 12) return;
         var rows = orders();
         long now = System.nanoTime();
@@ -2826,7 +2825,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
             Area cell = orderCell(header, column);
             fitText(graphics, label(headings[column]).getString(), cell.x() + 2, header.y() + 1, cell.width() - 4, MUTED);
         }
-        graphics.hLine(header.x(), header.right() - 1, header.bottom(), themed(LINE));
+        graphics.horizontalLine(header.x(), header.right() - 1, header.bottom(), themed(LINE));
         if (renderedCount == 0) {
             text(graphics, label("no_orders"), area.x() + 5, area.y() + 3, area.width() - 10, MUTED, false);
             return;
@@ -2860,7 +2859,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         return new Area(row.x() + start, row.y(), end - start, row.height());
     }
 
-    private void renderOrderRow(GuiGraphics graphics, Area tile, ExchangeWire.Order order, boolean exiting, double alpha) {
+    private void renderOrderRow(GuiGraphicsExtractor graphics, Area tile, ExchangeWire.Order order, boolean exiting, double alpha) {
         boolean hovered = !exiting && orderBody.contains(mouseX, mouseY) && tile.contains(mouseX, mouseY);
         double motion = exiting ? 0 : animate(orderHover.getOrDefault(order.id(), 0.0), hovered);
         if (!exiting) orderHover.put(order.id(), motion);
@@ -2930,7 +2929,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         return new Area(area.x(), area.y(), width, area.height());
     }
 
-    private void renderDrawer(GuiGraphics graphics) {
+    private void renderDrawer(GuiGraphicsExtractor graphics) {
         Area area = drawerBox();
         Area shown = shownDrawer();
         if (shown.width() <= 0 || shown.height() <= 0) return;
@@ -2989,10 +2988,10 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         return target ? Math.min(1, current + frameStep) : Math.max(0, current - frameStep);
     }
 
-    private void renderFooter(GuiGraphics graphics) {
+    private void renderFooter(GuiGraphicsExtractor graphics) {
         int divider = window.bottom() - ExchangeSimpleLayout.FOOTER_DIVIDER_INSET;
         int y = divider + 3;
-        graphics.hLine(window.x() + 2, window.right() - 3, divider, themed(LINE));
+        graphics.horizontalLine(window.x() + 2, window.right() - 3, divider, themed(LINE));
         String status = marketStatusKey();
         int right = window.right() - 8;
         int statusWidth=right-window.x()-8;
@@ -3007,9 +3006,9 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         }
     }
 
-    private void renderSettings(GuiGraphics graphics){renderSimpleSettings(graphics);}
+    private void renderSettings(GuiGraphicsExtractor graphics){renderSimpleSettings(graphics);}
 
-    private void renderMarketSettingsStatus(GuiGraphics graphics,Area market,Area statusBox){
+    private void renderMarketSettingsStatus(GuiGraphicsExtractor graphics,Area market,Area statusBox){
         var status = staticMarket() ? staticMarketLabel() : Component.literal("Binance ").append(label("spot")).append(" ").append(health(health == null ? "WAITING" : health.spot()))
                 .append(" · ").append(label("futures")).append(" ").append(health(health == null ? "WAITING" : health.futures()))
                 .append(" · CoinGecko ").append(health(health == null ? "WAITING" : health.supply()));
@@ -3053,7 +3052,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         };
     }
 
-    private void renderPortfolio(GuiGraphics graphics) {
+    private void renderPortfolio(GuiGraphicsExtractor graphics) {
         if (account == null) {
             displayDataState(graphics, content, 32, false, accountUnavailable, "no_positions");
             return;
@@ -3096,14 +3095,14 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         renderPortfolioColumn(graphics, new Area(body.x() + leftWidth + 6, body.y(), body.width() - leftWidth - 6, body.height()), true);
     }
 
-    private void renderPortfolioColumn(GuiGraphics graphics, Area column, boolean futureColumn) {
+    private void renderPortfolioColumn(GuiGraphicsExtractor graphics, Area column, boolean futureColumn) {
         pixelFrame(graphics, column, CARD_FRAME, PANEL);
         var title = label(futureColumn ? "futures" : "spot");
         if (compactPortfolioLists()) title.append(expandedPortfolioLists ? " ▾" : " ▴");
         text(graphics, title, column.x() + 6, column.y() + 4, column.width() - 12, TEXT, true);
         if(column.height()>=96){
             int middle=column.y()+column.height()/2;
-            graphics.hLine(column.x()+7,column.right()-8,middle,themed(LINE));
+            graphics.horizontalLine(column.x()+7,column.right()-8,middle,themed(LINE));
             text(graphics,label(futureColumn?"positions":"assets"),column.x()+8,column.y()+15,column.width()-16,MUTED,true);
             text(graphics,label("orders"),column.x()+8,middle+4,column.width()-16,MUTED,true);
             renderPortfolioSection(graphics,new Area(column.x()+4,column.y()+28,column.width()-8,middle-column.y()-30),futureColumn,false);
@@ -3133,7 +3132,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
             Area tile = new Area(body.x(), y, body.width(), rowHeight - 1);
             boolean hover = body.contains(mouseX, mouseY) && tile.contains(mouseX, mouseY);
             if (i == 0 || i == orderHeading) {
-                graphics.hLine(tile.x() + 3, tile.right() - 4, tile.bottom() - 1, themed(LINE));
+                graphics.horizontalLine(tile.x() + 3, tile.right() - 4, tile.bottom() - 1, themed(LINE));
                 text(graphics, label(i == orderHeading ? "orders" : futureColumn ? "positions" : "assets"),
                         tile.x() + 4, y + 3, tile.width() - 8, MUTED, true);
             } else if ((i < orderHeading && assets == 0) || (i > orderHeading && orders.isEmpty())) {
@@ -3170,7 +3169,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         scroll.render(graphics, mouseX, mouseY);
     }
 
-    private void renderPortfolioSection(GuiGraphics graphics,Area viewport,boolean futures,boolean ordersSection){
+    private void renderPortfolioSection(GuiGraphicsExtractor graphics,Area viewport,boolean futures,boolean ordersSection){
         if(viewport.width()<=0||viewport.height()<=0)return;
         var holdings=portfolioHoldings();
         var positions=account.positions();
@@ -3228,7 +3227,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         }
     }
 
-    private void portfolioRow(GuiGraphics graphics, Area body, Area tile, int index, MarketAsset asset,
+    private void portfolioRow(GuiGraphicsExtractor graphics, Area body, Area tile, int index, MarketAsset asset,
                               String detail, String value, int detailColor, int valueColor, Runnable action) {
         boolean hover = body.contains(mouseX, mouseY) && tile.contains(mouseX, mouseY);
         rounded(graphics, tile, 4, hover ? 0xff38315a : index % 2 == 0 ? 0xff1d233b : 0xff181f33);
@@ -3274,11 +3273,11 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         return new Area(area.x() + index % columns * width, area.y() + index / columns * (height + 3), width - 3, height);
     }
 
-    private void metric(GuiGraphics graphics, Area area, Component title, BigDecimal value, int color) {
+    private void metric(GuiGraphicsExtractor graphics, Area area, Component title, BigDecimal value, int color) {
         metric(graphics, area, title, value, color, "");
     }
 
-    private void metric(GuiGraphics graphics, Area area, Component title, BigDecimal value, int color, String unit) {
+    private void metric(GuiGraphicsExtractor graphics, Area area, Component title, BigDecimal value, int color, String unit) {
         pixelFrame(graphics, area, CARD_FRAME, 0xff20223b);
         fitText(graphics, title.getString(), area.x() + 6, area.y() + 3, area.width() - 12, MUTED);
         String suffix = unit.isEmpty() ? USDT_SUFFIX : unit;
@@ -3287,22 +3286,22 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         hoverMoney(area, value, suffix);
     }
 
-    private void centerScaled(GuiGraphics graphics, String value, int center, int y, int max, float requested, int color, boolean bold) {
+    private void centerScaled(GuiGraphicsExtractor graphics, String value, int center, int y, int max, float requested, int color, boolean bold) {
         int width = Math.max(1, textWidth(value, bold));
         float scale = Math.min(requested, max / (float) width);
         if (scale <= 0) return;
-        graphics.pose().pushPose();
-        graphics.pose().translate(center - width * scale / 2, y, 0);
-        graphics.pose().scale(scale, scale, 1);
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(center - width * scale / 2, y);
+        graphics.pose().scale(scale, scale);
         text(graphics, Component.literal(value), 0, 0, width + 1, color, bold);
-        graphics.pose().popPose();
+        graphics.pose().popMatrix();
     }
 
     private Area distributionArea(Area graph) {
         return new Area(graph.right() + 5, graph.y(), content.right() - graph.right() - 13, graph.height());
     }
 
-    private void renderDistribution(GuiGraphics graphics, Area area) {
+    private void renderDistribution(GuiGraphicsExtractor graphics, Area area) {
         text(graphics, label("allocation"), area.x() + 6, area.y() + 4, area.width() - 12, MUTED, true);
         if (account.partial()) {
             text(graphics, label("market_stale"), area.x() + 6, area.y() + 19, area.width() - 12, MUTED, false);
@@ -3345,7 +3344,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
                 CompactAmounts.moneyFull(hovered.entry().value()), CompactAmounts.money(hovered.percentage()));
     }
 
-    private void renderAllocationRow(GuiGraphics graphics, Area row, PortfolioRing.Segment segment, int index, boolean hover) {
+    private void renderAllocationRow(GuiGraphicsExtractor graphics, Area row, PortfolioRing.Segment segment, int index, boolean hover) {
         rounded(graphics, row, 4, hover ? 0xff38315a : index % 2 == 0 ? 0xff1d233b : 0xff181f33);
         int available = row.width() - 10;
         if (available < 20) return;
@@ -3364,8 +3363,8 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
 
         int valueX = x + nameWidth, shareX = valueX + valueWidth;
         if (available >= 56) {
-            graphics.vLine(valueX, row.y() + 4, row.bottom() - 5, themed(LINE));
-            graphics.vLine(shareX, row.y() + 4, row.bottom() - 5, themed(LINE));
+            graphics.verticalLine(valueX, row.y() + 4, row.bottom() - 5, themed(LINE));
+            graphics.verticalLine(shareX, row.y() + 4, row.bottom() - 5, themed(LINE));
         }
         String value = CompactAmounts.money(segment.entry().value()) + " USDT";
         if (textWidth(value, false) > valueWidth - 5) value = CompactAmounts.compactMoney(segment.entry().value()) + " USDT";
@@ -3373,12 +3372,12 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         allocationRightText(graphics, CompactAmounts.money(segment.percentage()) + "%", shareX + 3, shareWidth - 4, textY, MUTED);
     }
 
-    private void allocationRightText(GuiGraphics graphics, String value, int x, int width, int y, int color) {
+    private void allocationRightText(GuiGraphicsExtractor graphics, String value, int x, int width, int y, int color) {
         int drawn = Math.min(width, textWidth(value, false));
         fitText(graphics, value, x + width - drawn, y, drawn, color);
     }
 
-    private void renderRingTotal(GuiGraphics graphics, int x, int y, int radius, int maxWidth) {
+    private void renderRingTotal(GuiGraphicsExtractor graphics, int x, int y, int radius, int maxWidth) {
         String amount = CompactAmounts.money(portfolioRing.total()), unit = "USDT";
         var amountBounds = ringTextBounds(amount, true);
         var unitBounds = ringTextBounds(unit, false);
@@ -3390,14 +3389,14 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         unitScale *= fit;
         float height = amountBounds.height() * amountScale + gap + unitBounds.height() * unitScale;
         float top = y - height / 2;
-        graphics.pose().pushPose();
-        graphics.pose().translate(0, top - amountBounds.top() * amountScale, 0);
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(0, top - amountBounds.top() * amountScale);
         centerScaled(graphics, amount, x, 0, maxWidth, amountScale, GREEN, true);
-        graphics.pose().popPose();
-        graphics.pose().pushPose();
-        graphics.pose().translate(0, top + amountBounds.height() * amountScale + gap - unitBounds.top() * unitScale, 0);
+        graphics.pose().popMatrix();
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(0, top + amountBounds.height() * amountScale + gap - unitBounds.top() * unitScale);
         centerScaled(graphics, unit, x, 0, maxWidth, unitScale, MUTED, false);
-        graphics.pose().popPose();
+        graphics.pose().popMatrix();
     }
 
     private record TextBounds(float top, float height) {}
@@ -3413,7 +3412,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
     private record StatMetric(String key, String value, String unit, String exact, int color) {}
     private record StatGroup(String key, List<StatMetric> metrics) {}
 
-    private void renderStatistics(GuiGraphics graphics) {
+    private void renderStatistics(GuiGraphicsExtractor graphics) {
         var lifetime = statisticsPeriod == 4 && statisticsMarket == PortfolioAnalytics.Market.ALL ? account.stats() : null;
         var summary = statisticsSummary;
         BigDecimal realized = lifetime != null ? lifetime.realized() : summary == null ? null : summary.realized();
@@ -3563,7 +3562,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         showDialog(new Dialog(label("simple_activity_filter"),choices,null));
     }
 
-    private void renderHistory(GuiGraphics graphics, List<ExchangeWire.History> rows, Area area, int scroll) {
+    private void renderHistory(GuiGraphicsExtractor graphics, List<ExchangeWire.History> rows, Area area, int scroll) {
         int columns=historyFilterColumns(), count=HistoryFilter.values().length;
         int filterRows=simpleMode()?(ExchangeSimpleLayout.compactActivity(area.height())?1:1+(count-1+columns-1)/columns):(count+columns-1)/columns;
         int inset=simpleMode()?ExchangeSimpleLayout.sectionGap(area.height()):SECTION_CONTROL_INSET;
@@ -3588,7 +3587,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
                 historyRightText(graphics, cell, headingY + 1, title, MUTED);
             } else fitText(graphics, title, cell.x() + 4, headingY + 1, cell.width() - 8, MUTED);
         }
-        graphics.hLine(heading.x(), heading.right() - 1, top - 1, themed(LINE));
+        graphics.horizontalLine(heading.x(), heading.right() - 1, top - 1, themed(LINE));
         if (unavailable || rows.isEmpty()) {
             displayDataState(graphics, body, 3, historyLoaded, unavailable,
                     filter == HistoryFilter.MIN ? "no_mining_payouts" : "no_history");
@@ -3720,14 +3719,14 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
 
     private static net.minecraft.world.item.ItemStack soldItemStack(ExchangeWire.SoldItem sold) {
         if (sold == null || sold.id() == null) return net.minecraft.world.item.ItemStack.EMPTY;
-        var id = net.minecraft.resources.ResourceLocation.tryParse(sold.id());
+        var id = net.minecraft.resources.Identifier.tryParse(sold.id());
         if (id == null) return net.minecraft.world.item.ItemStack.EMPTY;
         var item = net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(id).orElse(null);
         return item == null || item == net.minecraft.world.item.Items.AIR
                 ? net.minecraft.world.item.ItemStack.EMPTY : new net.minecraft.world.item.ItemStack(item);
     }
 
-    private void renderShopItem(GuiGraphics graphics, Area cell, String action, int color,
+    private void renderShopItem(GuiGraphicsExtractor graphics, Area cell, String action, int color,
                                 net.minecraft.world.item.ItemStack stack, String name, int count) {
         int x = cell.x() + 4, y = cell.y() + 5, width = cell.width() - 8;
         String quantity = "\u00d7" + count;
@@ -3740,12 +3739,12 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         }
         x = renderHistoryActionPrefix(graphics, action, color, x, y, prefixWidth);
         if (icon != 0) {
-            graphics.pose().pushPose();
+            graphics.pose().pushMatrix();
             try {
-                graphics.pose().translate(x, cell.y() + 3, 0);
-                graphics.pose().scale(.75f, .75f, 1);
-                graphics.renderItem(stack, 0, 0);
-            } finally { graphics.pose().popPose(); }
+                graphics.pose().translate(x, cell.y() + 3);
+                graphics.pose().scale(.75f, .75f);
+                graphics.item(stack, 0, 0);
+            } finally { graphics.pose().popMatrix(); }
             x += icon + 3;
         }
         int qtyX = cell.right() - 4 - qtyWidth;
@@ -3760,7 +3759,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         return textWidth(HISTORY_ACTION_SEPARATOR, false) + 2 * HISTORY_ACTION_GAP;
     }
 
-    private int renderHistoryActionPrefix(GuiGraphics graphics, String action, int color, int x, int y, int width) {
+    private int renderHistoryActionPrefix(GuiGraphicsExtractor graphics, String action, int color, int x, int y, int width) {
         int actionWidth = Math.min(textWidth(action, false), width - historyActionSeparatorWidth());
         fitText(graphics, action, x, y, actionWidth, color);
         int muted = themed(MUTED);
@@ -3770,7 +3769,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         return x + actionWidth + historyActionSeparatorWidth();
     }
 
-    private void renderSpotHistoryAction(GuiGraphics graphics, Area cell, String action, int color, String ticker) {
+    private void renderSpotHistoryAction(GuiGraphicsExtractor graphics, Area cell, String action, int color, String ticker) {
         int x = cell.x() + 4, y = cell.y() + 5, width = cell.width() - 8;
         int icon = CoinAtlas.hasIcon(ticker) ? 12 : 0;
         int iconWidth = icon == 0 ? 0 : icon + HISTORY_ACTION_GAP;
@@ -3786,7 +3785,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         fitText(graphics, ticker, x, y, cell.right() - 4 - x, TEXT);
     }
 
-    private void renderHistoryType(GuiGraphics graphics, Area cell, String type, String ticker) {
+    private void renderHistoryType(GuiGraphicsExtractor graphics, Area cell, String type, String ticker) {
         int x = cell.x() + 4, y = cell.y() + 5, width = cell.width() - 8;
         int icon = 12, gap = 3;
         String separator = "•";
@@ -3820,12 +3819,12 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
 
     private static int historyCellCenter(Area cell) { return cell.x() + cell.width() / 2; }
 
-    private void historyRightText(GuiGraphics graphics, Area cell, int y, String text, int color) {
+    private void historyRightText(GuiGraphicsExtractor graphics, Area cell, int y, String text, int color) {
         int width = Math.min(textWidth(text, false), cell.width() - 8);
         fitText(graphics, text, cell.right() - width - 4, y, width, color);
     }
 
-    private void historyText(GuiGraphics graphics, Area row, int column, String value, int color) {
+    private void historyText(GuiGraphicsExtractor graphics, Area row, int column, String value, int color) {
         Area cell = historyCell(row, column);
         fitText(graphics, value, cell.x() + 4, row.y() + 5, cell.width() - 8, color);
     }
@@ -3845,7 +3844,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
     }
 
 
-    private void displayDataState(GuiGraphics graphics, Area area, int top, boolean loaded, boolean unavailable, String empty) {
+    private void displayDataState(GuiGraphicsExtractor graphics, Area area, int top, boolean loaded, boolean unavailable, String empty) {
         if (area.height() < top + 9) return;
         text(graphics, label(unavailable ? "unavailable" : loaded ? empty : "loading_exchange"),
                 area.x() + 8, area.y() + top, area.width() - 16, MUTED, false);
@@ -3853,7 +3852,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
 
     private static String human(String operation) {
         String key = KEY + "operation." + operation.toLowerCase(Locale.ROOT);
-        if (net.minecraft.client.resources.language.I18n.exists(key)) return Component.translatable(key).getString();
+        if (net.minecraft.locale.Language.getInstance().has(key)) return Component.translatable(key).getString();
         return operation.replace('_', ' ');
     }
 
@@ -3867,7 +3866,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         return font.width(value);
     }
 
-    private void text(GuiGraphics graphics, Component value, int x, int y, int max, int color, boolean bold) {
+    private void text(GuiGraphicsExtractor graphics, Component value, int x, int y, int max, int color, boolean bold) {
         if (max <= 0) return;
         String string = value.getString();
         if (string.isEmpty()) return;
@@ -3890,7 +3889,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         line.add(new TooltipSpan(unit,color,12+textWidth(unit,false),unit));
     }
 
-    private void drawTooltip(GuiGraphics graphics, Component message, int mx, int my) {
+    private void drawTooltip(GuiGraphicsExtractor graphics, Component message, int mx, int my) {
         if(simpleMode()&&window!=null&&message!=historyTooltip){
             drawSimpleTooltip(graphics,message,mx,my);
             return;
@@ -3921,15 +3920,15 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
             x=bounds.x(); y=bounds.y(); width=bounds.width(); tooltipHeight=bounds.height();
         }
         if(width<=14||tooltipHeight<=6) return;
-        graphics.pose().pushPose();
-        graphics.pose().translate(0, 0, 450);
+        graphics.pose().pushMatrix();
+        graphics.nextStratum();
         surface(graphics, new Area(x, y, width, tooltipHeight), CHART);
         graphics.enableScissor(x+4,y+2,x+width-4,y+tooltipHeight-2);
         for (int i = 0; i < lines.size(); i++) {
             float scale = Math.min(1F, (width - 14) / (float) Math.max(1, widths[i]));
-            graphics.pose().pushPose();
-            graphics.pose().translate(x + 7, y + 3 + i * lineHeight + (1 - scale) * 4, 0);
-            graphics.pose().scale(scale, scale, 1);
+            graphics.pose().pushMatrix();
+            graphics.pose().translate(x + 7, y + 3 + i * lineHeight + (1 - scale) * 4);
+            graphics.pose().scale(scale, scale);
             int left = 0;
             for (var span : lines.get(i)) {
                 int pad = span.icon()==null ? 0 : 12;
@@ -3937,13 +3936,13 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
                 text(graphics, Component.literal(span.text()), left+pad, 0, span.width()-pad+1, span.color(), false);
                 left += span.width();
             }
-            graphics.pose().popPose();
+            graphics.pose().popMatrix();
         }
         graphics.disableScissor();
-        graphics.pose().popPose();
+        graphics.pose().popMatrix();
     }
 
-    private void drawSimpleTooltip(GuiGraphics graphics,Component message,int mx,int my){
+    private void drawSimpleTooltip(GuiGraphicsExtractor graphics,Component message,int mx,int my){
         int max=Math.min(218,Math.min(width,window.width())-20);
         if(max<=0)return;
         var lines=font.split(message,max);
@@ -3955,8 +3954,8 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         for(int i=0;i<limit;i++)mw=Math.max(mw,font.width(lines.get(i)));
         var bounds=ExchangeSimpleLayout.tooltip(new ExchangeSimpleLayout.Box(window.x(),window.y(),window.width(),window.height()),
                 width,height,mx,my,Math.min(max+12,mw+12),limit*lineHeight+8);
-        graphics.pose().pushPose();
-        graphics.pose().translate(0,0,450);
+        graphics.pose().pushMatrix();
+        graphics.nextStratum();
         surface(graphics,box(bounds),CHART);
         graphics.enableScissor(bounds.x()+4,bounds.y()+3,bounds.right()-4,bounds.bottom()-3);
         try{
@@ -3967,7 +3966,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
             }
         }finally{
             graphics.disableScissor();
-            graphics.pose().popPose();
+            graphics.pose().popMatrix();
         }
     }
 
@@ -4094,23 +4093,23 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
                 dialogBox.bottom() - 9 - (rows - index / columns) * 21, w, 18);
     }
 
-    private void renderDialog(GuiGraphics graphics, int mx, int my, float partial) {
-        graphics.pose().pushPose();
-        graphics.pose().translate(0, 0, 350);
+    private void renderDialog(GuiGraphicsExtractor graphics, int mx, int my, float partial) {
+        graphics.pose().pushMatrix();
+        graphics.nextStratum();
         int shade = 0x9a000000; // Same dimming as the Gambling information popup.
         graphics.fill(window.x(), window.y(), window.right(), window.bottom(), shade);
         Area area = modalBox();
         surface(graphics, area, PANEL);
         if (cashForm != CashForm.NONE) {
             renderCash(graphics, area, mx, my, partial);
-            graphics.pose().popPose();
+            graphics.pose().popMatrix();
             return;
         }
         if (assetDetails) {
             renderAssetInfo(graphics, area);
             Area close = choiceBox(area, 0, 1);
             paintButton(graphics, close, label("close"), focusedModalChoice == 0, VIOLET, close.contains(mx, my), false);
-            graphics.pose().popPose();
+            graphics.pose().popMatrix();
             if (exactTooltip != null) drawTooltip(graphics, exactTooltip, mx, my);
             return;
         }
@@ -4137,11 +4136,11 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
                         quick.contains(mx, my) ? 1 : 0, false, modalTrigger(option) != null);
             }
         }
-        if (modalInput != null) modalInput.render(graphics, mx, my, partial);
-        if (modalSecond != null) modalSecond.render(graphics, mx, my, partial);
+        if (modalInput != null) modalInput.extractRenderState(graphics, mx, my, partial);
+        if (modalSecond != null) modalSecond.extractRenderState(graphics, mx, my, partial);
         if (modalError != null) text(graphics, modalError, area.x() + 11, choiceBox(area, 0, 2).y() - 17,
                 area.width() - 22, RED, false);
-        if (modalSlider != null) modalSlider.render(graphics, mx, my, partial);
+        if (modalSlider != null) modalSlider.extractRenderState(graphics, mx, my, partial);
         for (int i = 0; i < choices.size(); i++) {
             var choice = choices.get(i);
             Area box = choiceBox(area, i, choices.size());
@@ -4151,14 +4150,14 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
                 paintButton(graphics, box, choice.label(), false, choice.color(), 0.0, false, false);
             }
         }
-        graphics.pose().popPose();
+        graphics.pose().popMatrix();
     }
 
     private boolean hasPortfolioDetails() { return detailHolding != null || detailPosition != null; }
 
     private record DetailValue(String label, String value, int color) {}
 
-    private void renderPortfolioDetails(GuiGraphics graphics, Area area, int y, int bottom) {
+    private void renderPortfolioDetails(GuiGraphicsExtractor graphics, Area area, int y, int bottom) {
         List<List<DetailValue>> groups;
         if (detailHolding != null) {
             var latest = holding(detailHolding.asset());
@@ -4220,7 +4219,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         return value == null ? "—" : CompactAmounts.moneyFull(value) + " USDT";
     }
 
-    private void renderDialogDescription(GuiGraphics graphics, Area area, Component description, int y, int bottom) {
+    private void renderDialogDescription(GuiGraphicsExtractor graphics, Area area, Component description, int y, int bottom) {
         int wrap = area.width() - 28;
         var lines = font.split(description, wrap);
         int firstLineEnd = description.getString().indexOf('\n');
@@ -4240,7 +4239,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         scroll.render(graphics, mouseX, mouseY);
     }
 
-    private EditBox activeModalField() {
+    private ExchangeField activeModalField() {
         return modalSecond != null && modalSecond.isFocused() ? modalSecond : modalInput;
     }
 
@@ -4257,7 +4256,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         return new Area(area.x() + 12, area.y() + 25, area.width() - 24, 18);
     }
 
-    private void renderCash(GuiGraphics graphics, Area area, int mx, int my, float partial) {
+    private void renderCash(GuiGraphicsExtractor graphics, Area area, int mx, int my, float partial) {
         var layout=simpleMode()?simpleTransfer(area):null;
         int titleY=layout==null?area.y()+10:layout.title().y();
         modalTitle(graphics,area,dialog.description(),titleY,TEXT);
@@ -4275,8 +4274,8 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
             alignTransferField(modalInput,layout.amount());
         }
         renderTransferFees(graphics, area);
-        modalSecond.render(graphics, mx, my, partial);
-        modalInput.render(graphics, mx, my, partial);
+        modalSecond.extractRenderState(graphics, mx, my, partial);
+        modalInput.extractRenderState(graphics, mx, my, partial);
         List<Choice> choices = dialogChoices();
         for (int index = 0; index < choices.size(); index++) {
             Choice choice = choices.get(index);
@@ -4285,13 +4284,13 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         }
         if (currencyPicker) renderCurrencies(graphics, area, mx, my);
     }
-    private static void alignTransferField(EditBox field,ExchangeSimpleLayout.Box slot){
+    private static void alignTransferField(ExchangeField field,ExchangeSimpleLayout.Box slot){
         field.setX(slot.x()); field.setY(slot.y());
         field.setWidth(slot.width()); field.setHeight(slot.height());
     }
     private String transferTicker() { return transferAsset == null ? "USDT" : transferAsset.name(); }
 
-    private void modalTitle(GuiGraphics graphics, Area area, Component title, int y, int color) {
+    private void modalTitle(GuiGraphicsExtractor graphics, Area area, Component title, int y, int color) {
         centerScaled(graphics, title.getString(), area.x() + area.width() / 2, y, area.width() - 30, 1F, color, true);
     }
 
@@ -4301,7 +4300,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         return value + " " + transferTicker();
     }
 
-    private void renderTransferFees(GuiGraphics graphics, Area area) {
+    private void renderTransferFees(GuiGraphicsExtractor graphics, Area area) {
         int top=area.y()+96;
         Area panel=simpleMode()?box(simpleTransfer(area).fees()):new Area(area.x()+12,top,area.width()-24,
                 Math.min(39,choiceBox(area,0,2).y()-top-3));
@@ -4349,13 +4348,13 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         return new Area(area.x() + 13, area.y() + 45 + index * 16, area.width() - 26, 16);
     }
 
-    private void renderCurrencies(GuiGraphics graphics, Area area, int mx, int my) {
+    private void renderCurrencies(GuiGraphicsExtractor graphics, Area area, int mx, int my) {
         var holdings = account == null ? List.<ExchangeWire.Holding>of() : portfolioHoldings();
         int currencyCount = 1 + holdings.size();
         int count = simpleMode()?simplePickerRows():Math.min(5, currencyCount);
         Area first = currencyOption(area, 0);
-        graphics.pose().pushPose();
-        graphics.pose().translate(0, 0, 30);
+        graphics.pose().pushMatrix();
+        graphics.nextStratum();
         surface(graphics, new Area(first.x() - 1, first.y() - 1, first.width() + 2, count * 16 + 2), CHART);
         var bar = bar(ListPane.CURRENCIES);
         Area list = setupScroll(bar, new Area(first.x(), first.y(), first.width(), count * 16), currencyCount, 16,
@@ -4377,7 +4376,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         }
         graphics.disableScissor();
         bar.render(graphics, mx, my);
-        graphics.pose().popPose();
+        graphics.pose().popMatrix();
     }
 
     private void submitPrompt() {
@@ -4429,7 +4428,8 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         cashForm = CashForm.NONE;
     }
 
-    @Override public boolean mouseClicked(double x, double y, int button) {
+    @Override public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
+        double x=event.x(), y=event.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(event.button());
         if(navigation.pending())return true;
         if (closing) return true;
         var axis = button == 0 && trading() && chart.hasData() && chartPlot.height() >= 20
@@ -4453,7 +4453,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
                 }
             }
             if (button == 0 && visibleLists.contains(bar(ListPane.MODAL)) && bar(ListPane.MODAL).click(x, y)) return true;
-            if (modalSlider != null && modalSlider.mouseClicked(x, y, button)) {
+            if (modalSlider != null && modalSlider.mouseClicked(event, doubleClick)) {
                 modalSlider.setFocused(true);
                 return true;
             }
@@ -4479,12 +4479,12 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
                     return true;
                 }
             }
-            if (modalInput != null && modalInput.mouseClicked(x, y, button)) {
+            if (modalInput != null && modalInput.mouseClicked(event, doubleClick)) {
                 modalInput.setFocused(true);
                 if (modalSecond != null) modalSecond.setFocused(false);
                 return true;
             }
-            if (modalSecond != null && modalSecond.mouseClicked(x, y, button)) {
+            if (modalSecond != null && modalSecond.mouseClicked(event, doubleClick)) {
                 modalSecond.setFocused(true);
                 modalInput.setFocused(false);
                 return true;
@@ -4500,10 +4500,10 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
             return true;
         }
         if (!simpleMode() && trading() && shownDrawer().contains(x, y)) {
-            if (button == 0) clickMarketDrawer(x, y);
+            if (button == 0) clickMarketDrawer(event,doubleClick);
             return true;
         }
-        if (super.mouseClicked(x, y, button)) {
+        if (super.mouseClicked(event, doubleClick)) {
             if (dialog != null) clearBackgroundFocus();
             return true;
         }
@@ -4575,15 +4575,16 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         return false;
     }
 
-    private void clickMarketDrawer(double x, double y) {
+    private void clickMarketDrawer(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
+        double x=event.x(),y=event.y();
         if (!drawer || drawerProgress < .9) return;
-        if (search != null && search.mouseClicked(x, y, 0)) {
+        if (search != null && search.mouseClicked(event,doubleClick)) {
             setFocused(search);
             search.setFocused(true);
             setDragging(true);
             return;
         }
-        if (drawerSort != null && drawerSort.mouseClicked(x, y, 0)) return;
+        if (drawerSort != null && drawerSort.mouseClicked(event,doubleClick)) return;
         var list = bar(ListPane.MARKETS);
         if (visibleLists.contains(list) && list.click(x, y)) return;
         // Quote updates may reorder the next frame, but cannot change the asset that was just drawn.
@@ -4626,7 +4627,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
             if (visibleLists.get(i).wheel(x, y, delta)) return true;
         }
         if (trading() && chartPlot.contains(x, y)) {
-            if (prefs.tradeMarkers && hasShiftDown() && chart.scrollMarker(x, y, delta)) return true;
+            if (prefs.tradeMarkers && minecraft.hasShiftDown() && chart.scrollMarker(x, y, delta)) return true;
             chart.zoom(delta);
             return true;
         }
@@ -4646,7 +4647,8 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         return super.mouseScrolled(x, y, horizontalDelta, delta);
     }
 
-    @Override public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+    @Override public boolean mouseDragged(net.minecraft.client.input.MouseButtonEvent event, double dx, double dy) {
+        double x=event.x(), y=event.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(event.button());
         if(navigation.pending())return true;
         if (closing) return true;
         if (dialog != null || welcome) {
@@ -4654,8 +4656,8 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
                 var modalList = bar(currencyPicker ? ListPane.CURRENCIES : ListPane.MODAL);
                 if (visibleLists.contains(modalList) && modalList.drag(y)) return true;
             }
-            if (modalSlider != null && modalSlider.isFocused()) return modalSlider.mouseDragged(x, y, button, dx, dy);
-            if (!currencyPicker && activeModalField() != null) return activeModalField().mouseDragged(x, y, button, dx, dy);
+            if (modalSlider != null && modalSlider.isFocused()) return modalSlider.mouseDragged(event, dx, dy);
+            if (!currencyPicker && activeModalField() != null) return activeModalField().mouseDragged(event, dx, dy);
             return true;
         }
         if (button == 0) for (ListScroll bar : visibleLists) if (bar.drag(y)) return true;
@@ -4674,10 +4676,11 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
             chart.pan(dx, ExchangeChart.plotArea(chartPlot).width());
             return true;
         }
-        return super.mouseDragged(x, y, button, dx, dy);
+        return super.mouseDragged(event, dx, dy);
     }
 
-    @Override public boolean mouseReleased(double x, double y, int button) {
+    @Override public boolean mouseReleased(net.minecraft.client.input.MouseButtonEvent event) {
+        double x=event.x(), y=event.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(event.button());
         if(navigation.pending())return true;
         if (closing) return true;
         if (button == 0) scrollBars.values().forEach(ListScroll::release);
@@ -4692,7 +4695,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
             if (!chartMoved && dialog == null && !welcome && !shownDrawer().contains(x, y)) chart.clickLine(chartPlot, x, y);
             return true;
         }
-        return super.mouseReleased(x, y, button);
+        return super.mouseReleased(event);
     }
 
     private void finishAxisDrag(double x, double y) {
@@ -4715,22 +4718,31 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         } else lastAxisClick = new AxisClick(axis, now, x, y);
     }
 
-    @Override public boolean charTyped(char character, int modifiers) {
+    @Override public boolean charTyped(net.minecraft.client.input.CharacterEvent event) {
         if(navigation.pending())return true;
         if (closing) return true;
         if (currencyPicker) return true;
         if (welcome || dialog != null) {
             var field = activeModalField();
-            return field != null && field.charTyped(character, modifiers);
+            return field != null && field.charTyped(event);
         }
-        return super.charTyped(character, modifiers);
+        return super.charTyped(event);
+    }
+
+    @Override public boolean preeditUpdated(net.minecraft.client.input.PreeditEvent event) {
+        if(navigation.pending() || closing || currencyPicker)return true;
+        if(welcome || dialog!=null){
+            var field=activeModalField();
+            return field!=null && field.preeditUpdated(event);
+        }
+        return super.preeditUpdated(event);
     }
 
     private boolean keyPressedModalChoice(int key, int modifiers) {
         var choices = dialogChoices();
         int count = choices.size();
         if (count == 0) return false;
-        if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER || key == GLFW.GLFW_KEY_SPACE) {
+        if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER || key == InputConstants.KEY_SPACE) {
             if (focusedModalChoice < 0 || focusedModalChoice >= count) return false;
             if (!choiceReady(choices.get(focusedModalChoice))) return true;
             playSound();
@@ -4740,24 +4752,25 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
 
         int index = focusedModalChoice >= count ? -1 : focusedModalChoice;
         int columns = choiceColumns(modalBox(), count);
-        boolean reverse = (modifiers & GLFW.GLFW_MOD_SHIFT) != 0;
+        boolean reverse = (modifiers & InputConstants.MOD_SHIFT) != 0;
         focusedModalChoice = switch (key) {
-            case GLFW.GLFW_KEY_TAB -> index < 0 ? (reverse ? count - 1 : 0)
+            case InputConstants.KEY_TAB -> index < 0 ? (reverse ? count - 1 : 0)
                     : Math.floorMod(index + (reverse ? -1 : 1), count);
-            case GLFW.GLFW_KEY_LEFT -> Math.max(0, index - 1);
-            case GLFW.GLFW_KEY_RIGHT -> Math.min(count - 1, index + 1);
-            case GLFW.GLFW_KEY_UP -> index < 0 ? 0 : (index >= columns ? index - columns : index);
-            case GLFW.GLFW_KEY_DOWN -> index < 0 ? 0
+            case InputConstants.KEY_LEFT -> Math.max(0, index - 1);
+            case InputConstants.KEY_RIGHT -> Math.min(count - 1, index + 1);
+            case InputConstants.KEY_UP -> index < 0 ? 0 : (index >= columns ? index - columns : index);
+            case InputConstants.KEY_DOWN -> index < 0 ? 0
                     : (index / columns < (count - 1) / columns ? Math.min(count - 1, index + columns) : index);
             default -> index;
         };
-        return key == GLFW.GLFW_KEY_TAB || key == GLFW.GLFW_KEY_LEFT || key == GLFW.GLFW_KEY_RIGHT
-                || key == GLFW.GLFW_KEY_UP || key == GLFW.GLFW_KEY_DOWN;
+        return key == InputConstants.KEY_TAB || key == InputConstants.KEY_LEFT || key == InputConstants.KEY_RIGHT
+                || key == InputConstants.KEY_UP || key == InputConstants.KEY_DOWN;
     }
 
-    @Override public boolean keyPressed(int key, int scan, int modifiers) {
+    @Override public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+        int key=event.key(), modifiers=event.modifiers();
         if(navigation.pending())return true;
-        if (key == 256) {
+        if (key == InputConstants.KEY_ESCAPE) {
             if(currencyPicker)currencyPicker=false;
             else if(!exchangeMenu.fromLaptop()&&!closing&&!welcome&&dialog==null&&simpleMode()&&(trading()||simplePicker!=0))simpleBack();
             else onClose();
@@ -4765,27 +4778,27 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         }
         if (closing) return true;
         if (currencyPicker) {
-            if (key == 257 || key == 335) currencyPicker = false;
+            if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) currencyPicker = false;
             return true;
         }
         if (welcome || dialog != null) {
-            if ((key == 257 || key == 335) && (welcome || modalInput != null)) {
+            if ((key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) && (welcome || modalInput != null)) {
                 if (welcome) acknowledgeWelcome();
                 else if (cashForm != CashForm.NONE) submitCash();
                 else submitPrompt();
                 return true;
             }
             if (!welcome && modalInput == null && keyPressedModalChoice(key, modifiers)) return true;
-            if (key == 258 && modalSecond != null) {
+            if (key == InputConstants.KEY_TAB && modalSecond != null) {
                 boolean primary = modalInput.isFocused();
                 modalInput.setFocused(!primary);
                 modalSecond.setFocused(primary);
                 return true;
             }
             var field = activeModalField();
-            return field != null && field.keyPressed(key, scan, modifiers);
+            return field != null && field.keyPressed(event);
         }
-        return super.keyPressed(key, scan, modifiers);
+        return super.keyPressed(event);
     }
 
     @Override public void onClose() {
@@ -4857,11 +4870,11 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         var widget = new AbstractButton(area.x(), area.y(), area.width(), area.height(), label("close")) {
             private final EconomyStyle.Motion motion = new EconomyStyle.Motion();
 
-            @Override public void onPress() {
+            @Override public void onPress(net.minecraft.client.input.InputWithModifiers input) {
                 if(navigation.request("header_close",ExchangeScreen.this::navigationAvailable,ExchangeScreen.this::beginClose))motion.press();
             }
 
-            @Override protected void renderWidget(GuiGraphics graphics, int x, int y, float partial) {
+            @Override protected void extractContents(GuiGraphicsExtractor graphics, int x, int y, float partial) {
         try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(graphics,"widget",getX(),getY(),getWidth(),getHeight())) {
                 boolean available = dialog == null && !welcome && !closing;
                 motion.update(available && isHoveredOrFocused());
@@ -4870,10 +4883,6 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
                         true, motion.hover(), depression);
             
         }}
-
-            @Override public void renderString(GuiGraphics graphics, net.minecraft.client.gui.Font ignored, int color) {
-                EconomyStyle.headerCloseGlyph(graphics, area.x(), area.y(), area.width(), area.height(), color, 0F);
-            }
 
             @Override protected void updateWidgetNarration(NarrationElementOutput output) { defaultButtonNarrationText(output); }
             @Override public void playDownSound(net.minecraft.client.sounds.SoundManager sounds) { ExchangeScreen.this.playSound(); }
@@ -4900,13 +4909,13 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
                 return persistentMotion != null ? persistentMotion : buttonMotion.computeIfAbsent(area, ignored -> new EconomyStyle.Motion());
             }
 
-            @Override public void onPress() {
+            @Override public void onPress(net.minecraft.client.input.InputWithModifiers input) {
                 if (!enabled.getAsBoolean()) return;
                 motion().press();
                 callback.run();
             }
 
-            @Override protected void renderWidget(GuiGraphics graphics, int x, int y, float partial) {
+            @Override protected void extractContents(GuiGraphicsExtractor graphics, int x, int y, float partial) {
         try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.widget(graphics,getX(),getY(),getWidth(),getHeight(),tooltip!=null&&(tooltip.equals("chart_type")||tooltip.equals("volume_bars")||tooltip.equals("auto_scale")||tooltip.equals("reset_view")||tooltip.equals("fullscreen")))) {
                 active = enabled.getAsBoolean();
                 boolean dimmed = dialog != null || welcome;
@@ -4928,11 +4937,6 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
                 drawButtonLabel(graphics, area, getMessage(), color, selected, depression);
             
         }}
-            @Override public void renderString(GuiGraphics graphics, net.minecraft.client.gui.Font ignored, int color) {
-                int length = Math.min(area.width() - 6, textWidth(getMessage().getString(), false));
-                text(graphics, getMessage(), area.x() + Math.max(3, (area.width() - length) / 2),
-                        area.y() + (area.height() - 9) / 2, Math.max(1, length), active ? TEXT : MUTED, false);
-            }
             @Override protected void updateWidgetNarration(NarrationElementOutput output) { defaultButtonNarrationText(output); }
             @Override public void playDownSound(net.minecraft.client.sounds.SoundManager sounds) { ExchangeScreen.this.playSound(); }
         };
@@ -4940,7 +4944,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         return addRenderableWidget(widget);
     }
 
-    private void renderSettingsTrack(GuiGraphics graphics, Area area, int thumb, Component caption, boolean pointed) {
+    private void renderSettingsTrack(GuiGraphicsExtractor graphics, Area area, int thumb, Component caption, boolean pointed) {
         boolean compact = area.height() < 15;
         int trackHeight = compact ? 2 : 4, radius = compact ? 2 : 4;
         int centerY = area.bottom() - (compact ? 3 : 5);
@@ -4957,13 +4961,13 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         if (maxWidth <= 0) return;
         float scale = Math.min(1F, Math.min(labelRoom / 9F,
                 maxWidth / (float) Math.max(1, textWidth(caption.getString(), false))));
-        graphics.pose().pushPose();
+        graphics.pose().pushMatrix();
         try {
-            graphics.pose().translate(area.x() + 6, area.y(), 0);
-            graphics.pose().scale(scale, scale, 1);
+            graphics.pose().translate(area.x() + 6, area.y());
+            graphics.pose().scale(scale, scale);
             text(graphics, caption, 0, 0, (int) Math.ceil(maxWidth / scale), TEXT, false);
         } finally {
-            graphics.pose().popPose();
+            graphics.pose().popMatrix();
         }
     }
 
@@ -4981,7 +4985,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
                 Component.literal(valueText.get()), value) {
             @Override protected void updateMessage() { setMessage(Component.literal(valueText.get())); }
             @Override protected void applyValue() { update.accept(this.value); preferencesChanged(); }
-            @Override public void renderWidget(GuiGraphics graphics, int x, int y, float partial) {
+            @Override public void extractWidgetRenderState(GuiGraphicsExtractor graphics, int x, int y, float partial) {
         try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(graphics,"widget",getX(),getY(),getWidth(),getHeight())) {
                 int thumb = area.x() + 5 + (int) ((area.width() - 10) * this.value);
                 if (settingsTrack) {
@@ -5000,7 +5004,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         };
     }
 
-    private void paintButton(GuiGraphics graphics, Area area, Component label, boolean selected, int accent,
+    private void paintButton(GuiGraphicsExtractor graphics, Area area, Component label, boolean selected, int accent,
                              boolean hover, boolean pressed) {
         drawnDirectButtons.add(area);
         double progress = animate(directButtonHover.getOrDefault(area, 0.0), hover);
@@ -5008,14 +5012,14 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         paintButton(graphics, area, label, selected, accent, progress, pressed, true);
     }
 
-    private void paintButton(GuiGraphics graphics, Area area, Component label, boolean selected, int accent,
+    private void paintButton(GuiGraphicsExtractor graphics, Area area, Component label, boolean selected, int accent,
                              double hover, boolean pressed, boolean enabled) {
         int color = GamblingTheme.economyPanelButton(graphics,area.x(),area.y(),area.width(),area.height(),
                 enabled,selected,(float) EconomyStyle.ease(hover),pressed ? 1f : 0f,buttonAccent(accent));
         drawButtonLabel(graphics, area, label, color, selected, pressed ? 1 : 0);
     }
 
-    private static int paintTradeSide(GuiGraphics graphics, Area area, boolean positive, boolean selected,
+    private static int paintTradeSide(GuiGraphicsExtractor graphics, Area area, boolean positive, boolean selected,
                                       boolean enabled, float hover, float depression) {
         if (area.width() <= 0 || area.height() <= 0) return 0xffffffff;
         var colors = TradeActionColors.of(positive, selected, enabled);
@@ -5031,7 +5035,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         return accent == GREEN || accent == RED || accent == ORANGE ? themed(accent) : 0;
     }
 
-    private void drawButtonLabel(GuiGraphics graphics, Area area, Component label, int color, boolean selected, float depression) {
+    private void drawButtonLabel(GuiGraphicsExtractor graphics, Area area, Component label, int color, boolean selected, float depression) {
         int depth = EconomyStyle.buttonDepth(area.width(), area.height());
         centerScaled(graphics, label.getString(), area.x() + area.width() / 2,
                 area.y() + (area.height() - depth - 9) / 2 + Math.round(depression * Math.max(0, depth - 1)),

@@ -2,7 +2,7 @@ package com.sss.cryptoeconomy;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -24,7 +24,7 @@ public final class MarketConfigurationCard {
 
     /** Returns true only when replacing the card payload with settings from this market. */
     public static boolean interact(ServerPlayer player,BlockPos pos,ItemStack card){
-        if(player.isSpectator()||!(player.serverLevel().getBlockEntity(pos) instanceof MarketInterfaceEntity market))return false;
+        if(player.isSpectator()||!(player.level().getBlockEntity(pos) instanceof MarketInterfaceEntity market))return false;
         if(!market.isOwner(player)){
             tell(player,Component.translatable("crypto_economy.market.owner_only"));
             return false;
@@ -48,7 +48,7 @@ public final class MarketConfigurationCard {
         }
         ItemStack sample=ItemStack.EMPTY;
         if(!settings.sample().isEmpty()){
-            var item=BuiltInRegistries.ITEM.get(ResourceLocation.tryParse(settings.sample()));
+            var item=BuiltInRegistries.ITEM.getValue(Identifier.tryParse(LegacyPriceBaseline.canonicalId(settings.sample())));
             if(item==null||item==Items.AIR){
                 tell(player,Component.translatable("crypto_mining.config_invalid"));
                 return false;
@@ -69,7 +69,7 @@ public final class MarketConfigurationCard {
         return data==null?new net.minecraft.nbt.CompoundTag():data.copyTag();
     }
     private static net.minecraft.nbt.CompoundTag tagElement(ItemStack stack,String key){
-        var tag=customData(stack); return tag.contains(key,net.minecraft.nbt.Tag.TAG_COMPOUND)?tag.getCompound(key):null;
+        var tag=customData(stack); return com.sss.cryptoeconomy.PortNbt.contains(tag,key,net.minecraft.nbt.Tag.TAG_COMPOUND)?tag.getCompoundOrEmpty(key):null;
     }
-    private static void tell(ServerPlayer player,Component text){player.displayClientMessage(text,true);}
+    private static void tell(ServerPlayer player,Component text){player.sendSystemMessage(text,true);}
 }

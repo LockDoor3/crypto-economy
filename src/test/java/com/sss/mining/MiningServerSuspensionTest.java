@@ -26,17 +26,17 @@ public final class MiningServerSuspensionTest {
         var rate=Rules.rate(0);
         MiningPayoutSettings.save(new BigDecimal("2"),false,()->{});
         check(Rig.idleState(true,MiningPayoutSettings.enabled())==8&&Rig.idleState(false,false)==0&&Rules.rate(0).signum()==0,"no production or forecast while off");
-        check(!claims.payoutClock(400,false)&&claims.view(owner,10000).getInt("MinuteSeconds")==45,"frozen at fifteen seconds");
+        check(!claims.payoutClock(400,false)&&claims.view(owner,10000).getIntOr("MinuteSeconds",0)==45,"frozen at fifteen seconds");
         var before=claims.save(new CompoundTag(),null);var restored=load(before.copy());
         check(!restored.payoutClock(80000,false)&&before.equals(restored.save(new CompoundTag(),null)),"a restart while off doesn't advance payloads");
         check(restored.pending(owner,"BTC")&&restored.outstandingSupply().size()==1,"existing supply reservations survive");
         MiningPayoutSettings.save(null,true,()->{});
-        check(restored.payoutClock(80020,true)&&restored.view(owner,80020).getInt("MinuteSeconds")==45,"open minute resumes at exact remaining delay");
+        check(restored.payoutClock(80020,true)&&restored.view(owner,80020).getIntOr("MinuteSeconds",0)==45,"open minute resumes at exact remaining delay");
         check(Rules.rate(0).compareTo(rate.multiply(BigDecimal.valueOf(2)))==0,"only newly produced rate doubles");
-        var resumed=restored.save(new CompoundTag(),null).getCompound(owner.toString());
-        check(resumed.getString("BTC").equals("4")&&resumed.getString("Ready_BTC").equals("3")
-            &&resumed.getString("Paid_BTC").equals("2")&&resumed.getCompound("MinuteCoins").equals(minute),"old amounts preserved verbatim");
-        check(restored.payoutClock(80021,true)&&restored.view(owner,80620).getInt("MinuteSeconds")==15,"no double clock shift");
+        var resumed=restored.save(new CompoundTag(),null).getCompoundOrEmpty(owner.toString());
+        check(resumed.getStringOr("BTC","").equals("4")&&resumed.getStringOr("Ready_BTC","").equals("3")
+            &&resumed.getStringOr("Paid_BTC","").equals("2")&&resumed.getCompoundOrEmpty("MinuteCoins").equals(minute),"old amounts preserved verbatim");
+        check(restored.payoutClock(80021,true)&&restored.view(owner,80620).getIntOr("MinuteSeconds",0)==15,"no double clock shift");
         System.out.println("PASS: user switch, policy pause, saved open minute, ready/paid and outstanding, restart and one-time resume.");
     }
 }

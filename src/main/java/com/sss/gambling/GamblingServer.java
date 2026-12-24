@@ -17,7 +17,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -182,21 +182,21 @@ public final class GamblingServer {
             return "disabled";
         }
         CompoundTag playerData = data(player);
-        CompoundTag slots = playerData.getCompound(SlotsState.STATE);
+        CompoundTag slots = playerData.getCompoundOrEmpty(SlotsState.STATE);
         if (r.action() == PLINKO_DROP || r.action() == PLINKO_MASS) {
-            if (!s.betsOpen(now) || slots.getBoolean("active") || playerData.getCompound("pending").hasUUID("id")
-                    || LotteryState.active(playerData.getCompound(LotteryState.KEY)).hasUUID("id")) return "wait";
+            if (!s.betsOpen(now) || slots.getBooleanOr("active", false) || com.sss.cryptoeconomy.PortNbt.hasUuid(playerData.getCompoundOrEmpty("pending"),"id")
+                    || com.sss.cryptoeconomy.PortNbt.hasUuid(LotteryState.active(playerData.getCompoundOrEmpty(LotteryState.KEY)),"id")) return "wait";
             return playPlinko(wallet, playerData, limits, r);
         }
-        if (!PlinkoState.active(playerData.getCompound(PlinkoState.KEY)).isEmpty()) return "plinko_busy";
+        if (!PlinkoState.active(playerData.getCompoundOrEmpty(PlinkoState.KEY)).isEmpty()) return "plinko_busy";
         if (r.action() == LOTTERY || r.action() == LOTTERY_SCRATCH || r.action() == LOTTERY_AUTO || r.action() == LOTTERY_REBUY) {
-            if (slots.getBoolean("active") || s.active()) return "wait";
+            if (slots.getBooleanOr("active", false) || s.active()) return "wait";
             return playLottery(player, wallet, s, r, now, playerData);
         }
         if (r.action() == SLOTS_QUOTE) {
             s.slotsPurchase = null;
-            if (!s.betsOpen(now) || slots.getBoolean("active")) return "wait";
-            if (LotteryState.active(playerData.getCompound(LotteryState.KEY)).hasUUID("id")) return "lottery_active";
+            if (!s.betsOpen(now) || slots.getBooleanOr("active", false)) return "wait";
+            if (com.sss.cryptoeconomy.PortNbt.hasUuid(LotteryState.active(playerData.getCompoundOrEmpty(LotteryState.KEY)),"id")) return "lottery_active";
             if (r.target() < 0 || r.target() > 1) return "choice";
             var quote = SlotsPurchase.quote(slots, now, r.wager(), r.choice(), r.target() == 1);
             if (quote == null) return "stale";
@@ -207,14 +207,14 @@ public final class GamblingServer {
         }
         if (r.action() == SLOTS_ACK) {
             s.slotsPurchase = null;
-            if (slots.getBoolean("active") || !slots.hasUUID("id")) return "stale";
+            if (slots.getBooleanOr("active", false) || !com.sss.cryptoeconomy.PortNbt.hasUuid(slots,"id")) return "stale";
             slots.putBoolean("ack", true);
             return "slots_ack";
         }
         if (r.action() == SLOTS || r.action() == SLOTS_NEXT) {
             return playSlots(player, wallet, s, r, now, playerData, slots);
         }
-        if (slots.getBoolean("active")) return "slots_resume";
+        if (slots.getBooleanOr("active", false)) return "slots_resume";
         if (r.action() == MINE_REVEAL || r.action() == MINE_RANDOM || r.action() == MINE_CASH_OUT) {
             return playMineTurn(player, wallet, s, r);
         }
@@ -225,7 +225,7 @@ public final class GamblingServer {
             return "result";
         }
 
-        if (!s.betsOpen(now) || data(player).getCompound("pending").hasUUID("id")) return "wait";
+        if (!s.betsOpen(now) || com.sss.cryptoeconomy.PortNbt.hasUuid(data(player).getCompoundOrEmpty("pending"),"id")) return "wait";
         long wager = r.wager();
         if (wager < limits.min() || wager > GamblingWagers.maximum(limits, r.action(), r.choice(), null)) return "wager";
         if (wallet.balance().compareTo(BigInteger.valueOf(wager)) < 0) return "funds";
@@ -306,7 +306,7 @@ public final class GamblingServer {
         if (!PlinkoState.canStart(state, now, stake, rows, difficulty, mass)) return "plinko_busy";
         long cost = PlinkoRules.cost(stake, mass);
         var round = PlinkoState.create(now, stake, rows, difficulty, mass, RANDOM);
-        if (!wallet.change(round.getUUID("id"), "stake", cost, 0)) return "funds";
+        if (!wallet.change(com.sss.cryptoeconomy.PortNbt.uuid(round,"id"), "stake", cost, 0)) return "funds";
         PlinkoState.start(state, round);
         return "plinko_started";
     }
@@ -319,20 +319,20 @@ public final class GamblingServer {
         var active = PlinkoState.active(copy);
         boolean removed = false;
         for (int i = active.size() - 1; i >= 0; i--) {
-            var round = active.getCompound(i);
+            var round = active.getCompoundOrEmpty(i);
             if (PlinkoState.ends(round) > now) continue;
-            ReceiptStatus stake = round.hasUUID("id") ? wallet.status(round.getUUID("id"), "stake") : ReceiptStatus.ABSENT;
+            ReceiptStatus stake = com.sss.cryptoeconomy.PortNbt.hasUuid(round,"id") ? wallet.status(com.sss.cryptoeconomy.PortNbt.uuid(round,"id"), "stake") : ReceiptStatus.ABSENT;
             if (stake == ReceiptStatus.UNAVAILABLE) return false;
             if (stake == ReceiptStatus.ABSENT) { active.remove(i); removed = true; }
         }
         var completed = new ArrayList<Result>();
         try {
             boolean settled = PlinkoState.settle(copy, now, round -> {
-                UUID id = round.getUUID("id");
-                long paid = round.getLong("payout");
+                UUID id = com.sss.cryptoeconomy.PortNbt.uuid(round,"id");
+                long paid = round.getLongOr("payout", 0L);
                 if (!wallet.change(id, "terminal", 0, paid)) throw new SettlementRejected();
-                completed.add(new Result(id, PLINKO, round.getLong("cost"), paid,
-                        round.getInt("rows") * 4 + round.getInt("difficulty"), Result.UNKNOWN_MINES_PAYOUT, now));
+                completed.add(new Result(id, PLINKO, round.getLongOr("cost", 0L), paid,
+                        round.getIntOr("rows", 0) * 4 + round.getIntOr("difficulty", 0), Result.UNKNOWN_MINES_PAYOUT, now));
             });
             if (!settled && !removed) return false;
         } catch (SettlementRejected error) { return false; }
@@ -346,9 +346,9 @@ public final class GamblingServer {
     private static LotteryWalletRecovery.Status recoverLottery(ServerPlayer player, WalletAccount wallet,
                                                                   CompoundTag lottery, boolean saved) {
         return LotteryWalletRecovery.recover(lottery, player.getUUID(), wallet, saved, ticket ->
-                recordResult(player, ticket.getUUID("id"), new Result(ticket.getUUID("id"), LOTTERY,
-                        ticket.getLong("price"), ticket.getLong("payout"), ticket.getInt("type"),
-                        Result.UNKNOWN_MINES_PAYOUT, ticket.getLong("completedAt"))));
+                recordResult(player, com.sss.cryptoeconomy.PortNbt.uuid(ticket,"id"), new Result(com.sss.cryptoeconomy.PortNbt.uuid(ticket,"id"), LOTTERY,
+                        ticket.getLongOr("price", 0L), ticket.getLongOr("payout", 0L), ticket.getIntOr("type", 0),
+                        Result.UNKNOWN_MINES_PAYOUT, ticket.getLongOr("completedAt", 0L))));
     }
 
     private static String playLottery(ServerPlayer player, WalletAccount wallet, Session session, Request request,
@@ -358,15 +358,15 @@ public final class GamblingServer {
         if (session.retrySavedLottery || recoverLottery(player, wallet, lottery, false) != LotteryWalletRecovery.Status.COMPLETE) return "lottery_recovery";
         CompoundTag ticket = LotteryState.active(lottery);
         if (request.action() == LOTTERY || request.action() == LOTTERY_REBUY) {
-            if (ticket.hasUUID("id")) return "lottery_active";
-            if (!session.betsOpen(now) || playerData.getCompound("pending").hasUUID("id")) return "wait";
+            if (com.sss.cryptoeconomy.PortNbt.hasUuid(ticket,"id")) return "lottery_active";
+            if (!session.betsOpen(now) || com.sss.cryptoeconomy.PortNbt.hasUuid(playerData.getCompoundOrEmpty("pending"),"id")) return "wait";
             LotteryRules.Type type;
             long price;
             if (request.action() == LOTTERY_REBUY) {
                 var previous = LotteryState.repeatSource(lottery, owner, request.mineRound());
                 if (previous == null) return "stale";
                 type = LotteryState.type(previous);
-                price = previous.getLong("price");
+                price = previous.getLongOr("price", 0L);
             } else {
                 type = LotteryRules.Type.fromId(request.choice());
                 price = request.wager();
@@ -406,8 +406,8 @@ public final class GamblingServer {
         }
         int cell = request.choice();
         if (request.action() == MINE_RANDOM) {
-            var pending = data(p).getCompound("pending");
-            UUID paidRound = pending.hasUUID("id") ? pending.getUUID("id") : null;
+            var pending = data(p).getCompoundOrEmpty("pending");
+            UUID paidRound = com.sss.cryptoeconomy.PortNbt.hasUuid(pending,"id") ? com.sss.cryptoeconomy.PortNbt.uuid(pending,"id") : null;
             if (!MineTileChoice.matchesRound(request.mineRound(), round.id(), paidRound, board)) return "stale";
             cell = MineTileChoice.choose(board.revealed(), RANDOM);
             if (cell < 0) return "mine_pick";
@@ -486,10 +486,10 @@ public final class GamblingServer {
 
     private static String playSlots(ServerPlayer p, WalletAccount wallet, Session session, Request request,
                                     long now, CompoundTag data, CompoundTag previous) {
-        if (!session.betsOpen(now) || data.getCompound("pending").hasUUID("id")) return "wait";
+        if (!session.betsOpen(now) || com.sss.cryptoeconomy.PortNbt.hasUuid(data.getCompoundOrEmpty("pending"),"id")) return "wait";
         boolean starting = request.action() == SLOTS;
-        if (starting && LotteryState.active(data.getCompound(LotteryState.KEY)).hasUUID("id")) return "lottery_active";
-        boolean active = previous.getBoolean("active");
+        if (starting && com.sss.cryptoeconomy.PortNbt.hasUuid(LotteryState.active(data.getCompoundOrEmpty(LotteryState.KEY)),"id")) return "lottery_active";
+        boolean active = previous.getBooleanOr("active", false);
         if (!SlotsState.canAdvance(previous, starting)) return active ? "slots_resume" : "stale";
         SlotsRules.Round round;
         UUID id;
@@ -512,13 +512,13 @@ public final class GamblingServer {
             if (balance.add(BigInteger.valueOf(wager * SlotsRules.MAX_WIN - cost)).compareTo(MAX_SYNC_USDT_CENTS) > 0)
                 return "payout";
             int[] progress = SlotsRules.progress(SlotsState.board(previous));
-            boolean reset = buy > 0 || previous.getLong("wager") != wager;
+            boolean reset = buy > 0 || previous.getLongOr("wager", 0L) != wager;
             if (reset && (choice & 4) == 0 && (SlotsRules.count(progress, SlotsRules.SCATTER) > 0
                     || SlotsRules.count(progress, SlotsRules.SUPER_SCATTER) > 0)) return "slots_reset_needed";
             round = new SlotsRules.Round(wager, cost, reset ? SlotsRules.initialBoard() : progress, buy);
             id = UUID.randomUUID();
         } else {
-            id = previous.getUUID("id");
+            id = com.sss.cryptoeconomy.PortNbt.uuid(previous,"id");
             round = SlotsState.load(previous);
             if (wallet.balance().add(BigInteger.valueOf(round.wager * SlotsRules.MAX_WIN)).compareTo(MAX_SYNC_USDT_CENTS) > 0)
                 return "payout";
@@ -526,7 +526,7 @@ public final class GamblingServer {
         // A purchase creates the paid session before any reels or prize draws.
         boolean purchased = starting && round.buy > 0;
         // Stable across a replay of the surviving checkpoint after a server restart.
-        byte[] key = starting ? new byte[32] : previous.getByteArray("rngKey");
+        byte[] key = starting ? new byte[32] : com.sss.cryptoeconomy.PortNbt.byteArray(previous,"rngKey");
         if (starting) RANDOM.nextBytes(key);
         if (key.length != 32) return "stale";
         var outcome = slotsOutcome(key, round.spins);
@@ -534,7 +534,7 @@ public final class GamblingServer {
                 : SlotsRules.spin(round, outcome, true);
         var snapshot = SlotsState.save(id, round, spin);
         boolean secondPlayed = spin.previousMode() == SlotsRules.SECOND
-                || !starting && (previous.getBoolean("secondPlayed") || previous.getInt("previousMode") == SlotsRules.SECOND);
+                || !starting && (previous.getBooleanOr("secondPlayed", false) || previous.getIntOr("previousMode", 0) == SlotsRules.SECOND);
         snapshot.putBoolean("secondPlayed", secondPlayed);
         if (round.active()) snapshot.putByteArray("rngKey", key);
         if (!SlotsState.record(data.copy(), snapshot)) return "stale";
@@ -560,7 +560,7 @@ public final class GamblingServer {
     private static boolean debit(ServerPlayer player, WalletAccount wallet, UUID id, long wager) {
         if (!wallet.change(id, "stake", wager, 0)) {reject("gambling","debit","wallet_refused");return false;}
         CompoundTag pending = new CompoundTag();
-        pending.putUUID("id", id);
+        com.sss.cryptoeconomy.PortNbt.putUuid(pending,"id", id);
         pending.putLong("wager", wager);
         data(player).put("pending", pending);
         LOG.info("Gambling USDT cents debit player={} round={} wager={}", player.getUUID(), id, wager);
@@ -568,8 +568,8 @@ public final class GamblingServer {
     }
 
     private static boolean settlePending(ServerPlayer p, WalletAccount wallet, Session s, UUID id, Result result) {
-        CompoundTag pending = data(p).getCompound("pending");
-        if (!pending.hasUUID("id") || !id.equals(pending.getUUID("id")) || pending.getLong("wager") != result.wager()) {
+        CompoundTag pending = data(p).getCompoundOrEmpty("pending");
+        if (!com.sss.cryptoeconomy.PortNbt.hasUuid(pending,"id") || !id.equals(com.sss.cryptoeconomy.PortNbt.uuid(pending,"id")) || pending.getLongOr("wager", 0L) != result.wager()) {
             reject("gambling","settlement","pending_receipt_mismatch");return false;
         }
         GamblingPending.remember(pending, result);
@@ -593,12 +593,12 @@ public final class GamblingServer {
 
     private static void recordResult(ServerPlayer p, UUID id, Result result) {
         CompoundTag data = data(p);
-        for (Tag previous : data.getList("history", Tag.TAG_COMPOUND)) {
+        for (Tag previous : com.sss.cryptoeconomy.PortNbt.list(data,"history", Tag.TAG_COMPOUND)) {
             CompoundTag entry = (CompoundTag) previous;
-            if (entry.hasUUID("id") && id.equals(entry.getUUID("id"))) return;
+            if (com.sss.cryptoeconomy.PortNbt.hasUuid(entry,"id") && id.equals(com.sss.cryptoeconomy.PortNbt.uuid(entry,"id"))) return;
         }
         CompoundTag entry = new CompoundTag();
-        entry.putUUID("id", id);
+        com.sss.cryptoeconomy.PortNbt.putUuid(entry,"id", id);
         entry.putInt("game", result.game());
         entry.putLong("wager", result.wager());
         entry.putLong("payout", result.payout());
@@ -607,7 +607,7 @@ public final class GamblingServer {
         if (result.minesReachedPayout() >= 0) entry.putLong("minesReachedPayout", result.minesReachedPayout());
         entry.putLong("completedAt", result.completedAt() > 0 ? result.completedAt() : System.currentTimeMillis());
         if (result.game() == CRASH && result.finalCrash() >= 0) entry.putInt("finalCrash", result.finalCrash());
-        ListTag history = data.getList("history", Tag.TAG_COMPOUND);
+        ListTag history = com.sss.cryptoeconomy.PortNbt.list(data,"history", Tag.TAG_COMPOUND);
         initTotals(data, history);
         var byGame = initGameTotals(data, history);
         if (result.game() == CASES) {
@@ -619,14 +619,14 @@ public final class GamblingServer {
         history.add(0, entry);
         int sameGame = 0;
         for (int i = 0; i < history.size(); i++) {
-            if (history.getCompound(i).getInt("game") == result.game() && ++sameGame > HISTORY_PER_GAME) {
+            if (history.getCompoundOrEmpty(i).getIntOr("game", 0) == result.game() && ++sameGame > HISTORY_PER_GAME) {
                 history.remove(i);
                 break;
             }
         }
         data.put("history", history);
-        data.putLong("played", data.getLong("played") + 1);
-        if (result.payout() > result.wager()) data.putLong("wins", data.getLong("wins") + 1);
+        data.putLong("played", data.getLongOr("played", 0L) + 1);
+        if (result.payout() > result.wager()) data.putLong("wins", data.getLongOr("wins", 0L) + 1);
         data.putString("net", amount(data, "net").add(BigInteger.valueOf(result.payout() - result.wager())).toString());
         LOG.info("Gambling settle player={} round={} game={} wager={} payout={}", p.getUUID(), id,
                 result.game(), result.wager(), result.payout());
@@ -635,29 +635,29 @@ public final class GamblingServer {
     private static void send(ServerPlayer p, WalletAccount wallet, Session s, long now, String status) {
         CompoundTag data = data(p);
         List<Result> results = new ArrayList<>();
-        ListTag history = data.getList("history", Tag.TAG_COMPOUND);
+        ListTag history = com.sss.cryptoeconomy.PortNbt.list(data,"history", Tag.TAG_COMPOUND);
         initTotals(data, history);
         var byGame = initGameTotals(data, history);
         for (Tag tag : history) {
             CompoundTag entry = (CompoundTag) tag;
-            if (!entry.hasUUID("id")) entry.putUUID("id", UUID.randomUUID());
-            long reachedPayout = entry.contains("minesReachedPayout", Tag.TAG_LONG)
-                    ? entry.getLong("minesReachedPayout") : Result.UNKNOWN_MINES_PAYOUT;
-            results.add(new Result(entry.getUUID("id"), entry.getInt("game"), entry.getLong("wager"),
-                    entry.getLong("payout"), entry.getInt("detail"), reachedPayout, entry.getLong("completedAt"),
-                    entry.contains("finalCrash", Tag.TAG_INT) ? entry.getInt("finalCrash") : Result.UNKNOWN_CRASH_POINT,
+            if (!com.sss.cryptoeconomy.PortNbt.hasUuid(entry,"id")) com.sss.cryptoeconomy.PortNbt.putUuid(entry,"id", UUID.randomUUID());
+            long reachedPayout = com.sss.cryptoeconomy.PortNbt.contains(entry,"minesReachedPayout", Tag.TAG_LONG)
+                    ? entry.getLongOr("minesReachedPayout", 0L) : Result.UNKNOWN_MINES_PAYOUT;
+            results.add(new Result(com.sss.cryptoeconomy.PortNbt.uuid(entry,"id"), entry.getIntOr("game", 0), entry.getLongOr("wager", 0L),
+                    entry.getLongOr("payout", 0L), entry.getIntOr("detail", 0), reachedPayout, entry.getLongOr("completedAt", 0L),
+                    com.sss.cryptoeconomy.PortNbt.contains(entry,"finalCrash", Tag.TAG_INT) ? entry.getIntOr("finalCrash", 0) : Result.UNKNOWN_CRASH_POINT,
                     Result.loadRouletteChoice(entry)));
         }
         Crash round = s.running;
-        boolean betReady = s.betsOpen(now) && now >= s.nextAction && !data.getCompound("pending").hasUUID("id");
+        boolean betReady = s.betsOpen(now) && now >= s.nextAction && !com.sss.cryptoeconomy.PortNbt.hasUuid(data.getCompoundOrEmpty("pending"),"id");
         s.awaitingBetReady = !s.active() && !betReady;
-        var plinko = data.getCompound(PlinkoState.KEY).copy();
+        var plinko = data.getCompoundOrEmpty(PlinkoState.KEY).copy();
         plinko.putLong("serverTime", System.currentTimeMillis());
         reply(p, new State(s.menu, s.token, wallet.balance().toString(), GamblingConfig.limits(),
                 round == null ? -1 : (int) (now - round.start()),
                 round == null ? 0 : round.cap(), round == null ? 0 : round.wager(),
-                status, data.getLong("played"), data.getLong("wins"), amount(data, "net").toString(),
-                amount(data, "turnover").toString(), amount(data, "paid").toString(), data.getBoolean("partialTotals"), results, s.mineBoard,
+                status, data.getLongOr("played", 0L), data.getLongOr("wins", 0L), amount(data, "net").toString(),
+                amount(data, "turnover").toString(), amount(data, "paid").toString(), data.getBooleanOr("partialTotals", false), results, s.mineBoard,
                 totalsSnapshot(data, byGame), CasesStatistics.snapshot(CasesStatistics.load(byGame, history)), betReady, publicSlots(data),
                 LotteryState.snapshot(LotteryState.data(data)), plinko));
     }
@@ -686,12 +686,12 @@ public final class GamblingServer {
     }
 
     private static CompoundTag initGameTotals(CompoundTag data, ListTag history) {
-        if (data.contains("gameTotals", Tag.TAG_COMPOUND)) return data.getCompound("gameTotals");
+        if (com.sss.cryptoeconomy.PortNbt.contains(data,"gameTotals", Tag.TAG_COMPOUND)) return data.getCompoundOrEmpty("gameTotals");
         var totals = new CompoundTag();
-        totals.putBoolean("partial", data.getLong("played") > history.size());
+        totals.putBoolean("partial", data.getLongOr("played", 0L) > history.size());
         for (Tag tag : history) {
             CompoundTag entry = (CompoundTag) tag;
-            addGameTotal(totals, entry.getInt("game"), entry.getLong("wager"), entry.getLong("payout"));
+            addGameTotal(totals, entry.getIntOr("game", 0), entry.getLongOr("wager", 0L), entry.getLongOr("payout", 0L));
         }
         data.put("gameTotals", totals);
         return totals;
@@ -700,10 +700,10 @@ public final class GamblingServer {
     private static void addGameTotal(CompoundTag totals, int game, long wager, long payout) {
         if (game < CRASH || game > PLINKO) return;
         String key = Integer.toString(game);
-        CompoundTag stats = totals.getCompound(key);
-        stats.putLong("rounds", stats.getLong("rounds") + 1);
-        if (payout > wager) stats.putLong("wins", stats.getLong("wins") + 1);
-        if (payout < wager) stats.putLong("losses", stats.getLong("losses") + 1);
+        CompoundTag stats = totals.getCompoundOrEmpty(key);
+        stats.putLong("rounds", stats.getLongOr("rounds", 0L) + 1);
+        if (payout > wager) stats.putLong("wins", stats.getLongOr("wins", 0L) + 1);
+        if (payout < wager) stats.putLong("losses", stats.getLongOr("losses", 0L) + 1);
         stats.putString("turnover", amount(stats, "turnover").add(BigInteger.valueOf(wager)).toString());
         stats.putString("paid", amount(stats, "paid").add(BigInteger.valueOf(payout)).toString());
         totals.put(key, stats);
@@ -712,18 +712,18 @@ public final class GamblingServer {
     private static List<Totals> totalsSnapshot(CompoundTag data, CompoundTag totals) {
         List<Totals> entries = new ArrayList<>(PLINKO + 1);
         long losses = 0;
-        boolean partial = totals.getBoolean("partial");
+        boolean partial = totals.getBooleanOr("partial", false);
         for (int game = CRASH; game <= PLINKO; game++) {
-            CompoundTag stats = totals.getCompound(Integer.toString(game));
+            CompoundTag stats = totals.getCompoundOrEmpty(Integer.toString(game));
             BigInteger turnover = amount(stats, "turnover"), paid = amount(stats, "paid");
-            losses += stats.getLong("losses");
+            losses += stats.getLongOr("losses", 0L);
             entries.add(new Totals(turnover.toString(), paid.toString(), paid.subtract(turnover).toString(),
-                    stats.getLong("rounds"), stats.getLong("wins"), stats.getLong("losses"),
-                    partial || stats.getBoolean("partialTotals")));
+                    stats.getLongOr("rounds", 0L), stats.getLongOr("wins", 0L), stats.getLongOr("losses", 0L),
+                    partial || stats.getBooleanOr("partialTotals", false)));
         }
         entries.add(0, new Totals(amount(data, "turnover").toString(), amount(data, "paid").toString(),
                 amount(data, "net").toString(),
-                data.getLong("played"), data.getLong("wins"), losses, partial || data.getBoolean("partialTotals")));
+                data.getLongOr("played", 0L), data.getLongOr("wins", 0L), losses, partial || data.getBooleanOr("partialTotals", false)));
         return entries;
     }
 
@@ -732,17 +732,17 @@ public final class GamblingServer {
         BigInteger wagers = BigInteger.ZERO, paid = BigInteger.ZERO;
         for (Tag tag : history) {
             CompoundTag entry = (CompoundTag) tag;
-            wagers = wagers.add(BigInteger.valueOf(entry.getLong("wager")));
-            paid = paid.add(BigInteger.valueOf(entry.getLong("payout")));
+            wagers = wagers.add(BigInteger.valueOf(entry.getLongOr("wager", 0L)));
+            paid = paid.add(BigInteger.valueOf(entry.getLongOr("payout", 0L)));
         }
         data.putString("turnover", wagers.toString());
         data.putString("paid", paid.toString());
-        data.putBoolean("partialTotals", data.getLong("played") > history.size());
+        data.putBoolean("partialTotals", data.getLongOr("played", 0L) > history.size());
     }
 
     private static BigInteger amount(CompoundTag data, String key) {
         if (!data.contains(key)) return BigInteger.ZERO;
-        String stored = data.getString(key);
+        String stored = data.getStringOr(key, "");
         try {
             return new BigInteger(stored);
         } catch (NumberFormatException invalid) {
@@ -771,13 +771,13 @@ public final class GamblingServer {
             return UUID.nameUUIDFromBytes(("crypto-economy:gambling:v1:" + player.getUUID() + ":" + round + ":" + phase)
                 .getBytes(StandardCharsets.UTF_8));
         }
-        BigInteger balance() { return GameWallet.balance(player.server, player.getUUID()); }
+        BigInteger balance() { return GameWallet.balance(player.level().getServer(), player.getUUID()); }
         public boolean change(UUID round, String phase, long debit, long credit) {
             if (debit < 0 || credit < 0) return false;
-            return GameWallet.change(player.server, player.getUUID(), operation(round, phase),
+            return GameWallet.change(player.level().getServer(), player.getUUID(), operation(round, phase),
                     BigInteger.valueOf(debit), BigInteger.valueOf(credit));
         }
-        public ReceiptStatus status(UUID round, String phase) { return GameWallet.receiptStatus(player.server, player.getUUID(), operation(round, phase)); }
+        public ReceiptStatus status(UUID round, String phase) { return GameWallet.receiptStatus(player.level().getServer(), player.getUUID(), operation(round, phase)); }
         public boolean credit(UUID round, long cents) { return change(round, "terminal", 0, cents); }
     }
 
@@ -794,7 +794,7 @@ public final class GamblingServer {
         boolean current = GamblingConfig.PUBLIC_GUI.get();
         Boolean previous = session.publicCommand;
         session.publicCommand = current;
-        if (previous != null && previous != current) player.server.getCommands().sendCommands(player);
+        if (previous != null && previous != current) player.level().getServer().getCommands().sendCommands(player);
     }
 
     @SubscribeEvent
@@ -806,7 +806,7 @@ public final class GamblingServer {
         CompoundTag playerData = data(p);
         if (p.tickCount % 20 == 0) {
             if (s.retrySavedLottery) recoverSavedLottery(p, provider(p), s, playerData);
-            if (!s.active() && playerData.contains("pending", Tag.TAG_COMPOUND))
+            if (!s.active() && com.sss.cryptoeconomy.PortNbt.contains(playerData,"pending", Tag.TAG_COMPOUND))
                 GamblingPending.recover(playerData, provider(p), result -> recordResult(p, result.id(), result));
         }
         if (s.commandMenu < -1 && p.containerMenu != p.inventoryMenu) s.commandMenu = -1;
@@ -832,7 +832,7 @@ public final class GamblingServer {
             s.rateLimited = false;
             send(p, wallet, s, now, "wait");
         } else if (s.awaitingBetReady && s.betsOpen(now) && now >= s.nextAction
-                && !data(p).getCompound("pending").hasUUID("id")) {
+                && !com.sss.cryptoeconomy.PortNbt.hasUuid(data(p).getCompoundOrEmpty("pending"),"id")) {
             send(p, wallet, s, now, "ready");
         }
     }

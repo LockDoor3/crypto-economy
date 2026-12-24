@@ -7,7 +7,7 @@ import com.sss.gambling.GamblingTheme;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
@@ -42,11 +42,11 @@ final class LaptopThemePicker {
     private final ThemeTransition transition=new ThemeTransition(EconomyStyle.paint(EconomyStyle.currentTheme()),
             EconomyStyle.currentTheme().ordinal());
     private boolean shown;
-    ThemeTransition.Frame visualFrame(){return transition.activeFrame(net.minecraft.Util.getMillis());}
+    ThemeTransition.Frame visualFrame(){return transition.activeFrame(net.minecraft.util.Util.getMillis());}
 
     private void selectTheme(EconomyStyle.Theme theme){
         if(EconomyStyle.currentTheme()==theme)return;
-        long now=net.minecraft.Util.getMillis();
+        long now=net.minecraft.util.Util.getMillis();
         EconomyStyle.setTheme(theme); // the selected config is not delayed by the visual effect
         transition.retarget(EconomyStyle.paint(theme),theme.ordinal(),now);
     }
@@ -138,7 +138,7 @@ final class LaptopThemePicker {
         }
     }
 
-    void render(GuiGraphics g) {
+    void render(GuiGraphicsExtractor g) {
         var p = EconomyStyle.theme();
         String text = font.plainSubstrByWidth(HEADING.getString(), Math.max(0, width - 2 * pad - EconomyStyle.HEADER_CLOSE_WIDTH - 6));
         com.sss.cryptoeconomy.client.UiEditBridge.drawAlignedString(g,font,text,x+pad,y+10,p.accent(),!p.light(),x+pad,y+10,Math.max(1,width-2*pad-EconomyStyle.HEADER_CLOSE_WIDTH-6),font.lineHeight,0);
@@ -160,32 +160,32 @@ final class LaptopThemePicker {
             creditGesture.reset();
             return false;
         }
-        long now=net.minecraft.Util.getMillis();
+        long now=net.minecraft.util.Util.getMillis();
         if(creditGesture.click(now))celebration.start(now);
         return true;
     }
 
-    void renderCelebration(GuiGraphics g){
-        celebration.draw(g,net.minecraft.Util.getMillis(),x,y,width,height,g.guiWidth(),g.guiHeight());
+    void renderCelebration(GuiGraphicsExtractor g){
+        celebration.draw(g,net.minecraft.util.Util.getMillis(),x,y,width,height,g.guiWidth(),g.guiHeight());
     }
 
-    private void renderCredit(GuiGraphics g, EconomyStyle.Palette p) {
+    private void renderCredit(GuiGraphicsExtractor g, EconomyStyle.Palette p) {
         int textWidth = font.width(CREDIT);
         float scale = creditScale(textWidth);
-        g.pose().pushPose();
+        g.pose().pushMatrix();
         try {
-            g.pose().translate(x + width - pad, footerY, 0);
-            g.pose().scale(scale, scale, 1);
-            long now=net.minecraft.Util.getMillis(); try(var layoutCredit=com.sss.cryptoeconomy.client.UiEditBridge.text(g,-textWidth,0,textWidth,font.lineHeight,2)){
+            g.pose().translate((float)(x + width - pad),(float)(footerY));
+            g.pose().scale((float)(scale),(float)(scale));
+            long now=net.minecraft.util.Util.getMillis(); try(var layoutCredit=com.sss.cryptoeconomy.client.UiEditBridge.text(g,-textWidth,0,textWidth,font.lineHeight,2)){
             if(celebration.hasGlow(now))drawCreditGlow(g,now,-textWidth+font.width(CREDIT_PREFIX),false);
-            g.drawString(font, CREDIT, -textWidth, 0, p.muted(), !p.light());
+            g.text(font,CREDIT,-textWidth,0,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(p.muted()),!p.light());
             if(celebration.hasGlow(now))drawCreditGlow(g,now,-textWidth+font.width(CREDIT_PREFIX),true);}
         } finally {
-            g.pose().popPose();
+            g.pose().popMatrix();
         }
     }
 
-    private void drawCreditGlow(GuiGraphics g,long now,int left,boolean foreground){
+    private void drawCreditGlow(GuiGraphicsExtractor g,long now,int left,boolean foreground){
         int span=font.width(AUTHOR);
         int px=left;
         for(int i=0;i<AUTHOR.length();i++){
@@ -193,17 +193,17 @@ final class LaptopThemePicker {
             int advance=font.width(glyph);
             var glow=celebration.creditGlow(now,(px-left+advance*.5f)/Math.max(1,span));
             if(foreground){
-                if(glow.highlight()>=4)g.drawString(font,glyph,px,0,EconomyStyle.alpha(glow.color(),glow.highlight()),false);
+                if(glow.highlight()>=4)g.text(font,glyph,px,0,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(EconomyStyle.alpha(glow.color(),glow.highlight())),false);
             }else if(glow.halo()>=4){
                 int spread=glow.radius();
                 for(int d=spread;d>0;d--){
                     int alpha=Math.round(glow.halo()*(spread+1f-d)/(spread+1f));
                     if(alpha<4)continue;
                     int ink=EconomyStyle.alpha(glow.color(),alpha);
-                    g.drawString(font,glyph,px-d,0,ink,false);
-                    g.drawString(font,glyph,px+d,0,ink,false);
-                    g.drawString(font,glyph,px,-d,ink,false);
-                    g.drawString(font,glyph,px,d,ink,false);
+                    g.text(font,glyph,px-d,0,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(ink),false);
+                    g.text(font,glyph,px+d,0,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(ink),false);
+                    g.text(font,glyph,px,-d,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(ink),false);
+                    g.text(font,glyph,px,d,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(ink),false);
                 }
             }
             px+=advance;
@@ -216,12 +216,12 @@ final class LaptopThemePicker {
         }, narration -> narration.get()) {
             private final EconomyStyle.Motion motion = new EconomyStyle.Motion();
 
-            @Override public void onPress() {
+            @Override public void onPress(net.minecraft.client.input.InputWithModifiers ceInput) {
                 motion.press();
-                super.onPress();
+                super.onPress(ceInput);
             }
 
-            @Override protected void renderWidget(GuiGraphics g, int mx, int my, float partialTick) { try(var layoutPreview=com.sss.cryptoeconomy.client.UiEditBridge.namedWidget(g,"laptop.theme/"+theme.key(),getX(),getY(),getWidth(),getHeight(),false)){
+            @Override protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float partialTick) { try(var layoutPreview=com.sss.cryptoeconomy.client.UiEditBridge.namedWidget(g,"laptop.theme/"+theme.key(),getX(),getY(),getWidth(),getHeight(),false)){
                 motion.update(active && isHoveredOrFocused());
                 var live = EconomyStyle.theme();
                 var preview = EconomyStyle.palette(theme);
@@ -240,12 +240,12 @@ final class LaptopThemePicker {
                     }else{
                         // Very short but valid responsive cards scale their actual label inside the face.
                         int slot=Math.max(1,(int)Math.ceil((w-4)/scale));
-                        g.pose().pushPose();
+                        g.pose().pushMatrix();
                         try{
-                            g.pose().translate(bx+w/2f,by+Math.max(0,(face-font.lineHeight*scale)/2)+shift,0);
-                            g.pose().scale(scale,scale,1);
+                            g.pose().translate((float)(bx+w/2f),(float)(by+Math.max(0,(face-font.lineHeight*scale)/2)+shift));
+                            g.pose().scale((float)(scale),(float)(scale));
                             com.sss.cryptoeconomy.client.UiEditBridge.drawAlignedString(g,font,compact,-font.width(compact)/2,0,color,!live.light(),-slot/2,0,slot,font.lineHeight,1);
-                        }finally{g.pose().popPose();}
+                        }finally{g.pose().popMatrix();}
                     }
                     return;
                 }
@@ -264,11 +264,11 @@ final class LaptopThemePicker {
                 String label = getMessage().getString();
                 int textWidth = font.width(label);
                 float scale = Math.min(1, (w - 6) / (float) Math.max(1, textWidth));
-                g.pose().pushPose();
-                g.pose().translate(bx + w / 2f, swatchTop + swatchHeight + gap, 0);
-                g.pose().scale(scale, scale, 1);
+                g.pose().pushMatrix();
+                g.pose().translate((float)(bx + w / 2f),(float)(swatchTop + swatchHeight + gap));
+                g.pose().scale((float)(scale),(float)(scale));
                 com.sss.cryptoeconomy.client.UiEditBridge.drawAlignedString(g,font,label,-textWidth/2,0,color,!live.light(),-(int)Math.ceil((w-6)/scale)/2,0,Math.max(1,(int)Math.ceil((w-6)/scale)),font.lineHeight,1);
-                g.pose().popPose();
+                g.pose().popMatrix();
             }}
         };
     }
@@ -277,8 +277,8 @@ final class LaptopThemePicker {
         Component label=Component.translatableWithFallback("crypto_economy.mining_payout.back","Back");
         var widget=new Button(x,y,w,h,label,b->back.run(),narration->narration.get()){
             private final EconomyStyle.Motion motion=new EconomyStyle.Motion();
-            @Override public void onPress(){motion.press();super.onPress();}
-            @Override protected void renderWidget(GuiGraphics g,int mx,int my,float partial){
+            @Override public void onPress(net.minecraft.client.input.InputWithModifiers ceInput) {motion.press();super.onPress(ceInput);}
+            @Override protected void extractContents(GuiGraphicsExtractor g,int mx,int my,float partial){
                 motion.update(active&&isHoveredOrFocused());
                 float depression=pressed.getAsBoolean()?1f:motion.depression();
                 EconomyStyle.headerClose(g,getX(),getY(),getWidth(),getHeight(),active,motion.hover(),depression);
@@ -300,12 +300,12 @@ final class LaptopThemePicker {
         var widget = new Button(x, y, w, h, label, b -> open.run(), narration -> narration.get()) {
             private final EconomyStyle.Motion motion = new EconomyStyle.Motion();
 
-            @Override public void onPress() {
+            @Override public void onPress(net.minecraft.client.input.InputWithModifiers ceInput) {
                 motion.press();
-                super.onPress();
+                super.onPress(ceInput);
             }
 
-            @Override protected void renderWidget(GuiGraphics g, int mx, int my, float partialTick) { try(var layoutPreview=com.sss.cryptoeconomy.client.UiEditBridge.namedWidget(g,header?"laptop.settings.gear":"laptop.hud_position.gear",getX(),getY(),getWidth(),getHeight(),true)){
+            @Override protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float partialTick) { try(var layoutPreview=com.sss.cryptoeconomy.client.UiEditBridge.namedWidget(g,header?"laptop.settings.gear":"laptop.hud_position.gear",getX(),getY(),getWidth(),getHeight(),true)){
                 motion.update(active && isHoveredOrFocused());
                 int depth = EconomyStyle.buttonDepth(width,height);
                 int travel = header ? (active ? Math.max(0,depth-(EconomyStyle.theme().light()?0:1)) : 0) : 2;

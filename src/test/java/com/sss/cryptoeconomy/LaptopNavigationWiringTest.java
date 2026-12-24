@@ -25,17 +25,17 @@ public final class LaptopNavigationWiringTest {
         String screen="com/sss/cryptoeconomy/LaptopScreen",nav="com/sss/cryptoeconomy/client/MenuNavigationPress";
         for(String route:new String[]{"requestApp","requestTheme","requestBalancePosition"})
             check(invokes(screen,route,nav,"request"),route+" must queue actual visible navigation");
-        check(invokes(screen,"render",nav,"rendered"),"press is observed after actual render");
+        check(invokes(screen,"extractRenderState",nav,"rendered"),"press is observed after actual render");
         check(invokes(screen,"containerTick",nav,"tick"),"menu tick progresses deferred navigation");
         for(String route:new String[]{"init","removed","keyPressed"})check(invokes(screen,route,nav,"cancel"),route+" clears stale navigation");
         check(invokes(screen,"ready",nav,"pending"),"duplicate navigation blocked");
-        check(invokes(screen+"$1","renderWidget",nav,"pressed"),"home app face is visibly pressed until transition");
+        check(invokes(screen+"$1","extractContents",nav,"pressed"),"home app face is visibly pressed until transition");
         String picker="com/sss/cryptoeconomy/LaptopThemePicker";
         String style="com/sss/cryptoeconomy/client/EconomyStyle",transition="com/sss/cryptoeconomy/client/ThemeTransition";
         check(invokes(picker,"<init>",picker,"closeButton"),"settings header uses close button");
-        check(invokes(picker+"$2","renderWidget",style,"headerClose"),"back button paints the shared centered animated X");
+        check(invokes(picker+"$2","extractContents",style,"headerClose"),"back button paints the shared centered animated X");
         check(invokes(picker,"selectTheme",style,"setTheme")&&invokes(picker,"selectTheme",transition,"retarget"),"configuration and visual transition both wired");
-        check(invokes(screen,"render",style,"swapSettingsFrame")&&invokes(screen,"render",picker,"visualFrame"),"actual settings render scopes visual transition");
+        check(invokes(screen,"extractRenderState",style,"swapSettingsFrame")&&invokes(screen,"extractRenderState",picker,"visualFrame"),"actual settings render scopes visual transition");
         check(invokes(picker,"<init>","com/sss/cryptoeconomy/LaptopThemeLayout","fit"),"all preference rows use measured frame");
         String shop="com/sss/cryptoeconomy/LaptopShopScreen",toolbar="com/sss/cryptoeconomy/LaptopShopToolbar";
         check(invokes(shop,"toolbar","com/sss/cryptoeconomy/LaptopShopToolbar","fit"),"real shared toolbar geometry");

@@ -13,7 +13,7 @@ public final class RigConfigDataTest {
         for(var kind:RigConfigData.Kind.values()){
             var settings=new RigConfigData.Settings(kind,2,true,8,recipient,"Dev");
             var stored=settings.encode();
-            check(stored.getAllKeys().equals(Set.of("Version","Block","Redstone","Public","Coin","Recipient","Name")),
+            check(stored.keySet().equals(Set.of("Version","Block","Redstone","Public","Coin","Recipient","Name")),
                     "Stored settings include non-configuration fields");
             check(settings.equals(RigConfigData.read(stored,coins)),"Valid configuration must roundtrip");
             check(kind.descriptionId().startsWith("block.crypto_economy."),"Source must have a local block label");

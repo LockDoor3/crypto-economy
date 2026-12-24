@@ -1,5 +1,7 @@
 package com.sss.cryptoeconomy.realty;
 
+import com.sss.cryptoeconomy.PortNbt;
+
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -19,7 +21,7 @@ public final class LitematicReaderTest {
     public static void main(String[] args) throws IOException {
         var palette = palette("air", "stone", "water", "lava", "oak_planks");
         var root = root();
-        var regions = root.getCompound("Regions");
+        var regions = root.getCompoundOrEmpty("Regions");
 
         // A 3-bit index at slot 21 crosses the 64-bit word boundary.
         int[] states = new int[24];
@@ -32,7 +34,7 @@ public final class LitematicReaderTest {
         var blueprint = decode(root);
         require(blueprint.name().equals("Harbor"), "schematic title");
         var unnamed = root.copy();
-        unnamed.getCompound("Metadata").putString("Name", "Unnamed");
+        unnamed.getCompoundOrEmpty("Metadata").putString("Name", "Unnamed");
         require(LitematicReader.decodeGrid(unnamed, "Windmill", LitematicReaderTest::id, AIR::equals)
                 .name().equals("Windmill"), "placeholder title uses the file name");
         require(blueprint.cells().size() == 4, "skip air and deduplicate matching overlaps");
@@ -50,14 +52,14 @@ public final class LitematicReaderTest {
         }
 
         var conflict = root.copy();
-        conflict.getCompound("Regions").put("overlap",
+        conflict.getCompoundOrEmpty("Regions").put("overlap",
                 region(palette, point(10, -3, 10), point(1, 1, 1), pack(new int[] {1}, 3)));
         rejects(conflict, "conflict");
         var invalidIndex = root.copy();
-        invalidIndex.getCompound("Regions").getCompound("overlap").putLongArray("BlockStates", new long[] {7});
+        invalidIndex.getCompoundOrEmpty("Regions").getCompoundOrEmpty("overlap").putLongArray("BlockStates", new long[] {7});
         rejects(invalidIndex, "palette index");
         var truncated = root.copy();
-        truncated.getCompound("Regions").getCompound("signed").putLongArray("BlockStates", new long[] {0});
+        truncated.getCompoundOrEmpty("Regions").getCompoundOrEmpty("signed").putLongArray("BlockStates", new long[] {0});
         rejects(truncated, "grid length");
         var newer = root.copy();
         newer.putInt("MinecraftDataVersion", SharedConstants.WORLD_VERSION + 1);
@@ -88,7 +90,7 @@ public final class LitematicReaderTest {
     private static void containerDataIsIgnored() throws IOException {
         var tag = root();
         var room = region(palette("air", "barrel"), point(0,0,0), point(1,1,1), pack(new int[] {1},2));
-        tag.getCompound("Regions").put("barrel",room);
+        tag.getCompoundOrEmpty("Regions").put("barrel",room);
         var clean = decode(tag);
         var data = point(0,0,0);
         data.putString("id","minecraft:barrel");
@@ -107,7 +109,7 @@ public final class LitematicReaderTest {
         require(imported.equals(clean) && imported.cells().size()==1
                 && "minecraft:barrel".equals(imported.cells().get(0).state()),
                 "container block is imported without inventory or loot-tag payload");
-        require(room.getList("TileEntities",10).getCompound(0).getList("Items",10).size()==1,
+        require(PortNbt.list(PortNbt.list(room,"TileEntities",10).getCompoundOrEmpty(0),"Items",10).size()==1,
                 "import does not change the source tag");
     }
 
@@ -121,7 +123,7 @@ public final class LitematicReaderTest {
 
     private static void explicitAirRegions() throws IOException {
         var tag = root();
-        var regions = tag.getCompound("Regions");
+        var regions = tag.getCompoundOrEmpty("Regions");
         var palette = palette("air", "cave_air", "void_air", "structure_void", "stone");
         // Main region occupies X=-1..4. Solids and structure-void from other regions
         // override explicit air, in both sorted decode orders.
@@ -214,7 +216,7 @@ public final class LitematicReaderTest {
     }
 
     private static String id(CompoundTag state) {
-        return state.getString("Name");
+        return state.getStringOr("Name","");
     }
 
     private static void rejects(CompoundTag root, String expected) throws IOException {

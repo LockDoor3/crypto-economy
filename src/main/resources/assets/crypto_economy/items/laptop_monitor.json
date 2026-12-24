@@ -1,0 +1,143 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "crypto_economy:item/laptop_monitor",
+    "tints": [
+      {
+        "type": "crypto_economy:laptop_tint",
+        "index": 0,
+        "component": true
+      },
+      {
+        "type": "crypto_economy:laptop_tint",
+        "index": 1,
+        "component": true
+      },
+      {
+        "type": "crypto_economy:laptop_tint",
+        "index": 2,
+        "component": true
+      },
+      {
+        "type": "crypto_economy:laptop_tint",
+        "index": 3,
+        "component": true
+      },
+      {
+        "type": "crypto_economy:laptop_tint",
+        "index": 4,
+        "component": true
+      },
+      {
+        "type": "crypto_economy:laptop_tint",
+        "index": 5,
+        "component": true
+      },
+      {
+        "type": "crypto_economy:laptop_tint",
+        "index": 6,
+        "component": true
+      },
+      {
+        "type": "crypto_economy:laptop_tint",
+        "index": 7,
+        "component": true
+      },
+      {
+        "type": "crypto_economy:laptop_tint",
+        "index": 8,
+        "component": true
+      },
+      {
+        "type": "crypto_economy:laptop_tint",
+        "index": 9,
+        "component": true
+      },
+      {
+        "type": "crypto_economy:laptop_tint",
+        "index": 10,
+        "component": true
+      },
+      {
+        "type": "crypto_economy:laptop_tint",
+        "index": 11,
+        "component": true
+      },
+      {
+        "type": "crypto_economy:laptop_tint",
+        "index": 12,
+        "component": true
+      },
+      {
+        "type": "crypto_economy:laptop_tint",
+        "index": 13,
+        "component": true
+      },
+      {
+        "type": "crypto_economy:laptop_tint",
+        "index": 14,
+        "component": true
+      },
+      {
+        "type": "crypto_economy:laptop_tint",
+        "index": 15,
+        "component": true
+      },
+      {
+        "type": "crypto_economy:laptop_tint",
+        "index": 16,
+        "component": true
+      },
+      {
+        "type": "crypto_economy:laptop_tint",
+        "index": 17,
+        "component": true
+      },
+      {
+        "type": "crypto_economy:laptop_tint",
+        "index": 18,
+        "component": true
+      },
+      {
+        "type": "crypto_economy:laptop_tint",
+        "index": 19,
+        "component": true
+      },
+      {
+        "type": "crypto_economy:laptop_tint",
+        "index": 20,
+        "component": true
+      },
+      {
+        "type": "crypto_economy:laptop_tint",
+        "index": 21,
+        "component": true
+      },
+      {
+        "type": "crypto_economy:laptop_tint",
+        "index": 22,
+        "component": true
+      },
+      {
+        "type": "crypto_economy:laptop_tint",
+        "index": 23,
+        "component": true
+      },
+      {
+        "type": "crypto_economy:laptop_tint",
+        "index": 24,
+        "component": true
+      },
+      {
+        "type": "crypto_economy:laptop_tint",
+        "index": 25,
+        "component": true
+      },
+      {
+        "type": "crypto_economy:laptop_tint",
+        "index": 26,
+        "component": true
+      }
+    ]
+  }
+}

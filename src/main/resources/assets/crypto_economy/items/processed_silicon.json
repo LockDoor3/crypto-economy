@@ -1,0 +1,6 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "crypto_economy:item/processed_silicon"
+  }
+}

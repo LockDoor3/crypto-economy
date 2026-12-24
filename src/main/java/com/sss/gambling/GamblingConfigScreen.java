@@ -15,10 +15,10 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.EditBox;
+import com.sss.cryptoeconomy.client.ValidatedEditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.server.IntegratedServer;
@@ -34,7 +34,7 @@ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.fml.loading.FMLConfig;
 import net.neoforged.fml.loading.FMLPaths;
 
-@EventBusSubscriber(modid = CryptoEconomy.ID, bus = EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
+@EventBusSubscriber(modid = CryptoEconomy.ID, value = Dist.CLIENT)
 public final class GamblingConfigScreen extends Screen {
     private static final String[] GAMES = {"crash", "roulette", "upgrader", "mines", "cases", "slots", "lottery", "plinko"};
     private static final int ROW = 25, TOP = 45, SECTION_GAP = 12;
@@ -159,7 +159,7 @@ public final class GamblingConfigScreen extends Screen {
                     min = minimum;
                     max = maximum;
                     loading = false;
-                    if (client.screen == this) rebuild();
+                    if (client.gui.screen() == this) rebuild();
                 });
             });
         } else {
@@ -212,7 +212,7 @@ public final class GamblingConfigScreen extends Screen {
 
     @Override public void tick() {
         super.tick();
-        // Vanilla EditBox now derives cursor blinking from time during rendering.
+        // Vanilla ValidatedEditBox now derives cursor blinking from time during rendering.
         if (!resetWhenReady || loading) return;
         resetWhenReady = false;
         // The picker already confirmed intent; load successfully before changing anything.
@@ -349,7 +349,7 @@ public final class GamblingConfigScreen extends Screen {
         int fieldX = left + Math.min(contentWidth / 3, font.width(name) + 6);
         int resetWidth = Math.max(44, Math.min(contentWidth / 3, font.width(label("reset")) + 12));
         int resetX = left + contentWidth - 7 - resetWidth;
-        var field = new EditBox(font, fieldX, rowY(row), Math.max(12, resetX - fieldX - 5), 20, name);
+        var field = new ValidatedEditBox(font, fieldX, rowY(row), Math.max(12, resetX - fieldX - 5), 20, name);
         field.setBordered(true);
         field.setMaxLength(128);
         field.setFilter(value -> NumericInput.accepts(value, false));
@@ -375,7 +375,7 @@ public final class GamblingConfigScreen extends Screen {
         int fieldX = left + Math.max(12, contentWidth * 50 / 100);
         int resetWidth = Math.max(36, Math.min(contentWidth / 4, font.width(label("reset")) + 12));
         int resetX = left + contentWidth - 7 - resetWidth;
-        var field = new EditBox(font, fieldX, rowY(row), Math.max(1, resetX - fieldX - 5), 20, name);
+        var field = new ValidatedEditBox(font, fieldX, rowY(row), Math.max(1, resetX - fieldX - 5), 20, name);
         field.setMaxLength(32);
         field.setFilter(value -> NumericInput.accepts(value, false));
         field.setValue(current);
@@ -424,7 +424,7 @@ public final class GamblingConfigScreen extends Screen {
                     if(accessChanged)for(var player:server.getPlayerList().getPlayers())server.getCommands().sendCommands(player);
                     com.sss.cryptoexchange.economy.EconomyLifecycle.changeConfig(server, selected[LIVE_CRYPTO_INDEX], realty,mining,enableMining)
                             .whenComplete((unused,error)->client.execute(()->{
-                                if(client.screen!=this)return;
+                                if(client.gui.screen()!=this)return;
                                 if(error==null)onClose();
                                 else{
                                     saving=false;
@@ -500,7 +500,7 @@ public final class GamblingConfigScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(double x, double y, int button) {
+    public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent ceInput, boolean ceDouble) {double x=ceInput.x(),y=ceInput.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button());
         if (button == 0 && scrollbarHit(x, y)) {
             int visible = bottom() - TOP, thumb = thumbHeight(visible);
             int thumbTop = TOP + thumbOffset(visible, thumb, maxScroll());
@@ -509,34 +509,33 @@ public final class GamblingConfigScreen extends Screen {
             dragScrollbar(y);
             return true;
         }
-        return super.mouseClicked(x, y, button);
+        return super.mouseClicked(ceInput,ceDouble);
     }
 
     @Override
-    public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+    public boolean mouseDragged(net.minecraft.client.input.MouseButtonEvent ceInput, double dx, double dy) {double x=ceInput.x(),y=ceInput.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button());
         if (button == 0 && draggingScrollbar) {
             dragScrollbar(y);
             return true;
         }
-        return super.mouseDragged(x, y, button, dx, dy);
+        return super.mouseDragged(ceInput,dx,dy);
     }
 
     @Override
-    public boolean mouseReleased(double x, double y, int button) {
+    public boolean mouseReleased(net.minecraft.client.input.MouseButtonEvent ceInput) {double x=ceInput.x(),y=ceInput.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button());
         if (button == 0 && draggingScrollbar) {
             draggingScrollbar = false;
             return true;
         }
-        return super.mouseReleased(x, y, button);
+        return super.mouseReleased(ceInput);
     }
 
     @Override
-    public void render(GuiGraphics g, int x, int y, float partial) {
+    public void extractRenderState(GuiGraphicsExtractor g, int x, int y, float partial) {
         updateScrollPosition(System.nanoTime());
-        renderBackground(g, x, y, partial);
         GamblingConfigPicker.centerHeading(g, font, title, 8, width - 16, 10, 0xffffff);
         Component scope = label(remote ? "remote" : loading ? "loading" : server != null ? "world" : "defaults");
-        g.drawCenteredString(font, font.plainSubstrByWidth(scope.getString(), width - 16), width / 2, 24, 0xcacaca);
+        g.centeredText(font,font.plainSubstrByWidth(scope.getString(), width - 16),width / 2,24,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(0xcacaca));
         if (serverSettingsVisible()) {
             heading(g, 0, label("games"));
             heading(g, ACCESS_ROW, label("access"));
@@ -552,14 +551,13 @@ public final class GamblingConfigScreen extends Screen {
                 drawRowLabel(g,toggleRow(i),toggleName(i),labelWidth);
             drawRowLabel(g,WAGERS_ROW+1,label("minimum"),contentWidth/3-3);
             drawRowLabel(g,WAGERS_ROW+2,label("maximum"),contentWidth/3-3);
-            if (rowVisible(WAGERS_ROW + 3)) g.drawString(font, font.plainSubstrByWidth(label("unlimited").getString(), lineWidth()),
-                    left, rowY(WAGERS_ROW + 3), 0xcacaca);
+            if (rowVisible(WAGERS_ROW + 3)) g.text(font,font.plainSubstrByWidth(label("unlimited").getString(), lineWidth()),left,rowY(WAGERS_ROW + 3),com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(0xcacaca));
             Component note = problem != null ? problem : !valid() ? label("invalid")
                     : realtyDraft() == null ? label("realty_invalid") : MiningPayoutSettings.parse(miningRate)==null?label("mining_multiplier_hint"):null;
             if (note != null) {
                 var lines = font.split(note, Math.max(1, width - 16));
                 for (int i = 0; i < Math.min(3, lines.size()); i++) {
-                    g.drawString(font, lines.get(i), 8, bottom() + 2 + i * font.lineHeight, 0xffffb95b);
+                    g.text(font,lines.get(i),8,bottom() + 2 + i * font.lineHeight,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(0xffffb95b));
                 }
             }
         }
@@ -572,36 +570,35 @@ public final class GamblingConfigScreen extends Screen {
             g.fill(left + contentWidth - 4, TOP + offset, left + contentWidth, TOP + offset + thumb, 0xffaaaaaa);
         }
         // Screen.render would render/blur the background a second time in 1.21.1.
-        for (var widget : renderables) widget.render(g, x, y, partial);
+        for (var widget : renderables) widget.extractRenderState(g, x, y, partial);
     }
 
     /** Keep labels on the same row and font, but wrap long translations before the field. */
-    private void drawRowLabel(GuiGraphics g,int row,Component name,int available) {
+    private void drawRowLabel(GuiGraphicsExtractor g,int row,Component name,int available) {
         if(!rowVisible(row))return;
         int max=Math.max(1,available);
         if(font.width(name)<=max){
-            g.drawString(font,name,left,rowY(row)+(20-font.lineHeight)/2,0xffffff);
+            g.text(font,name,left,rowY(row)+(20-font.lineHeight)/2,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(0xffffff));
             return;
         }
         var lines=font.split(name,max);
         if(lines.size()<=2 && lines.size()*font.lineHeight<=20){
             int y=rowY(row)+(20-lines.size()*font.lineHeight)/2;
-            for(var line:lines){g.drawString(font,line,left,y,0xffffff);y+=font.lineHeight;}
+            for(var line:lines){g.text(font,line,left,y,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(0xffffff));y+=font.lineHeight;}
             return;
         }
         // Extremely narrow windows cannot fit even two lines; indicate truncation.
         int ellipsis=font.width("…");
-        if(max>=ellipsis)g.drawString(font,font.plainSubstrByWidth(name.getString(),max-ellipsis)+"…",
-                left,rowY(row)+(20-font.lineHeight)/2,0xffffff);
+        if(max>=ellipsis)g.text(font,font.plainSubstrByWidth(name.getString(),max-ellipsis)+"…",left,rowY(row)+(20-font.lineHeight)/2,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(0xffffff));
     }
 
-    private void heading(GuiGraphics g, int row, Component name) {
+    private void heading(GuiGraphicsExtractor g, int row, Component name) {
         if (!rowVisible(row)) return;
         int y = rowY(row);
         GamblingConfigPicker.centerHeading(g, font, name, left, lineWidth(), y + 3, 0xffeeeeee);
         g.fill(left, y + 17, left + lineWidth(), y + 18, RULE_COLOR);
     }
 
-    @Override public void onClose() { minecraft.setScreen(parent); }
+    @Override public void onClose() { minecraft.gui.setScreen(parent); }
     @Override public boolean isPauseScreen() { return false; }
 }

@@ -20,12 +20,11 @@ public final class ShopSaleHistory extends SavedData {
     static final int LIMIT=200;
     private final CompoundTag players;
 
-    ShopSaleHistory(CompoundTag data){players=data.getCompound("Players");}
+    ShopSaleHistory(CompoundTag data){players=data.getCompoundOrEmpty("Players");}
     private ShopSaleHistory(){this(new CompoundTag());}
 
     private static ShopSaleHistory get(MinecraftServer server){
-        return server.overworld().getDataStorage().computeIfAbsent(new SavedData.Factory<>(ShopSaleHistory::new,(tag,lookup)->new ShopSaleHistory(tag),null),
-                "crypto_economy_shop_receipt_items");
+        return server.getDataStorage().computeIfAbsent(TYPE);
     }
 
     static void record(MinecraftServer server,UUID owner,UUID receipt,ItemStack item,int count){
@@ -37,13 +36,13 @@ public final class ShopSaleHistory extends SavedData {
     void remember(UUID owner,UUID receipt,String id,int count){
         if(receipt==null||id.isBlank()||id.length()>256||count<1)return;
         String key=owner.toString();
-        var rows=players.getList(key,Tag.TAG_COMPOUND);
+        var rows=com.sss.cryptoeconomy.PortNbt.list(players,key,Tag.TAG_COMPOUND);
         for(int i=0;i<rows.size();i++){
-            var row=rows.getCompound(i);
-            if(row.hasUUID("Receipt")&&receipt.equals(row.getUUID("Receipt")))return;
+            var row=rows.getCompoundOrEmpty(i);
+            if(com.sss.cryptoeconomy.PortNbt.hasUuid(row,"Receipt")&&receipt.equals(com.sss.cryptoeconomy.PortNbt.uuid(row,"Receipt")))return;
         }
         var detail=new CompoundTag();
-        detail.putUUID("Receipt",receipt);
+        com.sss.cryptoeconomy.PortNbt.putUuid(detail,"Receipt",receipt);
         detail.putString("Item",id);
         detail.putInt("Count",count);
         rows.add(0,detail);
@@ -52,34 +51,35 @@ public final class ShopSaleHistory extends SavedData {
         setDirty();
     }
 
-    @Override public CompoundTag save(CompoundTag tag,net.minecraft.core.HolderLookup.Provider lookup){tag.put("Players",players.copy());return tag;}
+    private CompoundTag save(){CompoundTag tag=new CompoundTag();tag.put("Players",players.copy());return tag;}
+    static final net.minecraft.world.level.saveddata.SavedDataType<ShopSaleHistory> TYPE=new net.minecraft.world.level.saveddata.SavedDataType<>(net.minecraft.resources.Identifier.fromNamespaceAndPath(CryptoEconomy.ID,"shop_receipt_items"),ShopSaleHistory::new,CompoundTag.CODEC.xmap(ShopSaleHistory::new,ShopSaleHistory::save),null);
 
     /** Called on the server thread before the journal query crosses to its worker. */
     public static Map<UUID,SoldItem> snapshot(ServerPlayer player){
         var owner=player.getUUID();
-        var legacy=player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG).getList(LEGACY_KEY,Tag.TAG_COMPOUND);
+        var legacy=com.sss.cryptoeconomy.PortNbt.list(player.getPersistentData().getCompoundOrEmpty(Player.PERSISTED_NBT_TAG),LEGACY_KEY,Tag.TAG_COMPOUND);
         Map<UUID,SoldItem> result=new HashMap<>();
         for(int i=0;i<Math.min(legacy.size(),LIMIT);i++){
-            var row=legacy.getCompound(i);
-            if(row.hasUUID("Receipt"))add(result,ShopWallet.saleReceipt(owner,row.getUUID("Receipt")),row);
+            var row=legacy.getCompoundOrEmpty(i);
+            if(com.sss.cryptoeconomy.PortNbt.hasUuid(row,"Receipt"))add(result,ShopWallet.saleReceipt(owner,com.sss.cryptoeconomy.PortNbt.uuid(row,"Receipt")),row);
         }
-        result.putAll(get(player.server).recent(owner));
+        result.putAll(get(player.level().getServer()).recent(owner));
         return Map.copyOf(result);
     }
 
     Map<UUID,SoldItem> recent(UUID owner){
-        var rows=players.getList(owner.toString(),Tag.TAG_COMPOUND);
+        var rows=com.sss.cryptoeconomy.PortNbt.list(players,owner.toString(),Tag.TAG_COMPOUND);
         Map<UUID,SoldItem> result=new HashMap<>();
         for(int i=0;i<Math.min(rows.size(),LIMIT);i++){
-            var row=rows.getCompound(i);
-            if(row.hasUUID("Receipt"))add(result,row.getUUID("Receipt"),row);
+            var row=rows.getCompoundOrEmpty(i);
+            if(com.sss.cryptoeconomy.PortNbt.hasUuid(row,"Receipt"))add(result,com.sss.cryptoeconomy.PortNbt.uuid(row,"Receipt"),row);
         }
         return Map.copyOf(result);
     }
 
     private static void add(Map<UUID,SoldItem> result,UUID receipt,CompoundTag row){
-        String name=com.sss.mining.MiningIds.canonicalSavedItemId(row.getString("Item"));
-        int count=row.getInt("Count");
+        String name=LegacyPriceBaseline.canonicalId(com.sss.mining.MiningIds.canonicalSavedItemId(row.getStringOr("Item", "")));
+        int count=row.getIntOr("Count", 0);
         if(!name.isBlank()&&name.length()<=256&&count>0)result.putIfAbsent(receipt,new SoldItem(name,count));
     }
 }

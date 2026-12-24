@@ -6,10 +6,10 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.core.registries.BuiltInRegistries;
 final class RealtyPlacementData {
-    enum MaterialPart { STANDALONE, POT, PLANT }
-    record MaterialRowKey(net.minecraft.resources.ResourceLocation block,MaterialPart part) {}
+    enum MaterialPart { STANDALONE, POT, PLANT, UNKNOWN }
+    record MaterialRowKey(net.minecraft.resources.Identifier block,MaterialPart part) {}
 
-    record MaterialRow(net.minecraft.resources.ResourceLocation id,Component name,
+    record MaterialRow(net.minecraft.resources.Identifier id,Component name,
                        net.minecraft.world.item.ItemStack icon,int total,int missing,int available,
                        Long cents,boolean hidden,boolean studyRequired,
                        List<net.minecraft.world.item.Item> unstudied,boolean fromInventory,
@@ -17,14 +17,14 @@ final class RealtyPlacementData {
         MaterialRow {
             unstudied=List.copyOf(unstudied);
         }
-        MaterialRow(net.minecraft.resources.ResourceLocation id,Component name,net.minecraft.world.item.ItemStack icon,
+        MaterialRow(net.minecraft.resources.Identifier id,Component name,net.minecraft.world.item.ItemStack icon,
                     int total,int missing,int available,Long cents,boolean hidden) {
             this(id,name,icon,total,missing,available,cents,hidden,false,List.of(),false,MaterialPart.STANDALONE,null,null,total,missing);
         }
         MaterialRowKey key(){return new MaterialRowKey(id,part);}
-        MaterialRow withHidden(boolean value){return hidden==value?this:new MaterialRow(id,name,icon,total,missing,available,
+        MaterialRow withHidden(boolean value){return part==MaterialPart.UNKNOWN||hidden==value?this:new MaterialRow(id,name,icon,total,missing,available,
                 cents,value,studyRequired,unstudied,fromInventory,part,pairName,unitCents,placementCount,missingPlacements);}
-        boolean includesLabor(){return part!=MaterialPart.PLANT;}
+        boolean includesLabor(){return part!=MaterialPart.PLANT&&part!=MaterialPart.UNKNOWN;}
         MaterialRow withoutInventoryStock(){
             if(!fromInventory)return this;
             return new MaterialRow(id,name,icon,total,missing,available,cents,hidden,studyRequired,unstudied,
@@ -41,7 +41,7 @@ final class RealtyPlacementData {
         static int inventoryRequired(int total,int missing){return missing<0?total:missing;}
     }
 
-    static MaterialRow materialRow(ServerPlayer player,net.minecraft.resources.ResourceLocation id,
+    static MaterialRow materialRow(ServerPlayer player,net.minecraft.resources.Identifier id,
             net.minecraft.world.level.block.state.BlockState state,int total,int missing,int placements,int missingPlacements,Long cents,boolean hidden,
             java.util.Map<net.minecraft.world.item.Item,Integer> studyCache) {
         var item=materialItem(state);
@@ -51,7 +51,7 @@ final class RealtyPlacementData {
         var material=RealtyBlockMaterial.of(state);
         boolean studyRequired=false;
         var unstudied=new ArrayList<net.minecraft.world.item.Item>(2);
-        if(cents!=null&&material!=null){
+        if(cents!=null&&material!=null&&!material.bucketContents()){
             for(var component:new net.minecraft.world.item.Item[]{material.first(),material.second()}){
                 if(component==null) continue;
                 int status=studyStatus(player,component,studyCache);
@@ -66,24 +66,24 @@ final class RealtyPlacementData {
     static int studyStatus(ServerPlayer player,net.minecraft.world.item.Item component,
             java.util.Map<net.minecraft.world.item.Item,Integer> studyCache){
         return studyCache.computeIfAbsent(component,key->{
-            if(com.sss.cryptoeconomy.ShopMaterialPrice.realtyCents(player.server,key,1)==null)return 0;
+            if(com.sss.cryptoeconomy.ShopMaterialPrice.realtyCents(player.level().getServer(),key,1)==null)return 0;
             return com.sss.cryptoeconomy.ShopResearch.missingMaterials(player,java.util.Set.of(key)).count()==0?1:2;
         });
     }
 
     /** The item rows are informational. Both retain the original block identifier used by placement's filter. */
-    static List<MaterialRow> pottedMaterialRows(net.minecraft.resources.ResourceLocation id,
+    static List<MaterialRow> pottedMaterialRows(net.minecraft.resources.Identifier id,
             net.minecraft.world.level.block.state.BlockState state,int total,int missing,boolean hidden,
             java.util.function.BiFunction<net.minecraft.world.item.Item,Integer,java.math.BigInteger> prices,
             java.util.function.ToIntFunction<net.minecraft.world.item.Item> available,
             java.util.function.ToIntFunction<net.minecraft.world.item.Item> study){
         var material=RealtyBlockMaterial.of(state);
         if(material==null||material.second()==null)return List.of();
-        return List.of(pottedMaterialRow(id,material.first(),MaterialPart.POT,material.second().getDescription(),total,missing,hidden,prices,available,study),
-                pottedMaterialRow(id,material.second(),MaterialPart.PLANT,material.first().getDescription(),total,missing,hidden,prices,available,study));
+        return List.of(pottedMaterialRow(id,material.first(),MaterialPart.POT,new net.minecraft.world.item.ItemStack(material.second()).getHoverName(),total,missing,hidden,prices,available,study),
+                pottedMaterialRow(id,material.second(),MaterialPart.PLANT,new net.minecraft.world.item.ItemStack(material.first()).getHoverName(),total,missing,hidden,prices,available,study));
     }
 
-    static MaterialRow pottedMaterialRow(net.minecraft.resources.ResourceLocation id,
+    static MaterialRow pottedMaterialRow(net.minecraft.resources.Identifier id,
             net.minecraft.world.item.Item item,MaterialPart part,Component pairName,int total,int missing,boolean hidden,
             java.util.function.BiFunction<net.minecraft.world.item.Item,Integer,java.math.BigInteger> prices,
             java.util.function.ToIntFunction<net.minecraft.world.item.Item> available,
@@ -91,7 +91,7 @@ final class RealtyPlacementData {
         Long cents=exactIngredientCents(prices.apply(item,total));
         Long unitCents=total==1?cents:exactIngredientCents(prices.apply(item,1));
         int status=cents==null?0:study.applyAsInt(item);
-        return new MaterialRow(id,item.getDescription(),new net.minecraft.world.item.ItemStack(item),total,missing,
+        return new MaterialRow(id,new net.minecraft.world.item.ItemStack(item).getHoverName(),new net.minecraft.world.item.ItemStack(item),total,missing,
                 available.applyAsInt(item),cents,hidden,status!=0,status==2?List.of(item):List.of(),false,part,pairName,unitCents,total,missing);
     }
 
@@ -100,9 +100,9 @@ final class RealtyPlacementData {
     }
 
     static boolean appendPottedRows(List<MaterialRow> rows,ServerPlayer player,
-            net.minecraft.resources.ResourceLocation id,net.minecraft.world.level.block.state.BlockState state,
+            net.minecraft.resources.Identifier id,net.minecraft.world.level.block.state.BlockState state,
             int total,int missing,boolean hidden,java.util.Map<net.minecraft.world.item.Item,Integer> studyCache){
-        var server=player.serverLevel().getServer();
+        var server=player.level().getServer();
         var parts=pottedMaterialRows(id,state,total,missing,hidden,
                 (item,count)->com.sss.cryptoeconomy.ShopMaterialPrice.realtyCents(server,item,count),
                 player.getInventory()::countItem,item->studyStatus(player,item,studyCache));
@@ -127,25 +127,28 @@ final class RealtyPlacementData {
                 Math.min(available,player.getInventory().countItem(material.second()));
     }
 
-    static net.minecraft.resources.ResourceLocation materialId(LitematicReader.Cell cell){
-        return net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(cell.state().getBlock());
+    static net.minecraft.resources.Identifier materialId(LitematicReader.Cell cell){
+        return RealtyMaterialIdentity.groupId(cell.state());
     }
 
     static List<MaterialRow> restrictStockRows(List<MaterialRow> rows,java.util.Set<String> allowed){
-        return rows.stream().map(row->row.fromInventory()&&!row.hidden()&&!allowed.contains(row.id().toString())
+        // Quote/frozen stock ids stay concrete. Map them to material-row identities only for display.
+        var groups=new HashSet<net.minecraft.resources.Identifier>();
+        for(String id:allowed){var key=net.minecraft.resources.Identifier.tryParse(id);if(key!=null)BuiltInRegistries.BLOCK.getOptional(key).ifPresent(block->groups.add(RealtyMaterialIdentity.groupId(block.defaultBlockState())));}
+        return rows.stream().map(row->row.fromInventory()&&!row.hidden()&&!groups.contains(row.id())
                 ?row.withoutInventoryStock():row).toList();
     }
 
     static List<MaterialRow> calculateMaterials(ServerPlayer player,RealtyBuild.Offer offer,List<LitematicReader.Cell> all,
-            java.util.Set<net.minecraft.resources.ResourceLocation> hidden){
-        java.util.Map<net.minecraft.resources.ResourceLocation,List<LitematicReader.Cell>> groups=new java.util.TreeMap<>(
-                java.util.Comparator.comparing(net.minecraft.resources.ResourceLocation::toString));
-        var level=player.serverLevel();
+            java.util.Set<net.minecraft.resources.Identifier> hidden){
+        java.util.Map<net.minecraft.resources.Identifier,List<LitematicReader.Cell>> groups=new java.util.TreeMap<>(
+                java.util.Comparator.comparing(net.minecraft.resources.Identifier::toString));
+        var level=player.level();
         var chunks=new RealtyChunkReadiness.SurveyChunks<>(pos->RealtyChunkReadiness.loadedChunk(level,pos));
         var studyCache=new java.util.HashMap<net.minecraft.world.item.Item,Integer>();
         var stockIdsByMaterial=new java.util.HashMap<RealtyBlockMaterial,java.util.Set<String>>();
         // Group positions and derive stock candidates together; registry/material mapping is invariant per state.
-        record Kind(net.minecraft.resources.ResourceLocation id,RealtyBlockMaterial material,boolean flowing){}
+        record Kind(net.minecraft.resources.Identifier id,RealtyBlockMaterial material,boolean flowing){}
         var kinds=new java.util.IdentityHashMap<net.minecraft.world.level.block.state.BlockState,Kind>();
         for(var cell:all){
             var state=cell.state();
@@ -153,7 +156,7 @@ final class RealtyPlacementData {
                 var id=materialId(cell);
                 var material=RealtyBlockMaterial.of(state);
                 if(material!=null&&!hidden.contains(id))
-                    stockIdsByMaterial.computeIfAbsent(material,key->new java.util.HashSet<>()).add(id.toString());
+                    stockIdsByMaterial.computeIfAbsent(material,key->new java.util.HashSet<>()).add(RealtyMaterialIdentity.blockId(state).toString());
                 return new Kind(id,material,RealtyQuote.flowingLooseFluid(state));
             });
             if(!kind.flowing())groups.computeIfAbsent(kind.id(),ignored->new ArrayList<>()).add(cell);
@@ -189,8 +192,8 @@ final class RealtyPlacementData {
         return List.copyOf(rows);
     }
 
-static List<MaterialRow> palette(ServerPlayer player,LitematicReader.Blueprint blueprint,Set<net.minecraft.resources.ResourceLocation> hidden,RealtyQuote.Quote currentStockQuote){
-    var server=player.server;
+static List<MaterialRow> palette(ServerPlayer player,LitematicReader.Blueprint blueprint,Set<net.minecraft.resources.Identifier> hidden,RealtyQuote.Quote currentStockQuote){
+    var server=player.level().getServer();
             var counts=RealtyPaletteRows.summarize(blueprint);
             var rows=new ArrayList<MaterialRow>(counts.size());
             var studyCache=new java.util.HashMap<net.minecraft.world.item.Item,Integer>();
@@ -198,7 +201,7 @@ static List<MaterialRow> palette(ServerPlayer player,LitematicReader.Blueprint b
             counts.forEach((id,group)->{
                 var material=RealtyBlockMaterial.of(group.state);
                 if(material!=null&&!hidden.contains(id))
-                    stockIdsByMaterial.computeIfAbsent(material,key->new java.util.HashSet<>()).add(id.toString());
+                    stockIdsByMaterial.computeIfAbsent(material,key->new java.util.HashSet<>()).addAll(group.concreteBlockIds);
             });
             counts.forEach((id,group)->{
                 if(appendPottedRows(rows,player,id,group.state,group.count,-1,hidden.contains(id),studyCache))return;
@@ -211,7 +214,13 @@ static List<MaterialRow> palette(ServerPlayer player,LitematicReader.Blueprint b
                 rows.add(row);
             });
             rows.sort(java.util.Comparator.comparingInt(MaterialRow::total).reversed().thenComparing(row->row.id().toString()));
-            return currentStockQuote==null?List.copyOf(rows):restrictStockRows(rows,currentStockQuote.stockBlocks());
+            return withUnknownRows(currentStockQuote==null?List.copyOf(rows):restrictStockRows(rows,currentStockQuote.stockBlocks()),blueprint);
+    }
+    static List<MaterialRow> withUnknownRows(List<MaterialRow> rows,LitematicReader.Blueprint blueprint){
+        if(blueprint.protectedCells().isEmpty())return rows;
+        var out=new ArrayList<>(rows);
+        blueprint.visitUnknownCounts((id,count)->out.add(new MaterialRow(id,Component.literal(id.toString()),net.minecraft.world.item.ItemStack.EMPTY,count,0,0,null,true,false,List.of(),false,MaterialPart.UNKNOWN,null,null,0,0)));
+        return List.copyOf(out);
     }
     static void answer(ServerPlayer p,RealtyMultiplayer.State s,RealtyMultiplayer.Placement pose,RealtyQuote.Quote q,RealtyBuild.Preflight v,Consumer<Consumer<FriendlyByteBuf>> send){
         var bp=s.source;var hidden=pose.hidden();List<MaterialRow> rows;
@@ -219,7 +228,7 @@ static List<MaterialRow> palette(ServerPlayer player,LitematicReader.Blueprint b
             rows=palette(p,bp,hidden,q);
         else {
             var all=RealtyPose.transform(bp,pose.origin(),pose.turns(),pose.mirror());
-            var raw=calculateMaterials(p,s.offer,all,hidden);rows=q.blocks()>0?restrictStockRows(raw,q.stockBlocks()):raw;
+            var raw=calculateMaterials(p,s.offer,all,hidden);rows=withUnknownRows(q.blocks()>0?restrictStockRows(raw,q.stockBlocks()):raw,bp);
         }
         send.accept(b->{
             Long labor=q.blocks()>0?q.labor():null;Long fee=q.orderFee()>0?q.orderFee():null;
@@ -232,13 +241,13 @@ static List<MaterialRow> palette(ServerPlayer player,LitematicReader.Blueprint b
     static void nullable(FriendlyByteBuf b,Long v){b.writeBoolean(v!=null);if(v!=null)b.writeLong(v);}
     static Long nullable(FriendlyByteBuf b){return b.readBoolean()?b.readLong():null;}
     static void write(FriendlyByteBuf b,MaterialRow r){
-        b.writeResourceLocation(r.id());net.minecraft.network.chat.ComponentSerialization.TRUSTED_CONTEXT_FREE_STREAM_CODEC.encode(b,r.name());b.writeVarInt(BuiltInRegistries.ITEM.getId(r.icon().getItem()));
+        b.writeIdentifier(r.id());net.minecraft.network.chat.ComponentSerialization.TRUSTED_CONTEXT_FREE_STREAM_CODEC.encode(b,r.name());b.writeVarInt(BuiltInRegistries.ITEM.getId(r.icon().getItem()));
         b.writeInt(r.total());b.writeInt(r.missing());b.writeInt(r.available());nullable(b,r.cents());b.writeBoolean(r.hidden());
         b.writeBoolean(r.studyRequired());b.writeVarInt(r.unstudied().size());for(var i:r.unstudied())b.writeVarInt(BuiltInRegistries.ITEM.getId(i));
         b.writeBoolean(r.fromInventory());b.writeEnum(r.part());b.writeBoolean(r.pairName()!=null);if(r.pairName()!=null)net.minecraft.network.chat.ComponentSerialization.TRUSTED_CONTEXT_FREE_STREAM_CODEC.encode(b,r.pairName());
         nullable(b,r.unitCents());b.writeInt(r.placementCount());b.writeInt(r.missingPlacements());
     }
-    static MaterialRow read(FriendlyByteBuf b){var id=b.readResourceLocation();var name=net.minecraft.network.chat.ComponentSerialization.TRUSTED_CONTEXT_FREE_STREAM_CODEC.decode(b);
+    static MaterialRow read(FriendlyByteBuf b){var id=b.readIdentifier();var name=net.minecraft.network.chat.ComponentSerialization.TRUSTED_CONTEXT_FREE_STREAM_CODEC.decode(b);
         var icon=new net.minecraft.world.item.ItemStack(BuiltInRegistries.ITEM.byId(b.readVarInt()));int total=b.readInt(),missing=b.readInt(),available=b.readInt();
         var cents=nullable(b);boolean hidden=b.readBoolean(),study=b.readBoolean();int n=RealtyMultiplayer.between(b.readVarInt(),0,16);
         var items=new ArrayList<net.minecraft.world.item.Item>();for(int i=0;i<n;i++)items.add(BuiltInRegistries.ITEM.byId(b.readVarInt()));

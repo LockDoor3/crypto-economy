@@ -1,5 +1,7 @@
 package com.sss.cryptoeconomy.realty;
 
+import com.sss.cryptoeconomy.PortNbt;
+
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
@@ -9,7 +11,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.WeakHashMap;
 import java.util.concurrent.CompletableFuture;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -18,7 +20,7 @@ import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.nbt.visitors.CollectFields;
 import net.minecraft.nbt.visitors.FieldSelector;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.ChunkAccess;
@@ -59,7 +61,7 @@ final class RealtyChunkReadiness {
                 new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>(16);
         SurveyChunks(java.util.function.Function<BlockPos,T> source){this.source=source;}
         T read(BlockPos pos){
-            long key=ChunkPos.asLong(SectionPos.blockToSectionCoord(pos.getX()),SectionPos.blockToSectionCoord(pos.getZ()));
+            long key=ChunkPos.pack(SectionPos.blockToSectionCoord(pos.getX()),SectionPos.blockToSectionCoord(pos.getZ()));
             var found=loaded.get(key);if(found!=null)return found;
             found=source.apply(pos);
             if(found!=null&&loaded.size()<64)loaded.put(key,found);
@@ -69,10 +71,10 @@ final class RealtyChunkReadiness {
 
     /** Called only after loadedChunk returned null, and before any query for block contents. */
     static String missingReason(ServerLevel level, BlockPos pos) {
-        var chunk = new ChunkPos(pos);
+        var chunk = ChunkPos.containing(pos);
         try {
             // This consults only already-completed futures, including a partially generated in-memory chunk.
-            var lightChunk = level.getChunkSource().getChunkForLighting(chunk.x, chunk.z);
+            var lightChunk = level.getChunkSource().getChunkForLighting(chunk.x(), chunk.z());
             if (lightChunk instanceof ChunkAccess access)
                 return access.getPersistedStatus().isOrAfter(ChunkStatus.FULL) ? UNLOADED : NOT_GENERATED;
         } catch (RuntimeException unavailable) {
@@ -149,11 +151,17 @@ final class RealtyChunkReadiness {
 
     static Evidence savedStatus(Tag value) {
         if (!(value instanceof CompoundTag tag)) return Evidence.UNKNOWN;
-        if (!tag.contains("Status", Tag.TAG_STRING)) tag = tag.getCompound("Level");
-        if (!tag.contains("Status", Tag.TAG_STRING)) return Evidence.UNKNOWN;
-        var id = ResourceLocation.tryParse(tag.getString("Status"));
+        if (!PortNbt.contains(tag,"Status", Tag.TAG_STRING)) tag = tag.getCompoundOrEmpty("Level");
+        if (!PortNbt.contains(tag,"Status", Tag.TAG_STRING)) return Evidence.UNKNOWN;
+        var id = Identifier.tryParse(tag.getStringOr("Status",""));
+        // The metadata scanner runs before vanilla fixes the saved chunk. All three statuses
+        // merged by 26.3's MergeTerrainChunkStatusFix still represent incomplete old terrain.
+        if (id != null && id.getNamespace().equals("minecraft") && switch (id.getPath()) {
+            case "noise", "surface", "carvers" -> true;
+            default -> false;
+        }) return Evidence.INCOMPLETE;
         var statuses = BuiltInRegistries.CHUNK_STATUS;
         if (id == null || !statuses.containsKey(id)) return Evidence.UNKNOWN; // do not use the registry default
-        return statuses.get(id).isOrAfter(ChunkStatus.FULL) ? Evidence.FULL : Evidence.INCOMPLETE;
+        return statuses.getValue(id).isOrAfter(ChunkStatus.FULL) ? Evidence.FULL : Evidence.INCOMPLETE;
     }
 }

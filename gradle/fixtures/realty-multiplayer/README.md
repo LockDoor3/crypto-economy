@@ -1,6 +1,6 @@
-# Realty multiplayer GameTests (NeoForge 21.1.148)
+# Realty multiplayer GameTests (NeoForge 26.3.0.119)
 
-From the repository root, with the NeoForge 1.21.1 development dependencies already cached and JDK 21 installed:
+From the repository root, with the Minecraft 26.3 / NeoForge 26.3 development dependencies already cached and JDK 25 installed:
 
 ```text
 ./gradlew --offline -p gradle/fixtures/realty-multiplayer runGameTestServer

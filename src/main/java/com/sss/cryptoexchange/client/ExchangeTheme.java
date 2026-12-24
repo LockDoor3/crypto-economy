@@ -1,7 +1,7 @@
 package com.sss.cryptoexchange.client;
 
 import com.sss.cryptoeconomy.client.EconomyStyle;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 final class ExchangeTheme {
     record Area(int x, int y, int width, int height) {
@@ -65,16 +65,16 @@ final class ExchangeTheme {
 
     private ExchangeTheme() {}
 
-    static void pixelFrame(GuiGraphics graphics, Area box, int frame, int face) {
+    static void pixelFrame(GuiGraphicsExtractor graphics, Area box, int frame, int face) {
         if (box.width() <= 0 || box.height() <= 0) return;
         EconomyStyle.panel(graphics, box.x(), box.y(), box.width(), box.height(), themed(face), themed(frame));
     }
 
-    static void surface(GuiGraphics graphics, Area area, int color) {
+    static void surface(GuiGraphicsExtractor graphics, Area area, int color) {
         pixelFrame(graphics, area, LINE, color);
     }
 
-    static void rounded(GuiGraphics graphics, Area box, int radius, int color) {
+    static void rounded(GuiGraphicsExtractor graphics, Area box, int radius, int color) {
         if(com.sss.cryptoeconomy.client.UiEditBridge.observing())com.sss.cryptoeconomy.client.UiEditBridge.paintBox(graphics,"panel",box.x(),box.y(),box.width(),box.height(),()->drawLayoutRounded(graphics,box,radius,color));else drawLayoutRounded(graphics,box,radius,color);
 
 
@@ -94,7 +94,7 @@ final class ExchangeTheme {
 
     }
 
-    private static void scan(GuiGraphics graphics, Area box, int cut, int y, int color, int opacity) {
+    private static void scan(GuiGraphicsExtractor graphics, Area box, int cut, int y, int color, int opacity) {
         graphics.fill(box.x() + cut, y, box.right() - cut, y + 1, color);
         if (opacity > 0 && cut > 0) {
             int edge = tint(color, opacity);
@@ -118,7 +118,7 @@ final class ExchangeTheme {
         return 0xff000000 | red << 16 | green << 8 | blue;
     }
 
-    private static void drawLayoutRounded(GuiGraphics graphics,Area box,int radius,int color) {
+    private static void drawLayoutRounded(GuiGraphicsExtractor graphics,Area box,int radius,int color) {
         color = themed(color);
         if (box.width() <= 0 || box.height() <= 0) return;
         int r = Math.min(radius, Math.min(box.width(), box.height()) / 2);

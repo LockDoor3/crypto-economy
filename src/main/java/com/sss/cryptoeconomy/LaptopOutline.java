@@ -3,18 +3,18 @@ package com.sss.cryptoeconomy;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
-import net.neoforged.neoforge.client.event.RenderHighlightEvent;
+import net.neoforged.neoforge.client.event.ExtractBlockOutlineRenderStateEvent;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 
 /** Keep the real inclined lid's silhouette separate from the axis-aligned mouse-picking shape. */
-@EventBusSubscriber(modid=CryptoEconomy.ID,bus=EventBusSubscriber.Bus.GAME,value=Dist.CLIENT)
+@EventBusSubscriber(modid=CryptoEconomy.ID,value=Dist.CLIENT)
 public final class LaptopOutline {
     private static final double PIXEL=1.0/16.0;
     private static final double PAD=.006; // Model pixels; keep the line just outside the rendered face.
@@ -34,27 +34,20 @@ public final class LaptopOutline {
     private LaptopOutline(){}
 
     @SubscribeEvent(priority=EventPriority.LOWEST)
-    public static void onBlockHighlight(RenderHighlightEvent.Block event){
-        var level=Minecraft.getInstance().level;
-        if(level==null)return;
-        var pos=event.getTarget().getBlockPos();
-        var state=level.getBlockState(pos);
-        // Keep the ordinary outline for the closed laptop and all other blocks.
-        if(!LaptopBlock.isOpen(state)||!level.getWorldBorder().isWithinBounds(pos))return;
+    public static void onBlockHighlight(ExtractBlockOutlineRenderStateEvent event){
+        var pos=event.getBlockPos();var state=event.getBlockState();
+        if(!LaptopBlock.isOpen(state)||!event.getLevel().getWorldBorder().isWithinBounds(pos))return;
         int facing=state.getValue(HorizontalDirectionalBlock.FACING).ordinal();
-        Vec3 camera=event.getCamera().getPosition();
-        Vec3 relativeCamera=camera.subtract(pos.getX(),pos.getY(),pos.getZ());
-        var buffer=event.getMultiBufferSource().getBuffer(RenderType.lines());
-        var pose=event.getPoseStack();
-        pose.pushPose();
-        try{
-            pose.translate(-relativeCamera.x,-relativeCamera.y,-relativeCamera.z);
-            BASE[facing].draw(buffer,pose.last(),relativeCamera);
-            LID[facing].draw(buffer,pose.last(),relativeCamera);
-        }finally{
-            pose.popPose();
-        }
-        event.setCanceled(true);
+        Vec3 relativeCamera=event.getCamera().position().subtract(pos.getX(),pos.getY(),pos.getZ());
+        event.addCustomRenderer((renderState,nodes,pose,levelState)->{
+            pose.pushPose();try{
+                pose.translate(-relativeCamera.x,-relativeCamera.y,-relativeCamera.z);
+                nodes.submitCustomGeometry(pose,RenderTypes.linesTranslucentNoDepthWrite(),(matrix,buffer)->{
+                    BASE[facing].draw(buffer,matrix,relativeCamera);LID[facing].draw(buffer,matrix,relativeCamera);
+                });
+            }finally{pose.popPose();}
+            return true;
+        });
     }
 
     private static final class Prism {
@@ -118,6 +111,6 @@ public final class LaptopOutline {
     private static void lineVertex(VertexConsumer consumer,PoseStack.Pose pose,Vec3 point,Vec3 normal){
         consumer.addVertex(pose.pose(),(float)point.x,(float)point.y,(float)point.z)
                 .setColor(0,0,0,102)
-                .setNormal(pose,(float)normal.x,(float)normal.y,(float)normal.z);
+                .setNormal(pose,(float)normal.x,(float)normal.y,(float)normal.z).setLineWidth(2f);
     }
 }

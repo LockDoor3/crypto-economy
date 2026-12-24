@@ -20,8 +20,8 @@ public final class RealtyMissingNoticeTest {
         var notices=RealtyMissingNotice.messages(List.of(slab,ore,met));
         check(notices.size()==1,"two shortages in the same private notice");
         String text=notices.get(0).getString();
-        check(text.contains(slab.item().getDescription().getString())&&text.contains("52")
-                &&text.contains(ore.item().getDescription().getString())&&text.contains("3")
+        check(text.contains(new net.minecraft.world.item.ItemStack(slab.item()).getHoverName().getString())&&text.contains("52")
+                &&text.contains(new net.minecraft.world.item.ItemStack(ore.item()).getHoverName().getString())&&text.contains("3")
                 &&!text.contains(" ×0"),"both actual names and counts; no met material");
         check(RealtyMissingNotice.messages(List.of(met)).isEmpty(),"nothing missing means no notice");
         check(RealtyMissingNotice.messages(List.of(slab)).size()==1,"single shortage retained");

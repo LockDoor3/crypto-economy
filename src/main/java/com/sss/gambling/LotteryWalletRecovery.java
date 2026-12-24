@@ -19,24 +19,24 @@ final class LotteryWalletRecovery {
     static Status recover(CompoundTag lottery, UUID owner, Ledger wallet, boolean saved, Consumer<CompoundTag> record) {
         if (!lottery.contains("operation")) {
             var active = LotteryState.active(lottery);
-            if (active.hasUUID("id")) {
-                ReceiptStatus stake = wallet.status(active.getUUID("id"), "stake");
+            if (com.sss.cryptoeconomy.PortNbt.hasUuid(active,"id")) {
+                ReceiptStatus stake = wallet.status(com.sss.cryptoeconomy.PortNbt.uuid(active,"id"), "stake");
                 if (stake == ReceiptStatus.UNAVAILABLE) return Status.RETRY;
                 if (stake == ReceiptStatus.ABSENT) lottery.remove("active");
             }
             return Status.COMPLETE;
         }
-        var operation = lottery.getCompound("operation");
-        var ticket = operation.getCompound("ticket");
-        if (!ticket.hasUUID("id") || !LotteryState.belongs(ticket, owner, ticket.getUUID("id")))
+        var operation = lottery.getCompoundOrEmpty("operation");
+        var ticket = operation.getCompoundOrEmpty("ticket");
+        if (!com.sss.cryptoeconomy.PortNbt.hasUuid(ticket,"id") || !LotteryState.belongs(ticket, owner, com.sss.cryptoeconomy.PortNbt.uuid(ticket,"id")))
             return Status.REJECTED;
-        UUID id = ticket.getUUID("id");
-        boolean settle = operation.getBoolean("settle");
-        long debit = settle ? 0 : ticket.getLong("price"), credit = settle ? ticket.getLong("payout") : 0;
+        UUID id = com.sss.cryptoeconomy.PortNbt.uuid(ticket,"id");
+        boolean settle = operation.getBooleanOr("settle", false);
+        long debit = settle ? 0 : ticket.getLongOr("price", 0L), credit = settle ? ticket.getLongOr("payout", 0L) : 0;
         BigInteger before, after;
         try {
-            before = new BigInteger(operation.getString("before"));
-            after = new BigInteger(operation.getString("after"));
+            before = new BigInteger(operation.getStringOr("before", ""));
+            after = new BigInteger(operation.getStringOr("after", ""));
         } catch (NumberFormatException malformed) { return Status.REJECTED; }
         if (debit < 0 || credit < 0 || before.signum() < 0 || after.signum() < 0
                 || !after.equals(before.subtract(BigInteger.valueOf(debit)).add(BigInteger.valueOf(credit))))

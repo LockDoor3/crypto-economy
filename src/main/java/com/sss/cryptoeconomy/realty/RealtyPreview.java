@@ -1,10 +1,10 @@
 package com.sss.cryptoeconomy.realty;
 
-import com.mojang.blaze3d.vertex.ByteBufferBuilder;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.QuadInstance;
+
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.vertex.VertexFormat;
+
 import com.sss.cryptoeconomy.CryptoEconomy;
 import com.sss.cryptoeconomy.realty.LitematicReader.Blueprint;
 import com.sss.cryptoeconomy.realty.LitematicReader.Cell;
@@ -16,17 +16,24 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.block.ModelBlockRenderer;
+import net.minecraft.client.renderer.block.FluidRenderer;
+import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.client.model.geom.builders.UVPair;
+import net.minecraft.util.context.ContextKey;
+import net.minecraft.util.ARGB;
+
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.BlockAndTintGetter;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.world.level.ColorResolver;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.RenderShape;
+
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.lighting.LevelLightEngine;
@@ -34,8 +41,9 @@ import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
-import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
-import net.neoforged.neoforge.client.model.data.ModelData;
+import net.neoforged.neoforge.client.event.ExtractLevelRenderStateEvent;
+import net.neoforged.neoforge.client.event.SubmitCustomGeometryEvent;
+
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 
@@ -48,7 +56,7 @@ public final class RealtyPreview {
     private static final int MAX_CONFLICT_MARKERS = 192;
     private static final int MAX_MATCH_MARKERS = 96;
     private static final RandomSource RANDOM = RandomSource.create(0);
-    private static final MultiBufferSource.BufferSource BUFFERS = MultiBufferSource.immediate(new ByteBufferBuilder(32768));
+    private static final ContextKey<GhostFrame> FRAME=new ContextKey<>(net.minecraft.resources.Identifier.fromNamespaceAndPath(CryptoEconomy.ID,"realty_preview"));
     private static final BlockState EMPTY = Blocks.AIR.defaultBlockState();
     private static Snapshot current;
     private static volatile java.lang.ref.WeakReference<Blueprint> extentSource = new java.lang.ref.WeakReference<>(null);
@@ -93,7 +101,7 @@ public final class RealtyPreview {
         extentSource = request;
         coverage = null;
         var game = Minecraft.getInstance();
-        java.util.concurrent.CompletableFuture.supplyAsync(() -> coverageOf(blueprint, request), net.minecraft.Util.backgroundExecutor())
+        java.util.concurrent.CompletableFuture.supplyAsync(() -> coverageOf(blueprint, request), net.minecraft.util.Util.backgroundExecutor())
                 .whenComplete((result,error) -> game.execute(() -> {
                     if (extentSource != request) return;
                     if (error != null) { extentSource.clear(); return; }
@@ -168,105 +176,95 @@ public final class RealtyPreview {
         return RealtyPose.transform(blueprint, origin, turns, mirror);
     }
 
-    @SubscribeEvent
-    public static void draw(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
-        Snapshot plan = current;
-        if (plan == null) return;
-        Minecraft game = Minecraft.getInstance();
-        if (game.level != plan.level) {
-            clear();
-            return;
-        }
-        if (plan.bounds == null || !event.getFrustum().isVisible(plan.bounds)) return;
-
-        if(game.player==null)return;
-        Vec3 player=game.player.position();
-        if(!overlapsPreview(plan.bounds,player))return;
-        Vec3 camera = event.getCamera().getPosition();
-        PoseStack poses = event.getPoseStack();
-        var dispatcher = game.getBlockRenderer();
-        poses.pushPose();
-        try {
-            poses.translate(-camera.x, -camera.y, -camera.z);
-            var vertices = new GhostVertices(BUFFERS.getBuffer(Layer.GHOST));
-            int remaining = MAX_CELLS_PER_FRAME;
-            int conflicts = 0, matches = 0;
-            var coarse=plan.coarse;
-            coarse.clear();
-            for (Section section : plan.nearFirst(camera)) {
-                if (!overlapsPreview(section.bounds,player)||!event.getFrustum().isVisible(section.bounds)) continue;
-                boolean sectionInsideRadius=RealtyPose.sectionInsideHorizontalPreview(section.bounds,player.x,player.z);
-                boolean sectionInsideHeight=section.bounds.minY>=plan.level.getMinBuildHeight()
-                        && section.bounds.maxY<=plan.level.getMaxBuildHeight();
-                // Unloaded terrain may still show the schematic, but has no match/conflict marker.
-                var chunk = plan.level.getChunkSource().getChunkNow(section.x >> 4, section.z >> 4);
-                for (Cell cell : section.cells) {
-                    BlockPos pos = cell.pos();
-                    if ((!sectionInsideHeight&&plan.level.isOutsideBuildHeight(pos))||(!sectionInsideRadius&&!RealtyPose.insideHorizontalPreview(pos.getX()+.5,pos.getZ()+.5,player.x,player.z)))continue;
-                    BlockState desired = cell.state();
-                    BlockState existing = chunk==null?null:chunk.getBlockState(pos);
-                    if (existing!=null&&RealtyBuild.placementMatches(desired,existing)) {
-                        if (matches < plan.matchMarkers.length) plan.matchMarkers[matches++] = pos;
-                        continue; // The real block already shows the intended model and materials.
-                    }
-                    if (remaining<=0){coarse.add(section.bounds);break;}
-                    if(existing!=null&&!existing.isAir()&&conflicts<plan.conflictMarkers.length)plan.conflictMarkers[conflicts++]=pos;
-                    --remaining;
-                    BlockState state = desired;
-                    if (state.getRenderShape() == RenderShape.MODEL) {
-                        poses.pushPose();
-                        try {
-                            poses.translate(pos.getX(), pos.getY(), pos.getZ());
-                            var model = dispatcher.getBlockModel(state);
-                            RANDOM.setSeed(state.getSeed(pos));
-                            for (RenderType type : model.getRenderTypes(state, RANDOM, ModelData.EMPTY)) {
-                                dispatcher.renderBatched(state, pos, plan, poses, vertices, true, RANDOM,
-                                        ModelData.EMPTY, type);
-                            }
-                        } finally {
-                            poses.popPose();
-                        }
-                    }
-                    FluidState fluid = state.getFluidState();
-                    if (!fluid.isEmpty()) {
-                        poses.pushPose();
-                        try {
-                            // Native fluid tesselation emits positions local to a 16-block section.
-                            poses.translate(section.x, section.y, section.z);
-                            vertices.fluidPose = poses.last().pose();
-                            dispatcher.renderLiquid(pos, plan, vertices, state, fluid);
-                        } finally {
-                            vertices.fluidPose = null;
-                            poses.popPose();
-                        }
-                    }
+    /** All reads of the schematic and the client world occur in extraction, never the render callback. */
+    @SubscribeEvent public static void extract(ExtractLevelRenderStateEvent event){
+        Snapshot plan=current;if(plan==null)return;
+        Minecraft game=Minecraft.getInstance();if(game.level!=plan.level){clear();return;}
+        if(plan.bounds==null||!event.getFrustum().isVisible(plan.bounds)||game.player==null)return;
+        Vec3 player=game.player.position(),camera=event.getCamera().position();if(!overlapsPreview(plan.bounds,player))return;
+        var models=game.getModelManager();var dispatcher=new ModelBlockRenderer(game.options.ambientOcclusion().get(),true,game.getBlockColors());
+        var fluids=new FluidRenderer(models.getFluidStateModelSet());var frame=new GhostFrame(camera);
+        int remaining=MAX_CELLS_PER_FRAME,conflicts=0,matches=0;
+        var coarse=plan.coarse;coarse.clear();
+        for(Section section:plan.nearFirst(camera)){
+            if(!overlapsPreview(section.bounds,player)||!event.getFrustum().isVisible(section.bounds))continue;
+            boolean sectionInsideRadius=RealtyPose.sectionInsideHorizontalPreview(section.bounds,player.x,player.z);
+            boolean sectionInsideHeight=section.bounds.minY>=plan.level.getMinY()&&section.bounds.maxY<=plan.level.getMaxY()+1;
+            var chunk=plan.level.getChunkSource().getChunkNow(section.x>>4,section.z>>4);
+            for(Cell cell:section.cells){
+                BlockPos pos=cell.pos();if((!sectionInsideHeight&&plan.level.isOutsideBuildHeight(pos))||(!sectionInsideRadius&&!RealtyPose.insideHorizontalPreview(pos.getX()+.5,pos.getZ()+.5,player.x,player.z)))continue;
+                BlockState desired=cell.state(),existing=chunk==null?null:chunk.getBlockState(pos);
+                if(existing!=null&&RealtyBuild.placementMatches(desired,existing)){if(matches<plan.matchMarkers.length)plan.matchMarkers[matches++]=pos;continue;}
+                if(remaining<=0){coarse.add(section.bounds);break;}
+                if(existing!=null&&!existing.isAir()&&conflicts<plan.conflictMarkers.length
+                        &&marksConflict(existing,desired,existing.is(Blocks.WATER)&&chunk.getBlockEntity(pos)!=null))
+                    plan.conflictMarkers[conflicts++]=pos;
+                --remaining;
+                // Subtract camera at extraction before the float cast, retaining precision far from the origin.
+                if(desired.getRenderShape()==net.minecraft.world.level.block.RenderShape.MODEL)dispatcher.tesselateBlock(frame::quad,(float)(pos.getX()-camera.x),(float)(pos.getY()-camera.y),(float)(pos.getZ()-camera.z),plan,pos,desired,models.getBlockStateModelSet().get(desired),desired.getSeed(pos));
+                FluidState fluid=desired.getFluidState();
+                if(!fluid.isEmpty()){
+                    frame.fluid.originX=(float)(section.x-camera.x);frame.fluid.originY=(float)(section.y-camera.y);frame.fluid.originZ=(float)(section.z-camera.z);
+                    fluids.tesselate(plan,pos,layer->frame.fluid,desired,fluid);
                 }
             }
-            BUFFERS.endBatch(Layer.GHOST);
-            VertexConsumer lines = BUFFERS.getBuffer(RenderType.lines());
-            for (int i = 0; i < matches; i++) {
-                LevelRenderer.renderLineBox(poses, lines, new AABB(plan.matchMarkers[i]).inflate(.006),
-                        .56f, .81f, .67f, .48f);
+        }
+        for(int i=0;i<matches;i++)frame.box(new AABB(plan.matchMarkers[i]).inflate(.006),.56f,.81f,.67f,.48f);
+        for(int i=0;i<conflicts;i++)frame.box(new AABB(plan.conflictMarkers[i]).inflate(.016),1f,.39f,.32f,.86f);
+        for(var box:coarse)coverageBox(frame,box,player);
+        for(var box:plan.coverage)if(overlapsPreview(box,player)&&event.getFrustum().isVisible(box))coverageBox(frame,box,player);
+        frame.box(plan.bounds,.53f,.82f,1f,.74f);frame.box(new AABB(plan.origin).inflate(.0125),1f,.70f,.30f,.90f);
+        event.getRenderState().setRenderData(FRAME,frame);
+    }
+    /** Already-matching cells are handled first. Keep red markers in sync with the quote's
+     * definition of occupied space, including water that is displaced or retained for free. */
+    static boolean marksConflict(BlockState existing,BlockState desired,boolean hasBlockEntity){
+        return !RealtyBuild.quotedPlacementBefore(existing,desired,hasBlockEntity).isAir();
+    }
+    private static void coverageBox(GhostFrame frame,AABB box,Vec3 player){
+        if(RealtyPose.insideHorizontalPreview((box.minX+box.maxX)*.5,(box.minZ+box.maxZ)*.5,player.x,player.z))frame.box(box,.44f,.74f,.97f,.26f);
+    }
+    @SubscribeEvent public static void draw(SubmitCustomGeometryEvent event){
+        var frame=event.getLevelRenderState().getRenderData(FRAME);if(frame==null)return;
+        var pose=event.getPoseStack();var nodes=event.getSubmitNodeCollector();
+        nodes.submitCustomGeometry(pose,RenderTypes.entityTranslucent(TextureAtlas.LOCATION_BLOCKS),(matrix,target)->frame.drawBlocks(matrix,target));
+        nodes.submitCustomGeometry(pose,RenderTypes.linesTranslucentNoDepthWrite(),(matrix,target)->frame.drawLines(matrix,target));
+    }
+    private record GhostQuad(float x,float y,float z,BakedQuad face,int c0,int c1,int c2,int c3,int l0,int l1,int l2,int l3){
+        void draw(PoseStack.Pose matrix,VertexConsumer target){
+            var normal=face.direction().getUnitVec3f();
+            for(int i=0;i<4;i++){
+                var p=face.position(i);int color=switch(i){case 0->c0;case 1->c1;case 2->c2;default->c3;};
+                int light=switch(i){case 0->l0;case 1->l1;case 2->l2;default->l3;};
+                color=ARGB.multiply(color,face.bakedColors().color(i));color=(color&0xffffff)|((color>>>24)*157/255<<24);
+                long uv=face.packedUV(i);target.addVertex(matrix,x+p.x(),y+p.y(),z+p.z()).setColor(color).setUv(UVPair.unpackU(uv),UVPair.unpackV(uv))
+                    .setOverlay(net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY).setLight(light).setNormal(matrix,normal);
             }
-            for (int i = 0; i < conflicts; i++) {
-                LevelRenderer.renderLineBox(poses, lines, new AABB(plan.conflictMarkers[i]).inflate(.016),
-                        1f, .39f, .32f, .86f);
-            }
-            for(var box:coarse)drawCoverageBox(poses,lines,box,player);
-            for(var box:plan.coverage)if(overlapsPreview(box,player)&&event.getFrustum().isVisible(box))
-                drawCoverageBox(poses,lines,box,player);
-            LevelRenderer.renderLineBox(poses, lines, plan.bounds, .53f, .82f, 1f, .74f);
-            LevelRenderer.renderLineBox(poses, lines, new AABB(plan.origin).inflate(.0125), 1f, .70f, .30f, .90f);
-            BUFFERS.endBatch(RenderType.lines());
-        } finally {
-            poses.popPose();
         }
     }
-
-    private static void drawCoverageBox(PoseStack poses,VertexConsumer lines,AABB box,Vec3 player){
-        if(!RealtyPose.insideHorizontalPreview((box.minX+box.maxX)*.5,(box.minZ+box.maxZ)*.5,player.x,player.z))return;
-        LevelRenderer.renderLineBox(poses,lines,box,.44f,.74f,.97f,.26f);
+    private record GhostBox(AABB box,int color){}
+    private static final class GhostFrame {
+        final Vec3 camera;final List<GhostQuad> quads=new ArrayList<>();final FluidVertices fluid=new FluidVertices();final List<GhostBox> boxes=new ArrayList<>();
+        GhostFrame(Vec3 camera){this.camera=camera;}
+        void quad(float x,float y,float z,BakedQuad q,QuadInstance v){int e=q.materialInfo().lightEmission();quads.add(new GhostQuad(x,y,z,q,v.getColor(0),v.getColor(1),v.getColor(2),v.getColor(3),v.getLightCoordsWithEmission(0,e),v.getLightCoordsWithEmission(1,e),v.getLightCoordsWithEmission(2,e),v.getLightCoordsWithEmission(3,e)));}
+        void box(AABB b,float r,float g,float z,float a){boxes.add(new GhostBox(b.move(-camera.x,-camera.y,-camera.z),ARGB.colorFromFloat(a,r,g,z)));}
+        void drawBlocks(PoseStack.Pose matrix,VertexConsumer target){for(var q:quads)q.draw(matrix,target);fluid.draw(matrix,target);}
+        void drawLines(PoseStack.Pose matrix,VertexConsumer out){for(var box:boxes){var b=box.box();for(int axis=0;axis<3;axis++){int bit=1<<axis;for(int k=0;k<8;k++){if((k&bit)!=0)continue;line(matrix,out,b,k,axis,box.color());line(matrix,out,b,k|bit,axis,box.color());}}}}
+        private static void line(PoseStack.Pose matrix,VertexConsumer out,AABB b,int corner,int axis,int color){out.addVertex(matrix,(float)((corner&1)==0?b.minX:b.maxX),(float)((corner&2)==0?b.minY:b.maxY),(float)((corner&4)==0?b.minZ:b.maxZ)).setColor(color).setNormal(matrix,axis==0?1:0,axis==1?1:0,axis==2?1:0).setLineWidth(2f);}
+    }
+    private static final class FluidVertices implements VertexConsumer {
+        private record V(float x,float y,float z,int color,float u,float v,int light,float nx,float ny,float nz){}
+        final List<V> vertices=new ArrayList<>();float originX,originY,originZ,x,y,z,u,v,nx,ny,nz;int color,light;
+        @Override public VertexConsumer addVertex(float x,float y,float z){this.x=originX+x;this.y=originY+y;this.z=originZ+z;return this;}
+        @Override public VertexConsumer setColor(int r,int g,int b,int a){return setColor(a<<24|r<<16|g<<8|b);}
+        @Override public VertexConsumer setColor(int color){this.color=(color&0xffffff)|((color>>>24)*157/255<<24);return this;}
+        @Override public VertexConsumer setUv(float u,float v){this.u=u;this.v=v;return this;}
+        @Override public VertexConsumer setUv1(int u,int v){return this;}
+        @Override public VertexConsumer setUv2(int u,int v){this.light=u|v<<16;return this;}
+        @Override public VertexConsumer setUv3(float u,float v){return this;}
+        @Override public VertexConsumer setLineWidth(float width){return this;}
+        @Override public VertexConsumer setNormal(float x,float y,float z){vertices.add(new V(this.x,this.y,this.z,color,u,v,light,x,y,z));return this;}
+        void draw(PoseStack.Pose m,VertexConsumer out){for(var v:vertices)out.addVertex(m,v.x,v.y,v.z).setColor(v.color).setUv(v.u,v.v).setOverlay(net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY).setLight(v.light).setNormal(m,v.nx,v.ny,v.nz);}
     }
 
     private record Section(int x, int y, int z, AABB bounds, List<Cell> cells) {
@@ -335,9 +333,9 @@ public final class RealtyPreview {
         }
 
         @Override public BlockEntity getBlockEntity(BlockPos pos) { return null; }
-        @Override public BlockState getBlockState(BlockPos pos) { return states.getOrDefault(pos, EMPTY); }
+        @Override public BlockState getBlockState(BlockPos pos) { return states.getOrDefault(pos, RealtyPreview.EMPTY); }
         @Override public FluidState getFluidState(BlockPos pos) { return getBlockState(pos).getFluidState(); }
-        @Override public float getShade(Direction dir, boolean shaded) { return level.getShade(dir, shaded); }
+        @Override public net.minecraft.world.level.CardinalLighting cardinalLighting(){return level.cardinalLighting();}
         @Override public LevelLightEngine getLightEngine() { return level.getLightEngine(); }
         @Override public int getBlockTint(BlockPos pos, ColorResolver resolver) {
             return level.getChunkSource().getChunkNow(pos.getX()>>4,pos.getZ()>>4)==null?0xffffff:level.getBlockTint(pos,resolver);
@@ -345,43 +343,11 @@ public final class RealtyPreview {
         @Override public int getBrightness(LightLayer layer, BlockPos pos) { return layer == LightLayer.SKY ? 15 : 8; }
         @Override public int getRawBrightness(BlockPos pos, int darkness) { return Math.max(8, 15 - darkness); }
         @Override public int getHeight() { return level.getHeight(); }
-        @Override public int getMinBuildHeight() { return level.getMinBuildHeight(); }
+        @Override public int getMinY() { return level.getMinY(); }
     }
 
     private static BlockPos sectionOrigin(BlockPos pos) {
         return new BlockPos(pos.getX() & ~15, pos.getY() & ~15, pos.getZ() & ~15);
     }
 
-    private static final class GhostVertices implements VertexConsumer {
-        private final VertexConsumer actual;
-        private org.joml.Matrix4f fluidPose;
-        GhostVertices(VertexConsumer actual) { this.actual = actual; }
-
-        @Override public VertexConsumer addVertex(float x, float y, float z) {
-            if (fluidPose == null) actual.addVertex(x, y, z);
-            else actual.addVertex(fluidPose, (float) x, (float) y, (float) z);
-            return this;
-        }
-        @Override public VertexConsumer setColor(int r, int g, int b, int a) {
-            actual.setColor(r, g, b, a * 157 / 255);
-            return this;
-        }
-        @Override public VertexConsumer setUv(float u, float v) { actual.setUv(u, v); return this; }
-        // BLOCK does not include UV1 (overlay).
-        @Override public VertexConsumer setUv1(int u, int v) { return this; }
-        @Override public VertexConsumer setUv2(int u, int v) { actual.setUv2(u, v); return this; }
-        @Override public VertexConsumer setNormal(float x, float y, float z) { actual.setNormal(x, y, z); return this; }
-    }
-
-    private static final class Layer extends RenderType {
-        private static final RenderType GHOST = create("crypto_economy_realty_ghost", DefaultVertexFormat.BLOCK,
-                VertexFormat.Mode.QUADS, 32768, false, true, CompositeState.builder()
-                        .setShaderState(RENDERTYPE_TRANSLUCENT_SHADER).setTextureState(BLOCK_SHEET_MIPPED)
-                        .setTransparencyState(TRANSLUCENT_TRANSPARENCY).setLightmapState(LIGHTMAP)
-                        .setWriteMaskState(COLOR_WRITE).createCompositeState(false));
-
-        private Layer() {
-            super("unused", DefaultVertexFormat.BLOCK, VertexFormat.Mode.QUADS, 256, false, false, () -> {}, () -> {});
-        }
-    }
 }

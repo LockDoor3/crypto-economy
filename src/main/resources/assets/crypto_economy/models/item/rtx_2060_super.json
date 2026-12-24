@@ -365,13 +365,5 @@
         0.6
       ]
     }
-  },
-  "overrides": [
-    {
-      "predicate": {
-        "crypto_economy:running": 1
-      },
-      "model": "crypto_economy:running/rtx_2060_super"
-    }
-  ]
+  }
 }

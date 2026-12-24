@@ -12,10 +12,7 @@ import net.minecraft.world.item.enchantment.Enchantments;
 public final class MarketSalePredictionTest {
     private static void check(boolean ok,String name){if(!ok)throw new AssertionError(name);}
     public static void main(String[] args) throws Exception {
-        SharedConstants.tryDetectVersion();
-        var guard=Bootstrap.class.getDeclaredField("isBootstrapped");guard.setAccessible(true);guard.setBoolean(null,true);
-        PortVanillaFixtures.prepareOfflineLoader();
-        BuiltInRegistries.bootStrap();
+        PortVanillaFixtures.ensureBootstrapped();
         var original=new ItemStack(Items.DIAMOND_SWORD);
         original.enchant(PortVanillaFixtures.enchant(Enchantments.SHARPNESS),2);
         original.set(DataComponents.REPAIR_COST,1);

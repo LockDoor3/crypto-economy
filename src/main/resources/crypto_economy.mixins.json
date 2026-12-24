@@ -2,6 +2,14 @@
   "required": true,
   "minVersion": "0.8.5",
   "package": "com.sss.cryptoeconomy.mixin",
-  "compatibilityLevel": "JAVA_21",
-  "mixins": ["ServerConfigMigrationMixin", "MiningChunkIdMixin", "MiningBlockEntityIdMixin", "MiningItemIdMixin"]
+  "compatibilityLevel": "JAVA_25",
+  "mixins": [
+    "ServerConfigMigrationMixin",
+    "MiningChunkIdMixin",
+    "MiningBlockEntityIdMixin"
+  ],
+  "client": [
+    "ClientInputAccessor",
+    "ShopItemAtlasMixin"
+  ]
 }

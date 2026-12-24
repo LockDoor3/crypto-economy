@@ -18,12 +18,12 @@ public final class ShopSaleRemovalProofTest {
     }
     private static CompoundTag sale(int count,int remainder){
         var s=new CompoundTag();
-        s.putUUID("Owner",OWNER);s.putUUID("Id",OP);s.putUUID("ShopSession",new UUID(2,7));
+        PortNbt.putUuid(s,"Owner",OWNER);PortNbt.putUuid(s,"Id",OP);PortNbt.putUuid(s,"ShopSession",new UUID(2,7));
         s.put("Stack",item(1));s.putString("Cents","123");s.putInt("Count",count);s.putInt(DEPOSIT_REMAINS,remainder);
         return s;
     }
     private static CompoundTag save(CompoundTag pending,CompoundTag left){
-        var root=new CompoundTag();root.putUUID("UUID",OWNER);root.put("Inventory",new ListTag());
+        var root=new CompoundTag();PortNbt.putUuid(root,"UUID",OWNER);root.put("Inventory",new ListTag());
         var forge=new CompoundTag();var persistent=new CompoundTag();var deposit=new CompoundTag();
         deposit.put("Pending",pending.copy());if(left!=null)deposit.put("Stack",left);
         persistent.put(DEPOSIT,deposit);forge.put("PlayerPersisted",persistent);root.put("NeoForgeData",forge);return root;
@@ -50,9 +50,12 @@ public final class ShopSaleRemovalProofTest {
 
             var bulk=sale(67,-1);int[] counts=new int[SLOTS];counts[35]=64;counts[3]=3;
             bulk.putIntArray(INVENTORY_COUNTS,counts);
-            var bulkSave=save(bulk,null);addSlot(bulkSave,4);addSlot(bulkSave,150); // unrelated item, offhand
+            var bulkSave=save(bulk,null);addSlot(bulkSave,4);
+            var equipment=new CompoundTag();equipment.put("offhand",item(7));bulkSave.put("equipment",equipment); // 26.3 equipment is not part of Inventory
             NbtIo.writeCompressed(bulkSave,file);
             check(matches(NbtIo.readCompressed(file,net.minecraft.nbt.NbtAccounter.create(1024*1024)),OWNER,bulk),"bulk after removal, unrelated slots untouched");
+            var invalidSlot=bulkSave.copy();addSlot(invalidSlot,150);
+            check(!matches(invalidSlot,OWNER,bulk),"legacy equipment index in native 26.3 Inventory is malformed");
             addSlot(bulkSave,35);
             check(!matches(bulkSave,OWNER,bulk),"one selected slot still occupied");
             var lost=save(bulk,null);lost.remove("Inventory");check(!matches(lost,OWNER,bulk),"missing inventory not empty");

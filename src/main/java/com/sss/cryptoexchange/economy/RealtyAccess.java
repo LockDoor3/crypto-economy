@@ -33,15 +33,15 @@ public final class RealtyAccess {
 
     /** The alive, connected player on the logical server is the sole principal. */
     public static boolean supported(ServerPlayer player) {
-        return player != null && player.server.isSameThread() && player.isAlive() && !player.isSpectator()
-                && player.server.getPlayerList().getPlayer(player.getUUID()) == player;
+        return player != null && player.level().getServer().isSameThread() && player.isAlive() && !player.isSpectator()
+                && player.level().getServer().getPlayerList().getPlayer(player.getUUID()) == player;
     }
 
     /** Read-only. Opening the application, including when the fee is off, never changes the wallet. */
     public static Status status(ServerPlayer player) {
         if (!supported(player) || !RealtyAccessSettings.appEnabled()) return UNAVAILABLE;
         if (!fee().enabled()) return FREE;
-        var world = EconomyLifecycle.get(player.server);
+        var world = EconomyLifecycle.get(player.level().getServer());
         if (world == null) return UNAVAILABLE;
         UUID owner = player.getUUID();
         try {
@@ -57,7 +57,7 @@ public final class RealtyAccess {
     public static Result confirm(ServerPlayer player, long agreedPriceCents) {
         if (!supported(player) || !RealtyAccessSettings.appEnabled()) return new Result("unavailable", UNAVAILABLE);
         if (!fee().enabled()) return new Result("already_unlocked", FREE);
-        var world = EconomyLifecycle.get(player.server);
+        var world = EconomyLifecycle.get(player.level().getServer());
         if (world == null) return new Result("unavailable", UNAVAILABLE);
         UUID owner = player.getUUID();
         try {

@@ -59,6 +59,18 @@ public final class RealtyRedstoneImportTest {
         check(LitematicReader.inactiveRedstoneState(inverted.setValue(POWER, 12)) == inverted,
                 "daylight detector keeps inversion without importing measured light");
 
+        // New native 26.3 copper variants inherit the same derived lightning pulse. Preserve their block ID,
+        // facing and waterlogged state while clearing only POWERED as for the original 1.21.1 rod.
+        int lightningRods=0;
+        for(var block : BuiltInRegistries.BLOCK) {
+            if (!(block instanceof net.minecraft.world.level.block.LightningRodBlock)
+                    || !"minecraft".equals(BuiltInRegistries.BLOCK.getKey(block).getNamespace())) continue;
+            var rod=block.defaultBlockState().setValue(FACING,Direction.WEST).setValue(WATERLOGGED,true).setValue(POWERED,false);
+            check(LitematicReader.inactiveRedstoneState(rod.setValue(POWERED,true))==rod,"rod preserves oxidation, wax, facing and water");
+            var imported=LitematicReader.blockState(net.minecraft.nbt.NbtUtils.writeBlockState(rod.setValue(POWERED,true)),SharedConstants.WORLD_VERSION);
+            check(imported==rod,"native imported rod starts idle");lightningRods++;
+        }
+        check(lightningRods==8,"all 8 vanilla rod states covered");
         checkFormats(wire);
         System.out.println("Redstone placement defaults verified for all four importer containers.");
     }

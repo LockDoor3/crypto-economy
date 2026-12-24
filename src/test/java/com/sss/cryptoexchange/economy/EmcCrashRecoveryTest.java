@@ -51,7 +51,7 @@ public final class EmcCrashRecoveryTest {
             CompoundTag player = new CompoundTag();
             CompoundTag forgeData = new CompoundTag();
             CompoundTag persisted = new CompoundTag();
-            persisted.putUUID("projecte_crypto_emc_transaction", TRANSACTION);
+            com.sss.cryptoeconomy.PortNbt.putUuid(persisted,"projecte_crypto_emc_transaction", TRANSACTION);
             forgeData.put(Player.PERSISTED_NBT_TAG, persisted);
             player.put("NeoForgeData", forgeData);
             CompoundTag caps = new CompoundTag();
@@ -65,7 +65,7 @@ public final class EmcCrashRecoveryTest {
             CompoundTag decoded = NbtIo.readCompressed(destination, NbtAccounter.unlimitedHeap());
             CompoundTag beforeReading = decoded.copy();
             require(TRANSACTION.equals(EmcCheckpoint.diskMarker(decoded)), "Compressed player checkpoint marker");
-            require(knowledge.equals(decoded.getCompound("ForgeCaps").getCompound("projecte:knowledge"))
+            require(knowledge.equals(decoded.getCompoundOrEmpty("ForgeCaps").getCompoundOrEmpty("projecte:knowledge"))
                     && beforeReading.equals(decoded), "Reading our marker leaves unrelated saved capability data untouched");
             CompoundTag standalone = decoded.copy();
             standalone.remove("ForgeCaps");

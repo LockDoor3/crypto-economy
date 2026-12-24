@@ -23,10 +23,7 @@ public final class ShopSaleEligibilityMatrixTest {
         cases++;
     }
     public static void main(String[] args)throws Exception{
-        SharedConstants.tryDetectVersion();
-        var bootstrap=Bootstrap.class.getDeclaredField("isBootstrapped");bootstrap.setAccessible(true);bootstrap.setBoolean(null,true);
-        PortVanillaFixtures.prepareOfflineLoader();
-        BuiltInRegistries.bootStrap();
+        PortVanillaFixtures.ensureBootstrapped();
         Item[] items={Items.DIAMOND_SWORD,Items.NETHERITE_AXE,Items.IRON_PICKAXE,Items.GOLDEN_SHOVEL,
             Items.DIAMOND_HOE,Items.BOW,Items.CROSSBOW,Items.FISHING_ROD,Items.SHIELD,Items.SHEARS,
             Items.TRIDENT,Items.ELYTRA,Items.DIAMOND_HELMET,Items.NETHERITE_CHESTPLATE,
@@ -47,8 +44,8 @@ public final class ShopSaleEligibilityMatrixTest {
                             else actual.set(DataComponents.REPAIR_COST,repair);
                             if(other==1)actual.set(DataComponents.CUSTOM_NAME,Component.literal("named"));
                             if(other==2)PortVanillaFixtures.custom(actual,tag->tag.putString("fixture","unpriced"));
-                            if(other==3)actual.set(DataComponents.UNBREAKABLE,new Unbreakable(true));
-                            if(other==4)actual.set(DataComponents.CUSTOM_MODEL_DATA,new CustomModelData(5));
+                            if(other==3)actual.set(DataComponents.UNBREAKABLE,net.minecraft.util.Unit.INSTANCE);
+                            if(other==4)actual.set(DataComponents.CUSTOM_MODEL_DATA,new CustomModelData(java.util.List.of(5f),java.util.List.of(),java.util.List.of(),java.util.List.of()));
                             expect(actual,base,damage==0&&repair>=0&&other==0,"wear/enchant/anvil/extra "+item);
                         }
         }
@@ -64,7 +61,7 @@ public final class ShopSaleEligibilityMatrixTest {
         }
         var book=new ItemStack(Items.ENCHANTED_BOOK);
         for(net.minecraft.resources.ResourceKey<Enchantment> enchant:java.util.List.of(Enchantments.MENDING,Enchantments.SHARPNESS,Enchantments.EFFICIENCY)){
-            var actual=book.copy();actual=EnchantedBookItem.createForEnchantment(new EnchantmentInstance(PortVanillaFixtures.enchant(enchant),1));actual.set(DataComponents.REPAIR_COST,1);
+            var actual=book.copy();actual=bookWith(PortVanillaFixtures.enchant(enchant));actual.set(DataComponents.REPAIR_COST,1);
             expect(actual,book,true,"priced enchanted-book identity, no price is invented");
             expect(actual,new ItemStack(Items.BOOK),false,"enchanted book is not a normal book");
         }
@@ -84,5 +81,12 @@ public final class ShopSaleEligibilityMatrixTest {
         expect(wrong,variant,false,"unrelated canonical variants cannot be normalized");
         expect(variant.copy(),variant,true,"exact canonical variant remains eligible");
         System.out.println("Real vanilla ItemStack durability/enchantment/NBT matrix: "+cases+" checks; all exact, no mutation.");
+    }
+    private static ItemStack bookWith(net.minecraft.core.Holder<net.minecraft.world.item.enchantment.Enchantment> enchant){
+        var result=new ItemStack(Items.ENCHANTED_BOOK);
+        var mutable=new net.minecraft.world.item.enchantment.ItemEnchantments.Mutable(net.minecraft.world.item.enchantment.ItemEnchantments.EMPTY);
+        mutable.set(enchant,1);
+        result.set(DataComponents.STORED_ENCHANTMENTS,mutable.toImmutable());
+        return result;
     }
 }

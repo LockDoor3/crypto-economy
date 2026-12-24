@@ -156,7 +156,7 @@ final class FuturesCommands {
 
     private static Component button(String action, UUID token, ChatFormatting color) {
         return Component.translatable(PREFIX + action).withStyle(style -> style.withColor(color)
-                .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND,
+                .withClickEvent(new ClickEvent.RunCommand(
                         CryptoEconomyCommands.CRYPTO_CLICK_PREFIX + "futures " + action + " " + token)));
     }
 

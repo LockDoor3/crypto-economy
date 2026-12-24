@@ -1,13 +1,13 @@
 plugins {
     id 'java-library'
-    id 'net.neoforged.moddev' version '2.0.149'
+    id 'net.neoforged.moddev' version '2.0.151'
 }
 group = 'com.sss.cryptoeconomy'
 version = '1.1.0'
 base { archivesName = 'crypto-economy' }
-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 neoForge {
-    version = '21.1.148'
+    version = '26.3.0.119'
     runs {
         client { client(); gameDirectory = project.file('run') }
         server { server(); gameDirectory = project.file('run-server'); programArgument '--nogui' }
@@ -31,3 +31,40 @@ sourceSets.test.runtimeClasspath += sourceSets.main.runtimeClasspath
 tasks.register("writePortTestClasspath") {
     doLast { file("build/port-test-classpath.txt").text = sourceSets.test.runtimeClasspath.asPath }
 }
+
+// Regression tests are executable main classes rather than JUnit-discoverable tests.
+// Gradle 9 treats a source set with no framework-discovered tests as an error. Run
+// the actual headless native tests under check instead, leaving the full FML server
+// fixture separate (it requires an isolated world and mod-loading context).
+tasks.named('test', Test) { failOnNoDiscoveredTests = false }
+def portSmokeTests = [
+    'com.sss.cryptoeconomy.PortNbtCompatibilityTest',
+    'com.sss.cryptoexchange.economy.WorldDataPathsTest',
+    'com.sss.gambling.GamblingReceiptRecoveryTest',
+    'com.sss.gambling.LotteryWalletRecoveryTest',
+    'com.sss.gambling.SlotsStateTest',
+    'com.sss.gambling.GamblingTitleLayoutTest',
+    'com.sss.gambling.PlinkoSummaryInputTest',
+    'com.sss.gambling.PortfolioSmoothRingMeshTest',
+    'com.sss.cryptoeconomy.client.ThemeTransitionTest',
+    'com.sss.cryptoeconomy.client.NativeGuiCompatibilityTest',
+    'com.sss.cryptoeconomy.ShopResponsiveGridTest',
+    'com.sss.cryptoeconomy.LegacyPriceBaselineTest',
+    'com.sss.cryptoeconomy.realty.RealtyUnknownMaterialWiringTest',
+    'com.sss.cryptoeconomy.realty.RealtyBackgroundOrderTest',
+    'com.sss.cryptoeconomy.realty.RealtyPowderSnowQuoteTest',
+    'com.sss.mining.MiningGeometryPortTest'
+]
+def registeredPortChecks = portSmokeTests.collect { entrypoint ->
+    tasks.register('verify' + entrypoint.tokenize('.').last(), JavaExec) {
+        group = 'verification'
+        description = 'Run ' + entrypoint + ' against native 26.3 classes.'
+        dependsOn tasks.named('testClasses')
+        classpath = sourceSets.test.runtimeClasspath
+        mainClass = entrypoint
+        javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+        maxHeapSize = '512m'
+        jvmArgs '-XX:-UsePerfData'
+    }
+}
+tasks.named('check') { dependsOn registeredPortChecks }

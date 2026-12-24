@@ -52,7 +52,108 @@ public final class ShopResponsiveGridTest {
         System.out.printf("%dx %dx%d (lane %dx%d): before %dx%d @%d, unused %d; after %dx%d @%d, unused %d%n",
                 scale,w,h,a.width(),f.bottom-a.y(),b.columns(),b.rows(),b.tile(),b.horizontalSlack(),a.columns(),a.rows(),a.tile(),a.horizontalSlack());
     }
+    private static org.objectweb.asm.tree.ClassNode nativeClass(String name)throws Exception{
+        var node=new org.objectweb.asm.tree.ClassNode();
+        try(var in=ShopResponsiveGridTest.class.getResourceAsStream("/"+name+".class")){
+            new org.objectweb.asm.ClassReader(java.util.Objects.requireNonNull(in)).accept(node,0);
+        }
+        return node;
+    }
+    private static void iconResolution()throws Exception{
+        int checks=0;
+        for(int guiScale=1;guiScale<=12;guiScale++)
+            for(int count:new int[]{1,8,36,64,100,200,500,1000,10000,Integer.MAX_VALUE})
+                for(double scale:new double[]{.5,1,1.04,1.1,1.5,2,2.5,3,4,8,64})
+                    for(int limit:new int[]{512,1024,2048,4096,8192}){
+                        int normal=16*guiScale;
+                        var actual=com.sss.cryptoeconomy.client.ShopIconResolution.choose(normal,count,
+                                com.sss.cryptoeconomy.client.ShopIconResolution.desiredMultiplier(scale),
+                                (slot,needed)->Math.min(limit,Math.max(512,
+                                        net.minecraft.util.Mth.smallestEncompassingPowerOfTwo(
+                                                net.minecraft.util.Mth.smallestSquareSide(needed+needed/2)*slot))));
+                        if(scale<=com.sss.cryptoeconomy.client.ShopIconResolution.ENLARGED)
+                            check(!actual.improved(),"normal inventory/small sprites remain native");
+                        if(actual.improved()){
+                            int side=actual.side(),slot=actual.slot();
+                            check(slot>=normal*2&&slot<=normal*8&&side<=Math.min(limit,2048)
+                                    &&(long)(side/slot)*(side/slot)>=count+count/2L
+                                    &&(long)side*side*8<=32L*1024*1024,"bounded additional color/depth atlas, all enlarged IDs fit");
+                        }
+                        checks++;
+                    }
+        var demand=new com.sss.cryptoeconomy.client.ShopIconResolution.Demand();
+        java.util.concurrent.atomic.AtomicInteger selections=new java.util.concurrent.atomic.AtomicInteger();
+        java.util.function.IntBinaryOperator calc=(slot,count)->{
+            selections.incrementAndGet();
+            return Math.max(512,net.minecraft.util.Mth.smallestEncompassingPowerOfTwo(
+                    net.minecraft.util.Mth.smallestSquareSide(count+count/2)*slot));
+        };
+        var first=demand.observe(48,36,4,calc);
+        int allocated=selections.get();
+        for(int i=0;i<2000;i++){
+            check(first.equals(demand.observe(48,8+i%29,2+i%3,calc)),"animation/count fluctuations keep warm demand");
+        }
+        check(selections.get()==allocated,"no policy recomputation for smaller transient content");
+        check(demand.observe(48,512,8,calc).improved()==false,"too many large items fall back safely");
+        demand.reset();
+        check(demand.observe(48,36,4,calc).equals(first),"new page releases peak demand");
+        for(int s=3;s<=5;s++){
+            var p=com.sss.cryptoeconomy.client.ShopIconResolution.choose(16*s,s==3?36:s==4?18:8,4,calc);
+            check(p.improved()&&p.slot()>=s*40,"large visible catalogue sprites get more native raster pixels at "+s+"x");
+            System.out.println("Detailed icon atlas "+s+"x, "+(s==3?36:s==4?18:8)+" enlarged identities: "+p.slot()+"px slots in "+p.side()+"px atlas.");
+        }
+        for(int n=0;n<360;n++){
+            double rad=Math.toRadians(n);
+            float c=(float)Math.cos(rad),s=(float)Math.sin(rad);
+            check(Math.abs(com.sss.cryptoeconomy.client.ShopIconResolution.displayedScale(2*c,2*s,-2*s,2*c)-2)<.00001,"rotation preserves actual item scale");
+        }
+        check(Math.abs(com.sss.cryptoeconomy.client.ShopIconResolution.displayedScale(3,0,0,1)-3)<.00001,
+                "anisotropic transform uses largest rendered axis");
+        check(com.sss.cryptoeconomy.client.ShopIconResolution.smoothModel(true,192,48,2.5),"supersampled 3-D blit can smooth");
+        check(!com.sss.cryptoeconomy.client.ShopIconResolution.smoothModel(false,192,48,2.5)&&
+                !com.sss.cryptoeconomy.client.ShopIconResolution.smoothModel(true,96,48,2.5)&&
+                !com.sss.cryptoeconomy.client.ShopIconResolution.smoothModel(true,192,48,1),"never smooth regular or flat sprites or inadequate samples");
+
+        var renderer=nativeClass("net/minecraft/client/gui/render/GuiRenderer");
+        var expected=java.util.Map.of(
+            "prepareItemElements","()V","prepareItemAtlas","(Ljava/util/Set;I)Lnet/minecraft/client/gui/render/GuiItemAtlas;",
+            "submitBlitFromItemAtlas","(Lnet/minecraft/client/renderer/state/gui/GuiItemRenderState;Lnet/minecraft/client/gui/render/GuiItemAtlas$SlotView;)V",
+            "endFrame","()V","invalidateItemAtlas","()V","close","()V");
+        for(var e:expected.entrySet())check(renderer.methods.stream().filter(m->m.name.equals(e.getKey())
+                &&m.desc.equals(e.getValue())).count()==1,"unique native hook "+e.getKey());
+        boolean nativeNearest=false;
+        for(var m:renderer.methods)for(var i:m.instructions)
+            if(m.name.equals("submitBlitFromItemAtlas")&&i instanceof org.objectweb.asm.tree.FieldInsnNode f&&f.name.equals("NEAREST"))nativeNearest=true;
+        check(nativeNearest,"ordinary native blits retain NEAREST");
+        String[] classes={"com/sss/cryptoeconomy/LaptopShopScreen","com/sss/cryptoeconomy/LaptopScreen",
+                "com/sss/cryptoeconomy/MarketInterfaceScreen","com/sss/cryptoeconomy/EcoGuideScreen",
+                "com/sss/gambling/GamblingScreen","com/sss/mining/RigScreen",
+                "com/sss/cryptoexchange/client/ExchangeScreen","com/sss/cryptoeconomy/realty/RealtyMaterialsScreen",
+                "com/sss/cryptoeconomy/realty/RealtyMissingMaterialsScreen"};
+        for(String name:classes)check(nativeClass(name).interfaces.contains("com/sss/cryptoeconomy/client/ShopIconResolution"),
+                "opt-in item quality screen "+name);
+        var mixin=nativeClass("com/sss/cryptoeconomy/mixin/ShopItemAtlasMixin");
+        var hooks=new java.util.HashSet<String>();boolean scope=false,atlas=false,linear=false;
+        for(var m:mixin.methods){
+            if(m.visibleAnnotations!=null)for(var annotation:m.visibleAnnotations)if(annotation.desc.endsWith("/Inject;")){
+                boolean optional=false;
+                for(int n=0;n<annotation.values.size();n+=2){
+                    if(annotation.values.get(n).equals("require")&&annotation.values.get(n+1).equals(0))optional=true;
+                    if(annotation.values.get(n).equals("method"))hooks.addAll((java.util.List<String>)annotation.values.get(n+1));
+                }
+                check(optional,"optional version-dependent hook");
+            }
+            for(var i:m.instructions){
+                if(i instanceof org.objectweb.asm.tree.TypeInsnNode t&&t.getOpcode()==org.objectweb.asm.Opcodes.INSTANCEOF&&t.desc.equals("com/sss/cryptoeconomy/client/ShopIconResolution"))scope=true;
+                if(i instanceof org.objectweb.asm.tree.MethodInsnNode c&&c.owner.equals("net/minecraft/client/gui/render/GuiItemAtlas")&&c.name.equals("getOrUpdate"))atlas=true;
+                if(i instanceof org.objectweb.asm.tree.FieldInsnNode f&&f.name.equals("LINEAR"))linear=true;
+            }
+        }
+        check(hooks.equals(expected.keySet())&&scope&&atlas&&linear,"screen-scoped native lifecycle and model blit wiring");
+        System.out.println("Adaptive item atlas: "+checks+" scale/identity/device cases; 2000 animation frames; native ASM targets, lifecycle, renderer scope and sampler checked.");
+    }
     public static void main(String[] args)throws Exception{
+        iconResolution();
         report(3,9,4,54);report(4,9,2,56);report(5,8,1,54);
         int cases=0,contents=0;
         for(int w=105;w<=566;w++)for(int h=0;h<=350;h++)for(int min:new int[]{14,16}){
@@ -81,6 +182,18 @@ public final class ShopResponsiveGridTest {
             contents++;
         }
         String shop=Files.readString(Path.of("src/main/java/com/sss/cryptoeconomy/LaptopShopScreen.java"));
+        // The 26.3 NeoForge accessors are also what third-party overlays use for exclusion bounds.
+        var base=net.minecraft.client.gui.screens.inventory.AbstractContainerScreen.class;
+        for(String name:new String[]{"getLeftPos","getTopPos","getImageWidth","getImageHeight"}){
+            check(base.getMethod(name).getReturnType()==int.class&&LaptopShopScreen.class.getMethod(name).getDeclaringClass()==LaptopShopScreen.class,
+                    "shop overrides real native accessor "+name);
+        }
+        check(shop.contains("getLeftPos(){return outerLeft();}")&&shop.contains("getTopPos(){return panelY;}")
+                &&shop.contains("getImageWidth(){return right()-outerLeft();}")&&shop.contains("getImageHeight(){return panelHeight;}"),
+                "native bounds contain the visible catalogue and side rail");
+        for(String name:new String[]{"getImageWidth","getImageHeight"}){
+            check(LaptopScreen.class.getMethod(name).getDeclaringClass()==LaptopScreen.class,"home reports its responsive "+name);
+        }
         check(shop.contains("LaptopShopTileGrid.fit(pane.x(),pane.y(),pane.right(),gridBottom(),gridPadding(),minimumTile())")
                 &&shop.contains("new Rect(grid.tileX(i),grid.tileY(i),tile,tile)"),"actual rendered native tile boxes use fitter");
         check(shop.contains("double dx=mouseX-first.x(),dy=mouseY-first.y()+gridShift()")

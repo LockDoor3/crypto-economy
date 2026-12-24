@@ -47,9 +47,12 @@ public final class WorldDataPathsTest {
                 }
                 for(String f:List.of("crypto_economy-realty-job.dat","crypto_economy-realty-job.dat.plan",
                         "crypto_economy-realty-history/materials/job.rmat","crypto-economy-config-rollback/server/legacy.toml"))write(world.resolve(f),f);
-                var vanilla=List.of("level.dat","playerdata/user.dat","data/crypto_economy_market_unlocks.dat","serverconfig/crypto_economy-server.toml","another_mod/other.dat");
+                var vanilla=List.of("level.dat","playerdata/user.dat","data/another_mod.dat","serverconfig/crypto_economy-server.toml","another_mod/other.dat");
                 for(String f:vanilla)write(world.resolve(f),f);
                 write(target.resolve("reports/missing_usdt.json"),"existing report");
+                Path oldUnlocks=world.resolve(layout==0?"data/crypto_economy_market_unlocks.dat":"data/minecraft/crypto_economy_market_unlocks.dat");
+                Path oldReceipts=world.resolve("data/crypto_economy_shop_receipt_items.dat");
+                write(oldUnlocks,"unlock proof");write(oldReceipts,"receipt history");
                 Path oldClaims=world.resolve("data/project_mining_claims.dat");
                 CompoundTag wrapper=new CompoundTag(),data=new CompoundTag(),owner=new CompoundTag();
                 owner.putString("Paid_ETH","34.1200");owner.putString("ETH","57.93");data.put(a.toString(),owner);wrapper.put("data",data);
@@ -69,6 +72,8 @@ public final class WorldDataPathsTest {
                     check(Files.readString(target.resolve(f)).equals(f)&&!Files.exists(world.resolve(f)),"unrenamed owned data "+f);
                 Path newClaims=world.resolve("data/"+WorldDataPaths.MINING_CLAIMS_ID+".dat");
                 check(!Files.exists(oldClaims)&&Arrays.equals(claimsBytes,Files.readAllBytes(newClaims)),"byte-exact claims migration");
+                check(!Files.exists(oldUnlocks)&&Files.readString(world.resolve("data/crypto_economy/market_unlocks.dat")).equals("unlock proof"),"unlock migration");
+                check(!Files.exists(oldReceipts)&&Files.readString(world.resolve("data/crypto_economy/shop_receipt_items.dat")).equals("receipt history"),"receipt migration");
                 check(NbtIo.readCompressed(newClaims, NbtAccounter.unlimitedHeap()).equals(wrapper),"actual saved NBT checkpoints preserved");
                 check(Files.readString(target.resolve("reports/missing_usdt.json")).equals("existing report"),"existing report kept");
                 try(var paths=Files.walk(world)){
@@ -86,6 +91,15 @@ public final class WorldDataPathsTest {
             write(late.resolve(OLD+"usdt.journal"),"journal");
             write(late.resolve("data/project_mining_claims.dat"),"old");write(late.resolve("data/"+WorldDataPaths.MINING_CLAIMS_ID+".dat"),"new");
             reject(late);check(Files.readString(late.resolve(OLD+"usdt.journal")).equals("journal"),"late conflict preflight is nonmutating");
+            var currentClaims=Files.createDirectory(tmp.resolve("currentClaims"));
+            write(currentClaims.resolve("data/crypto_economy_mining_claims.dat"),"current legacy claims");
+            WorldDataPaths.prepare(currentClaims);
+            check(Files.readString(currentClaims.resolve("data/"+WorldDataPaths.MINING_CLAIMS_ID+".dat")).equals("current legacy claims"),"current claims migrated");
+            var unlockConflict=Files.createDirectory(tmp.resolve("unlockConflict"));
+            write(unlockConflict.resolve("data/crypto_economy_market_unlocks.dat"),"old");
+            write(unlockConflict.resolve("data/crypto_economy/market_unlocks.dat"),"new");
+            reject(unlockConflict);
+            check(Files.readString(unlockConflict.resolve("data/crypto_economy_market_unlocks.dat")).equals("old"),"conflicting unlocks unchanged");
             var external=Files.createDirectory(tmp.resolve("external"));
             write(external.resolve("data/project_mining_claims.dat"),"belongs to standalone");
             try{WorldDataPaths.prepare(external,"project_mining"::equals);throw new AssertionError("ambiguous standalone claim");}catch(IOException expected){}

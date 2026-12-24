@@ -16,7 +16,8 @@ public final class WorldDataPaths {
     public static final String MARKET_SUPPLY="crypto_exchange-market-supply.json";
     public static final String LAST_SPOT="crypto_exchange-last-spot.json";
     public static final String PORTFOLIO="crypto_exchange-portfolio";
-    public static final String MINING_CLAIMS_ID="crypto_economy_mining_claims";
+    public static final String MINING_CLAIMS_ID="crypto_economy/mining_claims";
+    private static final String LEGACY_MINING_CLAIMS="crypto_economy_mining_claims.dat";
     private record Entry(String oldName,String name,boolean directory){}
     private record Move(Path source,Path target){}
     private static final List<Entry> ENTRIES=List.of(
@@ -51,16 +52,29 @@ public final class WorldDataPaths {
                 throw new IOException("Cannot determine ownership of legacy exchange file with standalone mod loaded: "+oldRoot);
             plan(target,e.directory(),renamed?List.of(oldRoot,dir.resolve(e.oldName())):List.of(oldRoot),moves);
         }
-        // Never create a vanilla data directory just for a probe. No other SavedData is touched.
+        // 26.3 stores global SavedData as data/<namespace>/<path>.dat. Vanilla's own file fix
+        // only migrates named vanilla keys; validate all our old aliases before moving any file.
         Path data=root.resolve("data");
+        Path namespaced=data.resolve(DIRECTORY);
         if(present(data)){
             validate(data,true);
+            if(present(namespaced))validate(namespaced,true);
+            Path minecraft=data.resolve("minecraft");
+            if(present(minecraft))validate(minecraft,true);
             Path old=data.resolve("project_mining_claims.dat");
-            if(separatelyLoaded.test("project_mining")&&present(old))
+            Path olderNamespaced=minecraft.resolve("project_mining_claims.dat");
+            if(separatelyLoaded.test("project_mining")&&(present(old)||present(olderNamespaced)))
                 throw new IOException("Cannot determine ownership of mining claims with standalone mod loaded: "+old);
-            plan(data.resolve(MINING_CLAIMS_ID+".dat"),false,List.of(old),moves);
+            plan(data.resolve(MINING_CLAIMS_ID+".dat"),false,List.of(old,data.resolve(LEGACY_MINING_CLAIMS),
+                    olderNamespaced,minecraft.resolve(LEGACY_MINING_CLAIMS)),moves);
+            plan(namespaced.resolve("market_unlocks.dat"),false,List.of(data.resolve("crypto_economy_market_unlocks.dat"),
+                    minecraft.resolve("crypto_economy_market_unlocks.dat")),moves);
+            plan(namespaced.resolve("shop_receipt_items.dat"),false,List.of(data.resolve("crypto_economy_shop_receipt_items.dat"),
+                    minecraft.resolve("crypto_economy_shop_receipt_items.dat")),moves);
         }
         if(!present(dir))Files.createDirectory(dir);
+        if(moves.stream().anyMatch(move->namespaced.equals(move.target().getParent()))&&!present(namespaced))
+            Files.createDirectory(namespaced);
         for(var move:moves){
             if(present(move.target()))throw new IOException("Migration target already exists: "+move.target());
             // All participants honour the server world lock. No copy/delete fallback.

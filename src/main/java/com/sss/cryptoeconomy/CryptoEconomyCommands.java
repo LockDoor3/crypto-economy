@@ -42,11 +42,11 @@ public final class CryptoEconomyCommands {
                         .executes(context->dumpMissingUsdt(context.getSource())))
                 .then(Commands.literal("settings").executes(context -> show(context.getSource(),
                         canManagePrices(context.getSource()) ? "settings" : "settings_public"))
-                    .then(Commands.literal("live_crypto").requires(source->source.hasPermission(2))
+                    .then(Commands.literal("live_crypto").requires(source->source.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER))
                         .executes(context->liveCryptoStatus(context.getSource()))
                         .then(Commands.literal("on").executes(context->setLiveCrypto(context.getSource(),true)))
                         .then(Commands.literal("off").executes(context->setLiveCrypto(context.getSource(),false))))
-                    .then(Commands.literal("mining").requires(source->source.hasPermission(2))
+                    .then(Commands.literal("mining").requires(source->source.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER))
                         .executes(ctx->miningEnabled(ctx.getSource(),null))
                         .then(Commands.literal("on").executes(ctx->miningEnabled(ctx.getSource(),true)))
                         .then(Commands.literal("off").executes(ctx->miningEnabled(ctx.getSource(),false)))
@@ -55,7 +55,7 @@ public final class CryptoEconomyCommands {
                             .then(Commands.literal("reset").executes(ctx->miningMultiplier(ctx.getSource(),"1")))
                             .then(Commands.argument("value",StringArgumentType.word()).executes(ctx->
                                 miningMultiplier(ctx.getSource(),StringArgumentType.getString(ctx,"value"))))))
-                    .then(Commands.literal("realty").requires(source->source.hasPermission(2))
+                    .then(Commands.literal("realty").requires(source->source.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER))
                         .executes(context->realtyStatus(context.getSource()))
                         .then(Commands.literal("on").executes(context->setRealty(context.getSource(),true)))
                         .then(Commands.literal("off").executes(context->setRealty(context.getSource(),false))))));
@@ -67,7 +67,7 @@ public final class CryptoEconomyCommands {
                         .then(Commands.argument("player",net.minecraft.commands.arguments.EntityArgument.player())
                                 .executes(context->ShopRecovery.inspect(context.getSource(),
                                         net.minecraft.commands.arguments.EntityArgument.getPlayer(context,"player")))))
-                .then(Commands.literal("cursor_recovery").requires(source->source.hasPermission(2))
+                .then(Commands.literal("cursor_recovery").requires(source->source.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER))
                         .then(Commands.argument("player",net.minecraft.commands.arguments.EntityArgument.player())
                                 .executes(context->CursorSaleWitness.inspect(context.getSource(),
                                         net.minecraft.commands.arguments.EntityArgument.getPlayer(context,"player")))
@@ -92,31 +92,31 @@ public final class CryptoEconomyCommands {
                         .requires(CryptoEconomyCommands::canChangeOwnResearch)
                         .then(Commands.literal("*").executes(context->learnShop(context,null)))
                         .then(Commands.argument("item",ItemArgument.item(build))
-                                .executes(context->learnShop(context,ItemArgument.getItem(context,"item").getItem()))))
+                                .executes(context->learnShop(context,ItemArgument.getItem(context,"item").item().value()))))
                 .then(Commands.literal("unlearn")
                         .requires(CryptoEconomyCommands::canChangeOwnResearch)
                         .then(Commands.literal("*").executes(context->unlearnShop(context,null)))
                         .then(Commands.argument("item",ItemArgument.item(build))
-                                .executes(context->unlearnShop(context,ItemArgument.getItem(context,"item").getItem()))))
+                                .executes(context->unlearnShop(context,ItemArgument.getItem(context,"item").item().value()))))
                 .then(Commands.literal("setprice").requires(CryptoEconomyCommands::canManagePrices)
                         .then(Commands.argument("price",StringArgumentType.word()).executes(CryptoEconomyCommands::setHeldPrice))
                         .then(Commands.argument("item",ItemArgument.item(build))
                                 .then(Commands.argument("price",StringArgumentType.word()).executes(context->
-                                        setPrice(context,ItemArgument.getItem(context,"item").getItem())))));
+                                        setPrice(context,ItemArgument.getItem(context,"item").item().value())))));
     }
 
     static boolean canOpenGui(ServerPlayer player){
-        return player.hasPermissions(2)||GamblingCommands.publicGuiEnabled();
+        return player.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)||GamblingCommands.publicGuiEnabled();
     }
 
     /** The two research commands only ever change the command sender's own profile. */
     private static boolean canChangeOwnResearch(CommandSourceStack source){
-        return source.getEntity() instanceof ServerPlayer player && source.source==player && canManagePrices(source);
+        return source.getEntity() instanceof ServerPlayer player && source.source==player.commandSource() && canManagePrices(source);
     }
 
     private static boolean canManagePrices(CommandSourceStack source){
         // Ownership of an integrated world is not permission to use cheats.
-        return source.hasPermission(2);
+        return source.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER);
     }
 
     private static int learnShop(CommandContext<CommandSourceStack> context,Item item) throws CommandSyntaxException{
@@ -134,13 +134,13 @@ public final class CryptoEconomyCommands {
         var targets=catalogue.stream().map(LaptopCatalog.Offer::stack)
                 .filter(stack->(item==null||stack.is(item))&&!MiningEquipmentTrade.blocked(stack)).toList();
         if(item!=null&&targets.isEmpty()){
-            source.sendFailure(Component.translatable(LANG+"shop_learn_not_listed",item.getDescription()));
+            source.sendFailure(Component.translatable(LANG+"shop_learn_not_listed",item.getDefaultInstance().getHoverName()));
             return 0;
         }
         int learned=ShopResearch.grant(player,targets);
         if(learned>0)ShopWire.invalidateShopSnapshot(player);
         if(item==null)source.sendSuccess(()->Component.translatable(LANG+"shop_learn_all",learned,targets.size()),false);
-        else source.sendSuccess(()->Component.translatable(LANG+(learned>0?"shop_learn_one":"shop_learn_known"),item.getDescription()),false);
+        else source.sendSuccess(()->Component.translatable(LANG+(learned>0?"shop_learn_one":"shop_learn_known"),item.getDefaultInstance().getHoverName()),false);
         return learned;
     }
 
@@ -157,7 +157,7 @@ public final class CryptoEconomyCommands {
         int removed=ShopResearch.revoke(player,id==null?null:id.toString());
         if(removed>0)ShopWire.invalidateShopSnapshot(player);
         if(item==null)source.sendSuccess(()->Component.translatable(LANG+"shop_unlearn_all",removed),false);
-        else source.sendSuccess(()->Component.translatable(LANG+(removed>0?"shop_unlearn_one":"shop_unlearn_unknown"),item.getDescription()),false);
+        else source.sendSuccess(()->Component.translatable(LANG+(removed>0?"shop_unlearn_one":"shop_unlearn_unknown"),item.getDefaultInstance().getHoverName()),false);
         return removed;
     }
 
@@ -238,7 +238,7 @@ public final class CryptoEconomyCommands {
     }
 
     private static int miningEnabled(CommandSourceStack source,Boolean selected){
-        if(!source.hasPermission(2)){source.sendFailure(Component.translatable("commands.generic.permission"));return 0;}
+        if(!source.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)){source.sendFailure(Component.translatable("commands.generic.permission"));return 0;}
         if(selected!=null)try{
             MiningPayoutSettings.save(null,selected,()->UnifiedConfig.serverSpec().save());
         }catch(RuntimeException failure){
@@ -251,7 +251,7 @@ public final class CryptoEconomyCommands {
     }
 
     private static int miningMultiplier(CommandSourceStack source,String input){
-        if(!source.hasPermission(2)){source.sendFailure(Component.translatable("commands.generic.permission"));return 0;}
+        if(!source.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)){source.sendFailure(Component.translatable("commands.generic.permission"));return 0;}
         if(input!=null){
             var value=MiningPayoutSettings.parse(input);
             if(value==null){source.sendFailure(Component.translatable("gambling.config.mining_multiplier_hint"));return 0;}

@@ -184,3 +184,6 @@ secrets*.toml
 /.ssh/
 /.aws/
 gradle-private.properties
+
+# Legacy machine-local development helper (not used by this port)
+/gradle/eco-dev-mods.gradle

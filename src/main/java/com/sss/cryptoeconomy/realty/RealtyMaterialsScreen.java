@@ -5,7 +5,7 @@ import com.sss.cryptoeconomy.realty.RealtyListPreferences.Sort;
 import com.sss.cryptoeconomy.realty.RealtyListPreferences.Study;
 import com.sss.gambling.GamblingTheme;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.Item;
@@ -15,8 +15,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
-import org.lwjgl.glfw.GLFW;
+import net.minecraft.resources.Identifier;
 
 import java.text.Collator;
 import java.math.BigInteger;
@@ -28,9 +27,9 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
-final class RealtyMaterialsScreen extends Screen {
+final class RealtyMaterialsScreen extends Screen implements com.sss.cryptoeconomy.client.ShopIconResolution{
     private final com.sss.cryptoeconomy.client.MenuNavigationPress menuNavigation = new com.sss.cryptoeconomy.client.MenuNavigationPress(
-            () -> minecraft != null && minecraft.screen == this && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this));
+            () -> minecraft != null && minecraft.gui.screen() == this && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this));
     private static final int ROW_HEIGHT = 23;
     private static final int HEADER_HEIGHT = 22;
     private static final int SUMMARY_HEIGHT = 32;
@@ -53,7 +52,7 @@ final class RealtyMaterialsScreen extends Screen {
     private Component bookmarkNotice;
     private boolean bookmarkUnavailable, inlineFilters;
     private RealtyOrderMaterials.Snapshot orderData;
-    private Map<ResourceLocation, RealtyOrderMaterials.Row> orderPrices = Map.of();
+    private Map<Identifier, RealtyOrderMaterials.Row> orderPrices = Map.of();
     private List<BigInteger> totals = List.of();
     private boolean orderLoading, orderRead, pollOrder = true;
     private int orderTicks;
@@ -68,10 +67,10 @@ final class RealtyMaterialsScreen extends Screen {
     private OrderMark orderMark;
     private record OrderMark(String status, int placed, int blocks) {}
     private RealtyBuild.WaitingOrderItem waitingItem;
-    private java.util.Set<ResourceLocation> orderUnstudied=java.util.Set.of();
-    private Map<ResourceLocation,Integer> stockShortages=Map.of();
+    private java.util.Set<Identifier> orderUnstudied=java.util.Set.of();
+    private Map<Identifier,Integer> stockShortages=Map.of();
     private record OrderReply(OrderMark mark, boolean changed, RealtyOrderMaterials.Snapshot data,
-                              RealtyBuild.WaitingOrderItem waitingItem, Map<ResourceLocation,Integer> stockShortages, java.util.Set<ResourceLocation> unstudied) {}
+                              RealtyBuild.WaitingOrderItem waitingItem, Map<Identifier,Integer> stockShortages, java.util.Set<Identifier> unstudied) {}
     private record Summary(String label, String price, Component note) {}
     private List<RealtyPlacementData.MaterialRow> snapshot = List.of();
     private List<RealtyPlacementData.MaterialRow> sorted = List.of();
@@ -200,7 +199,7 @@ final class RealtyMaterialsScreen extends Screen {
 
     @Override public void tick() {
         menuNavigation.tick();
-        if (minecraft == null || minecraft.screen != this) return;
+        if (minecraft == null || minecraft.gui.screen() != this) return;
         if (orderView()) {
             if (++orderTicks % 24 == 0) refreshOrder();
         } else {
@@ -219,14 +218,14 @@ final class RealtyMaterialsScreen extends Screen {
         menuNavigation.cancel();
         ++orderRevision;
         orderLoading = false;
-        if (back instanceof RealtyPlacementScreen) { minecraft.setScreen(back); }
+        if (back instanceof RealtyPlacementScreen) { minecraft.gui.setScreen(back); }
         else if (back instanceof RealtyOrdersScreen orders) orders.returnHome();
     }
 
     private void backToMaterialsParent() {
         ++orderRevision;
         orderLoading = false;
-        minecraft.setScreen(back);
+        minecraft.gui.setScreen(back);
     }
 
     private void addHeaderClose() {
@@ -235,8 +234,8 @@ final class RealtyMaterialsScreen extends Screen {
                 panelY + EconomyStyle.HEADER_TOP, EconomyStyle.HEADER_CLOSE_WIDTH, EconomyStyle.HEADER_HEIGHT,
                 label, b -> menuNavigation.request("close",this::onClose), n -> n.get()) {
             private final EconomyStyle.Motion motion = new EconomyStyle.Motion();
-            @Override public void onPress() { motion.press(); super.onPress(); }
-            @Override protected void renderWidget(GuiGraphics g, int mx, int my, float partialTick) {
+            @Override public void onPress(net.minecraft.client.input.InputWithModifiers ceInput) { motion.press(); super.onPress(ceInput); }
+            @Override protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float partialTick) {
         try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
                 motion.update(active && isHoveredOrFocused());
                 EconomyStyle.headerClose(g, getX(), getY(), getWidth(), getHeight(), active, motion.hover(), menuNavigation.pressed("close")?1f:motion.depression());
@@ -254,7 +253,7 @@ final class RealtyMaterialsScreen extends Screen {
         long revision=++orderRevision;
         orderLoading=true;
         RealtyOrdersRemote.call(this,RealtyOrdersCodec.Op.MATERIALS,orderId,null,materialsTicket,r->{
-            if (orderRevision!=revision || client.screen!=this) return;
+            if (orderRevision!=revision || client.gui.screen()!=this) return;
             if(!r.ok){orderLoading=false;pollOrder=true;materialsTicket=null;return;}
             materialsTicket=r.ticket;
             var mark=r.mark==null?null:new OrderMark(r.mark.state(),r.mark.placed(),r.mark.blocks());
@@ -279,14 +278,14 @@ final class RealtyMaterialsScreen extends Screen {
         if (java.util.Objects.equals(orderData, data)) return;
         orderData = data;
         var rows = new ArrayList<RealtyPlacementData.MaterialRow>();
-        var indexed = new HashMap<ResourceLocation, RealtyOrderMaterials.Row>();
+        var indexed = new HashMap<Identifier, RealtyOrderMaterials.Row>();
         BigInteger planned = BigInteger.ZERO, spent = BigInteger.ZERO, remaining = BigInteger.ZERO;
         if (data != null) {
             for (var entry : data.rows()) {
                 var block = BuiltInRegistries.BLOCK.getOptional(entry.id()).orElse(null);
                 Component name = block == null ? Component.literal(entry.id().toString()) : block.getName();
                 ItemStack icon = block == null ? ItemStack.EMPTY : new ItemStack(block == Blocks.WATER ? Items.WATER_BUCKET
-                        : block == Blocks.LAVA ? Items.LAVA_BUCKET : block.asItem());
+                        : block == Blocks.LAVA ? Items.LAVA_BUCKET : block == Blocks.POWDER_SNOW ? Items.POWDER_SNOW_BUCKET : block.asItem());
                 rows.add(new RealtyPlacementData.MaterialRow(entry.id(), name, icon, entry.planned(),
                         entry.placed(), entry.remaining(), entry.spentCents(), false));
                 indexed.put(entry.id(), entry);
@@ -309,7 +308,7 @@ final class RealtyMaterialsScreen extends Screen {
 
     private void refreshInventory(){
         Minecraft client=minecraft;
-        if(inventoryLoading||client==null||client.screen!=this||!fits())return;
+        if(inventoryLoading||client==null||client.gui.screen()!=this||!fits())return;
         var server=client.getSingleplayerServer();
         var localPlayer=client.player;
         if(localPlayer==null)return;
@@ -327,7 +326,7 @@ final class RealtyMaterialsScreen extends Screen {
             var player=server.getPlayerList().getPlayer(owner);
             Map<Item,Integer> result=player==null?null:plainInventoryCounts(player.getInventory());
             client.execute(()->{
-                if(inventoryRevision!=revision||client.screen!=this)return;
+                if(inventoryRevision!=revision||client.gui.screen()!=this)return;
                 inventoryLoading=false;
                 if(result==null||client.getSingleplayerServer()!=server||client.player!=localPlayer)return;
                 if(!result.equals(inventoryCounts)){
@@ -464,20 +463,21 @@ final class RealtyMaterialsScreen extends Screen {
         };
     }
 
-    // The custom backdrop is already drawn before foreground. Never blur the completed GUI.
-    @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial) {}
+    // Background is submitted explicitly before foreground. Never request a second blur.
+    @Override public void extractBackground(GuiGraphicsExtractor g,int mx,int my,float partial) {}
 
-    @Override public void render(GuiGraphics g, int mx, int my, float partialTick) {
+    @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float partialTick) {
+        extractBlurredBackground(g);
         var theme = EconomyStyle.theme();
         scroll = wheel.sample(System.nanoTime(), maxScroll());
-        // Keep the live placement view visible around the inset panel.
+        // Blur the world before submitting the translucent inset scrim.
         g.fill(0, 0, width, height, 0x66000000);
         EconomyStyle.window(g, panelX, panelY, panelWidth, panelHeight);
         if (!fits()) {
             Component message = Component.translatable("crypto_economy.realty.reduce_scale");
             fit(g, message.getString(), panelX + PADDING, panelWidth - 2 * PADDING,
                     panelY + panelHeight / 2 - font.lineHeight, theme.text(), true);
-            super.render(g, mx, my, partialTick);
+            super.extractRenderState(g, mx, my, partialTick);
             menuNavigation.rendered();
             return;
         }
@@ -503,10 +503,10 @@ final class RealtyMaterialsScreen extends Screen {
             int orange = 0xff000000|materialWarningColor();
             EconomyStyle.panel(g,badge.x(),badge.y(),badge.w(),badge.h(),
                     EconomyStyle.mix(theme.inset(),orange,.17f),orange);
-            if(badge.w()>44)g.renderItem(new ItemStack(waitingItem.item()),badge.x()+3,badge.y()+1);
+            if(badge.w()>44)g.item(new ItemStack(waitingItem.item()),badge.x()+3,badge.y()+1);
             int left=badge.x()+(badge.w()>44?22:4);
             var label=Component.translatable("crypto_economy.realty.order_detail.waiting_badge").getString();
-            var name=waitingItem.item().getDescription().getString()+" ×"+waitingItem.count();
+            var name=waitingItem.item().getDefaultInstance().getHoverName().getString()+" ×"+waitingItem.count();
             int statusWidth=Math.min(font.width(label),Math.max(0,badge.w()/3));
             int right=badge.x()+badge.w()-5;
             fit(g,name,left,Math.max(0,right-statusWidth-5-left),badge.y()+5,theme.text(),false);
@@ -553,7 +553,7 @@ final class RealtyMaterialsScreen extends Screen {
             if (pointerRow >= 0) tooltip = tooltip(sorted.get(pointerRow));
             drawScroll(g, mx, my);
         }
-        super.render(g, mx, my, partialTick);
+        super.extractRenderState(g, mx, my, partialTick);
         if (tooltip == null && closeButton != null && closeButton.isHoveredOrFocused())
             tooltip = List.of(closeButton.getMessage());
         if(tooltip==null&&bookmarksButton!=null&&mx>=bookmarksButton.getX()
@@ -567,7 +567,7 @@ final class RealtyMaterialsScreen extends Screen {
         menuNavigation.rendered();
     }
 
-    private List<Component> paintSummary(GuiGraphics g, EconomyStyle.Palette theme, int y, int mx, int my) {
+    private List<Component> paintSummary(GuiGraphicsExtractor g, EconomyStyle.Palette theme, int y, int mx, int my) {
         List<Summary> summaries;
         if (orderView()) {
             if (totals.isEmpty()) {
@@ -620,7 +620,7 @@ final class RealtyMaterialsScreen extends Screen {
         return new Summary(detailText(key).getString(), value + " USDT", detailText("costs_hint"));
     }
 
-    private void drawRow(GuiGraphics g, RealtyPlacementData.MaterialRow row, Column[] columns, int y,
+    private void drawRow(GuiGraphicsExtractor g, RealtyPlacementData.MaterialRow row, Column[] columns, int y,
                          boolean hovered, boolean focused, boolean actionHovered) {
         var theme = EconomyStyle.theme();
         int background = hovered || focused ? EconomyStyle.mix(theme.panel(), theme.accent(), .17f) : theme.panel();
@@ -632,7 +632,16 @@ final class RealtyMaterialsScreen extends Screen {
         int textColor = row.hidden() ? EconomyStyle.mix(theme.text(), theme.inset(), .38f) : theme.text();
         int baseline = y + (ROW_HEIGHT - 1 - font.lineHeight) / 2;
         Column name = columns[0];
-        if (!row.icon().isEmpty() && name.width() >= 26) g.renderItem(row.icon(), name.left() + 3, y + 3);
+        if(row.part()==RealtyPlacementData.MaterialPart.UNKNOWN){
+            // Removed/unsupported block IDs are descriptive only, with no purchasable material or labor.
+            int warning=materialWarningColor();
+            fit(g,row.name().getString(),name.left()+3,name.width()-6,y+2,warning,false);
+            fit(g,local("Недоступный блок","Unavailable block"),name.left()+3,name.width()-6,y+2+font.lineHeight+1,warning,false);
+            fit(g,RealtyMaterialsScroll.count(row.total(),ru),columns[1].left()+1,columns[1].width()-2,baseline,warning,true);
+            for(int col=2;col<=4;col++)fit(g,"—",columns[col].left()+1,columns[col].width()-2,baseline,warning,true);
+            return;
+        }
+        if (!row.icon().isEmpty() && name.width() >= 26) g.item(row.icon(), name.left() + 3, y + 3);
         int nameStart = name.width() >= 26 ? 22 : 3;
         boolean pendingStudy=orderView()?orderUnstudied.contains(row.id()):!row.unstudied().isEmpty();
         int statusWidth = !pendingStudy&&!orderView()&&row.studyRequired()?8:0;
@@ -678,6 +687,11 @@ final class RealtyMaterialsScreen extends Screen {
     }
 
     private List<Component> tooltip(RealtyPlacementData.MaterialRow row) {
+        if(row.part()==RealtyPlacementData.MaterialPart.UNKNOWN)return List.of(row.name(),
+                Component.literal(label(Sort.TOTAL)+": "+row.total()),
+                Component.literal(local("Недоступный блок в этой версии Minecraft. Исключён из строительства и стоимости.",
+                        "Unavailable block in this Minecraft version. Excluded from construction and its price."))
+                        .withStyle(style->style.withColor(materialWarningColor())));
         if (orderView()) return orderTooltip(row);
         var tip = new ArrayList<Component>(6);
         tip.add(row.name());
@@ -746,10 +760,10 @@ final class RealtyMaterialsScreen extends Screen {
     private List<Component> orderTooltip(RealtyPlacementData.MaterialRow row) {
         var data = orderPrices.get(row.id());
         if (data == null) return List.of(row.name());
-        var lines=new ArrayList<Component>(List.of(row.name(), tooltipValue("planned", data.planned()),
+        var lines=new ArrayList<Component>(7);java.util.Collections.addAll(lines,row.name(), tooltipValue("planned", data.planned()),
                 tooltipValue("installed", data.placed()), tooltipValue("left", data.remaining()),
                 tooltipValue("planned_value", price(data.plannedCents())), tooltipValue("spent_value", price(data.spentCents())),
-                tooltipValue("left_value", price(data.remainingCents()))));
+                tooltipValue("left_value", price(data.remainingCents())));
         if(orderUnstudied.contains(row.id()))lines.add(studyLabel(Study.UNLEARNED));
         Integer shortage=stockShortages.get(row.id());
         if(shortage!=null)lines.add(tooltipValue("stock_shortage",shortage));
@@ -765,7 +779,7 @@ final class RealtyMaterialsScreen extends Screen {
         return RealtyCardPrice.exact(cents) + " USDT";
     }
 
-    private void fit(GuiGraphics g, String value, int x, int w, int y, int color, boolean center) {
+    private void fit(GuiGraphicsExtractor g, String value, int x, int w, int y, int color, boolean center) {
         if (w <= 1 || value.isEmpty()) return;
         int measured = font.width(value);
         int start = center ? x + w / 2 : x;
@@ -775,13 +789,13 @@ final class RealtyMaterialsScreen extends Screen {
         }
         float scale = w / (float) measured;
         if (scale >= .62f) {
-            g.pose().pushPose();
+            g.pose().pushMatrix();
             try {
-                g.pose().translate(start, y + (font.lineHeight * (1f - scale)) / 2f, 0);
-                g.pose().scale(scale, scale, 1);
+                g.pose().translate((float)(start),(float)(y + (font.lineHeight * (1f - scale)) / 2f));
+                g.pose().scale((float)(scale),(float)(scale));
                 com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font, value, center ? -measured / 2 : 0, 0, color, false);
             } finally {
-                g.pose().popPose();
+                g.pose().popMatrix();
             }
         } else {
             String end = "…";
@@ -816,7 +830,7 @@ final class RealtyMaterialsScreen extends Screen {
 
     private int scrollTrackX() { return tableX + tableWidth + SCROLL_GAP; }
 
-    private void drawScroll(GuiGraphics g, int mx, int my) {
+    private void drawScroll(GuiGraphicsExtractor g, int mx, int my) {
         if (maxScroll() <= 0) return;
         int x = scrollTrackX(), thumb = thumbTop(), height = thumbHeight();
         boolean over = mx >= x + 1 && mx < x + RealtyScrollbar.WIDTH - 1 && my >= thumb && my < thumb + height;
@@ -842,13 +856,13 @@ final class RealtyMaterialsScreen extends Screen {
         return new WaitingBadge(panelX+reserve,panelY+6,Math.max(0,panelWidth-2*reserve),18);
     }
 
-    @Override public boolean mouseClicked(double x, double y, int button) {
-        if (!fits()) return super.mouseClicked(x, y, button);
-        if (button != 0) return super.mouseClicked(x, y, button);
+    @Override public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent ceInput, boolean ceDouble) {double x=ceInput.x(),y=ceInput.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button());
+        if (!fits()) return super.mouseClicked(ceInput,ceDouble);
+        if (button != 0) return super.mouseClicked(ceInput,ceDouble);
         if(waitingItem!=null&&orderId!=null&&minecraft!=null){
             var badge=waitingBadge();
             if(x>=badge.x()&&x<badge.x()+badge.w()&&y>=badge.y()&&y<badge.y()+badge.h()){
-                minecraft.setScreen(new RealtyMissingMaterialsScreen(this,orderId));
+                minecraft.gui.setScreen(new RealtyMissingMaterialsScreen(this,orderId));
                 return true;
             }
         }
@@ -874,12 +888,13 @@ final class RealtyMaterialsScreen extends Screen {
         }
         int index = rowAt(x, y);
         if (index >= 0) {
+            if(!selectableMaterial(sorted.get(index).key()))return true;
             setFocused(null);
             focusedRow = sorted.get(index).key();
             if (!orderView() && cols[5].contains(x)) changeVisibility(focusedRow);
             return true;
         }
-        return super.mouseClicked(x, y, button);
+        return super.mouseClicked(ceInput,ceDouble);
     }
 
     private void dragThumb(double y) {
@@ -887,38 +902,49 @@ final class RealtyMaterialsScreen extends Screen {
         if (travel > 0) setScroll((int) Math.round(maxScroll() * (y - listTop - thumbGrab) / travel));
     }
 
-    @Override public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+    @Override public boolean mouseDragged(net.minecraft.client.input.MouseButtonEvent ceInput, double dx, double dy) {double x=ceInput.x(),y=ceInput.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button());
         if (draggingThumb && button == 0) { dragThumb(y); return true; }
-        return super.mouseDragged(x, y, button, dx, dy);
+        return super.mouseDragged(ceInput,dx,dy);
     }
 
-    @Override public boolean mouseReleased(double x, double y, int button) {
+    @Override public boolean mouseReleased(net.minecraft.client.input.MouseButtonEvent ceInput) {double x=ceInput.x(),y=ceInput.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button());
         if (draggingThumb && button == 0) { draggingThumb = false; return true; }
-        return super.mouseReleased(x, y, button);
+        return super.mouseReleased(ceInput);
     }
+
+    static boolean selectableMaterial(RealtyPlacementData.MaterialRowKey key){return key!=null&&key.part()!=RealtyPlacementData.MaterialPart.UNKNOWN;}
 
     private void changeVisibility(RealtyPlacementData.MaterialRowKey key) {
+        if(!selectableMaterial(key))return;
         placement.toggleMaterial(key.block());
         syncRows();
     }
 
-    @Override public boolean keyPressed(int key, int scan, int modifiers) {
-        if (!fits()) return super.keyPressed(key, scan, modifiers);
-        if (key == GLFW.GLFW_KEY_UP || key == GLFW.GLFW_KEY_DOWN || key == GLFW.GLFW_KEY_PAGE_UP
-                || key == GLFW.GLFW_KEY_PAGE_DOWN || key == GLFW.GLFW_KEY_HOME || key == GLFW.GLFW_KEY_END) {
+    @Override public boolean keyPressed(net.minecraft.client.input.KeyEvent ceInput) {int key=ceInput.key(),scan=ceInput.keycode(),modifiers=ceInput.modifiers();
+        if (!fits()) return super.keyPressed(ceInput);
+        if (key == com.mojang.blaze3d.platform.InputConstants.KEY_UP || key == com.mojang.blaze3d.platform.InputConstants.KEY_DOWN || key == com.mojang.blaze3d.platform.InputConstants.KEY_PAGEUP
+                || key == com.mojang.blaze3d.platform.InputConstants.KEY_PAGEDOWN || key == com.mojang.blaze3d.platform.InputConstants.KEY_HOME || key == com.mojang.blaze3d.platform.InputConstants.KEY_END) {
             if (sorted.isEmpty()) return true;
             int current = -1;
             for (int i = 0; i < sorted.size(); i++) if (sorted.get(i).key().equals(focusedRow)) { current = i; break; }
             int page = Math.max(1, (listBottom - listTop) / ROW_HEIGHT);
             int next = switch (key) {
-                case GLFW.GLFW_KEY_UP -> current - 1;
-                case GLFW.GLFW_KEY_DOWN -> current + 1;
-                case GLFW.GLFW_KEY_PAGE_UP -> current - page;
-                case GLFW.GLFW_KEY_PAGE_DOWN -> current + page;
-                case GLFW.GLFW_KEY_HOME -> 0;
+                case com.mojang.blaze3d.platform.InputConstants.KEY_UP -> current - 1;
+                case com.mojang.blaze3d.platform.InputConstants.KEY_DOWN -> current + 1;
+                case com.mojang.blaze3d.platform.InputConstants.KEY_PAGEUP -> current - page;
+                case com.mojang.blaze3d.platform.InputConstants.KEY_PAGEDOWN -> current + page;
+                case com.mojang.blaze3d.platform.InputConstants.KEY_HOME -> 0;
                 default -> sorted.size() - 1;
             };
             next = Math.max(0, Math.min(sorted.size() - 1, next));
+            int step=(key==com.mojang.blaze3d.platform.InputConstants.KEY_UP||key==com.mojang.blaze3d.platform.InputConstants.KEY_PAGEUP||key==com.mojang.blaze3d.platform.InputConstants.KEY_END)?-1:1;
+            int scanIndex=next;
+            while(scanIndex>=0&&scanIndex<sorted.size()&&!selectableMaterial(sorted.get(scanIndex).key()))scanIndex+=step;
+            if(scanIndex<0||scanIndex>=sorted.size()){
+                scanIndex=next-step;while(scanIndex>=0&&scanIndex<sorted.size()&&!selectableMaterial(sorted.get(scanIndex).key()))scanIndex-=step;
+            }
+            if(scanIndex<0||scanIndex>=sorted.size())return true;
+            next=scanIndex;
             setFocused(null);
             focusedRow = sorted.get(next).key();
             int y = next * ROW_HEIGHT;
@@ -927,12 +953,12 @@ final class RealtyMaterialsScreen extends Screen {
             else if (y + ROW_HEIGHT > scroll + listBottom - listTop) setScroll(y + ROW_HEIGHT - (listBottom - listTop));
             return true;
         }
-        if (!orderView() && (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER || key == GLFW.GLFW_KEY_SPACE)
+        if (!orderView() && (key == com.mojang.blaze3d.platform.InputConstants.KEY_RETURN || key == com.mojang.blaze3d.platform.InputConstants.KEY_NUMPADENTER || key == com.mojang.blaze3d.platform.InputConstants.KEY_SPACE)
                 && focusedRow != null && getFocused() == null) {
             changeVisibility(focusedRow);
             return true;
         }
-        return super.keyPressed(key, scan, modifiers);
+        return super.keyPressed(ceInput);
     }
 
     private String local(String russian, String english) { return ru ? russian : english; }

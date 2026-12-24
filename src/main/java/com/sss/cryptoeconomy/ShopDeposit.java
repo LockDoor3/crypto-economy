@@ -26,7 +26,7 @@ import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.bus.api.SubscribeEvent;
 
 /** One player-owned input slot; deposits and pending sale reservations share the inventory save. */
-@net.neoforged.fml.common.EventBusSubscriber(modid=CryptoEconomy.ID,bus=net.neoforged.fml.common.EventBusSubscriber.Bus.GAME)
+@net.neoforged.fml.common.EventBusSubscriber(modid=CryptoEconomy.ID)
 public final class ShopDeposit extends SimpleContainer {
     private static final String KEY=DEPOSIT;
     private static final String HOLD="RecoveryHold",CAP_WAIT="AwaitingWalletCapacity";
@@ -43,7 +43,7 @@ public final class ShopDeposit extends SimpleContainer {
     ShopDeposit(ServerPlayer owner){
         super(1);
         this.owner=owner;
-        if(owner!=null)setItem(0,ItemStack.parseOptional(owner.registryAccess(),state(owner).getCompound(STACK)));
+        if(owner!=null)setItem(0,PortItemStacks.load(owner.registryAccess(),state(owner).getCompoundOrEmpty(STACK)));
     }
 
     @Override public void setChanged(){
@@ -51,7 +51,7 @@ public final class ShopDeposit extends SimpleContainer {
         if(owner!=null){
             CompoundTag data=state(owner);
             if(getItem(0).isEmpty())data.remove(STACK);
-            else data.put(STACK,getItem(0).save(owner.registryAccess()));
+            else data.put(STACK,PortItemStacks.save(owner.registryAccess(),getItem(0)));
             store(owner,data);
         }
     }
@@ -59,7 +59,7 @@ public final class ShopDeposit extends SimpleContainer {
     static boolean hasPending(ServerPlayer player){return state(player).contains(PENDING);}
 
     private static boolean live(ServerPlayer p){
-        return p!=null&&p.server.isSameThread()&&p.isAlive()&&p.server.getPlayerList().getPlayer(p.getUUID())==p;
+        return p!=null&&p.level().getServer().isSameThread()&&p.isAlive()&&p.level().getServer().getPlayerList().getPlayer(p.getUUID())==p;
     }
 
     private boolean valid(BigInteger cents,UUID origin){
@@ -119,7 +119,7 @@ public final class ShopDeposit extends SimpleContainer {
         if(total!=stack.getCount()){reject("shop","inventory_sale","count_mismatch");return Sale.REJECTED;}
         var held=new Reserved(UUID.randomUUID(),stack.copy(),cents,origin);
         var pending=describe(held,-1,counts);
-        if(witness!=null)pending.putUUID("CursorWitness",witness.token());
+        if(witness!=null)com.sss.cryptoeconomy.PortNbt.putUuid(pending,"CursorWitness",witness.token());
         if(!open(held,witness)){reject("shop","sale","checkpoint_begin_refused");return Sale.PENDING;}
         savePending(pending);
         selected.keySet().forEach(slot->slot.set(ItemStack.EMPTY));
@@ -152,10 +152,10 @@ public final class ShopDeposit extends SimpleContainer {
 
     private CompoundTag describe(Reserved held,int remainder,int[] counts){
         var pending=new CompoundTag();
-        pending.putUUID("Owner",owner.getUUID());
-        pending.putUUID("Id",held.id());
-        pending.putUUID("ShopSession",held.origin());
-        pending.put(STACK,held.stack().copyWithCount(1).save(owner.registryAccess()));
+        com.sss.cryptoeconomy.PortNbt.putUuid(pending,"Owner",owner.getUUID());
+        com.sss.cryptoeconomy.PortNbt.putUuid(pending,"Id",held.id());
+        com.sss.cryptoeconomy.PortNbt.putUuid(pending,"ShopSession",held.origin());
+        pending.put(STACK,PortItemStacks.save(owner.registryAccess(),held.stack().copyWithCount(1)));
         pending.putInt("Count",held.stack().getCount());
         pending.putString("Cents",held.cents().toString());
         pending.putInt(DEPOSIT_REMAINS,remainder);
@@ -191,7 +191,7 @@ public final class ShopDeposit extends SimpleContainer {
             default -> "manual_review";
         });
         LOG.warn("Shop sale held for review: player={}, operation={}, reason={}",p.getUUID(),id,reason);
-        p.displayClientMessage(Component.translatable("crypto_economy.shop.sell_held"),false);
+        p.sendSystemMessage(Component.translatable("crypto_economy.shop.sell_held"),false);
     }
 
     private static boolean sameTerms(ServerPlayer p,Reserved held){
@@ -201,34 +201,34 @@ public final class ShopDeposit extends SimpleContainer {
     }
 
     private static void submitCredit(ServerPlayer player,Reserved held,CompoundTag expected){
-        MinecraftServer server=player.server;
+        MinecraftServer server=player.level().getServer();
         UUID actor=player.getUUID(),ticket=receipt(player,held);
-        if(!live(player)||!state(player).getCompound(PENDING).equals(expected)
-                ||expected.contains(HOLD)||!expected.hasUUID("Owner")||!actor.equals(expected.getUUID("Owner"))
+        if(!live(player)||!state(player).getCompoundOrEmpty(PENDING).equals(expected)
+                ||expected.contains(HOLD)||!com.sss.cryptoeconomy.PortNbt.hasUuid(expected,"Owner")||!actor.equals(com.sss.cryptoeconomy.PortNbt.uuid(expected,"Owner"))
                 ||!ShopRecovery.sealed(player,ticket)||!sameTerms(player,held))return;
         if(!claim(server,ticket))return;
         // Exact wallet receipt is reused only with the proven inventory checkpoint. No worker touches slots.
         ShopWallet.creditReservedAsync(server,actor,held.id(),held.cents()).whenComplete((result,failure)->
             server.execute(()->{
                 release(server,ticket);
-                if(!live(player)||!state(player).getCompound(PENDING).equals(expected)||!ShopRecovery.sealed(player,ticket)||!sameTerms(player,held))return;
+                if(!live(player)||!state(player).getCompoundOrEmpty(PENDING).equals(expected)||!ShopRecovery.sealed(player,ticket)||!sameTerms(player,held))return;
                 if(failure!=null||result==null||result==ShopWallet.ReservedCredit.RETRY){
                     reject("shop","credit","wallet_retry");return;
                 }
                 if(result==ShopWallet.ReservedCredit.FULL){
-                    if(!expected.getBoolean(CAP_WAIT)){
+                    if(!expected.getBooleanOr(CAP_WAIT, false)){
                         reject("shop","credit","balance_capacity_wait");
                         var data=state(player);
-                        data.getCompound(PENDING).putBoolean(CAP_WAIT,true);
+                        data.getCompoundOrEmpty(PENDING).putBoolean(CAP_WAIT,true);
                         store(player,data);
-                        player.displayClientMessage(Component.translatable("crypto_economy.shop.sell_wait_capacity"),false);
+                        player.sendSystemMessage(Component.translatable("crypto_economy.shop.sell_wait_capacity"),false);
                     }
                     return;
                 }
                 if(result!=ShopWallet.ReservedCredit.APPLIED){
                     // An incompatible existing wallet receipt must never pay a second time in items.
                     var data=state(player);
-                    data.getCompound(PENDING).putString(HOLD,"wallet_rejected");
+                    data.getCompoundOrEmpty(PENDING).putString(HOLD,"wallet_rejected");
                     store(player,data);
                     warn(player,held.id(),"wallet rejected; escrow retained");
                     return;
@@ -243,7 +243,7 @@ public final class ShopDeposit extends SimpleContainer {
     }
 
     private static void complete(ServerPlayer p,Reserved held){
-        ShopSaleHistory.record(p.server,p.getUUID(),receipt(p,held),held.stack(),held.stack().getCount());
+        ShopSaleHistory.record(p.level().getServer(),p.getUUID(),receipt(p,held),held.stack(),held.stack().getCount());
         clearPending(p);
         if(held.origin()!=null&&p.containerMenu instanceof LaptopMenu shop)
             shop.confirmedSale(held.origin(),held.id(),held.cents());
@@ -253,14 +253,14 @@ public final class ShopDeposit extends SimpleContainer {
         if(!(event.getEntity() instanceof ServerPlayer player)
                 ||player.tickCount%40!=0||!live(player)||!hasPending(player))return;
         var held=readReserved(player);
-        var expected=state(player).getCompound(PENDING).copy();
-        if(held==null||!expected.hasUUID("Owner")||!player.getUUID().equals(expected.getUUID("Owner"))
+        var expected=state(player).getCompoundOrEmpty(PENDING).copy();
+        if(held==null||!com.sss.cryptoeconomy.PortNbt.hasUuid(expected,"Owner")||!player.getUUID().equals(com.sss.cryptoeconomy.PortNbt.uuid(expected,"Owner"))
                 ||!expected.contains(DEPOSIT_REMAINS)||expected.contains(HOLD)){
             warn(player,held!=null?held.id():player.getUUID(),"legacy, held or incomplete sale record");
             return;
         }
         // A known wallet-cap wait needs only one read/check per ten seconds, not one per slot or tick.
-        if(expected.getBoolean(CAP_WAIT)&&player.tickCount%200!=0)return;
+        if(expected.getBooleanOr(CAP_WAIT, false)&&player.tickCount%200!=0)return;
         if(!sameTerms(player,held)){
             // A successful sale clears Pending in RAM, not by forcing yet another player/host
             // save. A later rejected request can replace its terminal sidecar before autosave.
@@ -285,12 +285,12 @@ public final class ShopDeposit extends SimpleContainer {
     }
 
     private static void clearRetiredSale(ServerPlayer player,Reserved held,CompoundTag expected,UUID ticket){
-        var server=player.server;
+        var server=player.level().getServer();
         if(!claim(server,ticket))return;
         ShopWallet.receiptStatusAsync(server,player.getUUID(),ticket,ShopWallet.ReceiptKind.SALE,held.cents())
                 .whenComplete((wallet,error)->server.execute(()->{
                     release(server,ticket);
-                    if(!live(player)||!state(player).getCompound(PENDING).equals(expected))return;
+                    if(!live(player)||!state(player).getCompoundOrEmpty(PENDING).equals(expected))return;
                     if(error!=null||!ShopRecovery.canRetireSale(ShopRecovery.previousCommit(player,ticket),wallet)){
                         warn(player,held.id(),"previous sale not confirmed by exact wallet receipt");
                         return;
@@ -304,18 +304,18 @@ public final class ShopDeposit extends SimpleContainer {
 
 
     private static Reserved readReserved(ServerPlayer player){
-        CompoundTag pending=state(player).getCompound(PENDING);
-        if(!pending.hasUUID("Id"))return null;
-        ItemStack stack=ItemStack.parseOptional(player.registryAccess(),pending.getCompound(STACK));
-        int count=pending.contains("Count",net.minecraft.nbt.Tag.TAG_INT)?pending.getInt("Count"):stack.getCount();
+        CompoundTag pending=state(player).getCompoundOrEmpty(PENDING);
+        if(!com.sss.cryptoeconomy.PortNbt.hasUuid(pending,"Id"))return null;
+        ItemStack stack=PortItemStacks.load(player.registryAccess(),pending.getCompoundOrEmpty(STACK));
+        int count=com.sss.cryptoeconomy.PortNbt.contains(pending,"Count",net.minecraft.nbt.Tag.TAG_INT)?pending.getIntOr("Count", 0):stack.getCount();
         if(count<1||count>MAX_BULK_COUNT)return null;
         stack.setCount(count);
-        String digits=pending.getString("Cents");
+        String digits=pending.getStringOr("Cents", "");
         if(stack.isEmpty()||digits.isEmpty()||digits.length()>32)return null;
         try{
             BigInteger cents=new BigInteger(digits);
-            UUID origin=pending.hasUUID("ShopSession")?pending.getUUID("ShopSession"):null;
-            return cents.signum()>0?new Reserved(pending.getUUID("Id"),stack,cents,origin):null;
+            UUID origin=com.sss.cryptoeconomy.PortNbt.hasUuid(pending,"ShopSession")?com.sss.cryptoeconomy.PortNbt.uuid(pending,"ShopSession"):null;
+            return cents.signum()>0?new Reserved(com.sss.cryptoeconomy.PortNbt.uuid(pending,"Id"),stack,cents,origin):null;
         }catch(NumberFormatException invalid){return null;}
     }
 
@@ -326,12 +326,12 @@ public final class ShopDeposit extends SimpleContainer {
     }
 
     private static CompoundTag state(ServerPlayer player){
-        return player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG).getCompound(KEY);
+        return player.getPersistentData().getCompoundOrEmpty(Player.PERSISTED_NBT_TAG).getCompoundOrEmpty(KEY);
     }
 
     private static void store(ServerPlayer player,CompoundTag data){
         CompoundTag forge=player.getPersistentData();
-        CompoundTag parent=forge.getCompound(Player.PERSISTED_NBT_TAG);
+        CompoundTag parent=forge.getCompoundOrEmpty(Player.PERSISTED_NBT_TAG);
         if(data.isEmpty())parent.remove(KEY);
         else parent.put(KEY,data);
         forge.put(Player.PERSISTED_NBT_TAG,parent);

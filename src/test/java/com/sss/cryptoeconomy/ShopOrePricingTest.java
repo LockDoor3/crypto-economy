@@ -3,7 +3,7 @@ package com.sss.cryptoeconomy;
 import java.util.List;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.item.Items;
 
@@ -31,14 +31,7 @@ public final class ShopOrePricingTest {
     }
 
     private static void checkRegistryTags() throws ReflectiveOperationException {
-        // This is an isolated Java process, not the running server's registries.
-        SharedConstants.tryDetectVersion();
-        // Match the vanilla bootstrap flag in this isolated test only; do not start Forge networking or a world.
-        var initialized=Bootstrap.class.getDeclaredField("isBootstrapped");
-        initialized.setAccessible(true);
-        initialized.setBoolean(null,true);
-        PortVanillaFixtures.prepareOfflineLoader();
-        BuiltInRegistries.bootStrap();
+        PortVanillaFixtures.ensureBootstrapped();
         var iron=Items.IRON_ORE;
         check(ShopPriceEligibility.unpricedItem(iron),"registered vanilla ore without Forge tags");
         check(ShopPriceEligibility.unpricedItem(Items.RAW_COPPER_BLOCK),"registered natural vein block");
@@ -47,7 +40,7 @@ public final class ShopOrePricingTest {
         check(!ShopPriceEligibility.unpricedItem(Items.IRON_INGOT),"refined iron remains eligible");
     }
 
-    private static ResourceLocation id(String key){return ResourceLocation.tryParse(key);}
+    private static Identifier id(String key){return Identifier.tryParse(key);}
 
     private static void check(boolean pass,String what){if(!pass)throw new AssertionError(what);}
 }

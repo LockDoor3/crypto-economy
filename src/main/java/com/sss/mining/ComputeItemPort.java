@@ -2,12 +2,15 @@ package com.sss.mining;
 
 import java.util.function.Supplier;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.TransferPreconditions;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 
 /** All faces expose the same six compute bays, never the upgrade or staging inventory. */
-final class ComputeItemPort implements IItemHandler {
+final class ComputeItemPort implements ResourceHandler<ItemResource> {
     interface Endpoint {
-        IItemHandler storage();
+        ResourceHandler<ItemResource> storage();
         boolean accepts(ItemStack stack);
         boolean switchedOn();
     }
@@ -16,29 +19,37 @@ final class ComputeItemPort implements IItemHandler {
     ComputeItemPort(Supplier<Endpoint> target){this.target=target;}
 
     private boolean bay(int i){return i>=0&&i<BAYS;}
-    @Override public int getSlots(){return BAYS;}
-    @Override public int getSlotLimit(int i){return bay(i)?1:0;}
-    @Override public ItemStack getStackInSlot(int i){
+    @Override public int size(){return BAYS;}
+    @Override public ItemResource getResource(int i){
         var e=bay(i)?target.get():null;
-        return e==null?ItemStack.EMPTY:e.storage().getStackInSlot(i).copy();
+        return e==null?ItemResource.EMPTY:e.storage().getResource(i);
+    }
+    @Override public long getAmountAsLong(int i){
+        var e=bay(i)?target.get():null;
+        return e==null?0:e.storage().getAmountAsLong(i);
+    }
+    @Override public long getCapacityAsLong(int i,ItemResource resource){
+        return bay(i)&&(resource.isEmpty()||isValid(i,resource))?1:0;
     }
     private boolean installable(Endpoint e,ItemStack s){
         return e!=null&&!s.isEmpty()&&e.accepts(s)&&s.getItem() instanceof Gpu g&&g.good(s);
     }
-    @Override public boolean isItemValid(int i,ItemStack s){
-        return bay(i)&&installable(target.get(),s);
+    @Override public boolean isValid(int i,ItemResource resource){
+        return bay(i)&&installable(target.get(),resource.toStack());
     }
-    @Override public ItemStack insertItem(int i,ItemStack stack,boolean simulate){
+    @Override public int insert(int i,ItemResource resource,int amount,TransactionContext tx){
+        TransferPreconditions.checkNonEmptyNonNegative(resource,amount);
         var e=bay(i)?target.get():null;
-        if(!installable(e,stack))return stack;
-        // The installed slot limit is one. Preserve the caller's stack and the exact per-item NBT.
-        return e.storage().insertItem(i,stack.copy(),simulate);
+        if(!installable(e,resource.toStack()))return 0;
+        // Native transaction journal belongs to the underlying shared rig slots. Rollback restores exact data.
+        return e.storage().insert(i,resource,Math.min(1,amount),tx);
     }
-    @Override public ItemStack extractItem(int i,int amount,boolean simulate){
+    @Override public int extract(int i,ItemResource resource,int amount,TransactionContext tx){
+        TransferPreconditions.checkNonEmptyNonNegative(resource,amount);
         var e=bay(i)&&amount>0?target.get():null;
-        if(e==null||e.switchedOn())return ItemStack.EMPTY;
+        if(e==null||e.switchedOn())return 0;
         var storage=e.storage();
         // Both worn and fresh components may be removed, but only after explicit shutdown.
-        return e.accepts(storage.getStackInSlot(i))?storage.extractItem(i,1,simulate):ItemStack.EMPTY;
+        return e.accepts(storage.getResource(i).toStack())?storage.extract(i,resource,1,tx):0;
     }
 }

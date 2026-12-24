@@ -47,7 +47,7 @@ public final class RealtyFeeCheckpointTest {
             // Legacy v4 had only origin; absence of the extra radius tag is supported with its legacy hard default.
             var oldTag=NbtIo.readCompressed(file, net.minecraft.nbt.NbtAccounter.create(256L*1024*1024)); oldTag.remove("offerRadius");
             NbtIo.writeCompressed(oldTag,file);
-            check(oldTag.getInt("version")==4,"legacy manifest fixture");
+            check(oldTag.getIntOr("version",0)==4,"legacy manifest fixture");
             var recovered=codec.read(file);
             var old=codec.order(recovered,"cancelled");
             check(old.placed()==1 && old.orderFee()==0 && old.orderFeeSpent()==0 && old.charged()==160
@@ -118,7 +118,7 @@ public final class RealtyFeeCheckpointTest {
         var barrel = Blocks.BARREL.defaultBlockState();
         check(LitematicReader.emptyContainerState(barrel
                 .setValue(net.minecraft.world.level.block.BarrelBlock.OPEN,true))==barrel,"a new barrel is closed");
-        var wire = Blocks.REDSTONE_WIRE.defaultBlockState().setValue(net.minecraft.world.level.block.RedStoneWireBlock.POWER,15);
+        var wire = Blocks.REDSTONE_WIRE.defaultBlockState().setValue(net.minecraft.world.level.block.RedstoneWireBlock.POWER,15);
         check(LitematicReader.emptyContainerState(wire)==wire,"unrelated block states remain unchanged");
     }
 
@@ -146,7 +146,7 @@ public final class RealtyFeeCheckpointTest {
             pause.set(job,true);
             codec.write(file,job);
             var tag = NbtIo.readCompressed(file, net.minecraft.nbt.NbtAccounter.create(256L*1024*1024));
-            check(tag.getInt("version")==9 && tag.getString("placementSpeed").equals(speed.name()), "stored speed id");
+            check(tag.getIntOr("version",0)==9 && tag.getStringOr("placementSpeed","").equals(speed.name()), "stored speed id");
             var loaded = codec.read(file);
             funded.set(loaded,true);
             check(mode.get(loaded)==speed && (boolean)pause.get(loaded), "restored speed and pause");
@@ -168,8 +168,8 @@ public final class RealtyFeeCheckpointTest {
     }
 
     private static void checkRedstonePlacement() throws Exception {
-        var wire = net.minecraft.world.level.block.RedStoneWireBlock.POWER;
-        var east = net.minecraft.world.level.block.RedStoneWireBlock.EAST;
+        var wire = net.minecraft.world.level.block.RedstoneWireBlock.POWER;
+        var east = net.minecraft.world.level.block.RedstoneWireBlock.EAST;
         var desired = Blocks.REDSTONE_WIRE.defaultBlockState().setValue(wire, 15)
                 .setValue(east, net.minecraft.world.level.block.state.properties.RedstoneSide.UP);
         var recalculated = desired.setValue(wire, 0);

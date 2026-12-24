@@ -1,5 +1,5 @@
-plugins { id 'java-library'; id 'net.neoforged.moddev' version '2.0.149' }
-group='com.sss.fixture'; version='1.0'; java.toolchain.languageVersion=JavaLanguageVersion.of(21)
+plugins { id 'java-library'; id 'net.neoforged.moddev' version '2.0.151' }
+group='com.sss.fixture'; version='1.0'; java.toolchain.languageVersion=JavaLanguageVersion.of(25)
 def modRoot = new File(projectDir,'../../..').canonicalFile
 def overrideFixture = providers.gradleProperty('ecoConfigWorldOverride').isPresent()
 def fixtureWorld = new File(modRoot,overrideFixture?'build/realty-mp-fixture-server-world-override':'build/realty-mp-fixture-server')
@@ -9,7 +9,7 @@ sourceSets.main.resources.srcDir new File(modRoot,'src/main/resources')
 sourceSets.main.resources.srcDir new File(modRoot,'src/generated/resources')
 tasks.withType(JavaCompile).configureEach{options.encoding='UTF-8'}
 neoForge {
-    version = '21.1.148'
+    version = '26.3.0.119'
     runs { gameTestServer {
         type = 'gameTestServer'; gameDirectory = fixtureWorld
         systemProperty 'jdk.net.hosts.file',project.file('localhost.hosts').absolutePath

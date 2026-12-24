@@ -41,7 +41,7 @@ public final class RealtyInventorySupplyTest {
         check(itemless.quote().unavailable().size()==1&&itemless.quote().stockBlocks().isEmpty(),"unsupported itemless states still blocked");
         check(RealtyInventoryMaterials.item(Blocks.CHEST.defaultBlockState())==null,"block entity items are not implicitly consumed");
 
-        var inv=new Inventory(null);
+        var inv=new Inventory(null,new net.minecraft.world.entity.EntityEquipment());
         var forge=new CompoundTag();
         var order=UUID.randomUUID();
         var own=Items.DEEPSLATE_REDSTONE_ORE;
@@ -81,7 +81,7 @@ public final class RealtyInventorySupplyTest {
         }
         check(reloaded.equals(savedPlayer) && RealtyInventoryMaterials.reserved(reloaded,own)==unitsBefore,"mismatched receipts never mutate NBT");
         var old=reloaded.copy();
-        var legacy=old.getCompound(net.minecraft.world.entity.player.Player.PERSISTED_NBT_TAG).getCompound("CryptoEconomyRealtyInventory");
+        var legacy=old.getCompoundOrEmpty(net.minecraft.world.entity.player.Player.PERSISTED_NBT_TAG).getCompoundOrEmpty("CryptoEconomyRealtyInventory");
         legacy.remove("item");legacy.remove("units");
         check(RealtyInventoryMaterials.receiptState(old,order,0,own,1)==RealtyInventoryMaterials.PlacementReceipt.AMBIGUOUS
                 && RealtyInventoryMaterials.receiptState(old,order,1,own,1)==RealtyInventoryMaterials.PlacementReceipt.NONE,
@@ -96,7 +96,7 @@ public final class RealtyInventorySupplyTest {
         check(RealtyInventoryMaterials.receiptState(ranked,order,1,own,1)==RealtyInventoryMaterials.PlacementReceipt.AMBIGUOUS
                 , "an ahead receipt never covers an earlier cell");
         var malformed=forge.copy();
-        var persisted=malformed.getCompound(net.minecraft.world.entity.player.Player.PERSISTED_NBT_TAG);
+        var persisted=malformed.getCompoundOrEmpty(net.minecraft.world.entity.player.Player.PERSISTED_NBT_TAG);
         persisted.putString("CryptoEconomyRealtyInventory","broken");
         check(RealtyInventoryMaterials.receiptState(malformed,order,0,own,1)==RealtyInventoryMaterials.PlacementReceipt.AMBIGUOUS,
                 "a present wrong-type checkpoint is not an absent receipt");
@@ -150,7 +150,7 @@ public final class RealtyInventorySupplyTest {
     }
     private static void walletCapacity(net.minecraft.world.item.Item item) {
         check(RealtyInventoryMaterials.CAPACITY==17_280,"exact per-item cap");
-        var inv=new Inventory(null);
+        var inv=new Inventory(null,new net.minecraft.world.entity.EntityEquipment());
         var forge=new CompoundTag();
         for(int batch=0;batch<10;batch++){
             for(int i=0;i<27;i++)inv.setItem(i,new ItemStack(item,64));
@@ -168,13 +168,13 @@ public final class RealtyInventorySupplyTest {
                 && RealtyInventoryMaterials.reserved(saved,item)==17_280,"can refill only what the order consumed");
         inv.setItem(1,new ItemStack(Items.STONE,3));
         check(RealtyInventoryMaterials.deposit(inv,Items.STONE,saved,3)==3,"cap is independent per material");
-        var wallet=saved.getCompound(net.minecraft.world.entity.player.Player.PERSISTED_NBT_TAG)
-                .getCompound("CryptoEconomyRealtyReserves");
+        var wallet=saved.getCompoundOrEmpty(net.minecraft.world.entity.player.Player.PERSISTED_NBT_TAG)
+                .getCompoundOrEmpty("CryptoEconomyRealtyReserves");
         String key=BuiltInRegistries.ITEM.getKey(item).toString();
         wallet.putInt(key,17_281);
         check(RealtyInventoryMaterials.reserved(saved,item)==0 && RealtyInventoryMaterials.remainingCapacity(saved,item)==0
                 && RealtyInventoryMaterials.deposit(inv,item,saved,2)==0 && inv.getItem(0).getCount()==2
-                && wallet.getInt(key)==17_281,"invalid counts are locked, not overwritten");
+                && wallet.getIntOr(key,0)==17_281,"invalid counts are locked, not overwritten");
     }
     private static void slabCheckpoint(java.nio.file.Path dir,int size) throws Exception {
         Files.createDirectory(dir);
@@ -196,7 +196,7 @@ public final class RealtyInventorySupplyTest {
                 && quote.materials()==0,"39 unpaid slab placements are supported, labor only");
         int units=cells.stream().mapToInt(cell->RealtyBlockMaterial.units(cell.state())).sum();
         check(units==52,"26 singles plus 13 doubles need exactly 52 material units");
-        var inv=new Inventory(null);
+        var inv=new Inventory(null,new net.minecraft.world.entity.EntityEquipment());
         var forge=new CompoundTag();
         var request=UUID.randomUUID();
         inv.setItem(0,new ItemStack(slab,64));
@@ -220,7 +220,7 @@ public final class RealtyInventorySupplyTest {
         var file=dir.resolve("queue.dat");
         var writer=ctor(store,java.nio.file.Path.class).newInstance(file);
         method(store,"write",job).invoke(writer,order);
-        check(NbtIo.readCompressed(file, net.minecraft.nbt.NbtAccounter.create(256L*1024*1024)).getInt("version")==12,"multi-unit stock prevents costly downgrade");
+        check(NbtIo.readCompressed(file, net.minecraft.nbt.NbtAccounter.create(256L*1024*1024)).getIntOr("version",0)==12,"multi-unit stock prevents costly downgrade");
         var loaded=field(store,"job").get(ctor(store,java.nio.file.Path.class).newInstance(file));
         check(loaded!=null && (int)remaining.invoke(loaded,block)==50,"exact unit prefix restored");
         var budget=new java.util.HashMap<net.minecraft.world.level.block.Block,Integer>();
@@ -255,7 +255,7 @@ public final class RealtyInventorySupplyTest {
         method(job,"advance").invoke(order);
         var original=ctor(store,java.nio.file.Path.class).newInstance(file);
         method(store,"write",job).invoke(original,order);
-        check(NbtIo.readCompressed(file, net.minecraft.nbt.NbtAccounter.create(256L*1024*1024)).getInt("version")==8,"new queue version preserves stock terms");
+        check(NbtIo.readCompressed(file, net.minecraft.nbt.NbtAccounter.create(256L*1024*1024)).getIntOr("version",0)==8,"new queue version preserves stock terms");
         var reloaded=field(store,"job").get(ctor(store,java.nio.file.Path.class).newInstance(file));
         check(reloaded!=null && field(job,"stockItems").get(reloaded).equals(Map.of(Blocks.DEEPSLATE_REDSTONE_ORE,Items.DEEPSLATE_REDSTONE_ORE))
                 && field(job,"cursor").getInt(reloaded)==1,"stock plan and exact cursor restored");
@@ -284,7 +284,7 @@ public final class RealtyInventorySupplyTest {
         }
         publish.invoke(null,holdStore,frozen,(java.util.function.BooleanSupplier)()->true);
         var heldTag=NbtIo.readCompressed(file, net.minecraft.nbt.NbtAccounter.create(256L*1024*1024));
-        check(heldTag.getInt("version")==13 && heldTag.getInt("stockHold")==2,"quarantine rejects unsafe downgrade");
+        check(heldTag.getIntOr("version",0)==13 && heldTag.getIntOr("stockHold",0)==2,"quarantine rejects unsafe downgrade");
         var locked=field(store,"job").get(ctor(store,java.nio.file.Path.class).newInstance(file));
         check(locked!=null && field(job,"holdPublished").getBoolean(locked) && field(job,"holdStep").getInt(locked)==2
                 && field(job,"cursor").getInt(locked)==2,"new process keeps the exact held step");
@@ -307,7 +307,7 @@ public final class RealtyInventorySupplyTest {
         var partial=(RealtyBuild.Order)method(job,"order",String.class).invoke(reloaded,"completed_partial");
         check(partial.placed()==2 && partial.spent()==209 && partial.refund()==total-209,"skip advances without consuming stock, labor or a fee");
         method(store,"write",job).invoke(original,reloaded);
-        check(NbtIo.readCompressed(file, net.minecraft.nbt.NbtAccounter.create(256L*1024*1024)).getInt("version")==10,"skip state has a downgrade-safe manifest");
+        check(NbtIo.readCompressed(file, net.minecraft.nbt.NbtAccounter.create(256L*1024*1024)).getIntOr("version",0)==10,"skip state has a downgrade-safe manifest");
         var resumed=field(store,"job").get(ctor(store,java.nio.file.Path.class).newInstance(file));
         check(resumed!=null && field(job,"cursor").getInt(resumed)==3,"skip history restores cursor after restart");
         check(partial.equals(method(job,"order",String.class).invoke(resumed,"completed_partial")),

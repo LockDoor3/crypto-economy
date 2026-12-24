@@ -22,8 +22,11 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.items.IItemHandler;
-import net.neoforged.neoforge.items.ItemStackHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
+import net.neoforged.neoforge.transfer.transaction.SnapshotJournal;
+
 
 final class MarketInterfaceEntity extends BlockEntity {
     static final int SELL=0, BUY=1, LESS=2, MORE=3, MAX_STOCK=4, MIN_STOCK=5;
@@ -73,21 +76,19 @@ final class MarketInterfaceEntity extends BlockEntity {
     private int nextOperation=1, target=1;
     private boolean sell=true,buy=false;
     private int buyStatus,saleCursor;
-    final ItemStackHandler items;
-    private IItemHandler automation;
+    final MarketInventory items;
+    private ResourceHandler<ItemResource> automation;
     MarketInterfaceEntity(BlockPos pos,BlockState state){
         super(CryptoEconomy.MARKET_ENTITY.get(),pos,state);
         advanced=state.is(CryptoEconomy.ADVANCED_MARKET_BLOCK.get());
         advancedSales=advanced?new PendingSale[MarketSlotLayout.size(true)]:null;
         advancedSaleRetry=advanced?new long[MarketSlotLayout.size(true)]:null;
-        items=new ItemStackHandler(MarketSlotLayout.size(advanced)){
+        items=new MarketInventory(MarketSlotLayout.size(advanced)){
             @Override public boolean isItemValid(int slot,ItemStack stack){
                 return MarketSlotLayout.isInput(slot,advanced)&&!reservedInput(slot)&&canSell(stack);
             }
-            @Override public ItemStack extractItem(int slot,int amount,boolean simulate){
-                return reservedInput(slot)?ItemStack.EMPTY:super.extractItem(slot,amount,simulate);
-            }
-            @Override protected void onContentsChanged(int slot){setChanged();}
+            @Override boolean mayExtract(int slot){return !reservedInput(slot)&&slot!=TEMPLATE;}
+            @Override public void setChanged(){MarketInterfaceEntity.this.setChanged();}
         };
         makePorts();
     }
@@ -96,42 +97,39 @@ final class MarketInterfaceEntity extends BlockEntity {
     private void makePorts(){
         automation=new Port();
     }
-    private final class Port implements IItemHandler {
-        @Override public int getSlots(){return lanes()*2;}
+    private final class Port implements ResourceHandler<ItemResource> {
+        // Tentative stock mutations use MarketInventory's native transaction journal;
+        // only the normal server tick issues wallet operations after root commit.
+        @Override public int size(){return lanes()*2;}
         private int backing(int port){
-            if(port<0||port>=getSlots())return -1;
+            if(port<0||port>=size())return -1;
             return port<lanes()?MarketSlotLayout.input(port):MarketSlotLayout.output(port-lanes());
         }
-        @Override public ItemStack getStackInSlot(int port){
-            int slot=backing(port);
-            if(slot<0)return ItemStack.EMPTY;
-            return MarketSlotLayout.isOutput(slot,advanced)&&portServer()!=null
-                    ?availableOutput(port-lanes()):items.getStackInSlot(slot).copy();
+        @Override public ItemResource getResource(int port){int slot=backing(port);return slot<0?ItemResource.EMPTY:ItemResource.of(items.getStackInSlot(slot));}
+        @Override public long getAmountAsLong(int port){int slot=backing(port);return slot<0?0:items.getStackInSlot(slot).getCount();}
+        @Override public long getCapacityAsLong(int port,ItemResource resource){int slot=backing(port);return slot<0?0:resource.isEmpty()?items.getSlotLimit(slot):Math.min(items.getSlotLimit(slot),resource.toStack().getMaxStackSize());}
+        @Override public boolean isValid(int port,ItemResource resource){
+            int slot=backing(port);ServerLevel server=portServer();
+            return slot>=0&&MarketSlotLayout.isInput(slot,advanced)&&server!=null&&sell&&owner!=null&&!resource.isEmpty()
+                    &&!reservedInput(slot)&&server.getGameTime()>=(advanced?advancedSaleRetry[slot]:nextSaleTick)&&canSell(resource.toStack());
         }
-        @Override public ItemStack insertItem(int port,ItemStack stack,boolean simulate){
-            int slot=backing(port);
-            ServerLevel server=portServer();
-            if(slot<0||!MarketSlotLayout.isInput(slot,advanced)||!sell||server==null||owner==null)return stack;
-            return advanced?receiveAdvanced(server,slot,stack,simulate):receive(server,stack,simulate);
+        @Override public int insert(int port,ItemResource resource,int amount,TransactionContext transaction){
+            if(amount<=0||!isValid(port,resource))return 0;
+            int slot=backing(port);ItemStack prior=items.getStackInSlot(slot);ItemStack stack=resource.toStack();
+            if(!prior.isEmpty()&&!resource.matches(prior))return 0;
+            int accepted=Math.min(amount,Math.max(0,Math.min(items.getSlotLimit(slot),stack.getMaxStackSize())-prior.getCount()));
+            if(accepted<=0)return 0;
+            items.replaceInTransaction(slot,stack.copyWithCount(prior.getCount()+accepted),transaction);
+            return accepted;
         }
-        @Override public ItemStack extractItem(int port,int amount,boolean simulate){
+        @Override public int extract(int port,ItemResource resource,int amount,TransactionContext transaction){
             int slot=backing(port);
-            ServerLevel server=portServer();
-            if(slot<0||!MarketSlotLayout.isOutput(slot,advanced)||amount<=0||server==null)return ItemStack.EMPTY;
-            if(simulate){
-                var stock=availableOutput(port-lanes());
-                return stock.isEmpty()?ItemStack.EMPTY:stock.copyWithCount(Math.min(amount,stock.getCount()));
-            }
-            finishBuy(server.getGameTime());
-            var pulled=items.extractItem(slot,amount,false);
-            if(!pulled.isEmpty())tickBuy(server);
+            if(slot<0||!MarketSlotLayout.isOutput(slot,advanced)||amount<=0||portServer()==null||resource.isEmpty())return 0;
+            var stock=items.getStackInSlot(slot); // only already delivered/paid stock is visible to automation.
+            if(stock.isEmpty()||!resource.matches(stock))return 0;
+            int pulled=Math.min(amount,stock.getCount());
+            items.replaceInTransaction(slot,stock.copyWithCount(stock.getCount()-pulled),transaction);
             return pulled;
-        }
-        @Override public int getSlotLimit(int port){int slot=backing(port);return slot<0?0:items.getSlotLimit(slot);}
-        @Override public boolean isItemValid(int port,ItemStack stack){
-            int slot=backing(port);
-            return slot>=0&&MarketSlotLayout.isInput(slot,advanced)&&portServer()!=null&&sell
-                    &&(advanced?!reservedInput(slot):!saleBlocksPreview())&&canSell(stack);
         }
     }
     private ServerLevel portServer(){
@@ -186,13 +184,13 @@ final class MarketInterfaceEntity extends BlockEntity {
     }
 
     static void registerCapabilities(net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent event){
-        event.registerBlockEntity(net.neoforged.neoforge.capabilities.Capabilities.ItemHandler.BLOCK,CryptoEconomy.MARKET_ENTITY.get(),(entity,side)->entity.isRemoved()?null:entity.automation);
+        event.registerBlockEntity(net.neoforged.neoforge.capabilities.Capabilities.Item.BLOCK,CryptoEconomy.MARKET_ENTITY.get(),(entity,side)->entity.isRemoved()?null:entity.automation);
     }
 
     void setOwner(ServerPlayer player){
         if(owner==null){
             owner=player.getUUID();
-            ownerName=player.getGameProfile().getName();
+            ownerName=player.getGameProfile().name();
             ShopResearch.syncMarket(player);
             setChanged();
         }
@@ -203,11 +201,11 @@ final class MarketInterfaceEntity extends BlockEntity {
     }
     Component ownerDisplay(ServerPlayer viewer){
         if(owner==null)return Component.translatable("crypto_economy.market.owner_unassigned");
-        var server=viewer.serverLevel().getServer();
+        var server=viewer.level().getServer();
         var online=server.getPlayerList().getPlayer(owner);
-        String known=online==null?null:online.getGameProfile().getName();
-        if((known==null||known.isBlank())&&server.getProfileCache()!=null)
-            known=server.getProfileCache().get(owner).map(com.mojang.authlib.GameProfile::getName).orElse(null);
+        String known=online==null?null:online.getGameProfile().name();
+        if((known==null||known.isBlank())&&server.services().nameToIdCache()!=null)
+            known=server.services().nameToIdCache().get(owner).map(net.minecraft.server.players.NameAndId::name).orElse(null);
         if(known!=null&&!known.isBlank()&&!known.equals(ownerName)){
             ownerName=known;
             setChanged();
@@ -319,7 +317,7 @@ final class MarketInterfaceEntity extends BlockEntity {
     }
     private void reportHold(ServerLevel server,UUID receipt,String side,int slot){
         LOG.warn("Market {} held for reconciliation: dimension={}, block={}, machine={}, slot={}, receipt={}",
-                side,server.dimension().location(),worldPosition,machine,slot,receipt);
+                side,server.dimension().identifier(),worldPosition,machine,slot,receipt);
         setChanged();
     }
     boolean hasPendingTrade(){return saleLocked()||pendingBuy!=null;}
@@ -635,6 +633,10 @@ final class MarketInterfaceEntity extends BlockEntity {
         });
     }
 
+    @Override public void preRemoveSideEffects(BlockPos pos,BlockState state){
+        if(level instanceof ServerLevel server)dropInventory(server);
+        super.preRemoveSideEffects(pos,state);
+    }
     void dropInventory(ServerLevel server){
         for(int slot=0;slot<items.getSlots();slot++){
             if(slot==TEMPLATE||reservedInput(slot))continue;
@@ -646,13 +648,15 @@ final class MarketInterfaceEntity extends BlockEntity {
             }
         }
     }
-    @Override protected void saveAdditional(CompoundTag tag,net.minecraft.core.HolderLookup.Provider lookup){
-        super.saveAdditional(tag,lookup);
+    @Override protected void saveAdditional(net.minecraft.world.level.storage.ValueOutput output){
+        super.saveAdditional(output);
+        CompoundTag tag=new CompoundTag();
+        var lookup=level==null?net.minecraft.core.RegistryAccess.EMPTY:level.registryAccess();
         if(owner!=null){
-            tag.putUUID("Owner",owner);
+            com.sss.cryptoeconomy.PortNbt.putUuid(tag,"Owner",owner);
             if(!ownerName.isBlank())tag.putString("OwnerName",ownerName);
         }
-        tag.putUUID("Machine",machine);tag.putInt("Next",nextOperation);
+        com.sss.cryptoeconomy.PortNbt.putUuid(tag,"Machine",machine);tag.putInt("Next",nextOperation);
         tag.putInt("Target",target);tag.putBoolean("Sell",sell);tag.putBoolean("Buy",buy);
         CompoundTag stored=items.serializeNBT(lookup);
         if(advanced){
@@ -661,9 +665,9 @@ final class MarketInterfaceEntity extends BlockEntity {
                 if(order==null)continue;
                 var saved=new CompoundTag();
                 saved.putInt("Slot",order.slot());
-                saved.putUUID("Receipt",order.receipt());
+                com.sss.cryptoeconomy.PortNbt.putUuid(saved,"Receipt",order.receipt());
                 if(order.held())saved.putBoolean("RecoveryHold",true);
-                saved.put("Goods",order.goods().save(lookup,new CompoundTag()));
+                saved.put("Goods",PortItemStacks.save(lookup,order.goods()));
                 writeCents(saved,"Cents",order.cents());
                 sales.add(saved);
             }
@@ -671,26 +675,27 @@ final class MarketInterfaceEntity extends BlockEntity {
         }else if(pendingSale!=null){
             // Keep the 0.1.13 disk format for lane zero; extra lanes record the reserved input index.
             // While loaded, the reserved stack is held separately from the visible intake.
-            var stack=(CompoundTag)pendingSale.goods().save(lookup,new CompoundTag());
+            var stack=PortItemStacks.save(lookup,pendingSale.goods());
             stack.putInt("Slot",pendingSale.slot());
             if(pendingSale.slot()!=INPUT)tag.putInt("PendingSaleSlot",pendingSale.slot());
-            stored.getList("Items",Tag.TAG_COMPOUND).add(stack);
+            com.sss.cryptoeconomy.PortNbt.list(stored,"Items",Tag.TAG_COMPOUND).add(stack);
             if(pendingSale.held())tag.putBoolean("SaleRecoveryHold",true);
-            tag.putUUID("PendingSale",pendingSale.receipt());writeCents(tag,"PendingCents",pendingSale.cents());
+            com.sss.cryptoeconomy.PortNbt.putUuid(tag,"PendingSale",pendingSale.receipt());writeCents(tag,"PendingCents",pendingSale.cents());
         }
         tag.put("MarketItems",stored);
         if(pendingBuy!=null){
             var order=new CompoundTag();
             if(buyHeld)order.putBoolean("RecoveryHold",true);
-            order.putUUID("Machine",pendingBuy.machine());order.putInt("Sequence",pendingBuy.sequence());
+            com.sss.cryptoeconomy.PortNbt.putUuid(order,"Machine",pendingBuy.machine());order.putInt("Sequence",pendingBuy.sequence());
             // Keep the extra order quantity in a separate int field for the legacy-compatible order format.
             int count=pendingBuy.quantity();
             int stackCount=Math.min(count,Math.min(64,pendingBuy.goods().getMaxStackSize()));
             if(count!=stackCount)order.putInt("Quantity",count);
-            order.put("Goods",pendingBuy.goods().copyWithCount(stackCount).save(lookup,new CompoundTag()));
+            order.put("Goods",PortItemStacks.save(lookup,pendingBuy.goods().copyWithCount(stackCount)));
             writeCents(order,"Cents",pendingBuy.cents());
             tag.put("PendingPurchase",order);
         }
+        output.store(tag);
     }
     private static void writeCents(CompoundTag tag,String key,BigInteger value){
         // Keep the old format for amounts that fit, even on a world reopened in 0.1.13.
@@ -700,19 +705,21 @@ final class MarketInterfaceEntity extends BlockEntity {
 
     private static BigInteger readCents(CompoundTag tag,String key,int goodsCount){
         if(goodsCount<=0)return BigInteger.ZERO;
-        if(tag.contains(key,Tag.TAG_LONG))return BigInteger.valueOf(Math.max(0,tag.getLong(key)));
-        if(!tag.contains(key,Tag.TAG_STRING))return BigInteger.ZERO;
+        if(com.sss.cryptoeconomy.PortNbt.contains(tag,key,Tag.TAG_LONG))return BigInteger.valueOf(Math.max(0,tag.getLongOr(key, 0L)));
+        if(!com.sss.cryptoeconomy.PortNbt.contains(tag,key,Tag.TAG_STRING))return BigInteger.ZERO;
         // A cap applies to each offer, not the entire stack. Reject malformed or huge strings before parsing.
         var maximum=ShopPriceLimits.MAX_CENTS.multiply(BigInteger.valueOf(goodsCount));
-        String text=tag.getString(key);
+        String text=tag.getStringOr(key, "");
         if(text.isEmpty()||text.length()>maximum.toString().length()||text.charAt(0)=='0')return BigInteger.ZERO;
         for(int i=0;i<text.length();i++)if(text.charAt(i)<'0'||text.charAt(i)>'9')return BigInteger.ZERO;
         var value=new BigInteger(text);
         return value.compareTo(maximum)<=0?value:BigInteger.ZERO;
     }
 
-    @Override protected void loadAdditional(CompoundTag tag,net.minecraft.core.HolderLookup.Provider lookup){
-        super.loadAdditional(tag,lookup);
+    @Override protected void loadAdditional(net.minecraft.world.level.storage.ValueInput input){
+        super.loadAdditional(input);
+        var lookup=input.lookup();
+        CompoundTag tag=input.read(com.mojang.serialization.MapCodec.assumeMapUnsafe(CompoundTag.CODEC)).orElseGet(CompoundTag::new);
         saleResult=null;buyResult=null;buyBudgetRequest=null;checkBuyBudget=false;nextSaleTick=nextBuyTick=0;
         advancedSaleResult=null;advancedInFlight=List.of();
         if(advanced){
@@ -720,53 +727,53 @@ final class MarketInterfaceEntity extends BlockEntity {
             Arrays.fill(advancedSaleRetry,0L);
         }
         buyStatus=0;
-        owner=tag.hasUUID("Owner")?tag.getUUID("Owner"):null;
-        String savedOwnerName=tag.getString("OwnerName");
+        owner=com.sss.cryptoeconomy.PortNbt.hasUuid(tag,"Owner")?com.sss.cryptoeconomy.PortNbt.uuid(tag,"Owner"):null;
+        String savedOwnerName=tag.getStringOr("OwnerName", "");
         ownerName=owner!=null&&savedOwnerName.matches("[A-Za-z0-9_]{1,16}")?savedOwnerName:"";
-        machine=tag.hasUUID("Machine")?tag.getUUID("Machine"):UUID.randomUUID();
-        nextOperation=Math.max(1,tag.getInt("Next"));
-        sell=tag.getBoolean("Sell");buy=tag.getBoolean("Buy");
+        machine=com.sss.cryptoeconomy.PortNbt.hasUuid(tag,"Machine")?com.sss.cryptoeconomy.PortNbt.uuid(tag,"Machine"):UUID.randomUUID();
+        nextOperation=Math.max(1,tag.getIntOr("Next", 0));
+        sell=tag.getBooleanOr("Sell", false);buy=tag.getBooleanOr("Buy", false);
         // Forge's handler resizes itself from the tag. Physical layout must come from the placed block
         // (including advanced blocks saved with the previous three-slot layout).
-        var stored=tag.getCompound("MarketItems").copy();
+        var stored=tag.getCompoundOrEmpty("MarketItems").copy();
         stored.putInt("Size",MarketSlotLayout.size(advanced));
         items.deserializeNBT(lookup,stored);
         var sample=items.getStackInSlot(TEMPLATE);
-        target=Math.max(1,Math.min(MarketSlotLayout.limit(sample.isEmpty()?64:sample.getMaxStackSize(),advanced),tag.getInt("Target")));
-        int savedSlot=tag.contains("PendingSaleSlot",Tag.TAG_INT)?tag.getInt("PendingSaleSlot"):INPUT;
+        target=Math.max(1,Math.min(MarketSlotLayout.limit(sample.isEmpty()?64:sample.getMaxStackSize(),advanced),tag.getIntOr("Target", 0)));
+        int savedSlot=com.sss.cryptoeconomy.PortNbt.contains(tag,"PendingSaleSlot",Tag.TAG_INT)?tag.getIntOr("PendingSaleSlot", 0):INPUT;
         var reserved=MarketSlotLayout.isInput(savedSlot,advanced)?items.getStackInSlot(savedSlot):ItemStack.EMPTY;
         var pendingCents=readCents(tag,"PendingCents",reserved.getCount());
-        pendingSale=owner!=null&&pendingCents.signum()>0&&!reserved.isEmpty()&&tag.hasUUID("PendingSale")
-                ?new PendingSale(tag.getUUID("PendingSale"),reserved.copy(),pendingCents,savedSlot,true,tag.getBoolean("SaleRecoveryHold")):null;
+        pendingSale=owner!=null&&pendingCents.signum()>0&&!reserved.isEmpty()&&com.sss.cryptoeconomy.PortNbt.hasUuid(tag,"PendingSale")
+                ?new PendingSale(com.sss.cryptoeconomy.PortNbt.uuid(tag,"PendingSale"),reserved.copy(),pendingCents,savedSlot,true,tag.getBooleanOr("SaleRecoveryHold", false)):null;
         if(pendingSale!=null){
             items.setStackInSlot(savedSlot,ItemStack.EMPTY);
             if(advanced){advancedSales[savedSlot]=pendingSale;pendingSale=null;}
         }
         if(advanced&&owner!=null){
-            var sales=tag.getList("AdvancedSales",Tag.TAG_COMPOUND);
+            var sales=com.sss.cryptoeconomy.PortNbt.list(tag,"AdvancedSales",Tag.TAG_COMPOUND);
             var receipts=new java.util.HashSet<UUID>();
             for(var existing:advancedSales)if(existing!=null)receipts.add(existing.receipt());
             for(int i=0;i<sales.size();i++){
-                var saved=sales.getCompound(i);
-                int slot=saved.getInt("Slot");
-                if(!saved.contains("Slot",Tag.TAG_INT)||!MarketSlotLayout.isInput(slot,true)
-                        ||reservedInput(slot)||!items.getStackInSlot(slot).isEmpty()||!saved.hasUUID("Receipt"))continue;
-                var saleGoods=ItemStack.parseOptional(lookup,saved.getCompound("Goods"));
+                var saved=sales.getCompoundOrEmpty(i);
+                int slot=saved.getIntOr("Slot", 0);
+                if(!com.sss.cryptoeconomy.PortNbt.contains(saved,"Slot",Tag.TAG_INT)||!MarketSlotLayout.isInput(slot,true)
+                        ||reservedInput(slot)||!items.getStackInSlot(slot).isEmpty()||!com.sss.cryptoeconomy.PortNbt.hasUuid(saved,"Receipt"))continue;
+                var saleGoods=PortItemStacks.load(lookup,saved.getCompoundOrEmpty("Goods"));
                 var saleCents=readCents(saved,"Cents",saleGoods.getCount());
                 if(saleGoods.isEmpty()||saleGoods.getCount()>saleGoods.getMaxStackSize()||saleCents.signum()<=0)continue;
-                UUID receipt=saved.getUUID("Receipt");
-                if(receipts.add(receipt))advancedSales[slot]=new PendingSale(receipt,saleGoods,saleCents,slot,true,saved.getBoolean("RecoveryHold"));
+                UUID receipt=com.sss.cryptoeconomy.PortNbt.uuid(saved,"Receipt");
+                if(receipts.add(receipt))advancedSales[slot]=new PendingSale(receipt,saleGoods,saleCents,slot,true,saved.getBooleanOr("RecoveryHold", false));
             }
         }
-        var order=tag.getCompound("PendingPurchase");
-        var goods=ItemStack.parseOptional(lookup,order.getCompound("Goods"));
-        int sequence=order.getInt("Sequence");
-        int count=order.contains("Quantity",Tag.TAG_INT)?order.getInt("Quantity"):goods.getCount();
+        var order=tag.getCompoundOrEmpty("PendingPurchase");
+        var goods=PortItemStacks.load(lookup,order.getCompoundOrEmpty("Goods"));
+        int sequence=order.getIntOr("Sequence", 0);
+        int count=com.sss.cryptoeconomy.PortNbt.contains(order,"Quantity",Tag.TAG_INT)?order.getIntOr("Quantity", 0):goods.getCount();
         int max=goods.isEmpty()?0:MarketSlotLayout.limit(goods.getMaxStackSize(),advanced);
         var cents=count>0&&count<=max?readCents(order,"Cents",count):BigInteger.ZERO;
-        pendingBuy=owner!=null&&order.hasUUID("Machine")&&sequence>0&&cents.signum()>0&&!goods.isEmpty()
+        pendingBuy=owner!=null&&com.sss.cryptoeconomy.PortNbt.hasUuid(order,"Machine")&&sequence>0&&cents.signum()>0&&!goods.isEmpty()
                 &&goods.getCount()<=goods.getMaxStackSize()?
-                new PendingPurchase(order.getUUID("Machine"),sequence,goods.copyWithCount(1),count,cents):null;
-        buyHeld=pendingBuy!=null&&order.getBoolean("RecoveryHold");
+                new PendingPurchase(com.sss.cryptoeconomy.PortNbt.uuid(order,"Machine"),sequence,goods.copyWithCount(1),count,cents):null;
+        buyHeld=pendingBuy!=null&&order.getBooleanOr("RecoveryHold", false);
     }
 }

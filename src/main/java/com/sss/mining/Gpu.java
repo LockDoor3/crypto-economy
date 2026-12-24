@@ -16,7 +16,7 @@ final class Gpu extends Item {
     final boolean module;
     Gpu(int index){this(index,1,false);}
     Gpu(int index,int multiplier,boolean module){
-        super(new Properties().setNoRepair());
+        super(new Properties().setId(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.ITEM,Mining.id(module?"gpu_module_170hx":Rules.GPUS[index]))));
         this.index=index;this.multiplier=multiplier;this.module=module;
     }
     int hashRate(){return Rules.hash[index].get()*multiplier;}
@@ -27,12 +27,11 @@ final class Gpu extends Item {
     // Work is written by the rig as a nonnegative long. Missing means new;
     // a damaged or foreign encoding is not evidence that the hardware is unused.
     private static long rawWear(ItemStack stack){
-        // CustomData is immutable. Read only the single field without making a full NBT copy.
-        // Never mutate or expose the internal tag; writes remain through MiningStackData.update.
+        // Native 26.3 immutable CustomData exposes only a defensive tag copy.
         var value=stack.getOrDefault(net.minecraft.core.component.DataComponents.CUSTOM_DATA,
-                net.minecraft.world.item.component.CustomData.EMPTY).getUnsafe().get("Work");
+                net.minecraft.world.item.component.CustomData.EMPTY).copyTag().get("Work");
         if(value==null)return 0L;
-        return value instanceof net.minecraft.nbt.LongTag wear ? wear.getAsLong() : -1L;
+        return value instanceof net.minecraft.nbt.LongTag wear ? wear.longValue() : -1L;
     }
     static boolean validWear(ItemStack stack){return rawWear(stack)>=0L;}
     static long wear(ItemStack stack){
@@ -48,12 +47,10 @@ final class Gpu extends Item {
         return left==0?0:Math.max(1,(int)Math.round(13.0*left/max));
     }
     @Override public int getBarColor(ItemStack s){return net.minecraft.util.Mth.hsvToRgb(getBarWidth(s)/39f,1,1);}
-    @Override public boolean isEnchantable(ItemStack s){return false;}
-    @Override public boolean isBookEnchantable(ItemStack s,ItemStack book){return false;}
     @Override public boolean supportsEnchantment(ItemStack s,net.minecraft.core.Holder<net.minecraft.world.item.enchantment.Enchantment> e){return false;}
-    @Override public void appendHoverText(ItemStack s,Item.TooltipContext context,List<Component> out,TooltipFlag f){
-        Level level=context.level();
-        if(level==null||!Rules.configLoaded())return;
+    @Override public void appendHoverText(ItemStack s,Item.TooltipContext context,net.minecraft.world.item.component.TooltipDisplay display,java.util.function.Consumer<Component> builder,TooltipFlag f){
+        if(context.registries()==null||!Rules.configLoaded())return;
+        List<Component> out=new java.util.ArrayList<>();
         long left=Math.max(0,max()-wear(s));
         int mh=hashRate();
         if(left==0)out.add(Mining.tr("broken").copy().withStyle(ChatFormatting.RED));
@@ -63,6 +60,7 @@ final class Gpu extends Item {
         String condition=left>0&&percent==0?"<1%":percent+"%";
         out.add(Mining.tr("life",Component.literal(condition).withStyle(style->style.withColor(color))));
         out.add(Mining.tr("durability",(left+1999)/2000));
-        if(level.isClientSide)Client.details(out,mh);
+        if(net.neoforged.fml.loading.FMLEnvironment.getDist().isClient())Client.details(out,mh);
+        out.forEach(builder);
     }
 }

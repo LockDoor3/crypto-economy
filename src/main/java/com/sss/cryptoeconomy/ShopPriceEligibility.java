@@ -2,7 +2,7 @@ package com.sss.cryptoeconomy;
 
 import java.util.Set;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 
 /** The listed vanilla blocks and resources cannot enter the virtual USDT price catalogue from any price source. */
@@ -18,7 +18,7 @@ final class ShopPriceEligibility {
 
     private ShopPriceEligibility(){}
 
-    static boolean unpricedVanillaItem(ResourceLocation id){
+    static boolean unpricedVanillaItem(Identifier id){
         return id!=null&&"minecraft".equals(id.getNamespace())&&UNPRICED_VANILLA.contains(id.getPath());
     }
 

@@ -20,35 +20,35 @@ final class LotteryState {
     private LotteryState() {}
 
     static CompoundTag data(CompoundTag player) {
-        if (!player.contains(KEY, Tag.TAG_COMPOUND)) player.put(KEY, new CompoundTag());
-        return player.getCompound(KEY);
+        if (!com.sss.cryptoeconomy.PortNbt.contains(player,KEY, Tag.TAG_COMPOUND)) player.put(KEY, new CompoundTag());
+        return player.getCompoundOrEmpty(KEY);
     }
 
     static CompoundTag active(CompoundTag data) {
-        return data.getCompound("active");
+        return data.getCompoundOrEmpty("active");
     }
 
     static LotteryRules.Type type(CompoundTag ticket) {
-        return LotteryRules.Type.fromId(ticket.getInt("type"));
+        return LotteryRules.Type.fromId(ticket.getIntOr("type", 0));
     }
 
     static boolean belongs(CompoundTag ticket, UUID player, UUID id) {
-        return ticket.hasUUID("id") && ticket.hasUUID("owner")
-            && ticket.getUUID("id").equals(id) && ticket.getUUID("owner").equals(player);
+        return com.sss.cryptoeconomy.PortNbt.hasUuid(ticket,"id") && com.sss.cryptoeconomy.PortNbt.hasUuid(ticket,"owner")
+            && com.sss.cryptoeconomy.PortNbt.uuid(ticket,"id").equals(id) && com.sss.cryptoeconomy.PortNbt.uuid(ticket,"owner").equals(player);
     }
 
     static CompoundTag repeatSource(CompoundTag data, UUID owner, UUID id) {
-        var history = data.getList("history", Tag.TAG_COMPOUND);
-        CompoundTag last = history.getCompound(0);
-        return last.getBoolean("complete") && belongs(last, owner, id) ? last : null;
+        var history = com.sss.cryptoeconomy.PortNbt.list(data,"history", Tag.TAG_COMPOUND);
+        CompoundTag last = history.getCompoundOrEmpty(0);
+        return last.getBooleanOr("complete", false) && belongs(last, owner, id) ? last : null;
     }
 
     static CompoundTag newTicket(UUID player, UUID id, LotteryRules.Type type, long price, RandomGenerator rng) {
         int[] cells = new int[type.cells];
         int bonus = LotteryRules.generate(type, rng, cells);
         CompoundTag ticket = new CompoundTag();
-        ticket.putUUID("id", id);
-        ticket.putUUID("owner", player);
+        com.sss.cryptoeconomy.PortNbt.putUuid(ticket,"id", id);
+        com.sss.cryptoeconomy.PortNbt.putUuid(ticket,"owner", player);
         ticket.putInt("type", type.ordinal());
         ticket.putInt("revision", LotteryRules.REVISION);
         ticket.putLong("price", price);
@@ -60,14 +60,14 @@ final class LotteryState {
     }
 
     static LotteryScratch mask(CompoundTag ticket, int cell) {
-        return LotteryScratch.read(ticket.getLongArray("scratch64"), ticket.getLongArray("masks"), cell);
+        return LotteryScratch.read(com.sss.cryptoeconomy.PortNbt.longArray(ticket,"scratch64"), com.sss.cryptoeconomy.PortNbt.longArray(ticket,"masks"), cell);
     }
 
     static boolean scratch(CompoundTag ticket, int cell, LotteryScratch mask) {
         LotteryRules.Type type = type(ticket);
-        if (type == null || ticket.getBoolean("complete") || cell < 0 || cell >= type.cells) return false;
+        if (type == null || ticket.getBooleanOr("complete", false) || cell < 0 || cell >= type.cells) return false;
         int choice = 1 << cell;
-        int revealed = ticket.getInt("revealed"), selected = ticket.getInt("selected");
+        int revealed = ticket.getIntOr("revealed", 0), selected = ticket.getIntOr("selected", 0);
         if ((revealed & choice) != 0 || type == LotteryRules.Type.LUCKY && cell == 5 && (revealed & 31) != 31) return false;
         if (mask == null) return false;
         boolean round = type == LotteryRules.Type.LUCKY;
@@ -79,12 +79,12 @@ final class LotteryState {
         if ((selected & choice) == 0) {
             if (Integer.bitCount(selected) >= type.picks) return false;
             ticket.putInt("selected", selected | choice);
-            int[] order = ticket.getIntArray("order");
+            int[] order = com.sss.cryptoeconomy.PortNbt.intArray(ticket,"order");
             order = Arrays.copyOf(order, order.length + 1);
             order[order.length - 1] = cell;
             ticket.putIntArray("order", order);
         }
-        long[] stored = ticket.getLongArray("scratch64");
+        long[] stored = com.sss.cryptoeconomy.PortNbt.longArray(ticket,"scratch64");
         if (stored.length != type.cells * LotteryScratch.SIZE) {
             stored = new long[type.cells * LotteryScratch.SIZE];
             for (int i = 0; i < type.cells; i++) mask(ticket, i).write(stored, i);
@@ -99,9 +99,9 @@ final class LotteryState {
 
     static int autoCell(CompoundTag ticket, RandomGenerator rng) {
         LotteryRules.Type type = type(ticket);
-        if (type == null || ticket.getBoolean("complete")) return -1;
-        int revealed = ticket.getInt("revealed"), selected = ticket.getInt("selected");
-        for (int i : ticket.getIntArray("order")) {
+        if (type == null || ticket.getBooleanOr("complete", false)) return -1;
+        int revealed = ticket.getIntOr("revealed", 0), selected = ticket.getIntOr("selected", 0);
+        for (int i : com.sss.cryptoeconomy.PortNbt.intArray(ticket,"order")) {
             if ((revealed & (1 << i)) == 0) return i;
         }
         int available = ((1 << type.cells) - 1) & ~selected;
@@ -114,8 +114,8 @@ final class LotteryState {
 
     static boolean finish(CompoundTag ticket, long timestamp) {
         LotteryRules.Type type = type(ticket);
-        if (type == null || ticket.getBoolean("complete") || Integer.bitCount(ticket.getInt("revealed")) != type.picks) return false;
-        var outcome = LotteryRules.evaluate(type, ticket.getIntArray("cells"), ticket.getInt("revealed"), ticket.getInt("bonus"), ticket.getInt("revision"));
+        if (type == null || ticket.getBooleanOr("complete", false) || Integer.bitCount(ticket.getIntOr("revealed", 0)) != type.picks) return false;
+        var outcome = LotteryRules.evaluate(type, com.sss.cryptoeconomy.PortNbt.intArray(ticket,"cells"), ticket.getIntOr("revealed", 0), ticket.getIntOr("bonus", 0), ticket.getIntOr("revision", 0));
         ticket.putInt("units", outcome.units());
         ticket.putInt("base", outcome.baseHundredths());
         ticket.putInt("factor", outcome.bonusHundredths());
@@ -124,7 +124,7 @@ final class LotteryState {
         ticket.putInt("symbol", outcome.symbol());
         ticket.putBoolean("big", outcome.big());
         ticket.putBoolean("max", outcome.max(type));
-        ticket.putLong("payout", outcome.payout(ticket.getLong("price")));
+        ticket.putLong("payout", outcome.payout(ticket.getLongOr("price", 0L)));
         ticket.putLong("completedAt", timestamp);
         ticket.putBoolean("complete", true);
         return true;
@@ -133,19 +133,19 @@ final class LotteryState {
     static void prepare(CompoundTag data, CompoundTag ticket, BigInteger before, boolean settle) {
         if (data.contains("operation")) throw new IllegalStateException("Lottery operation already in progress");
         CompoundTag current = active(data);
-        UUID id = ticket.getUUID("id");
+        UUID id = com.sss.cryptoeconomy.PortNbt.uuid(ticket,"id");
         if (settle) {
-            if (!current.hasUUID("id") || !id.equals(current.getUUID("id")) || !ticket.getBoolean("complete")) {
+            if (!com.sss.cryptoeconomy.PortNbt.hasUuid(current,"id") || !id.equals(com.sss.cryptoeconomy.PortNbt.uuid(current,"id")) || !ticket.getBooleanOr("complete", false)) {
                 throw new IllegalStateException("Only a completed active ticket can settle");
             }
-        } else if (current.hasUUID("id") || ticket.getBoolean("complete") || before.compareTo(BigInteger.valueOf(ticket.getLong("price"))) < 0) {
+        } else if (com.sss.cryptoeconomy.PortNbt.hasUuid(current,"id") || ticket.getBooleanOr("complete", false) || before.compareTo(BigInteger.valueOf(ticket.getLongOr("price", 0L))) < 0) {
             throw new IllegalStateException("Only a new, funded ticket can be purchased");
         }
         CompoundTag operation = new CompoundTag();
         operation.put("ticket", ticket.copy());
         operation.putBoolean("settle", settle);
         operation.putString("before", before.toString());
-        long delta = settle ? ticket.getLong("payout") : -ticket.getLong("price");
+        long delta = settle ? ticket.getLongOr("payout", 0L) : -ticket.getLongOr("price", 0L);
         operation.putString("after", before.add(BigInteger.valueOf(delta)).toString());
         data.put("operation", operation);
     }
@@ -154,12 +154,12 @@ final class LotteryState {
     // If a recovery cannot identify either recorded balance, preserve the journal for diagnosis.
     static boolean recover(CompoundTag data, UUID player, Account account) {
         if (!data.contains("operation")) return true;
-        CompoundTag operation = data.getCompound("operation"), ticket = operation.getCompound("ticket");
-        if (!ticket.hasUUID("id") || !belongs(ticket, player, ticket.getUUID("id"))) return false;
+        CompoundTag operation = data.getCompoundOrEmpty("operation"), ticket = operation.getCompoundOrEmpty("ticket");
+        if (!com.sss.cryptoeconomy.PortNbt.hasUuid(ticket,"id") || !belongs(ticket, player, com.sss.cryptoeconomy.PortNbt.uuid(ticket,"id"))) return false;
         BigInteger before, after;
         try {
-            before = new BigInteger(operation.getString("before"));
-            after = new BigInteger(operation.getString("after"));
+            before = new BigInteger(operation.getStringOr("before", ""));
+            after = new BigInteger(operation.getStringOr("after", ""));
         } catch (NumberFormatException invalid) {
             return false;
         }
@@ -167,10 +167,10 @@ final class LotteryState {
         BigInteger actual = account.balance();
         if (actual.equals(before)) account.setBalance(after);
         else if (!actual.equals(after)) return false;
-        UUID id = ticket.getUUID("id");
-        if (operation.getBoolean("settle")) {
-            ListTag history = data.getList("history", Tag.TAG_COMPOUND);
-            if (!history.stream().map(CompoundTag.class::cast).anyMatch(t -> t.hasUUID("id") && id.equals(t.getUUID("id")))) {
+        UUID id = com.sss.cryptoeconomy.PortNbt.uuid(ticket,"id");
+        if (operation.getBooleanOr("settle", false)) {
+            ListTag history = com.sss.cryptoeconomy.PortNbt.list(data,"history", Tag.TAG_COMPOUND);
+            if (!history.stream().map(CompoundTag.class::cast).anyMatch(t -> com.sss.cryptoeconomy.PortNbt.hasUuid(t,"id") && id.equals(com.sss.cryptoeconomy.PortNbt.uuid(t,"id")))) {
                 account.record(ticket);
                 addStatistics(data, ticket, true);
                 ticket.remove("scratch64");
@@ -180,7 +180,7 @@ final class LotteryState {
                 data.put("history", history);
             }
             data.remove("active");
-        } else if (!active(data).hasUUID("id")) {
+        } else if (!com.sss.cryptoeconomy.PortNbt.hasUuid(active(data),"id")) {
             addStatistics(data, ticket, false);
             data.put("active", ticket);
         }
@@ -189,15 +189,15 @@ final class LotteryState {
     }
 
     static CompoundTag publicTicket(CompoundTag ticket) {
-        if (!ticket.hasUUID("id")) return new CompoundTag();
+        if (!com.sss.cryptoeconomy.PortNbt.hasUuid(ticket,"id")) return new CompoundTag();
         CompoundTag view = ticket.copy();
         view.remove("owner");
-        if (view.getBoolean("complete")) {
+        if (view.getBooleanOr("complete", false)) {
             view.remove("scratch64");
             view.remove("masks");
         } else {
-            int selected = view.getInt("selected"), revealed = view.getInt("revealed");
-            int[] cells = view.getIntArray("cells");
+            int selected = view.getIntOr("selected", 0), revealed = view.getIntOr("revealed", 0);
+            int[] cells = com.sss.cryptoeconomy.PortNbt.intArray(view,"cells");
             for (int i = 0; i < cells.length; ++i) {
                 if ((selected & 1 << i) == 0) cells[i] = -1;
             }
@@ -216,17 +216,17 @@ final class LotteryState {
         CompoundTag view = new CompoundTag();
         view.put("active", publicTicket(active(data)));
         ListTag history = new ListTag();
-        for (Tag item : data.getList("history", Tag.TAG_COMPOUND)) history.add(publicTicket((CompoundTag) item));
+        for (Tag item : com.sss.cryptoeconomy.PortNbt.list(data,"history", Tag.TAG_COMPOUND)) history.add(publicTicket((CompoundTag) item));
         view.put("history", history);
-        view.put("stats", data.getCompound("stats").copy());
+        view.put("stats", data.getCompoundOrEmpty("stats").copy());
         return view;
     }
 
     private static void addStatistics(CompoundTag data, CompoundTag ticket, boolean complete) {
-        CompoundTag byType = data.getCompound("stats");
-        String key = Integer.toString(ticket.getInt("type"));
-        CompoundTag stats = byType.getCompound(key);
-        long price = ticket.getLong("price"), payout = ticket.getLong("payout");
+        CompoundTag byType = data.getCompoundOrEmpty("stats");
+        String key = Integer.toString(ticket.getIntOr("type", 0));
+        CompoundTag stats = byType.getCompoundOrEmpty(key);
+        long price = ticket.getLongOr("price", 0L), payout = ticket.getLongOr("payout", 0L);
         if (!complete) {
             increment(stats, "bought", 1);
             increment(stats, "turnover", price);
@@ -235,28 +235,28 @@ final class LotteryState {
             increment(stats, payout > price ? "profit" : payout == price ? "refund" : "loss", 1);
             increment(stats, "spent", price);
             increment(stats, "paid", payout);
-            if (ticket.getBoolean("big")) increment(stats, "big", 1);
-            if (ticket.getBoolean("max")) increment(stats, "max", 1);
-            stats.putLong("bestPayout", Math.max(stats.getLong("bestPayout"), payout));
-            stats.putInt("bestUnits", Math.max(stats.getInt("bestUnits"), ticket.getInt("units")));
+            if (ticket.getBooleanOr("big", false)) increment(stats, "big", 1);
+            if (ticket.getBooleanOr("max", false)) increment(stats, "max", 1);
+            stats.putLong("bestPayout", Math.max(stats.getLongOr("bestPayout", 0L), payout));
+            stats.putInt("bestUnits", Math.max(stats.getIntOr("bestUnits", 0), ticket.getIntOr("units", 0)));
             if (type(ticket) == LotteryRules.Type.LUCKY) {
-                int count = ticket.getInt("match");
+                int count = ticket.getIntOr("match", 0);
                 if (count >= 3) {
                     increment(stats, "match_" + count, 1);
-                    increment(stats, "symbol_" + ticket.getInt("symbol"), 1);
+                    increment(stats, "symbol_" + ticket.getIntOr("symbol", 0), 1);
                 }
-                increment(stats, "bonus_" + ticket.getInt("bonus"), 1);
+                increment(stats, "bonus_" + ticket.getIntOr("bonus", 0), 1);
             } else {
-                int[] cells = ticket.getIntArray("cells");
-                int selected = ticket.getInt("selected");
+                int[] cells = com.sss.cryptoeconomy.PortNbt.intArray(ticket,"cells");
+                int selected = ticket.getIntOr("selected", 0);
                 for (int i = 0; i < cells.length; ++i) {
                     if ((selected & 1 << i) != 0) increment(stats, "symbol_" + cells[i], 1);
                 }
                 increment(stats, "treasures", LotteryRules.Type.TREASURE.picks);
-                increment(stats, "tnt", ticket.getInt("tnt"));
-                if (ticket.getInt("factor") > 0) {
+                increment(stats, "tnt", ticket.getIntOr("tnt", 0));
+                if (ticket.getIntOr("factor", 0) > 0) {
                     increment(stats, "hearts", 1);
-                    increment(stats, "bonus_" + ticket.getInt("factor"), 1);
+                    increment(stats, "bonus_" + ticket.getIntOr("factor", 0), 1);
                 }
             }
         }
@@ -265,7 +265,7 @@ final class LotteryState {
     }
 
     static BigInteger amount(CompoundTag tag, String key) {
-        return tag.contains(key) ? new BigInteger(tag.getString(key)) : BigInteger.ZERO;
+        return tag.contains(key) ? new BigInteger(tag.getStringOr(key, "")) : BigInteger.ZERO;
     }
 
     private static void increment(CompoundTag stats, String key, long delta) {

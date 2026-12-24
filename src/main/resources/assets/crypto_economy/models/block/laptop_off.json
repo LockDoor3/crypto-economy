@@ -3176,7 +3176,6 @@
         8.83,
         12.21
       ],
-      "shade": false,
       "faces": {
         "south": {
           "texture": "#brand_mark",
@@ -3197,8 +3196,8 @@
         "axis": "x",
         "angle": 22.5,
         "rescale": false
-      }
+      },
+      "shade_direction_override": "up"
     }
-  ],
-  "render_type": "minecraft:cutout"
+  ]
 }

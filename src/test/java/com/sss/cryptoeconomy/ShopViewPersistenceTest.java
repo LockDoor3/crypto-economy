@@ -35,9 +35,9 @@ public final class ShopViewPersistenceTest {
                 LaptopMenu.writeAutoDepositPreference(persistent,value);
                 NbtIo.writeCompressed(persistent,player);
                 persistent=NbtIo.readCompressed(player,net.minecraft.nbt.NbtAccounter.create(1024*1024));
-                var reloaded=persistent.getCompound(Player.PERSISTED_NBT_TAG);
+                var reloaded=persistent.getCompoundOrEmpty(Player.PERSISTED_NBT_TAG);
                 check(LaptopMenu.autoDepositPreference(reloaded)==value,"Auto restored from disk");
-                check(reloaded.getString("keep").equals("yes"),"neighboring settings are preserved");
+                check(reloaded.getStringOr("keep", "").equals("yes"),"neighboring settings are preserved");
             }
         } finally {
             Files.deleteIfExists(file);Files.deleteIfExists(player);Files.deleteIfExists(dir.resolve("view.toml.new.tmp"));Files.deleteIfExists(dir);

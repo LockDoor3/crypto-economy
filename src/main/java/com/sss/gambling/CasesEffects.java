@@ -1,6 +1,6 @@
 package com.sss.gambling;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import com.sss.gambling.GamblingConfig.CasesQuality;
 
 import static com.sss.gambling.GamblingMesh.alpha;
@@ -47,7 +47,7 @@ final class CasesEffects {
         return mix(border, highlight, .25f + pulse * .40f);
     }
 
-    static void track(GuiGraphics g, int x, int y, int w, int h) {
+    static void track(GuiGraphicsExtractor g, int x, int y, int w, int h) {
         var theme = palette();
         int base = trackBase(theme);
         int lit = trackLit(theme, base);
@@ -65,13 +65,13 @@ final class CasesEffects {
         return mix(base, theme.accent, theme.flat() ? .045f : .082f);
     }
 
-    static void fadeEdges(GuiGraphics g, int x, int y, int w, int h) {
+    static void fadeEdges(GuiGraphicsExtractor g, int x, int y, int w, int h) {
         var theme = palette();
         int bottom = trackBase(theme), top = trackLit(theme, bottom);
         float width = w * REEL_EDGE_FADE;
-        g.pose().pushPose();
+        g.pose().pushMatrix();
         try {
-            g.pose().translate(0, 0, 220);
+            g.nextStratum();
             GamblingMesh.draw(g, mesh -> {
                 for (int side : new int[]{1, -1}) {
                     float edge = side == 1 ? x + 4 : x + w - 4;
@@ -87,7 +87,7 @@ final class CasesEffects {
                 }
             });
         } finally {
-            g.pose().popPose();
+            g.pose().popMatrix();
         }
     }
 
@@ -101,7 +101,7 @@ final class CasesEffects {
         };
     }
 
-    static void cardGlow(GuiGraphics g, float x, float y, int w, int h, int item, float focus) {
+    static void cardGlow(GuiGraphicsExtractor g, float x, float y, int w, int h, int item, float focus) {
         var effect = RARITIES[item];
         int color = glowColor(item);
         float reach = effect.reach + focus * 2;
@@ -110,7 +110,7 @@ final class CasesEffects {
         GamblingShapes.softGlow(g, x, y, w, h, 5, color, reach, effect.layers, energy * qualityGlow());
     }
 
-    static void shine(GuiGraphics g, float x, float y, int w, int h, int item, float focus, long now) {
+    static void shine(GuiGraphicsExtractor g, float x, float y, int w, int h, int item, float focus, long now) {
         if (item < 3 || GamblingConfig.CASES_QUALITY.get() == CasesQuality.LOW) return;
         // Rare tiers share the same cadence; the crest stops before the multiplier.
         float time = Math.floorMod(now + item * 331L, 3700L) / 1300f;
@@ -154,7 +154,7 @@ final class CasesEffects {
         return alpha(color, Math.round(strength * smooth(Math.max(0, 1 - Math.abs(2 * t - 1)))));
     }
 
-    static void medal(GuiGraphics g, int item, float cy, float radius, double seconds, float visibility) {
+    static void medal(GuiGraphicsExtractor g, int item, float cy, float radius, double seconds, float visibility) {
         var effect = RARITIES[item];
         var theme = palette();
         int accent = CasesView.accent(item);
@@ -200,7 +200,7 @@ final class CasesEffects {
         }
     }
 
-    static void frameParticles(GuiGraphics g, float x, int y, float dividerWidth, float resultY, float resultScale,
+    static void frameParticles(GuiGraphicsExtractor g, float x, int y, float dividerWidth, float resultY, float resultScale,
                                float divider, float textWidth, int item, long age, long emitUntil, float fade) {
         var quality = GamblingConfig.CASES_QUALITY.get();
         if (quality == CasesQuality.LOW) return;

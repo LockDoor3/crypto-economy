@@ -6,9 +6,9 @@
 <p align="center">Build a mining setup, automate your item shop, and manage an in-game economy from a laptop.</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Minecraft-1.21.1-4D7C36?style=flat-square" alt="Minecraft 1.21.1">
-  <img src="https://img.shields.io/badge/NeoForge-21.1.148%2B-E09542?style=flat-square" alt="NeoForge 21.1.148+">
-  <img src="https://img.shields.io/badge/Java-21-C55530?style=flat-square" alt="Java 21">
+  <img src="https://img.shields.io/badge/Minecraft-26.3-4D7C36?style=flat-square" alt="Minecraft 26.3">
+  <img src="https://img.shields.io/badge/NeoForge-26.3.0.119-E09542?style=flat-square" alt="NeoForge 26.3.0.119">
+  <img src="https://img.shields.io/badge/Java-25-C55530?style=flat-square" alt="Java 25">
   <img src="https://img.shields.io/badge/Version-1.1.0-8652C7?style=flat-square" alt="1.1.0">
 </p>
 
@@ -41,19 +41,19 @@
 
 ## Install
 
-> This is a separate Minecraft 1.21.1 NeoForge port. Do not load an existing 1.20.1 world in this build until cross-version save migration has been explicitly tested on a copy.
+> This is a separate Minecraft 26.3 NeoForge port. Do not load an existing 1.20.1 or 1.21.1 world in this build until cross-version save migration has been explicitly tested on a copy.
 
 With fresh client settings, the balance HUD and prices outside the shop are enabled. Existing saved preferences are preserved. The four appearance themes are Blue, Gray, Purple and Green; a previously saved White selection falls back to Gray. The separate white glow effect remains available.
 
 To produce a JAR from this checkout, see [Build from source](#build-from-source).
 
-1. Use **Minecraft Java Edition 1.21.1**, **Java 21** and **NeoForge 21.1.148 or later in the 21.1.x series**.
+1. Use **Minecraft Java Edition 26.3**, **Java 25** and **NeoForge 26.3.0.119**.
 2. Put `crypto-economy-1.1.0.jar` in the profile’s `mods/` directory.
 3. For multiplayer, install the **same JAR** on the server and every client. Two development builds can show the same version but use different network protocols.
 
 ### Configuration files
 
-Crypto Economy keeps its configuration together in `config/crypto_economy/`: `crypto_economy-client.toml` (client preferences), `crypto_economy-server.toml` (server settings), and `shop_prices.toml` (optional custom item prices). NeoForge 1.21.1 uses the instance server config by default; an existing `<world>/serverconfig/crypto_economy/crypto_economy-server.toml` overrides it for that world. Default templates use the same subfolder under `defaultconfigs/` (or the configured template directory). Existing flat Crypto Economy files and its own generated backups are migrated to these folders without replacing newer canonical values. Other mods' files stay untouched.
+Crypto Economy keeps its configuration together in `config/crypto_economy/`: `crypto_economy-client.toml` (client preferences), `crypto_economy-server.toml` (server settings), and `shop_prices.toml` (optional custom item prices). NeoForge 26.3 uses the instance server config by default; an existing `<world>/serverconfig/crypto_economy/crypto_economy-server.toml` overrides it for that world. Default templates use the same subfolder under `defaultconfigs/` (or the configured template directory). Existing flat Crypto Economy files and its own generated backups are migrated to these folders without replacing newer canonical values. Other mods' files stay untouched.
 
 The server creates `shop_prices.toml` with commented examples. To change one item's price, remove the leading `#` or add an entry in the existing `[prices]` table:
 
@@ -121,7 +121,7 @@ This is the in-game roster, not a promise that a quote or a futures market is av
 
 **Where it works:** choose **Realty** in the laptop launcher in singleplayer, a LAN world or a dedicated NeoForge server with matching Crypto Economy client/server JARs. The client imports a local schematic; in shared worlds it sends bounded canonical block geometry rather than the file itself or stored block entities. The server verifies the laptop, owner, site and actual price before starting. The server keeps the existing one-active-construction-per-world limit; each player sees only their own orders.
 
-1. **Import.** Choose **Folder**, copy an unpacked `.litematic`, `.schem` (Sponge), legacy `.schematic` or Java structure `.nbt` into `schematics/crypto_economy/`, then **Refresh**. A ZIP is not a schematic. The catalogue shows dimensions, format and a miniature. Compatible schematics from Minecraft 1.20.1 can also be imported; this does not imply compatibility with a complete 1.20.1 world save. Three starter houses by Reysun are included automatically when you first use the mod. Existing files are never overwritten. The author is displayed when present in the schematic's metadata.
+1. **Import.** Choose **Folder**, copy an unpacked `.litematic`, `.schem` (Sponge), legacy `.schematic` or Java structure `.nbt` into `schematics/crypto_economy/`, then **Refresh**. A ZIP is not a schematic. The catalogue shows dimensions, format and a miniature. Imports of Litematica, Sponge and Java structure NBT with Minecraft data versions from 1.20.1 through 26.3 have been checked against the native registry and data conversion. Versions newer than 26.3 are rejected. A block unavailable in the current modpack is shown in the material list without a price and cannot be selected; its cell is never built or cleared, even in full-replacement mode. Invalid properties of known blocks are rejected. Validate imported schematics in a test world; this does not imply compatibility with complete older world saves. Three starter houses by Reysun are included automatically when you first use the mod. Existing files are never overwritten. The author is displayed when present in the schematic's metadata.
 2. **Preview.** **Buy** opens placement without charging you. The bottom centre of the imported area is anchored above the laptop, rather than at distant coordinates saved by the exporter. Regions of one `.litematic` keep their spacing. Move, rotate or mirror the preview before confirming. A placement arrow moves the schematic by one block; **Shift + click** moves it ten in the same direction. Both use the same placement limits. Hold the middle mouse button to look around and use your movement keys. Beyond 500 blocks from the laptop or menu-opening point, the preview closes; after moving, **Back** closes it instead of reopening the laptop remotely.
 3. **Read the estimate.** Closing the material list opened from placement returns to the same placement preview, not to the laptop launcher. The catalogue uses Normal labour; placement uses the chosen speed and actual site. Materials and labour are separate. **Green** means the estimate is complete and affordable, **orange** means incomplete, and **red** means the known cost already exceeds the available balance. **To place** includes replacements; **To remove** leaves air; **To replace** swaps one block for another. Do not add all three numbers together. The time estimate excludes waits for materials and server delays.
 4. **Build.** Check the final price and replacement mode. **Replace blocks** changes occupied cells only where the schematic needs a new block. **Full replacement** can also clear cells where the schematic explicitly contains air. In full replacement, each existing block removed or swapped adds **0.10 USDT**; matching cells do not count. For orders that place blocks, the **100 USDT order fee** is reserved on confirmation and kept only after the first actual placement. The separate one-time **app access** fee is enabled by default at **5,000 USDT** and is configurable. Both replacement options permit removing a plain, empty single chest or barrel only after the server checks that it has no items, loot table, custom name, lock or other stored data. Unoccupied vanilla beds may be removed when both halves are included in the confirmed plan and permitted by the server. Plain enchanting tables, unconfigured beacons, bells and daylight detectors also qualify if they have no protected data and are not in use. Double chests and other unapproved block entities remain protected. The check is repeated before removal; protected positions remain protected.
@@ -253,7 +253,7 @@ The **Gambling** app spends virtual USDT from the same world wallet. Check the s
 
 ## Item guide
 
-Hover over a supported item and hold **G** to open its page. Crypto Economy includes a built-in guide; installing **GuideME** for Minecraft 1.21.1 / NeoForge (for example 21.1.22) is optional and enables the illustrated handbook with tables and categories. Where a recipe card is shown, it uses recipes from the current world, not a screenshot. Hover over an ingredient or result to inspect it.
+Hover over a supported item and hold **G** to open its page. Crypto Economy includes a built-in guide. The optional **GuideME** illustrated handbook is retained, but GuideME compatibility for Minecraft 26.3 is not yet verified. Where a recipe card is shown, it uses recipes from the current world, not a screenshot. Hover over an ingredient or result to inspect it.
 
 The native 170HX cassette page describes how to obtain the cassette; it does not display a recipe card.
 
@@ -275,7 +275,7 @@ The three starter schematics (Average house, Barn house and Hitech house) were b
 
 ## Build from source
 
-Use JDK 21 and the checked-in Gradle Wrapper. The first build needs internet access to download Gradle, NeoForge and their dependencies:
+Use JDK 25 and the checked-in Gradle Wrapper. The first build needs internet access to download Gradle, NeoForge and their dependencies:
 
 ```bash
 ./gradlew build

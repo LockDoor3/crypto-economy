@@ -1,5 +1,7 @@
 package com.sss.mining;
 
+import com.sss.cryptoeconomy.PortNbt;
+
 import java.util.function.Predicate;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -21,7 +23,7 @@ final class UpgradeInventory {
     static String path(int slot){return PATHS[slot-UpgradeCard.FIRST];}
 
     static CompoundTag migrate(CompoundTag stack){
-        String id=stack.getString("id");
+        String id=stack.getStringOr("id","");
         String canonical=MiningIds.canonicalSavedItemId(id);
         if (!canonical.equals(id)) {
             var migrated=stack.copy();
@@ -40,19 +42,19 @@ final class UpgradeInventory {
     }
 
     static Data load(CompoundTag rig,Predicate<CompoundTag> available){
-        var inventory=rig.getCompound("Items").copy();
-        var previousDormant=inventory.getList(DORMANT,Tag.TAG_COMPOUND);
+        var inventory=rig.getCompoundOrEmpty("Items").copy();
+        var previousDormant=PortNbt.list(inventory,DORMANT,Tag.TAG_COMPOUND);
         inventory.remove(DORMANT);
-        var installed=inventory.getList("Items",Tag.TAG_COMPOUND);
+        var installed=PortNbt.list(inventory,"Items",Tag.TAG_COMPOUND);
         var dormant=new ListTag();
         var occupied=new boolean[OUTPUT+1];
-        boolean valid=inventory.getInt("Size")==UpgradeCard.END;
+        boolean valid=inventory.getIntOr("Size",0)==UpgradeCard.END;
         for(int i=0;i<installed.size();){
-            var original=installed.getCompound(i);
-            int slot=original.getInt("Slot");
+            var original=installed.getCompoundOrEmpty(i);
+            int slot=original.getIntOr("Slot",0);
             if(slot<UpgradeCard.FIRST||slot>=UpgradeCard.END){
-                var canonical=MiningIds.canonicalSavedItemId(original.getString("id"));
-                if(!canonical.equals(original.getString("id")))original.putString("id",canonical);
+                var canonical=MiningIds.canonicalSavedItemId(original.getStringOr("id",""));
+                if(!canonical.equals(original.getStringOr("id","")))original.putString("id",canonical);
                 i++;
                 continue;
             }
@@ -66,14 +68,14 @@ final class UpgradeInventory {
                 installed.remove(i);
             }
         }
-        var input=staged(rig.getCompound("UpgradeInput"),available,dormant,INPUT);
-        var output=staged(rig.getCompound("UpgradeOutput"),available,dormant,OUTPUT);
+        var input=staged(rig.getCompoundOrEmpty("UpgradeInput"),available,dormant,INPUT);
+        var output=staged(rig.getCompoundOrEmpty("UpgradeOutput"),available,dormant,OUTPUT);
         occupied[INPUT]=hasItem(input);
         occupied[OUTPUT]=hasItem(output);
         // An unavailable stack can be restored if its item is known again and its slot is still empty.
         for(int i=0;i<previousDormant.size();i++){
-            var original=previousDormant.getCompound(i);
-            int slot=original.getInt("Slot");
+            var original=previousDormant.getCompoundOrEmpty(i);
+            int slot=original.getIntOr("Slot",0);
             var migrated=migrate(original);
             if(slot<UpgradeCard.FIRST||slot>OUTPUT||occupied[slot]||slot<INPUT&&!valid
                     ||!available.test(migrated)){
@@ -100,7 +102,7 @@ final class UpgradeInventory {
         return new CompoundTag();
     }
     private static boolean hasItem(CompoundTag stack){
-        return !stack.isEmpty()&&!"minecraft:air".equals(stack.getString("id"));
+        return !stack.isEmpty()&&!"minecraft:air".equals(stack.getStringOr("id",""));
     }
     private static void archive(ListTag dormant,CompoundTag original,int slot){
         var preserved=original.copy();

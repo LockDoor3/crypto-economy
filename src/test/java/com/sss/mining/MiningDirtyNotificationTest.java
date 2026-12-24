@@ -29,7 +29,7 @@ public final class MiningDirtyNotificationTest {
     public static void main(String[] args)throws Exception{
         var nativeChanged=methods(BE).get("setChanged(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)V");
         check(invokes(nativeChanged,"blockEntityChanged")&&invokes(nativeChanged,"updateNeighbourForOutputSignal"),"native dirty path changed");
-        check(invokes(methods(LEVEL).get("blockEntityChanged(Lnet/minecraft/core/BlockPos;)V"),"setUnsaved"),"routine path must mark chunk unsaved");
+        check(invokes(methods(LEVEL).get("blockEntityChanged(Lnet/minecraft/core/BlockPos;)V"),"markUnsaved"),"routine path must mark chunk unsaved");
         for(String rack:List.of("Rack","ServerRack")){
             var methods=methods(P+rack);
             check(methods.keySet().stream().noneMatch(n->n.startsWith("hasAnalogOutputSignal(")||n.startsWith("getAnalogOutputSignal(")),"rack now implements analog output: "+rack);
@@ -41,9 +41,11 @@ public final class MiningDirtyNotificationTest {
         check(invokes(tick,"markProgressDirty")&&invokes(tick,"setChanged")&&invokes(tick,"changed")&&invokes(tick,"settle"),"tick must retain visible transition, exhaustion and settlement paths");
         for(String method:List.of("changed()V","settle()V","installTick()V"))
             check(invokes(rig.get(method),"setChanged"),"full notification retained "+method);
-        var feed=methods(P+"Ports$2").get("receiveEnergy(IZ)I");
-        check(invokes(feed,"markProgressDirty")&&!invokes(feed,"setChanged"),"energy receipt uses routine dirty path");
-        check(invokes(methods(P+"Ports$1").get("onContentsChanged(I)V"),"changed"),"inventory keeps full notification");
+        var feed=methods(P+"Ports$2").get("insert(ILnet/neoforged/neoforge/transfer/transaction/TransactionContext;)I");
+        check(invokes(feed,"updateSnapshots")&&!invokes(feed,"setChanged")&&!invokes(feed,"markProgressDirty"),"uncommitted energy transfer only journals");
+        var commit=methods(P+"Ports$1").get("onRootCommit(Ljava/lang/Integer;)V");
+        check(invokes(commit,"markProgressDirty")&&!invokes(commit,"setChanged"),"committed energy receipt uses routine dirty path");
+        check(invokes(methods(P+"RigSlots").get("onContentsChanged(ILnet/minecraft/world/item/ItemStack;)V"),"changed"),"inventory keeps full notification");
         System.out.println("PASS: actual native chunk-dirty semantics, no analog override, guarded progress path and existing full-notification call sites.");
     }
 }

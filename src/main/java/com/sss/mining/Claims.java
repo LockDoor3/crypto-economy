@@ -1,10 +1,14 @@
 package com.sss.mining;
 
+import com.sss.cryptoeconomy.PortNbt;
+
 import com.sss.cryptoexchange.economy.MiningWallet;
 import java.math.BigDecimal;
 import java.util.*;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
+import net.minecraft.resources.Identifier;
 import net.minecraft.nbt.*;
 
 // Separate open production windows from closed cumulative payout checkpoints.
@@ -21,29 +25,29 @@ final class Claims extends SavedData {
 
     private Claims(CompoundTag t){
         data=t;
-        for(String name:t.getAllKeys())if(t.contains(name,Tag.TAG_COMPOUND)){
+        for(String name:t.keySet())if(PortNbt.contains(t,name,Tag.TAG_COMPOUND)){
             try{
                 UUID id=UUID.fromString(name);
-                var account=t.getCompound(name);
+                var account=t.getCompoundOrEmpty(name);
                 initialize(account);
-                if(account.contains(START,Tag.TAG_LONG))producing.add(id);
+                if(PortNbt.contains(account,START,Tag.TAG_LONG))producing.add(id);
                 for(String coin:Rules.COINS)enqueue(new Key(id,coin));
             }catch(IllegalArgumentException ignored){}
         }
     }
 
     private void initialize(CompoundTag account){
-        if(account.getBoolean(SCHEMA))return;
+        if(account.getBooleanOr(SCHEMA,false))return;
         // Already-earned production from the previous release is ready immediately.
         for(String coin:Rules.COINS){
-            var total=Rig.decimal(account.getString(coin));
+            var total=Rig.decimal(account.getStringOr(coin,""));
             if(total.signum()>0)account.putString("Ready_"+coin,total.toPlainString());
         }
         account.putBoolean(SCHEMA,true);
         setDirty();
     }
     private BigDecimal number(Key k,String prefix){
-        return Rig.decimal(data.getCompound(k.user.toString()).getString(prefix+k.asset));
+        return Rig.decimal(data.getCompoundOrEmpty(k.user.toString()).getStringOr(prefix+k.asset,""));
     }
     private BigDecimal payable(Key k){return number(k,"Ready_").subtract(number(k,"Paid_"));}
     boolean pending(UUID user,String asset){
@@ -56,17 +60,17 @@ final class Claims extends SavedData {
     }
 
     private void roll(UUID user,CompoundTag account,long tick){
-        if(!account.contains(START,Tag.TAG_LONG))return;
-        long start=account.getLong(START);
+        if(!PortNbt.contains(account,START,Tag.TAG_LONG))return;
+        long start=account.getLongOr(START,0L);
         if(tick<start){account.putLong(START,tick);setDirty();return;}
         if(tick-start<MINUTE_TICKS)return;
-        var current=account.getCompound(COINS);
+        var current=account.getCompoundOrEmpty(COINS);
         var summary=new ListTag();
         for(int i=0;i<Rules.COINS.length;i++){
             String asset=Rules.COINS[i];
-            var amount=Rig.decimal(current.getString(asset));
+            var amount=Rig.decimal(current.getStringOr(asset,""));
             if(amount.signum()==0)continue;
-            account.putString("Ready_"+asset,account.getString(asset));
+            account.putString("Ready_"+asset,account.getStringOr(asset,""));
             summary.add(row(i,amount));
             enqueue(new Key(user,asset));
         }
@@ -80,14 +84,14 @@ final class Claims extends SavedData {
     // Freeze the open player-minute and preserve every existing pending receipt, even across a restart.
     boolean payoutClock(long tick,boolean enabled){
         if(!enabled){
-            if(!producing.isEmpty()&&!data.contains(FROZEN,Tag.TAG_LONG)){data.putLong(FROZEN,tick);setDirty();}
+            if(!producing.isEmpty()&&!PortNbt.contains(data,FROZEN,Tag.TAG_LONG)){data.putLong(FROZEN,tick);setDirty();}
             return false;
         }
-        if(data.contains(FROZEN,Tag.TAG_LONG)){
-            long frozen=data.getLong(FROZEN);
+        if(PortNbt.contains(data,FROZEN,Tag.TAG_LONG)){
+            long frozen=data.getLongOr(FROZEN,0L);
             for(UUID user:producing){
-                var account=data.getCompound(user.toString());
-                long elapsed=Math.min(MINUTE_TICKS,Math.max(0L,frozen-account.getLong(START)));
+                var account=data.getCompoundOrEmpty(user.toString());
+                long elapsed=Math.min(MINUTE_TICKS,Math.max(0L,frozen-account.getLongOr(START,0L)));
                 account.putLong(START,tick-elapsed);
             }
             data.remove(FROZEN);setDirty();
@@ -102,7 +106,7 @@ final class Claims extends SavedData {
             com.mojang.logging.LogUtils.getLogger().info("Separated {} copied mining rig identities; prior balances and equipment unchanged",separatedIdentities);
             separatedIdentities=0;
         }
-        for(UUID user:List.copyOf(producing))roll(user,data.getCompound(user.toString()),tick);
+        for(UUID user:List.copyOf(producing))roll(user,data.getCompoundOrEmpty(user.toString()),tick);
         var groups=new LinkedHashMap<UUID,List<Key>>();
         retry.forEach((key,next)->{if(tick>=next)groups.computeIfAbsent(key.user(),unused->new ArrayList<>()).add(key);});
         for(var group:groups.entrySet()){
@@ -132,23 +136,26 @@ final class Claims extends SavedData {
                     }
                     failed.remove(key);
                     var receipt=entry.getValue().paid().add(result.sent());
-                    data.getCompound(player.toString()).putString("Paid_"+key.asset,receipt.toPlainString());
+                    data.getCompoundOrEmpty(player.toString()).putString("Paid_"+key.asset,receipt.toPlainString());
                     setDirty();
                     enqueue(key);
                 }
             }));
         }
     }
+    private static final SavedDataType<Claims> TYPE=new SavedDataType<>(
+            Identifier.fromNamespaceAndPath("crypto_economy","mining_claims"),
+            ()->new Claims(new CompoundTag()),CompoundTag.CODEC.xmap(Claims::new,c->c.data),null);
     static Claims get(MinecraftServer s){
-        return s.overworld().getDataStorage().computeIfAbsent(new SavedData.Factory<>(()->new Claims(new CompoundTag()),(tag,lookup)->new Claims(tag)),com.sss.cryptoeconomy.WorldDataPaths.MINING_CLAIMS_ID);
+        return s.getDataStorage().computeIfAbsent(TYPE);
     }
-    @Override public CompoundTag save(CompoundTag out,net.minecraft.core.HolderLookup.Provider lookup){return out.merge(data);}
+    public CompoundTag save(CompoundTag out,net.minecraft.core.HolderLookup.Provider lookup){return out.merge(data);}
     void remember(com.mojang.authlib.GameProfile p){
-        data.putUUID("user_"+p.getName().toLowerCase(java.util.Locale.ROOT),p.getId());setDirty();
+        PortNbt.putUuid(data,"user_"+p.name().toLowerCase(java.util.Locale.ROOT),p.id());setDirty();
     }
     UUID known(String name){
         String key="user_"+name.toLowerCase(java.util.Locale.ROOT);
-        return data.hasUUID(key)?data.getUUID(key):null;
+        return PortNbt.hasUuid(data,key)?PortNbt.uuid(data,key):null;
     }
     private static CompoundTag row(int coin,BigDecimal value){
         var row=new CompoundTag();row.putLong("Time",System.currentTimeMillis());
@@ -157,7 +164,7 @@ final class Claims extends SavedData {
     }
     java.util.List<MiningWallet.Outstanding> outstandingSupply(){
         var result=new ArrayList<MiningWallet.Outstanding>();
-        for(String name:data.getAllKeys())if(data.contains(name,Tag.TAG_COMPOUND)){
+        for(String name:data.keySet())if(PortNbt.contains(data,name,Tag.TAG_COMPOUND)){
             try{
                 UUID user=UUID.fromString(name);
                 for(String coin:Rules.COINS){
@@ -186,17 +193,17 @@ final class Claims extends SavedData {
         String player=payee.toString(),asset=Rules.COINS[coin];
         value=MiningWallet.reserve(server,payee,asset,value);
         if(value.signum()<=0)return;
-        var account=data.getCompound(player);
+        var account=data.getCompoundOrEmpty(player);
         initialize(account);
         data.put(player,account);
         roll(payee,account,tick);
-        if(!account.contains(START,Tag.TAG_LONG))account.putLong(START,tick);
+        if(!PortNbt.contains(account,START,Tag.TAG_LONG))account.putLong(START,tick);
         producing.add(payee);
-        account.putString(asset,Rig.decimal(account.getString(asset)).add(value).toPlainString());
-        var current=account.getCompound(COINS);
-        current.putString(asset,Rig.decimal(current.getString(asset)).add(value).toPlainString());
+        account.putString(asset,Rig.decimal(account.getStringOr(asset,"")).add(value).toPlainString());
+        var current=account.getCompoundOrEmpty(COINS);
+        current.putString(asset,Rig.decimal(current.getStringOr(asset,"")).add(value).toPlainString());
         account.put(COINS,current);
-        var history=account.getList(ROWS,Tag.TAG_COMPOUND);
+        var history=PortNbt.list(account,ROWS,Tag.TAG_COMPOUND);
         history.add(0,row(coin,value));
         if(history.size()>100)history.remove(100);
         account.put(ROWS,history);
@@ -207,22 +214,22 @@ final class Claims extends SavedData {
     BigDecimal totalMined(UUID user,String asset){return number(new Key(user,asset),"");}
     CompoundTag view(UUID user){return view(user,observedTick);}
     CompoundTag view(UUID user,long tick){
-        var account=data.getCompound(user.toString());
+        var account=data.getCompoundOrEmpty(user.toString());
         var result=new CompoundTag();
-        var current=account.getCompound(COINS);
+        var current=account.getCompoundOrEmpty(COINS);
         for(String asset:Rules.COINS){
-            result.putString(asset,current.getString(asset));
+            result.putString(asset,current.getStringOr(asset,""));
             // Paid advances only on a confirmed exchange receipt, never on a minute rollover.
-            result.putString("Paid_"+asset,account.getString("Paid_"+asset));
+            result.putString("Paid_"+asset,account.getStringOr("Paid_"+asset,""));
             if(payable(new Key(user,asset)).signum()>0)result.putBoolean("Queued",true);
         }
-        boolean active=account.contains(START,Tag.TAG_LONG);
+        boolean active=PortNbt.contains(account,START,Tag.TAG_LONG);
         result.putBoolean("MinuteActive",active);
         result.putBoolean("PreviousMinute",!active);
-        if(data.contains(FROZEN,Tag.TAG_LONG))tick=data.getLong(FROZEN);
-        long remain=active?MINUTE_TICKS-Math.max(0,tick-account.getLong(START)):MINUTE_TICKS;
+        if(PortNbt.contains(data,FROZEN,Tag.TAG_LONG))tick=data.getLongOr(FROZEN,0L);
+        long remain=active?MINUTE_TICKS-Math.max(0,tick-account.getLongOr(START,0L)):MINUTE_TICKS;
         result.putInt("MinuteSeconds",(int)((Math.max(0,remain)+19)/20));
-        result.put("History",account.getList(active?ROWS:LAST,Tag.TAG_COMPOUND).copy());
+        result.put("History",PortNbt.list(account,active?ROWS:LAST,Tag.TAG_COMPOUND).copy());
         return result;
     }
 }

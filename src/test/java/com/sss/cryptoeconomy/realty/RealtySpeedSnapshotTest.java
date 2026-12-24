@@ -49,8 +49,8 @@ public final class RealtySpeedSnapshotTest {
         ok(overflow.option(RealtySpeed.FAST).total()==-1,"overflow guard");
         invalid(()->new RealtySpeedSnapshot(-1,0,List.of()));invalid(()->new RealtySpeedSnapshot.Option(-1,0,RealtySpeedSnapshot.ENOUGH));
         var b=new FriendlyByteBuf(Unpooled.buffer());try{b.writeBoolean(true);b.writeVarInt(1);b.writeVarInt(1);invalid(()->RealtySpeedSnapshot.read(b));}finally{b.release();}
-        ok(invokes("RealtyPlacementScreen$PlacementButton","renderWidget","lines"),"actual placement hover entry point");
-        boolean live=false;for(int i=1;i<30;i++)try{live|=invokes("RealtyOrdersScreen$"+i,"renderWidget","lines");}catch(Exception ignored){}
+        ok(invokes("RealtyPlacementScreen$PlacementButton","extractContents","lines"),"actual placement hover entry point");
+        boolean live=false;for(int i=1;i<30;i++)try{live|=invokes("RealtyOrdersScreen$"+i,"extractContents","lines");}catch(Exception ignored){}
         ok(live,"actual live hover entry point");
         ok(invokes("RealtyOrdersWire","execute","speedPickerSnapshot"),"server picker quote snapshots");
         System.out.println("Realty speed snapshots PASS: "+checks+" arithmetic, funds, wire and native hover checks.");

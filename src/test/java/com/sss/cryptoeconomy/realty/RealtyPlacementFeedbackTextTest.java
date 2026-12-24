@@ -12,7 +12,10 @@ import net.minecraft.util.FormattedCharSequence;
 public final class RealtyPlacementFeedbackTextTest {
     public static void main(String[] args) throws Exception {
         var splitter=new StringSplitter((cp,style)->cp==' '?3:6);
-        var font=new Font(id->{throw new AssertionError("No GPU font is required");},false){
+        var font=new Font(new Font.Provider(){
+            @Override public net.minecraft.client.gui.GlyphSource glyphs(net.minecraft.network.chat.FontDescription description){throw new AssertionError("No GPU font is required");}
+            @Override public net.minecraft.client.gui.font.glyphs.EffectGlyph effect(){throw new AssertionError("No GPU font is required");}
+        }){
             @Override public int width(FormattedCharSequence text){return (int)Math.ceil(splitter.stringWidth(text));}
         };
         for(String lang:new String[]{"ru_ru","en_us"}){

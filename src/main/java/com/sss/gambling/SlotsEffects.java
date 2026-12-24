@@ -2,7 +2,7 @@ package com.sss.gambling;
 
 import java.util.ArrayList;
 import java.util.Random;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 import static com.sss.gambling.GamblingTheme.mix;
 import static com.sss.gambling.GamblingTheme.palette;
@@ -74,7 +74,7 @@ final class SlotsEffects {
 
     private static float smooth(float t) { return t * t * (3 - 2 * t); }
 
-    void frame(GuiGraphics g, int x, int y, int w, int h, float radius, int color, long now) {
+    void frame(GuiGraphicsExtractor g, int x, int y, int w, int h, float radius, int color, long now) {
         float power = smooth(envelope);
         if (power <= 0) return;
         var quality = GamblingConfig.CASES_QUALITY.get();
@@ -93,7 +93,7 @@ final class SlotsEffects {
         }
     }
 
-    void particles(GuiGraphics g, int x, int y, int w, int h, long now) {
+    void particles(GuiGraphicsExtractor g, int x, int y, int w, int h, long now) {
         if (particles.isEmpty()) return;
         var p = palette();
         GamblingMesh.draw(g, mesh -> {

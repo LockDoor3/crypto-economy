@@ -1,10 +1,9 @@
 package com.sss.cryptoexchange.client;
 
-import com.mojang.math.Axis;
 import com.sss.cryptoexchange.network.ExchangeWire.Candle;
 import com.sss.cryptoexchange.network.ExchangeWire.ValuePoint;
 import com.sss.cryptoexchange.network.ExchangeWire.TradeMarker;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 
 import java.math.BigDecimal;
@@ -29,7 +28,7 @@ final class ExchangeChart {
     interface ChartText {
         int width(String value);
         boolean modernFont();
-        void draw(GuiGraphics graphics, String value, int x, int y, int maxWidth, int color);
+        void draw(GuiGraphicsExtractor graphics, String value, int x, int y, int maxWidth, int color);
     }
 
     record TradingLine(Component title, BigDecimal price, int color, Runnable edit) {}
@@ -274,25 +273,25 @@ final class ExchangeChart {
         return null;
     }
 
-    private static void drawLevelLabels(GuiGraphics graphics, ChartText text, Area plot, List<LevelLabel> labels, LevelLabel hovered) {
+    private static void drawLevelLabels(GuiGraphicsExtractor graphics, ChartText text, Area plot, List<LevelLabel> labels, LevelLabel hovered) {
         for (LevelLabel label : labels) {
             Level level = label.level();
             Area box = label.box();
             int center = box.y() + box.height() / 2;
             int ink = level.line().color();
-            graphics.vLine(plot.x() + 2, Math.min(center, level.y()), Math.max(center, level.y()), tint(ink, 210));
-            graphics.hLine(plot.x() + 2, box.x(), center, tint(ink, 210));
+            graphics.verticalLine(plot.x() + 2, Math.min(center, level.y()), Math.max(center, level.y()), tint(ink, 210));
+            graphics.horizontalLine(plot.x() + 2, box.x(), center, tint(ink, 210));
             rounded(graphics, box, 2, label == hovered ? PANEL : CHART);
             text.draw(graphics, level.line().title().getString(), box.x() + 4, box.y() + 1, box.width() - 8, ink);
         }
     }
 
-    Component render(GuiGraphics graphics, ChartText text, Area region, int mx, int my, ExchangePreferences prefs,
+    Component render(GuiGraphicsExtractor graphics, ChartText text, Area region, int mx, int my, ExchangePreferences prefs,
                      BigDecimal price, List<TradingLine> levels, List<TradeMarker> markers) {
         return render(graphics,text,region,mx,my,prefs,prefs.interval,price,levels,markers);
     }
 
-    Component render(GuiGraphics graphics, ChartText text, Area region, int mx, int my, ExchangePreferences prefs,
+    Component render(GuiGraphicsExtractor graphics, ChartText text, Area region, int mx, int my, ExchangePreferences prefs,
                      String interval, BigDecimal price, List<TradingLine> levels, List<TradeMarker> markers) {
         Area plot = plotArea(region);
         clearLevelHits();
@@ -317,16 +316,16 @@ final class ExchangeChart {
         graphics.enableScissor(plot.x(), plot.y(), plot.right(), plot.bottom());
         int grid = gridInk(0xff1b233b);
         if (prefs.chartGrid) {
-            for (var tick : priceTicks) graphics.hLine(plot.x(), plot.right(), tick.y(), grid);
-            for (var tick : ticks) graphics.vLine(tick.anchor(), plot.y(), plot.bottom(), grid);
+            for (var tick : priceTicks) graphics.horizontalLine(plot.x(), plot.right(), tick.y(), grid);
+            for (var tick : ticks) graphics.verticalLine(tick.anchor(), plot.y(), plot.bottom(), grid);
         }
         Segment previous = null;
         int slot = Math.max(1, plot.width() / graph.slots());
         int body = Math.max(1, Math.min(slot - 1, (int) (slot * .7)));
         if (body % 2 == 0) body--;
         int half = body / 2;
-        graphics.pose().pushPose();
-        graphics.pose().translate(shift, 0, 0);
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(shift, 0);
         for (Segment point : graph.segments()) {
             if (prefs.volumeBars && point.volume() > 0) {
                 graphics.fill(point.x() - half, plot.bottom() - point.volume(), point.x() - half + body, plot.bottom(), tint(point.color(), 100));
@@ -340,12 +339,12 @@ final class ExchangeChart {
             }
             previous = point;
         }
-        graphics.pose().popPose();
+        graphics.pose().popMatrix();
         var visibleLevels = new ArrayList<Level>();
         for (TradingLine level : levels) {
             int y = graph.y(level.price().doubleValue());
             if (y >= plot.y() && y < plot.bottom()) {
-                graphics.hLine(plot.x(), plot.right(), y, tint(level.color(), 190));
+                graphics.horizontalLine(plot.x(), plot.right(), y, tint(level.color(), 190));
                 visibleLevels.add(new Level(level, y));
             }
         }
@@ -353,7 +352,7 @@ final class ExchangeChart {
         LevelLabel levelHover = levelAt(levelLabels, mx, my);
         if (price != null) {
             int y = graph.y(price.doubleValue());
-            if (y >= plot.y() && y < plot.bottom()) graphics.hLine(plot.x(), plot.right(), y, tint(GREEN, 135));
+            if (y >= plot.y() && y < plot.bottom()) graphics.horizontalLine(plot.x(), plot.right(), y, tint(GREEN, 135));
         }
         Component markerHover = prefs.tradeMarkers
                 ? renderMarkers(graphics, graph, shift, half, prefs.line, interval, markers,
@@ -365,8 +364,8 @@ final class ExchangeChart {
         boolean cursor = prefs.crosshair && candleHover;
         if (cursor) {
             int cursorInk = cursorInk(0xff657595);
-            graphics.hLine(plot.x(), plot.right(), my, cursorInk);
-            graphics.vLine(mx, plot.y(), plot.bottom(), cursorInk);
+            graphics.horizontalLine(plot.x(), plot.right(), my, cursorInk);
+            graphics.verticalLine(mx, plot.y(), plot.bottom(), cursorInk);
         }
         drawLevelLabels(graphics, text, plot, levelLabels, levelHover);
         graphics.disableScissor();
@@ -458,7 +457,7 @@ final class ExchangeChart {
         return true;
     }
 
-    private Component renderMarkers(GuiGraphics graphics, Geometry graph, int shift, int halfBody, boolean lineMode,
+    private Component renderMarkers(GuiGraphicsExtractor graphics, Geometry graph, int shift, int halfBody, boolean lineMode,
                                     String interval, List<TradeMarker> markers, int mx, int my) {
         if (markerLayout == null || markerLayout.graph() != graph || markerLayout.shift() != shift
                 || markerLayout.halfBody() != halfBody || markerLayout.lineMode() != lineMode
@@ -573,13 +572,13 @@ final class ExchangeChart {
         return edge;
     }
 
-    private static void drawMarker(GuiGraphics graphics, Area arrow, boolean buy) {
+    private static void drawMarker(GuiGraphicsExtractor graphics, Area arrow, boolean buy) {
         int x = arrow.x() + 2, tip = buy ? arrow.y() : arrow.bottom() - 1;
         int direction = buy ? 1 : -1;
         int color = themed(buy ? GREEN : RED);
         graphics.fill(x, arrow.y(), x + 1, arrow.bottom(), color);
-        graphics.hLine(x - 1, x + 1, tip + direction, color);
-        graphics.hLine(x - 2, x + 2, tip + direction * 2, color);
+        graphics.horizontalLine(x - 1, x + 1, tip + direction, color);
+        graphics.horizontalLine(x - 2, x + 2, tip + direction * 2, color);
     }
 
     private static String hoverPrice(BigDecimal price,boolean advanced){
@@ -664,7 +663,7 @@ final class ExchangeChart {
     private record PortfolioView(Area plot, List<ValuePoint> points, int[] x, int[] y, BigDecimal high, BigDecimal low) {}
     private PortfolioView portfolioView;
 
-    Component renderPortfolio(GuiGraphics graphics, ChartText text, Area graph, List<ValuePoint> points, int mx, int my) {
+    Component renderPortfolio(GuiGraphicsExtractor graphics, ChartText text, Area graph, List<ValuePoint> points, int mx, int my) {
         if (points.size() < 2 || graph.width() <= 66 || graph.height() <= 22) return null;
         Area plot = new Area(graph.x() + 3, graph.y() + 2, graph.width() - 56, graph.height() - 13);
         if (portfolioView == null || !portfolioView.plot().equals(plot) || !portfolioView.points().equals(points)) {
@@ -686,9 +685,9 @@ final class ExchangeChart {
         int grid = gridInk(0xff232944);
         for (int i = 0; i < 4; i++) {
             int y = plot.y() + i * (plot.height() - 1) / 3;
-            graphics.hLine(plot.x(), plot.right(), y, grid);
+            graphics.horizontalLine(plot.x(), plot.right(), y, grid);
             int x = plot.x() + i * (plot.width() - 1) / 3;
-            graphics.vLine(x, plot.y(), plot.bottom(), grid);
+            graphics.verticalLine(x, plot.y(), plot.bottom(), grid);
         }
         for (int i = 1; i < points.size(); i++) diagonal(graphics, view.x()[i - 1], view.y()[i - 1], view.x()[i], view.y()[i]);
         int nearest = 0;
@@ -696,7 +695,7 @@ final class ExchangeChart {
             for (int i = 1; i < points.size(); i++) {
                 if (Math.abs(mx - view.x()[i]) <= Math.abs(mx - view.x()[nearest])) nearest = i;
             }
-            graphics.vLine(view.x()[nearest], plot.y(), plot.bottom(), cursorInk(MUTED));
+            graphics.verticalLine(view.x()[nearest], plot.y(), plot.bottom(), cursorInk(MUTED));
             rounded(graphics, new Area(view.x()[nearest] - 2, view.y()[nearest] - 2, 5, 5), 2, VIOLET);
         }
         graphics.disableScissor();
@@ -716,12 +715,12 @@ final class ExchangeChart {
                 + CompactAmounts.moneyFull(sample.value()) + " USDT");
     }
 
-    private static void diagonal(GuiGraphics graphics, int x1, int y1, int x2, int y2) {
+    private static void diagonal(GuiGraphicsExtractor graphics, int x1, int y1, int x2, int y2) {
         var stack = graphics.pose();
-        stack.pushPose();
-        stack.translate(x1, y1, 0);
-        stack.mulPose(Axis.ZP.rotation((float) Math.atan2(y2 - y1, x2 - x1)));
+        stack.pushMatrix();
+        stack.translate(x1, y1);
+        stack.rotate((float) Math.atan2(y2 - y1, x2 - x1));
         graphics.fill(0, 0, Math.max(1, (int) Math.round(Math.hypot(x2 - x1, y2 - y1))), 1, themed(VIOLET));
-        stack.popPose();
+        stack.popMatrix();
     }
 }

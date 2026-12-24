@@ -32,7 +32,7 @@ public final class GameWallet {
     /** Registers on the server thread; initial read and subsequent changes use the same ledger worker. */
     public static void watchHud(net.minecraft.server.level.ServerPlayer player,boolean enabled,
                                 java.util.function.Consumer<BigDecimal> send){
-        var world=EconomyLifecycle.get(player.server);
+        var world=EconomyLifecycle.get(player.level().getServer());
         if(world==null)return;
         var id=player.getUUID();
         if(!enabled){

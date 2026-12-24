@@ -5,10 +5,10 @@ import com.sss.gambling.GamblingTheme;
 import java.util.List;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.EditBox;
+import com.sss.cryptoeconomy.client.ValidatedEditBox;
 import net.minecraft.network.chat.Component;
 
 /** Edits a full-screen HUD position without closing the laptop's server menu. */
@@ -71,13 +71,13 @@ final class LaptopBalancePosition {
         return new Button(x,0,width,17,label,b->action.run(),narration->narration.get()){
             private final EconomyStyle.Motion motion=new EconomyStyle.Motion();
 
-            @Override public void onPress(){
+            @Override public void onPress(net.minecraft.client.input.InputWithModifiers ceInput) {
                 if(paintBlue())motion.press();
-                super.onPress();
+                super.onPress(ceInput);
             }
 
-            @Override protected void renderWidget(GuiGraphics g,int mx,int my,float partial){
-                if(!paintBlue()){super.renderWidget(g,mx,my,partial);return;}
+            @Override protected void extractContents(GuiGraphicsExtractor g,int mx,int my,float partial){
+                if(!paintBlue()){extractDefaultSprite(g);extractDefaultLabel(g.textRendererForWidget(this,net.minecraft.client.gui.GuiGraphicsExtractor.HoveredTextEffects.NONE));return;}
                 motion.update(active&&isHoveredOrFocused());
                 float press=active?motion.depression():0;
                 int w=getWidth(),h=getHeight();
@@ -85,7 +85,7 @@ final class LaptopBalancePosition {
                 String text=font.plainSubstrByWidth(getMessage().getString(),w-6);
                 int y=getY()+(h-EconomyStyle.buttonDepth(w,h)-font.lineHeight)/2
                         +Math.round(GamblingTheme.economyButtonOffset(w,h,active,press));
-                g.drawString(font,text,getX()+(w-font.width(text))/2,y,color,true);
+                g.text(font,text,getX()+(w-font.width(text))/2,y,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(color),true);
             }
         };
     }
@@ -184,23 +184,23 @@ final class LaptopBalancePosition {
         placePanel();
     }
 
-    void render(GuiGraphics g){
+    void render(GuiGraphicsExtractor g){
         // Keep the controls legible even when the preview crosses the panel during a drag.
         layout().draw(g);
         g.fill(panelX+1,panelY+1,panelX+panelWidth-1,panelY+panelHeight-1,PANEL);
-        g.renderOutline(panelX,panelY,panelWidth,panelHeight,EDGE);
+        g.outline(panelX,panelY,panelWidth,panelHeight,EDGE);
         int captionWidth=panelWidth-14;
         if(font.width(BOLD_TITLE)<=captionWidth)
-            g.drawCenteredString(font,BOLD_TITLE,width/2,panelY+6,TEXT);
+            g.centeredText(font,BOLD_TITLE,width/2,panelY+6,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(TEXT));
         else
-            g.drawCenteredString(font,font.plainSubstrByWidth(TITLE.getString(),captionWidth),width/2,panelY+6,TEXT);
+            g.centeredText(font,font.plainSubstrByWidth(TITLE.getString(),captionWidth),width/2,panelY+6,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(TEXT));
         var hint=font.plainSubstrByWidth(Component.translatable(LANG+"hint").getString(),captionWidth);
-        g.drawCenteredString(font,hint,width/2,panelY+17,HINT);
-        g.drawString(font,"X",xField.getX(),panelY+CAPTION_Y,TEXT,true);
-        g.drawString(font,"Y",yField.getX(),panelY+CAPTION_Y,TEXT,true);
+        g.centeredText(font,hint,width/2,panelY+17,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(HINT));
+        g.text(font,"X",xField.getX(),panelY+CAPTION_Y,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(TEXT),true);
+        g.text(font,"Y",yField.getX(),panelY+CAPTION_Y,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(TEXT),true);
     }
 
-    private static final class PositionField extends EditBox {
+    private static final class PositionField extends ValidatedEditBox {
         PositionField(Font font,int x,int width,Component label){
             super(font,x,0,width,19,label);
             setBordered(true);

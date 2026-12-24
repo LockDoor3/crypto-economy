@@ -21,7 +21,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.DataSlot;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
@@ -32,9 +32,9 @@ final class LaptopMenu extends AbstractContainerMenu {
     static final int EXCHANGE=102, GAMES=103, PAYOUT=104, SHOP=105, BACK=106, REALTY_DISPLAY=107, DESKTOP_DISPLAY=108, MAX_QUANTITY=64;
     static final int INVENTORY_WIDTH=176, INVENTORY_HEIGHT=84, INVENTORY_ITEM_X=8, INVENTORY_MAIN_Y=7, INVENTORY_HOTBAR_Y=65;
     static final int SALE_SLOT_X=80, SALE_SLOT_Y=-25;
-    private static final net.minecraft.resources.ResourceLocation BASIC_RIG_ID=net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CryptoEconomy.ID,"basic_mining_rig");
-    private static final net.minecraft.resources.ResourceLocation ASIC_ID=net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CryptoEconomy.ID,"asic_rock");
-    private static final net.minecraft.resources.ResourceLocation SERVER_RIG_ID=net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CryptoEconomy.ID,"server_mining_rig");
+    private static final net.minecraft.resources.Identifier BASIC_RIG_ID=net.minecraft.resources.Identifier.fromNamespaceAndPath(CryptoEconomy.ID,"basic_mining_rig");
+    private static final net.minecraft.resources.Identifier ASIC_ID=net.minecraft.resources.Identifier.fromNamespaceAndPath(CryptoEconomy.ID,"asic_rock");
+    private static final net.minecraft.resources.Identifier SERVER_RIG_ID=net.minecraft.resources.Identifier.fromNamespaceAndPath(CryptoEconomy.ID,"server_mining_rig");
     private static final BigInteger SERVER_RIG_STUDY_CENTS=BigInteger.valueOf(500_000);
     private static final BigInteger BASIC_RIG_STUDY_CENTS=BigInteger.valueOf(50_000);
     private static final BigInteger ASIC_STUDY_CENTS=BigInteger.valueOf(500_000);
@@ -112,7 +112,7 @@ final class LaptopMenu extends AbstractContainerMenu {
         this.shop=shop;
         this.startup=startup&&!shop;
         this.viewer=viewer;
-        this.origin=viewer==null?null:new LaptopOrigin(viewer.serverLevel(),this.laptop);
+        this.origin=viewer==null?null:new LaptopOrigin(viewer.level(),this.laptop);
         this.catalogue=catalogue;
         this.inventory=inventory;
         this.expectedOffers=expectedOffers;
@@ -125,7 +125,7 @@ final class LaptopMenu extends AbstractContainerMenu {
             updateGamblingApp();
         }
         if(viewer!=null)indexOffers(catalogue);
-        if(shop&&viewer!=null)autoDeposit=autoDepositPreference(viewer.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG));
+        if(shop&&viewer!=null)autoDeposit=autoDepositPreference(viewer.getPersistentData().getCompoundOrEmpty(Player.PERSISTED_NBT_TAG));
         if(shop){
             for(int row=0;row<3;row++)for(int col=0;col<9;col++)
                 addSlot(new Slot(inventory,9+row*9+col,INVENTORY_ITEM_X+col*18,INVENTORY_MAIN_Y+row*18));
@@ -202,7 +202,7 @@ final class LaptopMenu extends AbstractContainerMenu {
 
     private static boolean confirmSalePrice(ServerPlayer seller,ItemStack stack,BigInteger expected){
         // A Forge server config hot-reload can leave the open session's immutable offer untouched.
-        var live=LaptopCatalog.saleOffer(seller.server,stack);
+        var live=LaptopCatalog.saleOffer(seller.level().getServer(),stack);
         if(live!=null&&ShopSaleQuote.unchanged(expected,live.cents(),live.stack().getCount()))return true;
         reject("shop","sale","price_changed");
         notify(seller,"sale_price_changed");
@@ -297,12 +297,12 @@ final class LaptopMenu extends AbstractContainerMenu {
 
     static boolean autoDepositPreference(net.minecraft.nbt.CompoundTag settings){
         // No stored setting means the new default; explicit Off remains Off.
-        return !settings.contains(AUTO_DEPOSIT_PREF,net.minecraft.nbt.Tag.TAG_BYTE)
-                ||settings.getBoolean(AUTO_DEPOSIT_PREF);
+        return !com.sss.cryptoeconomy.PortNbt.contains(settings,AUTO_DEPOSIT_PREF,net.minecraft.nbt.Tag.TAG_BYTE)
+                ||settings.getBooleanOr(AUTO_DEPOSIT_PREF, false);
     }
 
     static void writeAutoDepositPreference(net.minecraft.nbt.CompoundTag persistent,boolean enabled){
-        var settings=persistent.getCompound(Player.PERSISTED_NBT_TAG);
+        var settings=persistent.getCompoundOrEmpty(Player.PERSISTED_NBT_TAG);
         settings.putBoolean(AUTO_DEPOSIT_PREF,enabled);
         persistent.put(Player.PERSISTED_NBT_TAG,settings);
     }
@@ -647,11 +647,11 @@ final class LaptopMenu extends AbstractContainerMenu {
             var id=BuiltInRegistries.ITEM.getKey(sample.getItem());
             if(id!=null&&CryptoEconomy.ID.equals(id.getNamespace())){
                 String prev=com.sss.mining.MiningIds.gpuPrerequisitePath(id.getPath());
-                if(prev!=null)requiredId=net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CryptoEconomy.ID,prev);
+                if(prev!=null)requiredId=net.minecraft.resources.Identifier.fromNamespaceAndPath(CryptoEconomy.ID,prev);
             }
         }
         if(requiredId==null)return null;
-        Item item=BuiltInRegistries.ITEM.get(requiredId);
+        Item item=BuiltInRegistries.ITEM.getValue(requiredId);
         if(item==null||item==net.minecraft.world.item.Items.AIR)
             throw new IllegalStateException("Mining research prerequisite is not registered: "+requiredId);
         return item;
@@ -726,14 +726,14 @@ final class LaptopMenu extends AbstractContainerMenu {
 
     static boolean openShop(ServerPlayer player,BlockPos pos){
         if(!canUse(player,pos))return false;
-        open(player,pos,LaptopCatalog.snapshot(player.server),true,false);
+        open(player,pos,LaptopCatalog.snapshot(player.level().getServer()),true,false);
         return true;
     }
 
     private static void open(ServerPlayer player,BlockPos pos,List<LaptopCatalog.Offer> catalogue,boolean shop,boolean startup){
         if(!canUse(player,pos))return;
         UUID token=UUID.randomUUID();
-        var balance=shop?GameWallet.balance(player.server,player.getUUID()):BigInteger.ZERO;
+        var balance=shop?GameWallet.balance(player.level().getServer(),player.getUUID()):BigInteger.ZERO;
         player.openMenu(LaptopMenuProvider.forLaptop(player,true,
                 (id,inventory,ignored)->new LaptopMenu(id,pos,token,shop,startup,player,inventory,catalogue,catalogue.size(),balance),
                 Component.translatable(shop?"crypto_economy.shop.title":"crypto_economy.laptop.title")),
@@ -748,7 +748,7 @@ final class LaptopMenu extends AbstractContainerMenu {
                 });
         // The separate, bounded packets follow the menu-open packet on the same connection.
         if(player.containerMenu instanceof LaptopMenu opened&&opened.session.equals(token)){
-            if(pos!=null)LaptopBlock.keepScreenOn(player.serverLevel(),pos);
+            if(pos!=null)LaptopBlock.keepScreenOn(player.level(),pos);
             if(shop)ShopWire.syncAutoDeposit(player,opened.containerId,token,opened.autoDeposit);
             for(int start=0;start<catalogue.size();start+=ShopWire.CHUNK){
                 var rows=catalogue.subList(start,Math.min(start+ShopWire.CHUNK,catalogue.size()));
@@ -861,12 +861,12 @@ final class LaptopMenu extends AbstractContainerMenu {
                 &&quantity>0&&quantity<=Math.min(64,displayOffers.get(id).stack().getMaxStackSize())){
             lastBoughtOffer=id;
             lastBoughtQuantity=quantity;
-            quickReceiptAt=net.minecraft.Util.getMillis();
+            quickReceiptAt=net.minecraft.util.Util.getMillis();
         }
     }
 
     int justBoughtCount(int id){
-        return id==lastBoughtOffer&&net.minecraft.Util.getMillis()-quickReceiptAt<850?lastBoughtQuantity:0;
+        return id==lastBoughtOffer&&net.minecraft.util.Util.getMillis()-quickReceiptAt<850?lastBoughtQuantity:0;
     }
 
     boolean justBought(int id){return justBoughtCount(id)>0;}
@@ -908,11 +908,11 @@ final class LaptopMenu extends AbstractContainerMenu {
         return original;
     }
 
-    @Override public void clicked(int index,int button,ClickType type,Player player){
+    @Override public void clicked(int index,int button,ContainerInput type,Player player){
         boolean observe=shop&&viewer!=null&&player==viewer&&stillValid(viewer);
         CursorSaleWitness releasing=player==viewer?cursorWitness:null;
         int localBefore=0;
-        boolean internal=type!=ClickType.THROW&&(type!=ClickType.PICKUP||index>=0);
+        boolean internal=type!=ContainerInput.THROW&&(type!=ContainerInput.PICKUP||index>=0);
         if(releasing!=null){
             if(!releasing.exact(viewer,getCarried())){
                 releasing.invalidate();cursorWitness=null;releasing=null;
@@ -923,7 +923,7 @@ final class LaptopMenu extends AbstractContainerMenu {
         }
         // A separate vanilla inventory operation ends the gesture even if the
         // player restores identical items before the next broadcast.
-        boolean noOpQuick=observe&&type==ClickType.QUICK_MOVE&&ShopQuickMoves.inventorySlot(index)
+        boolean noOpQuick=observe&&type==ContainerInput.QUICK_MOVE&&ShopQuickMoves.inventorySlot(index)
                 &&getCarried().isEmpty()&&!canQuickDeposit(inventoryAt(index));
         if(observe&&!noOpQuick){
             quickSaleAnchor=null;
@@ -1035,7 +1035,7 @@ final class LaptopMenu extends AbstractContainerMenu {
         if(ShopResearch.knows(buyer,canonical)){ShopWire.studied(buyer,containerId,session,id);return;}
         ItemStack prerequisite=missingStudyPrerequisite(canonical);
         if(!prerequisite.isEmpty()){
-            buyer.displayClientMessage(studyPrerequisiteMessage(prerequisite,false),true);
+            buyer.sendSystemMessage(studyPrerequisiteMessage(prerequisite,false),true);
             return;
         }
         BigInteger fee=studyPrice(id);
@@ -1044,7 +1044,7 @@ final class LaptopMenu extends AbstractContainerMenu {
             // Hardware research is payment-only; no old deposit or stack path can
             // claim the recipe, even if the request comes from a modified GUI.
             if(withStack||quote.deposit()||quote.generation()!=0||quote.observed()!=0)return;
-            var live=LaptopCatalog.shopOffer(buyer.server,canonical);
+            var live=LaptopCatalog.shopOffer(buyer.level().getServer(),canonical);
             if(live==null||!fee.equals(studyPrice(live))){
                 notify(buyer,"study_price_unavailable");
                 return;
@@ -1094,7 +1094,7 @@ final class LaptopMenu extends AbstractContainerMenu {
         }
         if(source.isEmpty())return;
         // Paid study must reject a stale displayed fee for all items, not just unstackable equipment.
-        var live=LaptopCatalog.shopOffer(buyer.server,canonical);
+        var live=LaptopCatalog.shopOffer(buyer.level().getServer(),canonical);
         if(live==null||!fee.equals(studyPrice(live))){
             notify(buyer,"study_price_unavailable");
             return;
@@ -1203,7 +1203,7 @@ final class LaptopMenu extends AbstractContainerMenu {
         Inventory inv=buyer.getInventory();
         int quantity=1;
         if(intoInventory){
-            BigInteger available=GameWallet.balance(buyer.server,buyer.getUUID());
+            BigInteger available=GameWallet.balance(buyer.level().getServer(),buyer.getUUID());
             quantity=quickInventoryQuantity(offer,inv,available);
             if(quantity==0){
                 BigInteger minimum=ShopPurchasePreview.quickLotPrice(offer.cents(),item.getCount());
@@ -1224,7 +1224,7 @@ final class LaptopMenu extends AbstractContainerMenu {
         if(!deliverPurchase(buyer,sequence,item,quantity,cents,delivery))return;
         broadcastChanges();
         refreshBalanceAsync(buyer);
-        ShopSaleHistory.record(buyer.server,buyer.getUUID(),ShopWallet.purchaseReceipt(buyer.getUUID(),session,sequence),item,quantity);
+        ShopSaleHistory.record(buyer.level().getServer(),buyer.getUUID(),ShopWallet.purchaseReceipt(buyer.getUUID(),session,sequence),item,quantity);
         ShopWire.quickPurchaseReceipt(buyer,containerId,session,id,quantity);
     }
 
@@ -1239,7 +1239,7 @@ final class LaptopMenu extends AbstractContainerMenu {
         if(!deliverPurchase(buyer,sequence,offer.stack(),offer.stack().getCount()*quantity,cents,delivery))return;
         broadcastChanges();
         refreshBalanceAsync(buyer);
-        ShopSaleHistory.record(buyer.server,buyer.getUUID(),ShopWallet.purchaseReceipt(buyer.getUUID(),session,sequence),
+        ShopSaleHistory.record(buyer.level().getServer(),buyer.getUUID(),ShopWallet.purchaseReceipt(buyer.getUUID(),session,sequence),
                 offer.stack(),offer.stack().getCount()*quantity);
         notify(buyer,"purchased");
     }
@@ -1274,8 +1274,8 @@ final class LaptopMenu extends AbstractContainerMenu {
             notify(buyer,"recovery_pending");return false;
         }
         try{
-            var charge=study?ShopWallet.studyDebitOnceAsync(buyer.server,owner,session,sequence,cents).join()
-                    :ShopWallet.marketDebitOnceAsync(buyer.server,owner,session,sequence,cents).join();
+            var charge=study?ShopWallet.studyDebitOnceAsync(buyer.level().getServer(),owner,session,sequence,cents).join()
+                    :ShopWallet.marketDebitOnceAsync(buyer.level().getServer(),owner,session,sequence,cents).join();
             if(charge==ShopWallet.MarketDebit.REJECTED&&ShopRecovery.abortUntouched(buyer,receipt)){
                 refreshBalance(buyer);
                 notify(buyer,study?"study_fee_failed":balance.compareTo(cents)<0?"insufficient":"debit_failed");
@@ -1292,7 +1292,7 @@ final class LaptopMenu extends AbstractContainerMenu {
     }
 
     private static boolean currentPurchaseQuote(ServerPlayer buyer,LaptopCatalog.Offer displayed){
-        var live=LaptopCatalog.shopOffer(buyer.server,displayed.stack());
+        var live=LaptopCatalog.shopOffer(buyer.level().getServer(),displayed.stack());
         if(LaptopCatalog.samePurchasedOffer(displayed,live))return true;
         notify(buyer,"purchase_price_changed");
         return false;
@@ -1300,7 +1300,7 @@ final class LaptopMenu extends AbstractContainerMenu {
 
     static int inventoryCapacity(Inventory inv,ItemStack item){
         int capacity=0,max=Math.min(inv.getMaxStackSize(),item.getMaxStackSize());
-        for(int i=0;i<inv.items.size();i++){
+        for(int i=0;i<inv.getNonEquipmentItems().size();i++){
             ItemStack current=inv.getItem(i);
             if(current.isEmpty())capacity+=max;
             else if(ItemStack.isSameItemSameComponents(current,item))
@@ -1316,7 +1316,7 @@ final class LaptopMenu extends AbstractContainerMenu {
         int max=Math.min(inv.getMaxStackSize(),item.getMaxStackSize());
         // Merge compatible stacks first; then reserve empty main-inventory slots.
         for(int pass=0;pass<2&&count>0;pass++){
-            for(int i=0;i<inv.items.size()&&count>0;i++){
+            for(int i=0;i<inv.getNonEquipmentItems().size()&&count>0;i++){
                 ItemStack current=inv.getItem(i);
                 if(pass==0&&(current.isEmpty()||!ItemStack.isSameItemSameComponents(current,item)))continue;
                 if(pass==1&&!current.isEmpty())continue;
@@ -1366,16 +1366,16 @@ final class LaptopMenu extends AbstractContainerMenu {
     private void refreshBalance(ServerPlayer buyer){
         lastBalanceTick=buyer.tickCount;
         balanceRefreshSequence++;
-        syncBalance(buyer,GameWallet.balance(buyer.server,buyer.getUUID()));
+        syncBalance(buyer,GameWallet.balance(buyer.level().getServer(),buyer.getUUID()));
     }
 
     private void refreshBalanceAsync(ServerPlayer buyer){
         lastBalanceTick=buyer.tickCount;
         int sequence=++balanceRefreshSequence;
-        GameWallet.availableAsync(buyer.server,buyer.getUUID()).thenAccept(value->{
+        GameWallet.availableAsync(buyer.level().getServer(),buyer.getUUID()).thenAccept(value->{
             if(value==null)return;
             BigInteger cents=value.movePointRight(2).toBigInteger();
-            buyer.server.execute(()->{
+            buyer.level().getServer().execute(()->{
                 if(sequence==balanceRefreshSequence&&buyer.containerMenu==this&&stillValid(buyer))syncBalance(buyer,cents);
             });
         }).exceptionally(unavailable->null);
@@ -1389,6 +1389,6 @@ final class LaptopMenu extends AbstractContainerMenu {
     }
 
     private static void notify(ServerPlayer player,String status){
-        player.displayClientMessage(Component.translatable("crypto_economy.shop."+status),true);
+        player.sendSystemMessage(Component.translatable("crypto_economy.shop."+status),true);
     }
 }

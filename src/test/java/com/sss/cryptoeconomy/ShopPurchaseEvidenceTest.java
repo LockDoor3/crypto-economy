@@ -15,15 +15,12 @@ import net.minecraft.world.item.Items;
 /** Vanilla Inventory.save + real stack encoding, and the same evidence checker used by purchases/study. */
 public final class ShopPurchaseEvidenceTest {
     public static void main(String[] args)throws Exception{
-        SharedConstants.tryDetectVersion();
-        var bootstrap=Bootstrap.class.getDeclaredField("isBootstrapped");bootstrap.setAccessible(true);bootstrap.setBoolean(null,true);
-        PortVanillaFixtures.prepareOfflineLoader();
-        BuiltInRegistries.bootStrap();
-        var inv=new Inventory(null);
+        PortVanillaFixtures.ensureBootstrapped();
+        var inv=new Inventory(null,new net.minecraft.world.entity.EntityEquipment());
         var tagged=new ItemStack(Items.STONE,3);
         PortVanillaFixtures.custom(tagged,tag->tag.putString("fixture","keep-tags"));
         inv.setItem(7,tagged.copy());inv.setItem(8,new ItemStack(Items.DIRT,2));
-        var planInv=new Inventory(null);
+        var planInv=new Inventory(null,new net.minecraft.world.entity.EntityEquipment());
         planInv.setItem(4,tagged.copyWithCount(63));
         check(ShopRecovery.cursorClear(ItemStack.EMPTY)&&!ShopRecovery.cursorClear(tagged)&&tagged.getCount()==3,
                 "transaction start checks the actual cursor without touching the carried stack");
@@ -47,7 +44,7 @@ public final class ShopPurchaseEvidenceTest {
         check(!new ShopPurchaseEvidence(PortVanillaFixtures.lookup()).slot(9,tagged).test(root),"unrecorded slot");
         check(!new ShopPurchaseEvidence(PortVanillaFixtures.lookup()).slot(7,ItemStack.EMPTY).test(root),"consumed input still present");
         check(!delivered.test(new CompoundTag()),"missing inventory is not proof");
-        var bad=root.copy();bad.getList("Inventory",10).add(bad.getList("Inventory",10).getCompound(0).copy());
+        var bad=root.copy();PortNbt.list(bad,"Inventory",10).add(PortNbt.list(bad,"Inventory",10).getCompoundOrEmpty(0).copy());
         check(!delivered.test(bad),"duplicate expected slot");
         var personal=new CompoundTag();var forge=new CompoundTag();forge.put(Player.PERSISTED_NBT_TAG,personal);root.put("NeoForgeData",forge);
         var known=new CompoundTag();known.putBoolean("minecraft:stone",true);personal.put("crypto_economy_studied_items",known);

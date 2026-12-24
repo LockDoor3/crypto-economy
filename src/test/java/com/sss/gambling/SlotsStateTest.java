@@ -38,13 +38,13 @@ public final class SlotsStateTest {
         var round = new SlotsRules.Round(wager, SlotsRules.cost(wager, buy), SlotsRules.initialBoard(), buy);
         var id = UUID.randomUUID();
         var player = new CompoundTag();
-        require(SlotsState.canAdvance(player.getCompound(SlotsState.STATE), true), "New slot session");
+        require(SlotsState.canAdvance(player.getCompoundOrEmpty(SlotsState.STATE), true), "New slot session");
         while (round.active()) {
             var spin = SlotsRules.spin(round, random, true);
             var snapshot = SlotsState.save(id, round, spin);
             require(SlotsState.record(player, snapshot), "New spin written");
             require(!SlotsState.record(player, snapshot), "Duplicate spin rejected");
-            var previous = player.getCompound(SlotsState.STATE);
+            var previous = player.getCompoundOrEmpty(SlotsState.STATE);
             require(!SlotsState.canAdvance(previous, true) || !round.active(), "Paid re-entry blocked");
             require(SlotsState.canAdvance(previous, false) == round.active(), "Resume only active session");
             var restored = SlotsState.load(previous);
@@ -55,9 +55,9 @@ public final class SlotsStateTest {
             round = restored;
         }
         SlotsState.tally(player, round);
-        var stats = SlotsState.snapshot(player).getCompound("statistics");
-        require(stats.getLong("rounds") == 1 && stats.getLong("bought") == 1
-                && stats.getLong("free") == round.spins && round.spins <= SlotsRules.MAX_BONUS_SPINS,
+        var stats = SlotsState.snapshot(player).getCompoundOrEmpty("statistics");
+        require(stats.getLongOr("rounds", 0L) == 1 && stats.getLongOr("bought", 0L) == 1
+                && stats.getLongOr("free", 0L) == round.spins && round.spins <= SlotsRules.MAX_BONUS_SPINS,
                 "Purchased round counted once");
         require(round.payout >= 0 && round.payout <= wager * SlotsRules.MAX_WIN, "Payout bounded");
         require(SlotsRules.cost(10_001, 3) * 100 >= 10_001L * SlotsRules.BUYS.get(2).costHundredths(), "Buy price never rounds down");
@@ -104,7 +104,7 @@ public final class SlotsStateTest {
         var bytes = new ByteArrayOutputStream();
         NbtIo.writeCompressed(SlotsState.save(id, superRound, spin), bytes);
         var persisted = NbtIo.readCompressed(new ByteArrayInputStream(bytes.toByteArray()), net.minecraft.nbt.NbtAccounter.create(16 * 1024 * 1024));
-        require(SlotsState.steps(persisted).get(0).getInt("activated") == step.activated(), "Consumed cells serialized");
+        require(SlotsState.steps(persisted).get(0).getIntOr("activated", 0) == step.activated(), "Consumed cells serialized");
         superRound = SlotsState.load(persisted);
         require(superRound.superMultiplier == 10, "Super product survives disk serialization");
         require(SlotsState.superMultiplier(legacySuper(37)) == 37, "Legacy effective multiplier carries over");
@@ -200,7 +200,7 @@ public final class SlotsStateTest {
             cells[0] = cells[10] = cells[20] = scatter;
             Spin spin = playGrid(round, BASE, cells);
             CompoundTag earned = SlotsState.save(UUID.randomUUID(), round, spin);
-            require(earned.getInt("buy") == 0 && spin.previousMode() == BASE
+            require(earned.getIntOr("buy", 0) == 0 && spin.previousMode() == BASE
                     && spin.mode() == (scatter == SCATTER ? BONUS : SUPER)
                     && SlotsView.FreeSpinCounter.available(earned) == FREE_START,
                     "Normal play displays its full natural Bonus or Super Bonus award");
@@ -230,16 +230,16 @@ public final class SlotsStateTest {
             var id = UUID.randomUUID();
             var purchased = SlotsState.save(id, round, new Spin(java.util.List.of(), BASE, round.mode, 0));
             var state = new CompoundTag();
-            require(purchased.getInt("spins") == 0 && purchased.getInt("remaining") == BUYS.get(offer - 1).spins()
+            require(purchased.getIntOr("spins", 0) == 0 && purchased.getIntOr("remaining", 0) == BUYS.get(offer - 1).spins()
                     && SlotsState.steps(purchased).isEmpty(), "Purchase snapshot precedes the first spin");
-            require(SlotsState.record(state, purchased) && state.getCompound(SlotsState.STATE).getLong("spent") == cost,
+            require(SlotsState.record(state, purchased) && state.getCompoundOrEmpty(SlotsState.STATE).getLongOr("spent", 0L) == cost,
                     "Purchase checkpoint stores the cost before any spin");
             require(!SlotsState.record(state, purchased), "Duplicate purchase checkpoint is rejected");
-            round = reload(state.getCompound(SlotsState.STATE));
+            round = reload(state.getCompoundOrEmpty(SlotsState.STATE));
             Spin first = playGrid(round, round.mode, grid(false));
             var rolled = SlotsState.save(id, round, first);
             require(round.spins == 1 && round.remaining == BUYS.get(offer - 1).spins() - 1
-                    && SlotsState.record(state, rolled) && rolled.getLong("spent") == cost,
+                    && SlotsState.record(state, rolled) && rolled.getLongOr("spent", 0L) == cost,
                     "First free spin resumes the original paid purchase");
         }
     }
@@ -276,10 +276,10 @@ public final class SlotsStateTest {
         var snapshot = SlotsState.save(UUID.randomUUID(), round, spin);
         long payout = spin.steps().stream().mapToLong(Step::payout).sum();
         require(!round.active() && payout >= VERTICAL[0] * 10L, "Deterministic paid round is complete");
-        require(SlotsState.record(journal, snapshot) && snapshot.getLong("payout") == payout
-                && snapshot.getLong("spent") == round.spent, "Terminal checkpoint preserves stake and final payout");
+        require(SlotsState.record(journal, snapshot) && snapshot.getLongOr("payout", 0L) == payout
+                && snapshot.getLongOr("spent", 0L) == round.spent, "Terminal checkpoint preserves stake and final payout");
         require(!SlotsState.record(journal, snapshot), "Duplicate terminal checkpoint is rejected");
-        require(!SlotsState.canAdvance(journal.getCompound(SlotsState.STATE), false), "Settled round cannot resume");
+        require(!SlotsState.canAdvance(journal.getCompoundOrEmpty(SlotsState.STATE), false), "Settled round cannot resume");
     }
 
     private static void verifyBonusCheckpoint() {
@@ -293,15 +293,15 @@ public final class SlotsStateTest {
         var journal = new CompoundTag();
         require(round.active() && round.payout > 0, "First bonus spin has unsettled payout");
         var snapshot = SlotsState.save(id, round, spin);
-        require(SlotsState.record(journal, snapshot) && snapshot.getLong("spent") == cost
-                && snapshot.getBoolean("active"), "Active checkpoint stores cost and interim payout");
+        require(SlotsState.record(journal, snapshot) && snapshot.getLongOr("spent", 0L) == cost
+                && snapshot.getBooleanOr("active", false), "Active checkpoint stores cost and interim payout");
         require(!SlotsState.record(journal, snapshot), "Replayed bonus step cannot overwrite the checkpoint");
-        round = SlotsState.load(journal.getCompound(SlotsState.STATE));
+        round = SlotsState.load(journal.getCompoundOrEmpty(SlotsState.STATE));
         spin = playGrid(round, SUPER, grid(true));
         require(!round.active() && spin.steps().get(0).multiplierBefore() == 5, "Restored bonus applies previous boost");
         snapshot = SlotsState.save(id, round, spin);
-        require(SlotsState.record(journal, snapshot) && snapshot.getLong("spent") == cost
-                && snapshot.getLong("payout") == round.payout && !snapshot.getBoolean("active"),
+        require(SlotsState.record(journal, snapshot) && snapshot.getLongOr("spent", 0L) == cost
+                && snapshot.getLongOr("payout", 0L) == round.payout && !snapshot.getBooleanOr("active", false),
                 "Final checkpoint retains the entire base-stake payout");
         require(!SlotsState.record(journal, snapshot), "Replayed terminal spin cannot become a new checkpoint");
     }
@@ -345,7 +345,7 @@ public final class SlotsStateTest {
 
     private static void verifyRepeatQuoteAndLines() {
         var summary = new CompoundTag();
-        summary.putUUID("id", UUID.randomUUID());
+        com.sss.cryptoeconomy.PortNbt.putUuid(summary,"id", UUID.randomUUID());
         summary.putInt("completed", SUPER);
         summary.putLong("wager", 50_000);
         require(SlotsPurchase.repeatOffer(summary) == 0, "Natural bonus does not offer a repeat");
@@ -357,7 +357,7 @@ public final class SlotsStateTest {
             require(!quote.confirms(summary, 1001, 50_001, offer), "Repeat rejects a changed wager");
             require(!quote.confirms(summary, 70_000, 50_000, offer), "Quote expires");
             var next = summary.copy();
-            next.putUUID("id", UUID.randomUUID());
+            com.sss.cryptoeconomy.PortNbt.putUuid(next,"id", UUID.randomUUID());
             require(!quote.confirms(next, 1001, 50_000, offer), "Old quote cannot apply to the next round");
             next = summary.copy();
             next.putBoolean("active", true);
@@ -410,7 +410,7 @@ public final class SlotsStateTest {
 
     private static void verifyRankings() throws IOException {
         var player = new CompoundTag();
-        require(SlotsRankings.read(SlotsState.snapshot(player).getCompound(SlotsRankings.KEY), false).isEmpty(),
+        require(SlotsRankings.read(SlotsState.snapshot(player).getCompoundOrEmpty(SlotsRankings.KEY), false).isEmpty(),
                 "Old save has no fabricated entries");
         for (int i = 1; i <= 20; i++) {
             addWin(player, i, 100, 100, 3_000, i, 0);
@@ -428,7 +428,7 @@ public final class SlotsStateTest {
         var bytes = new ByteArrayOutputStream();
         NbtIo.writeCompressed(player, bytes);
         var reloaded = NbtIo.readCompressed(new ByteArrayInputStream(bytes.toByteArray()), net.minecraft.nbt.NbtAccounter.create(16 * 1024 * 1024));
-        var restored = SlotsState.snapshot(reloaded).getCompound(SlotsRankings.KEY);
+        var restored = SlotsState.snapshot(reloaded).getCompoundOrEmpty(SlotsRankings.KEY);
         var multiplier = SlotsRankings.read(restored, false);
         var payout = SlotsRankings.read(restored, true);
         require(multiplier.size() == 20 && payout.size() == 20, "Each list is bounded independently");
@@ -438,7 +438,7 @@ public final class SlotsStateTest {
                 "Payout ordering independent of multiplier and history");
         long highWager = SlotsRules.MAX_WAGER;
         addWin(player, 43, highWager, highWager, highWager * SlotsRules.MAX_WIN, 0, 0);
-        var cap = SlotsRankings.read(SlotsState.snapshot(player).getCompound(SlotsRankings.KEY), false).get(0);
+        var cap = SlotsRankings.read(SlotsState.snapshot(player).getCompoundOrEmpty(SlotsRankings.KEY), false).get(0);
         require(cap.maxWin() && cap.payout() == highWager * SlotsRules.MAX_WIN, "Max Win and exact multiplier sort on large values");
         require(SlotsStatsView.percent(BigInteger.TEN, BigInteger.ZERO) == null, "Zero spending has no personal RTP");
         require(SlotsStatsView.percent(BigInteger.valueOf(75), BigInteger.valueOf(60)).equals(new BigDecimal("125.00")),

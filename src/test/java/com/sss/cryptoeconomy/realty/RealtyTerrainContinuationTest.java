@@ -1,5 +1,7 @@
 package com.sss.cryptoeconomy.realty;
 
+import com.sss.cryptoeconomy.PortNbt;
+
 import java.lang.reflect.*;
 import java.util.*;
 import java.nio.file.*;
@@ -29,7 +31,7 @@ public final class RealtyTerrainContinuationTest {
         var dirt=Blocks.DIRT.defaultBlockState();var grass=Blocks.GRASS_BLOCK.defaultBlockState();
         var snowy=grass.setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.SNOWY,true);
         var stone=Blocks.STONE.defaultBlockState();
-        var chest=Blocks.CHEST.defaultBlockState();var bed=Blocks.WHITE_BED.defaultBlockState();
+        var chest=Blocks.CHEST.defaultBlockState();var bed=Blocks.BED.white().defaultBlockState();
         var source=Blocks.LAVA.defaultBlockState();
         var quoted=new RealtyBuild.Step(BlockPos.ZERO,dirt,stone,111,10);
         check(RealtyBuild.safeTerrainBeforeMatches(quoted,grass,false,true),"grass grew on quoted dirt");
@@ -99,8 +101,8 @@ public final class RealtyTerrainContinuationTest {
         check(partial.spent()==212 && partial.placed()==2 && partial.clearsDone()==0 && partial.spentReplacement()==10,"before reload exact cost");
         var writer=read.newInstance(file);save.invoke(writer,j);
         var tag=NbtIo.readCompressed(file, net.minecraft.nbt.NbtAccounter.create(256L*1024*1024));
-        check(tag.getInt("version")==17 && BitSet.valueOf(tag.getLongArray("satisfiedExisting")).cardinality()==2
-                && BitSet.valueOf(tag.getLongArray("waivedBreak")).equals(BitSet.valueOf(new long[]{2L})),"explicit v17 identities");
+        check(tag.getIntOr("version",0)==17 && BitSet.valueOf(PortNbt.longArray(tag,"satisfiedExisting")).cardinality()==2
+                && BitSet.valueOf(PortNbt.longArray(tag,"waivedBreak")).equals(BitSet.valueOf(new long[]{2L})),"explicit v17 identities");
         j=saved.get(read.newInstance(file));check(j!=null,"reload actual prefix");
         var restored=(RealtyBuild.Order)order.invoke(j,"cancelled");check(restored.equals(partial),"no double refund or fee on reload");
         check(!(boolean)satisfy.invoke(j,steps.get(4),stone,false,NONE),"restored matching target remains disputed rather than free");
@@ -116,7 +118,7 @@ public final class RealtyTerrainContinuationTest {
         var good=NbtIo.readCompressed(file,net.minecraft.nbt.NbtAccounter.create(256L*1024*1024));
         var wrong=good.copy();wrong.putLongArray("waivedBreak",new long[]{3L});NbtIo.writeCompressed(wrong,file);
         check(saved.get(read.newInstance(file))==null,"cannot use same cell as a waiver and an external satisfaction");
-        wrong=good.copy();wrong.putInt("version",wrong.getInt("terrainBase"));NbtIo.writeCompressed(wrong,file);
+        wrong=good.copy();wrong.putInt("version",wrong.getIntOr("terrainBase",0));NbtIo.writeCompressed(wrong,file);
         check(saved.get(read.newInstance(file))==null,"unversioned terrain data rejected");
     }
     private static void verifyFeeOnlyReceipt(Path dir)throws Exception{

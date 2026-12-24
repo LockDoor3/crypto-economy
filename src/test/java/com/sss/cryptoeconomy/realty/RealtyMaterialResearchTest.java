@@ -6,7 +6,7 @@ import java.util.Set;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -34,7 +34,7 @@ public final class RealtyMaterialResearchTest {
         var waterOnly = new RealtyQuote.Quote(1,100,1,List.of());
         if(RealtyBuild.researchAdmission(null,waterOnly,Set.of()).blocked())
             throw new AssertionError("Fluid-only orders must not query shop research");
-        var names=new ArrayList<>(List.of(ResourceLocation.parse("minecraft:stone")));
+        var names=new ArrayList<>(List.of(Identifier.parse("minecraft:stone")));
         var locked=new RealtyBuild.Blocker("materials_unstudied", null, null, names, 1);
         names.clear();
         var rejected=RealtyBuild.rejectResearch(locked);

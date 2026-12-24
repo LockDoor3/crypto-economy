@@ -7,15 +7,15 @@ import java.util.Comparator;
 import java.util.UUID;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.block.Blocks;
 
 /** Frozen accounting, mixed placement/clear receipts, and optional detail archive on an isolated fixture. */
 public final class RealtyOrderMaterialsTest {
-    private static final ResourceLocation STONE = ResourceLocation.parse("minecraft:stone");
-    private static final ResourceLocation PLANKS = ResourceLocation.parse("minecraft:oak_planks");
-    private static final ResourceLocation LADDER = ResourceLocation.parse("minecraft:ladder");
+    private static final Identifier STONE = Identifier.parse("minecraft:stone");
+    private static final Identifier PLANKS = Identifier.parse("minecraft:oak_planks");
+    private static final Identifier LADDER = Identifier.parse("minecraft:ladder");
     private static final UUID OWNER = UUID.fromString("65bb2b54-50c5-432a-abd0-b2a71c897509");
     private static final UUID ORDER = UUID.fromString("12345678-9abc-4def-9123-456789abcdef");
 

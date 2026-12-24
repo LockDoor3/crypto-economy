@@ -30,7 +30,7 @@ public final class RealtyPottedRowsTest {
         var pot=rows.get(0);
         var plant=rows.get(1);
         check(pot.icon().is(Items.FLOWER_POT)&&plant.icon().is(Items.BLUE_ORCHID)
-                &&pot.name().equals(Items.FLOWER_POT.getDescription())&&plant.name().equals(Items.BLUE_ORCHID.getDescription()),
+                &&pot.name().equals(new net.minecraft.world.item.ItemStack(Items.FLOWER_POT).getHoverName())&&plant.name().equals(new net.minecraft.world.item.ItemStack(Items.BLUE_ORCHID).getHoverName()),
                 "ingredient names and icons");
         check(pot.total()==2&&plant.total()==2&&pot.missing()==1&&plant.missing()==1
                 &&pot.available()==7&&plant.available()==3,"each ingredient has its own inventory availability");

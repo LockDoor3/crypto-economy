@@ -9,7 +9,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /** Data-only regression checks; no game client, save, wallet or network server is started. */
 public final class RealtyOrdersWireTest {
@@ -34,9 +34,9 @@ public final class RealtyOrdersWireTest {
         r.speed=RealtySpeed.SLOW;r.quote=new RealtyBuild.SpeedChangeQuote(RealtySpeed.FAST,1L,1001L,1000L,2,4,true,7500L);
         r.mark=new Mark("waiting_materials",4,52);
         r.orders=List.of(new RealtyBuild.Order(id,"Test","waiting_materials",4,52,10L,2L,8L,6L,1L,0,0,0,0,1L,1L,-3L,-2L,false,true));
-        var key=ResourceLocation.fromNamespaceAndPath("minecraft","stone");r.shortages=Map.of(key,52);r.unstudied=Set.of(key);
+        var key=Identifier.fromNamespaceAndPath("minecraft","stone");r.shortages=Map.of(key,52);r.unstudied=Set.of(key);
         var rows=new ArrayList<RealtyOrderMaterials.Row>();
-        for(int i=0;i<5000;i++)rows.add(new RealtyOrderMaterials.Row(ResourceLocation.fromNamespaceAndPath("example","block_"+i),5,1,100L,20L));
+        for(int i=0;i<5000;i++)rows.add(new RealtyOrderMaterials.Row(Identifier.fromNamespaceAndPath("example","block_"+i),5,1,100L,20L));
         r.materials=new RealtyOrderMaterials.Snapshot(rows);
         byte[] source=encode(r),copy=new byte[source.length];require(source.length>CHUNK,"multipart fixture");
         for(int off=0;off<source.length;off+=CHUNK){

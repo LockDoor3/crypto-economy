@@ -1,30 +1,17 @@
 package com.sss.mining;
 
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.energy.IEnergyStorage;
-import net.neoforged.neoforge.items.*;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.energy.EnergyHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.SnapshotJournal;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 
 final class Ports implements ComputeItemPort.Endpoint {
     final Rig rig;
     int energy;
-    final ItemStackHandler slots=new ItemStackHandler(9){
-        public int getSlotLimit(int i){return rig.upgradeLimit(i);}
-        @Override protected int getStackLimit(int slot,ItemStack stack){
-            // Installed speed cards are machine state, not a player-inventory stack.
-            return slot==UpgradeCard.FIRST&&rig.serverRack()&&UpgradeCard.slotOf(stack)==slot
-                    ?getSlotLimit(slot):super.getStackLimit(slot,stack);
-        }
-        public boolean isItemValid(int i,ItemStack s){
-            if(i<6)return !rig.asic()&&rig.accepts(s);
-            return rig.canChangeUpgrades()&&UpgradeCard.slotOf(s)==i;
-        }
-        @Override public ItemStack extractItem(int slot,int amount,boolean simulate){
-            if(slot>=UpgradeCard.FIRST&&!rig.canChangeUpgrades())return ItemStack.EMPTY;
-            return super.extractItem(slot,amount,simulate);
-        }
-        protected void onContentsChanged(int i){rig.changed();}
-    };
-    Ports(Rig rig){this.rig=rig;}
+    final RigSlots slots;
+    Ports(Rig rig){this.rig=rig;slots=new RigSlots(rig);}
     // Explicit player shortcut only. GUI/capability insertion and removal keep their existing locks.
     int installFromHand(ItemStack held){
         if(!live())return 0;
@@ -38,25 +25,29 @@ final class Ports implements ComputeItemPort.Endpoint {
         if(count>0)slots.setStackInSlot(slot,held.copyWithCount(existing.getCount()+count));
         return count;
     }
-    public IItemHandler storage(){return slots;}
+    public ResourceHandler<ItemResource> storage(){return slots;}
     public boolean accepts(ItemStack stack){return rig.accepts(stack);}
     public boolean switchedOn(){return rig.enabled;}
     private boolean valid=true;
-    boolean live(){return valid&&!rig.isRemoved()&&rig.getLevel()!=null&&!rig.getLevel().isClientSide
+    boolean live(){return valid&&!rig.isRemoved()&&rig.getLevel()!=null&&!rig.getLevel().isClientSide()
             &&rig.getLevel().getServer()!=null&&rig.getLevel().getServer().isSameThread();}
-    final IItemHandler compute=new ComputeItemPort(()->live()?this:null);
-    final IEnergyStorage power=new IEnergyStorage(){
-        public int receiveEnergy(int n,boolean simulate){
-            if(!live()||n<=0)return 0;
-            int accept=Math.max(0,Math.min(n,getMaxEnergyStored()-energy));
-            if(!simulate&&accept>0){energy+=accept;rig.markProgressDirty();}
+    final ResourceHandler<ItemResource> compute=new ComputeItemPort(()->live()?this:null);
+    private final SnapshotJournal<Integer> energyJournal=new SnapshotJournal<>(){
+        @Override protected Integer createSnapshot(){return energy;}
+        @Override protected void revertToSnapshot(Integer old){energy=old;}
+        @Override protected void onRootCommit(Integer old){if(energy!=old)rig.markProgressDirty();}
+    };
+    final EnergyHandler power=new EnergyHandler(){
+        public int insert(int n,TransactionContext tx){
+            if(n<0)throw new IllegalArgumentException("Negative energy insertion");
+            if(!live()||n==0)return 0;
+            int accept=Math.max(0,Math.min(n,rig.capacity()-energy));
+            if(accept>0){energyJournal.updateSnapshots(tx);energy+=accept;}
             return accept;
         }
-        public int extractEnergy(int n,boolean simulate){return 0;}
-        public int getEnergyStored(){return energy;}
-        public int getMaxEnergyStored(){return rig.capacity();}
-        public boolean canExtract(){return false;}
-        public boolean canReceive(){return true;}
+        public int extract(int n,TransactionContext tx){if(n<0)throw new IllegalArgumentException("Negative energy extraction");return 0;}
+        public long getAmountAsLong(){return Math.max(0,energy);}
+        public long getCapacityAsLong(){return rig.capacity();}
     };
     void invalidate(){valid=false;}
 }

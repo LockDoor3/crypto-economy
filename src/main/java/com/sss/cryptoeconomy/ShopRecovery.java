@@ -27,7 +27,7 @@ import static com.sss.cryptoeconomy.ShopRecoveryJournal.Phase;
 
 /** Coordinates only player-owned shop custody. This never loads another player snapshot, issues
  * money/items, removes ambiguous intents, or treats a menu cursor as persisted inventory. */
-@net.neoforged.fml.common.EventBusSubscriber(modid=CryptoEconomy.ID,bus=net.neoforged.fml.common.EventBusSubscriber.Bus.GAME)
+@net.neoforged.fml.common.EventBusSubscriber(modid=CryptoEconomy.ID)
 public final class ShopRecovery {
     public enum Kind { BUY, STUDY, SALE }
     private static final String MARK="crypto_economy_shop_checkpoint";
@@ -38,25 +38,25 @@ public final class ShopRecovery {
     private ShopRecovery(){}
 
     private static boolean live(ServerPlayer p){
-        return p!=null&&p.server.isSameThread()&&p.server.getPlayerList().getPlayer(p.getUUID())==p&&p.isAlive();
+        return p!=null&&p.level().getServer().isSameThread()&&p.level().getServer().getPlayerList().getPlayer(p.getUUID())==p&&p.isAlive();
     }
     private static ShopRecoveryJournal journal(ServerPlayer p){
-        return new ShopRecoveryJournal(WorldDataPaths.directory(p.server.getWorldPath(LevelResource.ROOT)),p.getUUID());
+        return new ShopRecoveryJournal(WorldDataPaths.directory(p.level().getServer().getWorldPath(LevelResource.ROOT)),p.getUUID());
     }
     private static UUID getMark(CompoundTag parent){
         if(!parent.contains(MARK))return null;
-        return parent.hasUUID(MARK)?parent.getUUID(MARK):ShopRecoveryJournal.INVALID;
+        return com.sss.cryptoeconomy.PortNbt.hasUuid(parent,MARK)?com.sss.cryptoeconomy.PortNbt.uuid(parent,MARK):ShopRecoveryJournal.INVALID;
     }
     private static UUID loaded(ServerPlayer p){
-        return getMark(p.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG));
+        return getMark(p.getPersistentData().getCompoundOrEmpty(Player.PERSISTED_NBT_TAG));
     }
     private static void stamp(ServerPlayer p,UUID id){
-        CompoundTag forge=p.getPersistentData(), node=forge.getCompound(Player.PERSISTED_NBT_TAG);
-        node.putUUID(MARK,id);forge.put(Player.PERSISTED_NBT_TAG,node);
+        CompoundTag forge=p.getPersistentData(), node=forge.getCompoundOrEmpty(Player.PERSISTED_NBT_TAG);
+        com.sss.cryptoeconomy.PortNbt.putUuid(node,MARK,id);forge.put(Player.PERSISTED_NBT_TAG,node);
     }
     static boolean proof(CompoundTag nativeTag,UUID owner,UUID id,Predicate<CompoundTag> verifiedState){
-        return nativeTag!=null&&nativeTag.hasUUID("UUID")&&owner.equals(nativeTag.getUUID("UUID"))
-                &&Objects.equals(id,getMark(nativeTag.getCompound("NeoForgeData").getCompound(Player.PERSISTED_NBT_TAG)))
+        return nativeTag!=null&&com.sss.cryptoeconomy.PortNbt.hasUuid(nativeTag,"UUID")&&owner.equals(com.sss.cryptoeconomy.PortNbt.uuid(nativeTag,"UUID"))
+                &&Objects.equals(id,getMark(nativeTag.getCompoundOrEmpty("NeoForgeData").getCompoundOrEmpty(Player.PERSISTED_NBT_TAG)))
                 &&verifiedState.test(nativeTag);
     }
     @FunctionalInterface private interface Check{boolean get()throws Exception;}
@@ -121,14 +121,26 @@ public final class ShopRecovery {
     // NeoForge 1.21.1 uses Mojang names at runtime. Target only PlayerList.save, not saveAll(), which would save every player.
     private static void nativeSave(ServerPlayer p)throws ReflectiveOperationException{
         if(targetedSave==null){targetedSave=PlayerList.class.getDeclaredMethod("save",ServerPlayer.class);targetedSave.setAccessible(true);}
-        targetedSave.invoke(p.server.getPlayerList(),p);
+        targetedSave.invoke(p.level().getServer().getPlayerList(),p);
     }
-    private static void saveOwnerMeta(ServerPlayer p,CompoundTag freshlySaved)throws ReflectiveOperationException{
+    private static void saveOwnerMeta(ServerPlayer p)throws ReflectiveOperationException,IOException{
+        Path existing=p.level().getServer().getWorldPath(LevelResource.ROOT).resolve("level.dat");
+        if(readNative(existing,LEVEL_LIMIT).getCompoundOrEmpty("Data").contains("Player"))
+            throw new IOException("Unconverted embedded host snapshot; refusing checkpoint mutation");
         if(levelStorage==null){levelStorage=MinecraftServer.class.getDeclaredField("storageSource");levelStorage.setAccessible(true);}
-        var access=(LevelStorageSource.LevelStorageAccess)levelStorage.get(p.server);
+        var access=(LevelStorageSource.LevelStorageAccess)levelStorage.get(p.level().getServer());
         // Same metadata writer as vanilla, using CURRENT world data, never an older level.dat.
         // No chunk/world flush or saveAll; verify the result below because vanilla catches IO errors.
-        access.saveDataTag(p.server.registryAccess(),p.server.getWorldData(),freshlySaved);
+        access.saveDataTag(p.level().getServer().getWorldData(),p.getUUID());
+    }
+    private static boolean hostMetadataMatches(ServerPlayer p)throws IOException{
+        Path file=p.level().getServer().getWorldPath(LevelResource.ROOT).resolve("level.dat");
+        return hostMetadataMatches(readNative(file,LEVEL_LIMIT),p.getUUID());
+    }
+    static boolean hostMetadataMatches(CompoundTag root,UUID owner){
+        CompoundTag data=root.getCompoundOrEmpty("Data");
+        return !data.contains("Player")&&PortNbt.hasUuid(data,"singleplayer_uuid")
+                &&owner.equals(PortNbt.uuid(data,"singleplayer_uuid"));
     }
     static CompoundTag readNative(Path file,long limit)throws IOException{
         if(!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS)||Files.size(file)>limit)
@@ -150,20 +162,17 @@ public final class ShopRecovery {
             }
             stamp(p,receipt);
             nativeSave(p);
-            Path pd=p.server.getWorldPath(LevelResource.PLAYER_DATA_DIR);
+            Path pd=p.level().getServer().getWorldPath(LevelResource.PLAYER_DATA_DIR);
             if(!Files.isDirectory(pd,LinkOption.NOFOLLOW_LINKS)||
                     !proof(readNative(pd.resolve(p.getUUID()+".dat"),PLAYER_LIMIT),p.getUUID(),receipt,verifiedNativeState)){
                 reject("shop","checkpoint_seal","native_player_proof_failed");return false;
             }
-            if(p.server.isSingleplayerOwner(p.getGameProfile())){
-                CompoundTag host=p.server.getPlayerList().getSingleplayerData();
-                if(!proof(host,p.getUUID(),receipt,verifiedNativeState)){
-                    reject("shop","checkpoint_seal","host_snapshot_proof_failed");return false;
-                }
-                saveOwnerMeta(p,host);
-                Path file=p.server.getWorldPath(LevelResource.ROOT).resolve("level.dat");
-                CompoundTag persistedHost=readNative(file,LEVEL_LIMIT).getCompound("Data").getCompound("Player");
-                if(!proof(persistedHost,p.getUUID(),receipt,verifiedNativeState)){
+            if(p.level().getServer().isSingleplayerOwner(new net.minecraft.server.players.NameAndId(p.getGameProfile()))){
+                // 26.3 loads the integrated host via level.dat's singleplayer_uuid into players/data.
+                // The verified native player file remains the sole inventory/checkpoint source.
+                // Bind metadata to that exact UUID so restart cannot load an older owner's save.
+                saveOwnerMeta(p);
+                if(!hostMetadataMatches(p)){
                     reject("shop","checkpoint_seal","host_disk_proof_failed");return false;
                 }
             }
@@ -179,11 +188,10 @@ public final class ShopRecovery {
     static boolean verifyCursorNative(ServerPlayer p,Predicate<CompoundTag> evidence){
         return checked(p,()->{
             if(evidence==null)return false;
-            Path pd=p.server.getWorldPath(LevelResource.PLAYER_DATA_DIR);
+            Path pd=p.level().getServer().getWorldPath(LevelResource.PLAYER_DATA_DIR);
             if(!Files.isDirectory(pd,LinkOption.NOFOLLOW_LINKS)||!evidence.test(readNative(pd.resolve(p.getUUID()+".dat"),PLAYER_LIMIT)))return false;
-            if(p.server.isSingleplayerOwner(p.getGameProfile())){
-                Path file=p.server.getWorldPath(LevelResource.ROOT).resolve("level.dat");
-                if(!evidence.test(readNative(file,LEVEL_LIMIT).getCompound("Data").getCompound("Player")))return false;
+            if(p.level().getServer().isSingleplayerOwner(new net.minecraft.server.players.NameAndId(p.getGameProfile()))){
+                if(!hostMetadataMatches(p))return false;
             }
             return true;
         });
@@ -194,14 +202,11 @@ public final class ShopRecovery {
         return checked(p,()->{
             if(evidence==null||!cursorClear(p.containerMenu.getCarried()))return false;
             nativeSave(p);
-            Path pd=p.server.getWorldPath(LevelResource.PLAYER_DATA_DIR);
+            Path pd=p.level().getServer().getWorldPath(LevelResource.PLAYER_DATA_DIR);
             if(!Files.isDirectory(pd,LinkOption.NOFOLLOW_LINKS)||!evidence.test(readNative(pd.resolve(p.getUUID()+".dat"),PLAYER_LIMIT)))return false;
-            if(p.server.isSingleplayerOwner(p.getGameProfile())){
-                CompoundTag host=p.server.getPlayerList().getSingleplayerData();
-                if(host==null||!evidence.test(host))return false;
-                saveOwnerMeta(p,host);
-                Path file=p.server.getWorldPath(LevelResource.ROOT).resolve("level.dat");
-                if(!evidence.test(readNative(file,LEVEL_LIMIT).getCompound("Data").getCompound("Player")))return false;
+            if(p.level().getServer().isSingleplayerOwner(new net.minecraft.server.players.NameAndId(p.getGameProfile()))){
+                saveOwnerMeta(p);
+                if(!hostMetadataMatches(p))return false;
             }
             return true;
         });
@@ -230,8 +235,8 @@ public final class ShopRecovery {
         checked(p,()->{
             var e=journal(p).read();
             if(e==null||ShopRecoveryJournal.ready(e,loaded(p)))return false;
-            ShopWallet.receiptStatusAsync(p.server,p.getUUID(),e.id(),kindOf(e),e.cents()).thenAccept(status->
-                p.server.execute(()->checked(p,()->{
+            ShopWallet.receiptStatusAsync(p.level().getServer(),p.getUUID(),e.id(),kindOf(e),e.cents()).thenAccept(status->
+                p.level().getServer().execute(()->checked(p,()->{
                     var j=journal(p);
                     if(!e.equals(j.read()))return false; // another task already progressed this receipt
                     UUID mark=loaded(p);
@@ -239,11 +244,11 @@ public final class ShopRecovery {
                         case FINISH->{
                             boolean done=j.finish(mark,e.id());
                             if(done&&e.kind()==ShopRecoveryJournal.Kind.BUY){
-                                var key=net.minecraft.resources.ResourceLocation.tryParse(e.item());
+                                var key=net.minecraft.resources.Identifier.tryParse(e.item());
                                 var registry=net.minecraft.core.registries.BuiltInRegistries.ITEM;
                                 if(key!=null&&registry.containsKey(key)){
-                                    var item=registry.get(key);
-                                    if(item!=null)ShopSaleHistory.record(p.server,p.getUUID(),e.id(),
+                                    var item=registry.getValue(key);
+                                    if(item!=null)ShopSaleHistory.record(p.level().getServer(),p.getUUID(),e.id(),
                                             new net.minecraft.world.item.ItemStack(item),e.count());
                                 }
                             }
@@ -263,7 +268,7 @@ public final class ShopRecovery {
 
     /** Operator-only inspection; no recovery action and no broadcast to other players. */
     static int inspect(net.minecraft.commands.CommandSourceStack source,ServerPlayer p){
-        if(!source.hasPermission(2)){source.sendFailure(net.minecraft.network.chat.Component.translatable("commands.generic.permission"));return 0;}
+        if(!source.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)){source.sendFailure(net.minecraft.network.chat.Component.translatable("commands.generic.permission"));return 0;}
         try{
             var e=journal(p).read();
             UUID marker=loaded(p);
@@ -274,8 +279,8 @@ public final class ShopRecovery {
             String facts="Shop: player="+p.getUUID()+"; receipt="+e.id()+"; "+e.kind()+"/"+e.phase()+
                     "; cents="+e.cents()+"; item="+e.item()+" x"+e.count()+"; previous="+e.previous()+"; loaded="+marker;
             source.sendSuccess(()->net.minecraft.network.chat.Component.literal(facts),false);
-            ShopWallet.receiptStatusAsync(p.server,p.getUUID(),e.id(),kindOf(e),e.cents()).thenAccept(status->
-                p.server.execute(()->source.sendSuccess(()->net.minecraft.network.chat.Component.literal(
+            ShopWallet.receiptStatusAsync(p.level().getServer(),p.getUUID(),e.id(),kindOf(e),e.cents()).thenAccept(status->
+                p.level().getServer().execute(()->source.sendSuccess(()->net.minecraft.network.chat.Component.literal(
                         "Shop receipt "+e.id()+": "+status+" (read-only; no items or balance changed)"),false)));
             return 1;
         }catch(Exception e){

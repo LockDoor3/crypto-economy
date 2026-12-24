@@ -1,7 +1,7 @@
 package com.sss.gambling;
 
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 
 import static com.sss.gambling.GamblingTheme.*;
@@ -34,12 +34,10 @@ final class GamblingCards {
     }
 
     /** Immediate-mode dialogs use the same panel button painter as the rest of the economy UI. */
-    static void modalButton(GuiGraphics g, Font font, Box box, Component label, boolean enabled, boolean primary,
+    static void modalButton(GuiGraphicsExtractor g, Font font, Box box, Component label, boolean enabled, boolean primary,
                             int mx, int my, boolean close) {
         boolean hover = enabled && box.contains(mx, my);
-        boolean down = hover && org.lwjgl.glfw.GLFW.glfwGetMouseButton(
-                net.minecraft.client.Minecraft.getInstance().getWindow().getWindow(),
-                org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT) == org.lwjgl.glfw.GLFW.GLFW_PRESS;
+        boolean down = hover && com.sss.cryptoeconomy.client.GuiInput.held(0);
         int ink = economyPanelButton(g, box.x(), box.y(), box.w(), box.h(), enabled, primary,
                 hover ? 1 : 0, down ? 1 : 0, 0);
         int depth = com.sss.cryptoeconomy.client.EconomyStyle.buttonDepth(box.w(), box.h());
@@ -61,7 +59,7 @@ final class GamblingCards {
         return new Box(start.x(), start.y(), end.x() + end.w() - start.x(), start.h());
     }
 
-    static void homeFrame(GuiGraphics g, Box box, int color, float hover, float press) {
+    static void homeFrame(GuiGraphicsExtractor g, Box box, int color, float hover, float press) {
         try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"panel",box.x(),box.y(),box.w(),box.h())) {
         var p = palette();
         if (p.flat()) {
@@ -87,7 +85,7 @@ final class GamblingCards {
         return mix(color, p.text, p.flat() ? .58f : .45f);
     }
 
-    static void frame(GuiGraphics g, Box box, int color, float hover, float press, boolean featured, long now, int seed) {
+    static void frame(GuiGraphicsExtractor g, Box box, int color, float hover, float press, boolean featured, long now, int seed) {
         if (box.w() < 4 || box.h() < 4) return;
         var p = palette();
         int fill = p.flat() ? mix(mix(p.panel, p.hover, .34f * hover + .22f * press), color,
@@ -111,7 +109,7 @@ final class GamblingCards {
         }
     }
 
-    static void sweep(GuiGraphics g, Box box, float radius, double phase, int color, float hover, int segments, float opacity) {
+    static void sweep(GuiGraphicsExtractor g, Box box, float radius, double phase, int color, float hover, int segments, float opacity) {
         double arc = .20;
         int power = (int) ((94 + 72 * hover) * opacity);
         GamblingMesh.draw(g, mesh -> {
@@ -152,27 +150,27 @@ final class GamblingCards {
         throw new AssertionError();
     }
 
-    static void text(GuiGraphics g, Font font, Component title, int center, int y, int room, float scale, int ink) {
+    static void text(GuiGraphicsExtractor g, Font font, Component title, int center, int y, int room, float scale, int ink) {
         scale = Math.min(scale, Math.max(1, room) / (float) Math.max(1, font.width(title)));
-        g.pose().pushPose();
+        g.pose().pushMatrix();
         try {
-            g.pose().translate(center, y, 0);
-            g.pose().scale(scale, scale, 1);
+            g.pose().translate((float)(center),(float)(y));
+            g.pose().scale((float)(scale),(float)(scale));
             drawCentered(g, font, title, 0, 0, ink);
         } finally {
-            g.pose().popPose();
+            g.pose().popMatrix();
         }
     }
 
-    static void buttonFace(GuiGraphics g, Font font, Box box, Component title, int color, boolean enabled, float hover) {
+    static void buttonFace(GuiGraphicsExtractor g, Font font, Box box, Component title, int color, boolean enabled, float hover) {
         buttonFace(g,font,box,title,color,enabled,hover,false);
     }
 
-    static void closeFace(GuiGraphics g, Font font, Box box, int color, boolean enabled, float hover) {
+    static void closeFace(GuiGraphicsExtractor g, Font font, Box box, int color, boolean enabled, float hover) {
         buttonFace(g,font,box,Component.empty(),color,enabled,hover,true);
     }
 
-    private static void buttonFace(GuiGraphics g, Font font, Box box, Component title, int color, boolean enabled, float hover,boolean close) {
+    private static void buttonFace(GuiGraphicsExtractor g, Font font, Box box, Component title, int color, boolean enabled, float hover,boolean close) {
         try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",box.x(),box.y(),box.w(),box.h())) {
         var p = palette();
         if (p.flat()) {

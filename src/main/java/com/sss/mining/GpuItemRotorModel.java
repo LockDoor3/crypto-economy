@@ -1,25 +1,18 @@
 package com.sss.mining;
 
-import com.mojang.blaze3d.vertex.PoseStack;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.block.model.BakedQuad;
+import java.util.*;
+import net.minecraft.client.renderer.item.*;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import net.minecraft.client.resources.model.BakedModel;
-import net.minecraft.client.resources.model.ModelResourceLocation;
 import net.minecraft.core.Direction;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.RandomSource;
-import net.minecraft.world.item.ItemDisplayContext;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.client.model.BakedModelWrapper;
-import net.neoforged.neoforge.client.model.data.ModelData;
+import net.neoforged.neoforge.client.event.ModelEvent;
+import com.sss.cryptoeconomy.client.PortModels;
+import org.joml.Vector3f;
+import org.joml.Vector3fc;
+import org.joml.Matrix4f;
 
 /** Bakes the loose GPU's rotors once, for hand, dropped item, inventory and frame rendering. */
-final class GpuItemRotorModel extends BakedModelWrapper<BakedModel> {
+final class GpuItemRotorModel  {
     private static final float FRONT_Z=10f;
     private static final float CENTER_Y=8.5f;
     private static final float[] HOUSING={
@@ -28,44 +21,27 @@ final class GpuItemRotorModel extends BakedModelWrapper<BakedModel> {
         -1.5f,1.5f,1.5f,1.5f,1.5f,2.5f,-1.5f,2.5f
     };
     private static final float[] HUB={-.5f,-.5f,.5f,-.5f,.5f,.5f,-.5f,.5f};
-    private final List<BakedQuad> rotors;
-
-    private GpuItemRotorModel(BakedModel base){
-        super(base);
-        var sprite=base.getParticleIcon();
+    private static List<BakedQuad> rotors(TextureAtlasSprite sprite){
         var quads=new ArrayList<BakedQuad>(18);
         for(float center:new float[]{4.5f,11.5f}){
-            for(int q=0;q<HOUSING.length;q+=8)
-                quads.add(quad(sprite,HOUSING,q,center,FRONT_Z+.016f,8.375f,8.625f,255,255));
-            for(int q=0;q<GpuRotorShape.BLADES.length;q+=8)
-                quads.add(quad(sprite,GpuRotorShape.BLADES,q,center,FRONT_Z+.032f,8.625f,8.375f,195,245));
+            for(int q=0;q<HOUSING.length;q+=8)quads.add(quad(sprite,HOUSING,q,center,FRONT_Z+.016f,8.375f,8.625f,255,255));
+            for(int q=0;q<GpuRotorShape.BLADES.length;q+=8)quads.add(quad(sprite,GpuRotorShape.BLADES,q,center,FRONT_Z+.032f,8.625f,8.375f,195,245));
             quads.add(quad(sprite,HUB,0,center,FRONT_Z+.048f,8.625f,8.625f,255,255));
         }
-        rotors=List.copyOf(quads);
+        return List.copyOf(quads);
     }
-
-    private GpuItemRotorModel(BakedModel base,List<BakedQuad> rotors){
-        super(base);
-        this.rotors=List.copyOf(rotors);
+    private static void install(ModelEvent.ModifyBakingResult event,String item,List<BakedQuad> quads){
+        var props=RackBakedModel.skin(event,item).properties();
+        var extra=new CuboidItemModelWrapper(List.of(),PortModels.quads(quads),props,new Matrix4f());
+        event.getBakingResult().itemStackModels().computeIfPresent(Mining.id(item),(key,base)->(output,stack,resolver,context,level,owner,seed)->{
+            base.update(output,stack,resolver,context,level,owner,seed);extra.update(output,stack,resolver,context,level,owner,seed);
+        });
     }
-
-    static void install(Map<ModelResourceLocation,BakedModel> models){
-        for(String gpu:Rules.GPUS){
-            models.computeIfPresent(ModelResourceLocation.inventory(Mining.id(gpu)),(key,base)->new GpuItemRotorModel(base));
-            models.computeIfPresent(ModelResourceLocation.standalone(Mining.id("running/"+gpu)),(key,base)->new GpuItemRotorModel(base));
-        }
-        var mounted=models.get(ModelResourceLocation.standalone(Mining.id("item/gpu_module_170hx_mounted")));
-        if(mounted!=null){
-            var moduleKey=ModelResourceLocation.inventory(Mining.id("gpu_module_170hx"));
-            models.computeIfPresent(moduleKey,(key,base)->new GpuItemRotorModel(base,cassetteRotors(mounted.getParticleIcon())));
-        }
-        var asicSprite=RackBakedModel.fanTexture(6);
-        if(asicSprite!=null){
-            var asicKey=ModelResourceLocation.inventory(Mining.id("asic_rock"));
-            models.computeIfPresent(asicKey,(key,base)->new GpuItemRotorModel(base,asicRotors(asicSprite)));
-        }
+    static void install(ModelEvent.ModifyBakingResult event){
+        for(String gpu:Rules.GPUS)install(event,gpu,rotors(RackBakedModel.skin(event,gpu).properties().particleMaterial().sprite()));
+        install(event,"gpu_module_170hx",cassetteRotors(RackBakedModel.skin(event,"gpu_module_170hx_mounted").properties().particleMaterial().sprite()));
+        var asicSprite=RackBakedModel.skin(event,Rules.GPUS[5]).properties().particleMaterial().sprite();if(asicSprite!=null)install(event,"asic_rock",asicRotors(asicSprite));
     }
-
     private static List<BakedQuad> cassetteRotors(TextureAtlasSprite sprite){
         var quads=new ArrayList<BakedQuad>(12);
         float[] blade={.10f,-.21f,1.37f,-.43f,1.23f,.22f,.13f,.29f};
@@ -100,56 +76,14 @@ final class GpuItemRotorModel extends BakedModelWrapper<BakedModel> {
 
     private static BakedQuad front(TextureAtlasSprite sprite,float[] points,int start,float centerX,float centerY,
                                   float z,float u,float v,int shadeNear,int shadeFar){
-        int[] data=new int[32];
-        for(int i=0;i<4;i++){
-            int p=i*8,j=start+i*2,shade=i<2?shadeNear:shadeFar;
-            // Mirror x so the winding and normal face north, like the front of the item JSON.
-            data[p]=Float.floatToRawIntBits((centerX-points[j])/16f);
-            data[p+1]=Float.floatToRawIntBits((centerY+points[j+1])/16f);
-            data[p+2]=Float.floatToRawIntBits(z/16f);
-            data[p+3]=0xff000000|shade*0x010101;
-            data[p+4]=Float.floatToRawIntBits(sprite.getU(u/16f));
-            data[p+5]=Float.floatToRawIntBits(sprite.getV(v/16f));
-            data[p+7]=0x00810000;
-        }
-        return new BakedQuad(data,-1,Direction.NORTH,sprite,true,false);
+        var vertices=new Vector3fc[4];
+        for(int i=0;i<4;i++){int j=start+i*2;vertices[i]=new Vector3f((centerX-points[j])/16f,(centerY+points[j+1])/16f,z/16f);}
+        return PortModels.quad(sprite,vertices,Direction.NORTH,u,v,shadeNear,shadeFar);
     }
-
     private static BakedQuad quad(TextureAtlasSprite sprite,float[] points,int start,float center,float z,
                                   float u,float v,int shadeNear,int shadeFar){
-        int[] data=new int[32]; // BLOCK format: xyz, color, uv, light, normal.
-        for(int i=0;i<4;i++){
-            int p=i*8,j=start+i*2,shade=i<2?shadeNear:shadeFar;
-            data[p]=Float.floatToRawIntBits((center+points[j])/16f);
-            data[p+1]=Float.floatToRawIntBits((CENTER_Y+points[j+1])/16f);
-            data[p+2]=Float.floatToRawIntBits(z/16f);
-            data[p+3]=0xff000000|shade*0x010101;
-            data[p+4]=Float.floatToRawIntBits(sprite.getU(u/16f));
-            data[p+5]=Float.floatToRawIntBits(sprite.getV(v/16f));
-            data[p+7]=0x007f0000; // +Z
-        }
-        return new BakedQuad(data,-1,Direction.SOUTH,sprite,true,false);
-    }
-
-    private List<BakedQuad> addRotors(List<BakedQuad> body,BlockState state,Direction face){
-        if(state!=null||face!=null)return body;
-        var quads=new ArrayList<BakedQuad>(body.size()+rotors.size());
-        quads.addAll(body);
-        quads.addAll(rotors);
-        return quads;
-    }
-
-    @Override public List<BakedQuad> getQuads(BlockState state,Direction face,RandomSource random){
-        return addRotors(originalModel.getQuads(state,face,random),state,face);
-    }
-    @Override public List<BakedQuad> getQuads(BlockState state,Direction face,RandomSource random,ModelData modelData,RenderType layer){
-        return addRotors(originalModel.getQuads(state,face,random,modelData,layer),state,face);
-    }
-    @Override public BakedModel applyTransform(ItemDisplayContext context,PoseStack pose,boolean leftHand){
-        var transformed=originalModel.applyTransform(context,pose,leftHand);
-        return transformed==originalModel?this:transformed;
-    }
-    @Override public List<BakedModel> getRenderPasses(ItemStack stack,boolean fabulous){
-        return List.of(this);
+        var vertices=new Vector3fc[4];
+        for(int i=0;i<4;i++){int j=start+i*2;vertices[i]=new Vector3f((center+points[j])/16f,(CENTER_Y+points[j+1])/16f,z/16f);}
+        return PortModels.quad(sprite,vertices,Direction.SOUTH,u,v,shadeNear,shadeFar);
     }
 }

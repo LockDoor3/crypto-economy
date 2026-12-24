@@ -11,7 +11,7 @@ import java.util.Set;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -64,8 +64,8 @@ final class PlinkoView {
         void reset() { index = -1; opacity = 0; }
     }
 
-    private static float rowScale(GuiGraphics g, int room, int widest) {
-        var pose = g.pose().last().pose();
+    private static float rowScale(GuiGraphicsExtractor g, int room, int widest) {
+        var pose = g.pose();
         double pixelsPerUnit = Minecraft.getInstance().getWindow().getGuiScale() * Math.hypot(pose.m00(), pose.m01());
         return labelScale(room, widest, pixelsPerUnit);
     }
@@ -77,14 +77,14 @@ final class PlinkoView {
         return (float) (wholePixels >= 1 ? wholePixels / pixelsPerUnit : fit);
     }
 
-    private static void rowLabel(GuiGraphics g, Font font, String text, float center, int top, float scale, int ink) {
-        g.pose().pushPose();
+    private static void rowLabel(GuiGraphicsExtractor g, Font font, String text, float center, int top, float scale, int ink) {
+        g.pose().pushMatrix();
         try {
-            g.pose().translate(center - font.width(text) * scale / 2, top, 0);
-            g.pose().scale(scale, scale, 1);
-            g.drawString(font, text, 0, 0, ink, false);
+            g.pose().translate((float)(center - font.width(text) * scale / 2),(float)(top));
+            g.pose().scale((float)(scale),(float)(scale));
+            g.text(font, text, 0, 0,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(ink), false);
         } finally {
-            g.pose().popPose();
+            g.pose().popMatrix();
         }
     }
 
@@ -95,7 +95,7 @@ final class PlinkoView {
         return new GamblingCards.Box(left, Math.max(bounds.y() + 2, top), w, h);
     }
 
-    private static void anchoredTip(GuiGraphics g, Font font, GamblingCards.Box bounds, GamblingCards.Box anchor,
+    private static void anchoredTip(GuiGraphicsExtractor g, Font font, GamblingCards.Box bounds, GamblingCards.Box anchor,
                                     float opacity, Component... lines) {
         if (opacity < .025f || bounds.w() < 18) return;
         var p = palette();
@@ -151,29 +151,29 @@ final class PlinkoView {
 
     void accept(CompoundTag snapshot, long now, boolean shown) {
         var history = PlinkoState.history(snapshot);
-        long serverTime = snapshot.getLong("serverTime");
+        long serverTime = snapshot.getLongOr("serverTime",0L);
         state = snapshot;
         if (shown) {
             for (var tag : PlinkoState.active(snapshot)) {
                 CompoundTag round = (CompoundTag) tag;
-                UUID id = round.getUUID("id");
+                UUID id = com.sss.cryptoeconomy.PortNbt.uuid(round,"id");
                 if (!observed.add(id)) continue;
-                long age = Math.max(0, serverTime - round.getLong("started"));
-                drops.add(new Drop(id, now - age, round.getLong("stake"), round.getInt("rows"),
-                        round.getInt("difficulty"), round.getIntArray("paths"), round.getIntArray("multipliers")));
+                long age = Math.max(0, serverTime - round.getLongOr("started",0L));
+                drops.add(new Drop(id, now - age, round.getLongOr("stake",0L), round.getIntOr("rows",0),
+                        round.getIntOr("difficulty",0), com.sss.cryptoeconomy.PortNbt.intArray(round,"paths"), com.sss.cryptoeconomy.PortNbt.intArray(round,"multipliers")));
                 acceptedAt = Math.max(acceptedAt, now - age);
             }
         }
         if (history.isEmpty()) return;
-        var last = history.getCompound(0);
-        UUID id = last.getUUID("id");
+        var last = history.getCompoundOrEmpty(0);
+        UUID id = com.sss.cryptoeconomy.PortNbt.uuid(last,"id");
         boolean justFinished = shown && (observed.remove(id) || newest != null && !newest.equals(id));
         if (PlinkoState.active(snapshot).isEmpty()) observed.clear();
         if (justFinished && !id.equals(newest)) {
             newestAt = now;
             if (PlinkoState.mass(last)) summary = last;
-            burstLevel = PlinkoState.mass(last) ? PlinkoRules.intensity(last.getLong("payout"), last.getLong("cost"))
-                : PlinkoRules.intensity(last.getIntArray("multipliers")[0], 10);
+            burstLevel = PlinkoState.mass(last) ? PlinkoRules.intensity(last.getLongOr("payout",0L), last.getLongOr("cost",0L))
+                : PlinkoRules.intensity(com.sss.cryptoeconomy.PortNbt.intArray(last,"multipliers")[0], 10);
             if (burstLevel != 0) {
                 burstAt = now;
                 nextBigWin = burstLevel;
@@ -189,19 +189,19 @@ final class PlinkoView {
     }
     boolean canDrop(long now) {
         var active = PlinkoState.active(state);
-        return (active.isEmpty() || !PlinkoState.mass(active.getCompound(0)))
+        return (active.isEmpty() || !PlinkoState.mass(active.getCompoundOrEmpty(0)))
                 && active.size() < PlinkoRules.SINGLE_LIMIT && now - acceptedAt >= PlinkoRules.INTERVAL_MS;
     }
     boolean active() { return !PlinkoState.active(state).isEmpty(); }
     boolean busy(long now) { return active() || !drops.isEmpty() || now - acceptedAt < PlinkoRules.INTERVAL_MS; }
-    CompoundTag lock() { return active() ? PlinkoState.active(state).getCompound(0) : null; }
+    CompoundTag lock() { return active() ? PlinkoState.active(state).getCompoundOrEmpty(0) : null; }
     CompoundTag summary() { return summary; }
     void closeSummary() { summary = null; barHover.reset(); }
     void history(UUID id) { barHover.reset(); summary = PlinkoState.find(PlinkoState.history(state), id); }
     void leave() { drops.clear(); observed.clear(); cellHover.reset(); closeSummary(); }
     void changeDifficulty(int last, long now) { lastDifficulty = last; difficultyAt = now; cellHover.reset(); }
 
-    void drawDifficulty(GuiGraphics g, Font font, GamblingCards.Box box, int value, long now) {
+    void drawDifficulty(GuiGraphicsExtractor g, Font font, GamblingCards.Box box, int value, long now) {
         var p = palette();
         float t = (float) Math.min(1, Math.max(0, (now - difficultyAt) / 160.0));
         int a = tone(lastDifficulty, 8, 1), b = tone(value, 8, 1);
@@ -219,7 +219,7 @@ final class PlinkoView {
         return new Layout(field.center(), field.y() + 13, dx, dy, field.y() + field.h() - 19, rows);
     }
 
-    private static void circle(GuiGraphics g, float x, float y, float radius, int color) {
+    private static void circle(GuiGraphicsExtractor g, float x, float y, float radius, int color) {
         GamblingShapes.rect(g, x - radius, y - radius, 2 * radius, 2 * radius, radius, color);
     }
 
@@ -246,7 +246,7 @@ final class PlinkoView {
         return new float[]{x + dx * (right ? .5f : -.5f) * (float) drift, y + (finalY - y) * fall};
     }
 
-    void draw(GuiGraphics g, Font font, GamblingCards.Box field, GamblingCards.Box tooltipBounds, int rows, int difficulty, long stake,
+    void draw(GuiGraphicsExtractor g, Font font, GamblingCards.Box field, GamblingCards.Box tooltipBounds, int rows, int difficulty, long stake,
               int mx, int my, long now) {
         var p = palette();
         var board = layout(field, rows);
@@ -340,7 +340,7 @@ final class PlinkoView {
                 GamblingShapes.rect(g, tileX, tileY, tileWidth, 13, 3, fill);
                 rowLabel(g, font, labels[i], tileX + tileWidth / 2f, tileY + Math.round((13 - 8 * labelSize) / 2),
                         labelSize, 0xffffffff);
-                if (impact > 0 && (i % 2 == 0 || displayed[i] < 1000 && (!active() || !PlinkoState.mass(PlinkoState.active(state).getCompound(0))))) {
+                if (impact > 0 && (i % 2 == 0 || displayed[i] < 1000 && (!active() || !PlinkoState.mass(PlinkoState.active(state).getCompoundOrEmpty(0))))) {
                     String net = UsdtAmounts.exact(displayed[i]);
                     GamblingCards.text(g, font, Component.literal(net), tileX + tileWidth / 2, tileY - 5 - (int) (13 * (1 - impact)),
                             tileWidth, .74f, GamblingMesh.alpha(p.winText(), (int) (impact * 255)));
@@ -371,7 +371,7 @@ final class PlinkoView {
         lastSound = now;
     }
 
-    void recent(GuiGraphics g, Font font, GamblingCards.Box box, long now) {
+    void recent(GuiGraphicsExtractor g, Font font, GamblingCards.Box box, long now) {
         var p = palette();
         g.enableScissor(box.x(), box.y(), box.x() + box.w(), box.y() + box.h());
         try {
@@ -380,21 +380,21 @@ final class PlinkoView {
             int count = Math.min(history.size(), box.h() / 16 + 2);
             String[] labels = new String[count];
             for (int i = 0; i < count; i++) {
-                var round = history.getCompound(i);
-                labels[i] = PlinkoState.mass(round) ? ratio(round.getLong("payout"), round.getLong("cost"))
-                        : ratio(round.getIntArray("multipliers")[0], 10);
+                var round = history.getCompoundOrEmpty(i);
+                labels[i] = PlinkoState.mass(round) ? ratio(round.getLongOr("payout",0L), round.getLongOr("cost",0L))
+                        : ratio(com.sss.cryptoeconomy.PortNbt.intArray(round,"multipliers")[0], 10);
             }
             float labelSize = rowScale(g, box.w() - 3, Arrays.stream(labels).mapToInt(font::width).max().orElse(1));
             for (int i = 0; i < count; i++) {
-                var round = history.getCompound(i);
-                long payout = round.getLong("payout"), cost = round.getLong("cost");
+                var round = history.getCompoundOrEmpty(i);
+                long payout = round.getLongOr("payout",0L), cost = round.getLongOr("cost",0L);
                 int y = box.y() + i * 16 - overflow;
                 int background = payout > cost ? p.winSurface() : payout < cost ? p.lossSurface() : p.card;
                 int color = payout > cost ? p.winChipText() : payout < cost ? p.lossChipText() : p.text;
                 GamblingShapes.rect(g, box.x(), y, box.w(), 14, 5, background);
                 rowLabel(g, font, labels[i], box.x() + box.w() / 2f, y + Math.round((14 - 8 * labelSize) / 2), labelSize, color);
             }
-            g.flush();
+            
             GamblingShapes.gradient(g, box.x(), box.y() + box.h() - 18, box.w(), 18, 0,
                     GamblingMesh.alpha(p.panel, 0), p.panel, false);
         } finally { g.disableScissor(); }
@@ -412,7 +412,7 @@ final class PlinkoView {
         return new Layout(field.x() + field.w() / 2f, top, dx, dy, Math.round(top + rows * dy) + 1, rows);
     }
 
-    static void demo(GuiGraphics g, GamblingCards.Box box, long now, int difficulty) {
+    static void demo(GuiGraphicsExtractor g, GamblingCards.Box box, long now, int difficulty) {
         int rows = 8;
         var board = previewLayout(box, rows);
         var p = palette();
@@ -431,11 +431,11 @@ final class PlinkoView {
 
     record Distribution(int[] hits, long[] paidBySlot) {
         static Distribution from(CompoundTag round) {
-            int rows = round.getInt("rows");
+            int rows = round.getIntOr("rows",0);
             int[] hits = new int[rows + 1];
             long[] paidBySlot = new long[rows + 1];
-            int[] paths = round.getIntArray("paths"), units = round.getIntArray("multipliers");
-            long stake = round.getLong("stake");
+            int[] paths = com.sss.cryptoeconomy.PortNbt.intArray(round,"paths"), units = com.sss.cryptoeconomy.PortNbt.intArray(round,"multipliers");
+            long stake = round.getLongOr("stake",0L);
             // Saved paths, stake and multipliers reproduce the server's rounding for each ball.
             for (int i = 0; i < paths.length; i++) {
                 int slot = PlinkoRules.slot(paths[i]);
@@ -445,10 +445,10 @@ final class PlinkoView {
             return new Distribution(hits, paidBySlot);
         }
     }
-    void distribution(GuiGraphics g, Font font, GamblingCards.Box box, GamblingCards.Box tooltipBounds,
+    void distribution(GuiGraphicsExtractor g, Font font, GamblingCards.Box box, GamblingCards.Box tooltipBounds,
                       CompoundTag round, int mx, int my, long now) {
-        int rows = round.getInt("rows"), difficulty = round.getInt("difficulty");
-        UUID id = round.getUUID("id");
+        int rows = round.getIntOr("rows",0), difficulty = round.getIntOr("difficulty",0);
+        UUID id = com.sss.cryptoeconomy.PortNbt.uuid(round,"id");
         if (!id.equals(distributionRound)) {
             distributionRound = id;
             resultDistribution = Distribution.from(round);
@@ -486,15 +486,15 @@ final class PlinkoView {
             int units = PlinkoRules.units(rows, difficulty, slot);
             // Both the history dialog and the live result panel use this chart.
             // Finish their text batches before compositing an opaque tooltip in front.
-            g.flush();
-            g.pose().pushPose();
+            
+            g.pose().pushMatrix();
             try {
-                g.pose().translate(0, 0, 32);
+                g.nextStratum();
                 anchoredTip(g, font, tooltipBounds, bars[slot], 1f, Component.literal(ratio(units, 10)),
                         t("ball_count", hits[slot]), Component.literal(UsdtAmounts.exact(resultDistribution.paidBySlot()[slot]) + " USDT"));
-                g.flush();
+                
             } finally {
-                g.pose().popPose();
+                g.pose().popMatrix();
             }
         }
     }

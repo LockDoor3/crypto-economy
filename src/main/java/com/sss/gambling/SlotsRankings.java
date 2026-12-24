@@ -25,7 +25,7 @@ final class SlotsRankings {
 
         private CompoundTag save() {
             var tag = new CompoundTag();
-            tag.putUUID("id", id);
+            com.sss.cryptoeconomy.PortNbt.putUuid(tag,"id", id);
             tag.putLong("wager", wager);
             tag.putLong("spent", spent);
             tag.putLong("payout", payout);
@@ -45,7 +45,7 @@ final class SlotsRankings {
         if (round.active() || round.payout <= round.spent) return;
         var win = new Win(id, round.wager, round.spent, round.payout, completedAt, round.buy,
                 round.bonuses > 0, round.supers > 0, secondPlayed, round.maxWin());
-        var rankings = player.getCompound(KEY);
+        var rankings = player.getCompoundOrEmpty(KEY);
         List<Win> multiplier = read(rankings, false);
         List<Win> payout = read(rankings, true);
         if (multiplier.stream().anyMatch(w -> w.id().equals(id)) || payout.stream().anyMatch(w -> w.id().equals(id))) return;
@@ -63,14 +63,14 @@ final class SlotsRankings {
     }
 
     static List<Win> read(CompoundTag rankings, boolean byPayout) {
-        var entries = rankings.getList(byPayout ? "payout" : "multiplier", Tag.TAG_COMPOUND);
+        var entries = com.sss.cryptoeconomy.PortNbt.list(rankings,byPayout ? "payout" : "multiplier", Tag.TAG_COMPOUND);
         var wins = new ArrayList<Win>();
         for (int i = 0; i < Math.min(LIMIT, entries.size()); i++) {
-            var tag = entries.getCompound(i);
-            long wager = tag.getLong("wager"), spent = tag.getLong("spent"), payout = tag.getLong("payout");
-            if (!tag.hasUUID("id") || wager <= 0 || spent < wager || payout <= spent) continue;
-            wins.add(new Win(tag.getUUID("id"), wager, spent, payout, tag.getLong("completedAt"),
-                    tag.getInt("buy"), tag.getBoolean("bonus"), tag.getBoolean("super"), tag.getBoolean("second"), tag.getBoolean("maxWin")));
+            var tag = entries.getCompoundOrEmpty(i);
+            long wager = tag.getLongOr("wager", 0L), spent = tag.getLongOr("spent", 0L), payout = tag.getLongOr("payout", 0L);
+            if (!com.sss.cryptoeconomy.PortNbt.hasUuid(tag,"id") || wager <= 0 || spent < wager || payout <= spent) continue;
+            wins.add(new Win(com.sss.cryptoeconomy.PortNbt.uuid(tag,"id"), wager, spent, payout, tag.getLongOr("completedAt", 0L),
+                    tag.getIntOr("buy", 0), tag.getBooleanOr("bonus", false), tag.getBooleanOr("super", false), tag.getBooleanOr("second", false), tag.getBooleanOr("maxWin", false)));
         }
         return wins;
     }

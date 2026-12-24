@@ -1,7 +1,7 @@
 package com.sss.cryptoeconomy.realty;
 
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import com.sss.cryptoeconomy.client.GuiMesh;
 
 /** Small, antialiased inner halo: no filled overlay, scissor, framebuffer, or world rendering. */
 final class RealtySpeedGlow {
@@ -51,17 +51,11 @@ final class RealtySpeedGlow {
                     x(v,r,b,i),y(v,r,b,i),cb);
         }
     }
-    static void draw(GuiGraphics g,RealtySpeedLayout.Card view,boolean selected,float hover,int accent){
+    static void draw(GuiGraphicsExtractor g,RealtySpeedLayout.Card view,boolean selected,float hover,int accent){
         if(view.width()<=10||view.height()<=10||!selected&&hover<=.02f)return;
-        var buffer=g.bufferSource().getBuffer(RenderType.gui());
-        var pose=g.pose().last().pose();
-        visit(view,selected,hover,accent,(ax,ay,ai,bx,by,bi,cx,cy,ci,dx,dy,di)->{
-            buffer.addVertex(pose,ax,ay,0).setColor(ai>>16&255,ai>>8&255,ai&255,ai>>>24);
-            buffer.addVertex(pose,bx,by,0).setColor(bi>>16&255,bi>>8&255,bi&255,bi>>>24);
-            buffer.addVertex(pose,cx,cy,0).setColor(ci>>16&255,ci>>8&255,ci&255,ci>>>24);
-            buffer.addVertex(pose,dx,dy,0).setColor(di>>16&255,di>>8&255,di&255,di>>>24);
-        });
-        g.flush();
+        var buffer=GuiMesh.colored(g,2*POINTS*4);
+        visit(view,selected,hover,accent,buffer::quad);
+        buffer.draw();
     }
     private RealtySpeedGlow(){}
 }

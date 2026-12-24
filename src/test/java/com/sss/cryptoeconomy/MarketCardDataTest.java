@@ -6,7 +6,7 @@ public final class MarketCardDataTest {
         var expanded=new MarketCardData(true,"minecraft:cobblestone",576,false,true);
         var nbt=expanded.encode();
         check(expanded.equals(MarketCardData.read(nbt)),"advanced round trip");
-        check(nbt.getAllKeys().equals(java.util.Set.of("Version","Advanced","Sample","Stock","Sell","Buy")),
+        check(nbt.keySet().equals(java.util.Set.of("Version","Advanced","Sample","Stock","Sell","Buy")),
                 "only approved settings leave the entity");
         check(expanded.stockFor(64,true)==576&&expanded.stockFor(64,false)==64,"cross-variant cap");
         check(expanded.stockFor(16,true)==144&&expanded.stockFor(1,false)==1,"respect item stack capacity");

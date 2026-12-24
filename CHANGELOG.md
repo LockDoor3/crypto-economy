@@ -2,9 +2,30 @@
 
 ## 1.1.0
 
+### 26.3 port / Порт 26.3
+
+- Restored background blur across Realty menus; the in-world placement preview stays sharp. Improved item rendering quality, miner menu dimming and upgrade-window layering.
+- Equalized copper prices across oxidation stages while retaining separate waxed prices; powder snow costs 0.04 USDT per construction block and a filled bucket costs the empty bucket plus 0.04 USDT.
+- Fixed duplicate torch material rows and construction interruptions caused by flowing water. Source fluids remain protected under normal placement rules.
+
+- Восстановлено размытие в меню недвижимости; предпросмотр в мире остаётся чётким. Улучшены качество отрисовки предметов, затемнение меню майнеров и слои окна улучшений.
+- Цены меди выровнены по стадиям окисления, а вощёные варианты сохраняют отдельные цены. Рыхлый снег стоит 0,04 USDT за блок при строительстве, ведро — цена пустого ведра плюс 0,04 USDT.
+- Устранены дубли факелов в списке материалов и остановки строительства из-за текущей воды. Источники жидкости остаются защищёнными обычными правилами размещения.
+
+- Added a separate Minecraft 26.3 / NeoForge 26.3.0.119 build for Java 25, using native deferred rendering and SDL input.
+- Rebalanced crafted prices against the loaded 26.3 recipe graph while preserving the previous base-resource prices. Indivisible reversible nugget offers are excluded; custom price precedence remains unchanged.
+- Imports Litematica, Sponge and structure schematics from supported Minecraft versions through 26.3. Unavailable block IDs appear as informational, unpriced materials and are excluded from direct placement and clearance.
+- Preserves server-authoritative receipts and compatible namespaced save migration. Keep backups before updating an existing world.
+- Includes responsive square shop tiles, 300 ms theme transitions, standardized header and close animations, and aligned game captions.
+
+- Отдельная сборка Minecraft 26.3 / NeoForge 26.3.0.119 для Java 25 с нативной отложенной отрисовкой и SDL-вводом.
+- Цены крафтов пересчитаны по рецептам 26.3 с сохранением прежних цен базовых ресурсов. Самородки без безопасной целой цены исключены; приоритет пользовательских цен сохранён.
+- Импорт Litematica, Sponge и структур из поддерживаемых версий Minecraft до 26.3. Неизвестные блоки отображаются без цены и исключаются из непосредственного размещения и очистки.
+- Сохранены серверные подтверждения операций и безопасная миграция собственных файлов сохранений. Перед обновлением мира сделайте резервную копию.
+- Адаптивные квадратные ячейки магазина, смена темы за 300 мс, единообразные анимации закрытия и заголовки игр.
+
 ### English
 
-- Refined the laptop interface: smooth theme transitions, responsive square shop tiles, aligned Gambling titles, and rounded speed-card highlights. Simplified Exchange settings and standardized close buttons.
 - Administrative commands now require cheats in singleplayer or permission level 2+ on a server, including shop research, price management, wallet changes and administrative reports.
 - Three starter houses by Reysun are included in Realty: Average house, Barn house and Hitech house. Existing schematic files are kept intact.
 - The catalogue shows a schematic's author when the file contains valid author metadata.
@@ -19,7 +40,6 @@
 
 ### Русский
 
-- Улучшен интерфейс ноутбука: плавная смена тем, адаптивные квадратные ячейки магазина, ровные заголовки Gambling и скруглённая подсветка карточек скорости. Упрощены настройки биржи, кнопки закрытия приведены к единому стилю.
 - Административные команды теперь требуют читы в одиночном мире или права оператора уровня 2 и выше на сервере, включая изучение предметов, изменение цен и баланса, служебные отчёты.
 - В недвижимости появились три стартовых дома от Reysun: Average house, Barn house и Hitech house. Существующие схемы пользователя сохраняются.
 - В каталоге отображается автор схемы, если в файле указано корректное имя.

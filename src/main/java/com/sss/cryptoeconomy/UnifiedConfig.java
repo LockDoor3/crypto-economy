@@ -37,6 +37,6 @@ public final class UnifiedConfig {
         serverSpec = SERVER.build();
         ConfigMigration.migrateTemplates();
         loading.registerConfig(ModConfig.Type.CLIENT, clientSpec, CLIENT_FILE);
-        loading.registerConfig(ModConfig.Type.SERVER, serverSpec, SERVER_FILE);
+        loading.registerConfig(ModConfig.Type.SYNCED, serverSpec, SERVER_FILE);
     }
 }

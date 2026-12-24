@@ -1,0 +1,59 @@
+{
+  "sources": [
+    {
+      "type": "minecraft:single",
+      "resource": "crypto_economy:item/cmp_170hx",
+      "sprite": "crypto_economy:block/mining_gpu/cmp_170hx"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "crypto_economy:item/rtx_2060_super",
+      "sprite": "crypto_economy:block/mining_gpu/rtx_2060_super"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "crypto_economy:item/rtx_3060_ti",
+      "sprite": "crypto_economy:block/mining_gpu/rtx_3060_ti"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "crypto_economy:item/rtx_3090_ti",
+      "sprite": "crypto_economy:block/mining_gpu/rtx_3090_ti"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "crypto_economy:item/rtx_4090",
+      "sprite": "crypto_economy:block/mining_gpu/rtx_4090"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "crypto_economy:item/rtx_5090",
+      "sprite": "crypto_economy:block/mining_gpu/rtx_5090"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "crypto_economy:item/gpu_back_radiator",
+      "sprite": "crypto_economy:block/mining_gpu/gpu_back_radiator"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "crypto_economy:item/gpu_module_170hx_mounted_off",
+      "sprite": "crypto_economy:block/mining_gpu/gpu_module_170hx_mounted_off"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "crypto_economy:item/gpu_module_170hx_mounted_on",
+      "sprite": "crypto_economy:block/mining_gpu/gpu_module_170hx_mounted_on"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "crypto_economy:item/gpu_module_170hx_top",
+      "sprite": "crypto_economy:block/mining_gpu/gpu_module_170hx_top"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "crypto_economy:item/gpu_module_170hx",
+      "sprite": "crypto_economy:block/mining_gpu/gpu_module_170hx"
+    }
+  ]
+}

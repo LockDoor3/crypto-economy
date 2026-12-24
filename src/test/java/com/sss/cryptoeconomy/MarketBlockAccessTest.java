@@ -19,10 +19,10 @@ public final class MarketBlockAccessTest {
         var tags=Files.readString(root.resolve("resources/data/minecraft/tags/block/mineable/pickaxe.json"));
         var mod=Files.readString(java.resolve("CryptoEconomy.java"));
         check(block.contains("market.isOwner(user)")&&block.contains("market.hasPendingTrade()||!market.canBreak(player)"),"owner checks");
-        check(block.contains("displayClientMessage(ownerLine(market,player),true)"),"show owner before mining");
-        check(entity.contains("putString(\"OwnerName\"")&&entity.contains("getString(\"OwnerName\")"),"store owner's name");
+        check(block.contains("sendSystemMessage(ownerLine(market,player),true)"),"show owner before mining");
+        check(entity.contains("putString(\"OwnerName\"")&&entity.contains("getStringOr(\"OwnerName\", \"\")"),"store owner's name");
         check(tags.contains("crypto_economy:market_interface")&&tags.contains("crypto_economy:advanced_market_interface")
-                &&mod.contains("new MarketInterfaceBlock(1.5f)")&&!block.contains("requiresCorrectToolForDrops"),"pickaxe speed and hand drops");
+                &&mod.contains("new MarketInterfaceBlock(1.5f,")&&!block.contains("requiresCorrectToolForDrops"),"pickaxe speed and hand drops");
         System.out.println("Market block owner, mining controls and resource checks passed");
     }
     private static void check(boolean value,String what){

@@ -60,7 +60,7 @@ final class TransferChat {
                 ? Component.literal(exact)
                 : Component.translatable("chat.crypto_exchange.amount." + exponent,
                         amount.movePointLeft(exponent).setScale(2, RoundingMode.DOWN).toPlainString())
-                        .withStyle(style -> style.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+                        .withStyle(style -> style.withHoverEvent(new HoverEvent.ShowText(
                                 Component.literal(exact))));
         return Component.literal("[Crypto Exchange] ").withStyle(ChatFormatting.AQUA)
                 .append(Component.translatable("chat.crypto_exchange.transfer_received",

@@ -18,18 +18,18 @@ record CasesStatistics(long rounds, int best, long biggestPayout, List<Long> dro
     record DifficultyTotals(long rounds, BigInteger wagered, BigInteger paid, int best) {}
 
     static CompoundTag load(CompoundTag games, ListTag history) {
-        var cases = games.getCompound(Integer.toString(GamblingNetwork.CASES));
-        if (cases.contains(KEY, Tag.TAG_COMPOUND)) return cases.getCompound(KEY);
+        var cases = games.getCompoundOrEmpty(Integer.toString(GamblingNetwork.CASES));
+        if (com.sss.cryptoeconomy.PortNbt.contains(cases,KEY, Tag.TAG_COMPOUND)) return cases.getCompoundOrEmpty(KEY);
         var details = new CompoundTag();
         var seen = new HashSet<UUID>();
         for (Tag tag : history) {
             var entry = (CompoundTag) tag;
-            if (entry.getInt("game") == GamblingNetwork.CASES && entry.contains("detail", Tag.TAG_INT)
-                    && (!entry.hasUUID("id") || seen.add(entry.getUUID("id")))) {
-                add(details, entry.getInt("detail"), entry.getLong("wager"), entry.getLong("payout"));
+            if (entry.getIntOr("game", 0) == GamblingNetwork.CASES && com.sss.cryptoeconomy.PortNbt.contains(entry,"detail", Tag.TAG_INT)
+                    && (!com.sss.cryptoeconomy.PortNbt.hasUuid(entry,"id") || seen.add(com.sss.cryptoeconomy.PortNbt.uuid(entry,"id")))) {
+                add(details, entry.getIntOr("detail", 0), entry.getLongOr("wager", 0L), entry.getLongOr("payout", 0L));
             }
         }
-        details.putBoolean("partial", games.getBoolean("partial") || details.getLong("rounds") < cases.getLong("rounds"));
+        details.putBoolean("partial", games.getBooleanOr("partial", false) || details.getLongOr("rounds", 0L) < cases.getLongOr("rounds", 0L));
         cases.put(KEY, details);
         games.put(Integer.toString(GamblingNetwork.CASES), cases);
         return details;
@@ -39,34 +39,34 @@ record CasesStatistics(long rounds, int best, long biggestPayout, List<Long> dro
         if (!CasesRules.Outcome.validDetail(detail) || wager <= 0 || payout < 0) return;
         var outcome = CasesRules.Outcome.decode(detail);
         String drop = "drop" + outcome.item();
-        stats.putLong(drop, stats.getLong(drop) + 1);
-        stats.putLong("rounds", stats.getLong("rounds") + 1);
-        stats.putLong("biggest", Math.max(stats.getLong("biggest"), payout));
-        stats.putInt("best", Math.max(stats.getInt("best"), outcome.multiplier()));
+        stats.putLong(drop, stats.getLongOr(drop, 0L) + 1);
+        stats.putLong("rounds", stats.getLongOr("rounds", 0L) + 1);
+        stats.putLong("biggest", Math.max(stats.getLongOr("biggest", 0L), payout));
+        stats.putInt("best", Math.max(stats.getIntOr("best", 0), outcome.multiplier()));
         String key = outcome.difficulty().name();
-        var difficulty = stats.getCompound(key);
-        difficulty.putLong("rounds", difficulty.getLong("rounds") + 1);
+        var difficulty = stats.getCompoundOrEmpty(key);
+        difficulty.putLong("rounds", difficulty.getLongOr("rounds", 0L) + 1);
         difficulty.putString("wagered", amount(difficulty, "wagered").add(BigInteger.valueOf(wager)).toString());
         difficulty.putString("paid", amount(difficulty, "paid").add(BigInteger.valueOf(payout)).toString());
-        difficulty.putInt("best", Math.max(difficulty.getInt("best"), outcome.multiplier()));
+        difficulty.putInt("best", Math.max(difficulty.getIntOr("best", 0), outcome.multiplier()));
         stats.put(key, difficulty);
     }
 
     static CasesStatistics snapshot(CompoundTag stats) {
         var drops = new ArrayList<Long>(ITEMS);
-        for (int i = 0; i < ITEMS; i++) drops.add(stats.getLong("drop" + i));
+        for (int i = 0; i < ITEMS; i++) drops.add(stats.getLongOr("drop" + i, 0L));
         var difficulties = new ArrayList<DifficultyTotals>();
         for (var entry : CasesRules.Difficulty.ALL) {
-            var totals = stats.getCompound(entry.name());
-            difficulties.add(new DifficultyTotals(totals.getLong("rounds"), amount(totals, "wagered"),
-                    amount(totals, "paid"), totals.getInt("best")));
+            var totals = stats.getCompoundOrEmpty(entry.name());
+            difficulties.add(new DifficultyTotals(totals.getLongOr("rounds", 0L), amount(totals, "wagered"),
+                    amount(totals, "paid"), totals.getIntOr("best", 0)));
         }
-        return new CasesStatistics(stats.getLong("rounds"), stats.getInt("best"), stats.getLong("biggest"),
-                List.copyOf(drops), List.copyOf(difficulties), stats.getBoolean("partial"));
+        return new CasesStatistics(stats.getLongOr("rounds", 0L), stats.getIntOr("best", 0), stats.getLongOr("biggest", 0L),
+                List.copyOf(drops), List.copyOf(difficulties), stats.getBooleanOr("partial", false));
     }
 
     private static BigInteger amount(CompoundTag tag, String key) {
-        return tag.contains(key, Tag.TAG_STRING) ? new BigInteger(tag.getString(key)) : BigInteger.ZERO;
+        return com.sss.cryptoeconomy.PortNbt.contains(tag,key, Tag.TAG_STRING) ? new BigInteger(tag.getStringOr(key, "")) : BigInteger.ZERO;
     }
 
     void write(FriendlyByteBuf b) {

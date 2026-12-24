@@ -68,7 +68,7 @@ public final class RealtyImportAnchorTest {
         regions.put("b", region(Integer.MAX_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE + 6, 1, 0L));
         checkSimple(".litematic", litematic, List.of(new BlockPos(-1, 0, -3), new BlockPos(1, 0, 3)),
                 List.of(new BlockPos(0, 0, -3)));
-        regions.getCompound("b").put("Position", coordinates(Integer.MIN_VALUE, Integer.MIN_VALUE, 0));
+        regions.getCompoundOrEmpty("b").put("Position", coordinates(Integer.MIN_VALUE, Integer.MIN_VALUE, 0));
         Path oversized = Files.createTempFile("eco-anchor-", ".litematic");
         try {
             NbtIo.writeCompressed(litematic, oversized);

@@ -18,7 +18,7 @@ public final class ShopGrassBlockPriceTest {
             if (seeds.has("minecraft:short_grass") && !BigInteger.ONE.equals(seeds.get("minecraft:short_grass").getAsBigInteger()))
                 throw new AssertionError("Short grass price changed");
         }
-        if (ShopPriceEligibility.unpricedVanillaItem(net.minecraft.resources.ResourceLocation.tryParse("minecraft:grass_block")))
+        if (ShopPriceEligibility.unpricedVanillaItem(net.minecraft.resources.Identifier.tryParse("minecraft:grass_block")))
             throw new AssertionError("Grass block must stay eligible for pricing");
         System.out.println("Grass block seed: 0.01 USDT; grass and dirt unchanged.");
     }

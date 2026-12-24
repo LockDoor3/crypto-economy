@@ -2,7 +2,7 @@ package com.sss.gambling;
 
 import java.text.NumberFormat;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 
 import static com.sss.gambling.GamblingCards.Box;
@@ -30,7 +30,7 @@ final class LotteryPaytable {
         return formatter.format(value);
     }
 
-    void draw(GuiGraphics g, Font font, Box b, Type type, int mx, int my, long minimum) {
+    void draw(GuiGraphicsExtractor g, Font font, Box b, Type type, int mx, int my, long minimum) {
         hoverLabel = null;
         var p = palette();
         int max = type.maximum * UNITS;
@@ -97,8 +97,8 @@ final class LotteryPaytable {
             GamblingShapes.rect(g, x, y, 3, thumb, 1.5f, p.accent);
         }
         if (hoverLabel != null) {
-            g.flush();
-            g.renderTooltip(font, hoverLabel.copy().append(" · ").append(chance(hoverChance, true)), mx, my);
+            
+            g.setTooltipForNextFrame(font, hoverLabel.copy().append(" · ").append(chance(hoverChance, true)), mx, my);
         }
     }
 
@@ -106,9 +106,9 @@ final class LotteryPaytable {
         return font.split(text, Math.max(10, width - 12)).size() * 9 + 9;
     }
 
-    private static void paragraph(GuiGraphics g, Font font, Box b, Component text) {
+    private static void paragraph(GuiGraphicsExtractor g, Font font, Box b, Component text) {
         GamblingShapes.rect(g, b.x(), b.y(), b.w(), b.h(), 5, palette().inset());
-        g.drawWordWrap(font, text, b.x() + 6, b.y() + 4, b.w() - 12, palette().secondaryText());
+        g.textWithWordWrap(font,text,b.x() + 6,b.y() + 4,b.w() - 12,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(palette().secondaryText()));
     }
 
     private static Box col(Box row, boolean lucky, int i) {
@@ -117,7 +117,7 @@ final class LotteryPaytable {
         return new Box(row.x() + l, row.y(), r - l, row.h());
     }
 
-    private static void drawColumns(GuiGraphics g, Font font, Box b, boolean lucky) {
+    private static void drawColumns(GuiGraphicsExtractor g, Font font, Box b, boolean lucky) {
         GamblingShapes.rect(g, b.x(), b.y(), b.w(), b.h(), 4, palette().card);
         Component[] heads = lucky ? new Component[]{t("column_item"), t("column_chance"), t("matches", 3), t("matches", 4), t("matches", 5)}
             : new Component[]{t("column_item"), t("column_chance"), t("column_payout")};
@@ -127,7 +127,7 @@ final class LotteryPaytable {
         }
     }
 
-    private void drawRow(GuiGraphics g, Font font, Box row, int symbol, boolean lucky, int index, int mx, int my) {
+    private void drawRow(GuiGraphicsExtractor g, Font font, Box row, int symbol, boolean lucky, int index, int mx, int my) {
         var p = palette();
         int tone = symbolColor(symbol, lucky);
         GamblingShapes.rect(g, row.x(), row.y(), row.w(), row.h(), 5, index % 2 == 0 ? p.inset() : p.card);
@@ -145,7 +145,7 @@ final class LotteryPaytable {
         }
     }
 
-    private int special(GuiGraphics g, Font font, Box body, int y, Symbol symbol, Component text, int mx, int my) {
+    private int special(GuiGraphicsExtractor g, Font font, Box body, int y, Symbol symbol, Component text, int mx, int my) {
         var p = palette();
         boolean heart = symbol == Symbol.HEART;
         int idx = symbol.ordinal(), tone = symbolColor(idx, false);
@@ -163,7 +163,7 @@ final class LotteryPaytable {
         return b.y() + b.h();
     }
 
-    private void bonus(GuiGraphics g, Font font, Box b, int bonus, double odds, int mx, int my, Box clip) {
+    private void bonus(GuiGraphicsExtractor g, Font font, Box b, int bonus, double odds, int mx, int my, Box clip) {
         int color = multiplierColor(bonus);
         var p = palette();
         GamblingShapes.outline(g, b.x(), b.y(), b.w(), b.h(), 5, mix(p.border, color, .50f), mix(p.inset(), color, .13f));
@@ -173,7 +173,7 @@ final class LotteryPaytable {
         if (clip.contains(mx, my) && b.contains(mx, my)) tooltip(Component.literal(multiple(bonus * 4)), odds);
     }
 
-    private static void cellText(GuiGraphics g, Font font, Box b, Component text, int color) {
+    private static void cellText(GuiGraphicsExtractor g, Font font, Box b, Component text, int color) {
         GamblingCards.text(g, font, text, b.center(), b.y() + (b.h() - 8) / 2, b.w() - 6, .95f, color);
     }
 

@@ -6,7 +6,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.events.ContainerEventHandler;
 import net.minecraft.client.gui.components.events.GuiEventListener;
@@ -30,10 +30,10 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.EventBusSubscriber;
-import org.lwjgl.glfw.GLFW;
+import org.lwjgl.sdl.SDLMouse;
 
 /** Standalone client-only fallback. If GuideME is installed it owns the hint, gesture and opening. */
-@EventBusSubscriber(modid="crypto_economy", value=Dist.CLIENT, bus=EventBusSubscriber.Bus.GAME)
+@EventBusSubscriber(modid="crypto_economy", value=Dist.CLIENT)
 public final class EcoGuideInput {
     private EcoGuideInput() {}
     private static final EcoGuideHold HOLD = new EcoGuideHold();
@@ -43,27 +43,27 @@ public final class EcoGuideInput {
     private static String hoveredPage;
     private static boolean pressed;
     private static boolean waitForRelease;
-    private static int physicalKey = GLFW.GLFW_KEY_UNKNOWN;
+    private static int physicalKey = 0;
     private static int physicalButton = -1;
     private static final long CLIENT_TICK_NANOS = 50_000_000L;
     private static long lastHoldTick;
 
     private record HoldBar(int width, float progress) implements TooltipComponent, ClientTooltipComponent {
-        @Override public int getHeight() { return 10; }
+        @Override public int getHeight(Font font) { return 10; }
         @Override public int getWidth(Font font) { return width; }
-        @Override public void renderImage(Font font, int x, int y, GuiGraphics graphics) {
+        @Override public void extractImage(Font font, int x, int y, int tooltipWidth, int tooltipHeight, GuiGraphicsExtractor graphics) {
             int filled = Math.round(width * progress);
             graphics.fill(x, y + 3, x + width, y + 7, 0xff43454c);
             if (filled > 0) graphics.fill(x, y + 3, x + filled, y + 7, 0xffb7c8d4);
         }
     }
 
-    @EventBusSubscriber(modid="crypto_economy", value=Dist.CLIENT, bus=EventBusSubscriber.Bus.MOD)
+    @EventBusSubscriber(modid="crypto_economy", value=Dist.CLIENT)
     public static final class Registration {
         @SubscribeEvent public static void register(RegisterKeyMappingsEvent event) {
             if (ModList.get().isLoaded("guideme")) return;
             binding = new KeyMapping("key.crypto_economy.open_guide", KeyConflictContext.GUI,
-                    InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_G, "key.categories.inventory");
+                    InputConstants.Type.KEYBOARD, com.mojang.blaze3d.platform.InputConstants.KEY_G, KeyMapping.Category.INVENTORY);
             event.register(binding);
         }
 
@@ -89,9 +89,9 @@ public final class EcoGuideInput {
 
     private static boolean eligible(Minecraft mc) {
         // Also works in a recipe viewer's own Screen if it renders real Forge item tooltips.
-        Screen screen = mc.screen;
+        Screen screen = mc.gui.screen();
         return binding != null && !binding.isUnbound() && mc.level != null && mc.player != null
-                && mc.isWindowActive() && mc.getOverlay() == null && screen != null
+                && mc.isWindowActive() && mc.gui.overlay() == null && screen != null
                 && !(screen instanceof ChatScreen) && !(screen instanceof EcoGuideScreen)
                 && (!(screen instanceof AbstractContainerScreen<?> menu) || menu.getMenu().getCarried().isEmpty())
                 && !textFocus(screen);
@@ -100,7 +100,7 @@ public final class EcoGuideInput {
     @SubscribeEvent(priority=EventPriority.HIGHEST)
     public static void beginFrame(ScreenEvent.Render.Pre event) {
         if (binding == null) return;
-        Screen top = Minecraft.getInstance().screen;
+        Screen top = Minecraft.getInstance().gui.screen();
         if (top instanceof EcoGuideScreen && event.getScreen() != top) {
             // Keep the underlying container alive without painting its inventory behind the guide.
             event.setCanceled(true);
@@ -115,7 +115,7 @@ public final class EcoGuideInput {
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void tooltip(RenderTooltipEvent.GatherComponents event) {
         Minecraft mc = Minecraft.getInstance();
-        if (frameScreen != mc.screen || !eligible(mc)) return;
+        if (frameScreen != mc.gui.screen() || !eligible(mc)) return;
         ItemStack stack = event.getItemStack();
         if (stack.isEmpty()) return;
         String page = EcoGuideContent.pageFor(stack);
@@ -138,7 +138,7 @@ public final class EcoGuideInput {
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void tooltipVisible(RenderTooltipEvent.Pre event) {
         Minecraft mc = Minecraft.getInstance();
-        if (frameScreen != mc.screen || !eligible(mc)) return;
+        if (frameScreen != mc.gui.screen() || !eligible(mc)) return;
         ItemStack shown = event.getItemStack();
         // Keep only the actual rendered item, not the last stack indexed by JEI.
         hoveredPage = shown.isEmpty() ? null : EcoGuideContent.pageFor(shown);
@@ -147,15 +147,15 @@ public final class EcoGuideInput {
 
     private static boolean canStart(Screen screen) {
         Minecraft mc = Minecraft.getInstance();
-        return !waitForRelease && screen == mc.screen && frameScreen == screen && hoveredPage != null && eligible(mc);
+        return !waitForRelease && screen == mc.gui.screen() && frameScreen == screen && hoveredPage != null && eligible(mc);
     }
 
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void keyDown(ScreenEvent.KeyPressed.Pre event) {
         if (binding == null || !canStart(event.getScreen())) return;
-        if (binding.isActiveAndMatches(InputConstants.getKey(event.getKeyCode(), event.getScanCode()))) {
+        if (binding.isActiveAndMatches(InputConstants.getKey(event.getKeyEvent()))) {
             pressed = true;
-            physicalKey = event.getKeyCode();
+            physicalKey = event.getKey();
             physicalButton = -1;
         }
         // Do not cancel. Other item and screen shortcuts retain their normal routing.
@@ -163,7 +163,7 @@ public final class EcoGuideInput {
 
     @SubscribeEvent(priority=EventPriority.HIGHEST, receiveCanceled=true)
     public static void keyUp(ScreenEvent.KeyReleased.Pre event) {
-        if (binding != null && binding.matches(event.getKeyCode(), event.getScanCode())) pressed = false;
+        if (binding != null && binding.matches(event.getKeyEvent())) pressed = false;
     }
 
     @SubscribeEvent(priority=EventPriority.LOWEST)
@@ -172,22 +172,22 @@ public final class EcoGuideInput {
         if (binding.isActiveAndMatches(InputConstants.Type.MOUSE.getOrCreate(event.getButton()))) {
             pressed = true;
             physicalButton = event.getButton();
-            physicalKey = GLFW.GLFW_KEY_UNKNOWN;
+            physicalKey = 0;
         }
     }
 
     @SubscribeEvent(priority=EventPriority.HIGHEST, receiveCanceled=true)
     public static void mouseUp(ScreenEvent.MouseButtonReleased.Pre event) {
-        if (binding != null && binding.matchesMouse(event.getButton())) pressed = false;
+        if (binding != null && binding.matchesMouse(event.getMouseButtonEvent())) pressed = false;
     }
 
     @SubscribeEvent public static void tick(ClientTickEvent.Post event) {
         if (binding == null) return;
         Minecraft mc = Minecraft.getInstance();
         if (pressed) {
-            long window = mc.getWindow().getWindow();
-            if (physicalButton >= 0) pressed = GLFW.glfwGetMouseButton(window, physicalButton) == GLFW.GLFW_PRESS;
-            else if (physicalKey != GLFW.GLFW_KEY_UNKNOWN) pressed = InputConstants.isKeyDown(window, physicalKey);
+            // SDL buttons are one-based; use its actual mask, including optional mouse buttons 4..8.
+            if (physicalButton >= 1 && physicalButton <= 32) pressed = (SDLMouse.SDL_GetMouseState(null,null) & (1 << (physicalButton-1))) != 0;
+            else if (physicalKey != 0) pressed = InputConstants.isKeyDown(physicalKey);
         }
         // Auto-repeat can arrive after the player closes the guide without releasing G.
         if (waitForRelease) {
@@ -195,8 +195,8 @@ public final class EcoGuideInput {
             waitForRelease = false;
             forgetPress();
         }
-        if (frameScreen != mc.screen || !eligible(mc)) {
-            if (frameScreen != mc.screen) {
+        if (frameScreen != mc.gui.screen() || !eligible(mc)) {
+            if (frameScreen != mc.gui.screen()) {
                 frameScreen = null;
                 hoveredItem = null;
                 hoveredPage = null;
@@ -207,16 +207,16 @@ public final class EcoGuideInput {
         lastHoldTick = System.nanoTime();
         if (HOLD.tick(hoveredItem, pressed) && hoveredPage != null) {
             String page = hoveredPage;
-            Screen origin = mc.screen;
+            Screen origin = mc.gui.screen();
             waitForRelease = true;
-            mc.pushGuiLayer(new EcoGuideScreen(origin, page));
+            mc.gui.pushScreenLayer(new EcoGuideScreen(origin, page));
         }
     }
 
     private static void forgetPress() {
         pressed = false;
         physicalButton = -1;
-        physicalKey = GLFW.GLFW_KEY_UNKNOWN;
+        physicalKey = 0;
         HOLD.clear();
     }
 }

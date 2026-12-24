@@ -1,9 +1,9 @@
 package com.sss.gambling;
 
 import com.sss.cryptoeconomy.client.HoverPressPulse;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
 
@@ -105,9 +105,9 @@ class GamblingButton extends Button {
     void depress(long now) { pressedAt = now; }
     GamblingButton menuPress(java.util.function.BooleanSupplier pressed){menuPressed=pressed;return this;}
 
-    @Override public void onPress() {
+    @Override public void onPress(net.minecraft.client.input.InputWithModifiers ceInput) {
         depress(Util.getMillis());
-        super.onPress();
+        super.onPress(ceInput);
     }
 
     void pulse(long now, int duration) { pulseAt = now; pulseDuration = duration; }
@@ -117,7 +117,7 @@ class GamblingButton extends Button {
     }
 
     @Override
-    protected void renderWidget(GuiGraphics g, int mx, int my, float partial) {
+    protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float partial) {
         try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.widget(g,getX(),getY(),getWidth(),getHeight(),symbolOnly||lightning||mineTile||infoOwner!=null)) {
         var theme = GamblingTheme.palette();
         long now = Util.getMillis();
@@ -135,7 +135,7 @@ class GamblingButton extends Button {
             int accent = GamblingCards.gameColor(infoOwner.icon);
             int color = GamblingTheme.mix(GamblingCards.textAccent(accent), theme.text, .24f + hover * .50f);
             float cx = getX() + width / 2f, cy = getY() + height / 2f;
-            g.pose().pushPose();
+            g.pose().pushMatrix();
             try {
                 infoOwner.applyCardScale(g);
                 if (hover > .02f) GamblingShapes.rect(g, cx - 6, cy - 6, 12, 12, 6,
@@ -143,7 +143,7 @@ class GamblingButton extends Button {
                 GamblingMesh.draw(g, mesh -> mesh.arc(cx, cy, 4.65, 5.45, 0, 1, 0, 24, phase -> color));
                 GamblingTheme.drawCentered(g, font, "i", Math.round(cx), Math.round(cy - 4), color);
             } finally {
-                g.pose().popPose();
+                g.pose().popMatrix();
             }
             return;
         }
@@ -206,13 +206,12 @@ class GamblingButton extends Button {
             float scale = GamblingVisualLayout.mineGlyphScale(width, face, measured, glyphHeight, glow);
             if (theme.flat()) scale = Math.min(scale * 1.18f, (face - 3f) / glyphHeight);
             int ink = glow > 0 && !theme.flat() ? theme.text : textColor;
-            g.pose().pushPose();
+            g.pose().pushMatrix();
             try {
-                g.pose().translate(getX() + (width - measured * scale) / 2,
-                        getY() + (face - glyphHeight * scale) / 2 + press * depth, 0);
-                g.pose().scale(scale, scale, 1);
+                g.pose().translate((float)(getX() + (width - measured * scale) / 2),(float)(getY() + (face - glyphHeight * scale) / 2 + press * depth));
+                g.pose().scale((float)(scale),(float)(scale));
                 GamblingTheme.drawText(g, font, glyph, 0, 0, ink);
-            } finally { g.pose().popPose(); }
+            } finally { g.pose().popMatrix(); }
             return;
         }
         if (preview != null) {
@@ -236,35 +235,35 @@ class GamblingButton extends Button {
                     String first = label.substring(0, gap), second = label.substring(gap + 1);
                     float rows = (height - depth - 1f) / (2 * font.lineHeight);
                     float fitted = Math.min(rows, Math.min(1, (width - 4f) / widest));
-                    g.pose().pushPose();
+                    g.pose().pushMatrix();
                     try {
-                        g.pose().translate(getX() + width / 2f, textY + 4, 0);
-                        g.pose().scale(fitted, fitted, 1);
+                        g.pose().translate((float)(getX() + width / 2f),(float)(textY + 4));
+                        g.pose().scale((float)(fitted),(float)(fitted));
                         GamblingTheme.drawCentered(g, font, first, 0, -9, textColor);
                         GamblingTheme.drawCentered(g, font, second, 0, 0, textColor);
                     } finally {
-                        g.pose().popPose();
+                        g.pose().popMatrix();
                     }
                     return;
                 }
             }
             if (glow > 0) {
-                g.pose().pushPose();
-                g.pose().translate(getX() + width / 2f, textY + 4, 0);
+                g.pose().pushMatrix();
+                g.pose().translate((float)(getX() + width / 2f),(float)(textY + 4));
                 float zoom = 1 + glow * 0.38f;
-                g.pose().scale(zoom, zoom, 1);
+                g.pose().scale((float)(zoom),(float)(zoom));
                 GamblingTheme.drawCentered(g, font, label, 0, -4,
                         framedSelectionStyle ? textColor : theme.text);
-                g.pose().popPose();
+                g.pose().popMatrix();
                 return;
             }
             if (fit && font.width(label) > width - 2) {
                 float fitted = (width - 2) / (float) font.width(label);
-                g.pose().pushPose();
-                g.pose().translate(getX() + width / 2f, textY + 4, 0);
-                g.pose().scale(fitted, fitted, 1);
+                g.pose().pushMatrix();
+                g.pose().translate((float)(getX() + width / 2f),(float)(textY + 4));
+                g.pose().scale((float)(fitted),(float)(fitted));
                 GamblingTheme.drawCentered(g, font, label, 0, -4, textColor);
-                g.pose().popPose();
+                g.pose().popMatrix();
             } else GamblingTheme.drawCentered(g, font, label, getX() + width / 2 + labelOffsetX, textY, textColor);
             return;
         }
@@ -288,7 +287,7 @@ class GamblingButton extends Button {
     
         }}
 
-    private int renderFramedSelection(GuiGraphics g, GamblingPalette theme, float selected, int depth) {
+    private int renderFramedSelection(GuiGraphicsExtractor g, GamblingPalette theme, float selected, int depth) {
         // Use the choice, not focus or enabled state, to decide whether it is painted selected.
         boolean chosen = primary || selected >= .55f;
         boolean semantic = chosen && framedSelectedSurface != 0;
@@ -330,7 +329,7 @@ class GamblingButton extends Button {
         return chosen ? theme.primaryText() : active ? theme.text : theme.secondaryText();
     }
 
-    private int renderLightFramedSelection(GuiGraphics g, GamblingPalette p, boolean chosen, int depth) {
+    private int renderLightFramedSelection(GuiGraphicsExtractor g, GamblingPalette p, boolean chosen, int depth) {
         int accent = !chosen && framedSelectedSurface != 0 ? framedSelectedSurface : p.accent;
         int face = chosen ? GamblingTheme.mix(active ? p.panel : p.disabled(), accent,
                 active ? .15f + .08f * hover : .11f)
@@ -357,7 +356,7 @@ class GamblingButton extends Button {
 
     private float lipTravel(int depth) { return press * Math.max(0, depth - 2); }
 
-    private int renderLipButton(GuiGraphics g, GamblingPalette p, int depth) {
+    private int renderLipButton(GuiGraphicsExtractor g, GamblingPalette p, int depth) {
         boolean selected = primary && active;
         int face = !active ? p.disabled() : selected ? p.active : p.raised();
         if (active) face = GamblingTheme.mix(face, selected ? p.primaryHover() : p.buttonHover(), hover * (p.flat() ? .60f : .15f));
@@ -369,7 +368,7 @@ class GamblingButton extends Button {
     }
 
     /** Face never covers the last two pixels of the base at full press. */
-    private void drawButtonLip(GuiGraphics g, GamblingPalette p, int depth, int shadow, int edge, int face) {
+    private void drawButtonLip(GuiGraphicsExtractor g, GamblingPalette p, int depth, int shadow, int edge, int face) {
         int x = getX(), y = getY(), faceHeight = height - depth;
         int base = GamblingTheme.mix(shadow, face, p.flat() ? .28f : .34f);
         GamblingShapes.rect(g, x, y + depth, width, faceHeight, 5, base);
@@ -380,12 +379,12 @@ class GamblingButton extends Button {
         }
     }
 
-    private void renderCard(GuiGraphics g) {
+    private void renderCard(GuiGraphicsExtractor g) {
         var p = GamblingTheme.palette();
         var font = Minecraft.getInstance().font;
         int x = getX(), y = getY();
         int accent = GamblingCards.gameColor(icon);
-        g.pose().pushPose();
+        g.pose().pushMatrix();
         try {
             applyCardScale(g);
             GamblingCards.homeFrame(g, new GamblingCards.Box(x, y, width, height), accent, hover, press);
@@ -402,7 +401,7 @@ class GamblingButton extends Button {
                 GamblingCards.text(g, font, continuation, center, iconY + size + titleGap + 11, width - 8, .86f, p.secondaryText());
             }
         } finally {
-            g.pose().popPose();
+            g.pose().popMatrix();
         }
     }
 
@@ -410,11 +409,11 @@ class GamblingButton extends Button {
         return Math.min(Math.min(width, height) * .013f, 2.5f) * hover;
     }
 
-    private void applyCardScale(GuiGraphics g) {
+    private void applyCardScale(GuiGraphicsExtractor g) {
         float grow = cardGrow(), cx = getX() + width / 2f, cy = getY() + height / 2f;
-        g.pose().translate(cx, cy, 0);
-        g.pose().scale(1 + 2 * grow / width, 1 + 2 * grow / height, 1);
-        g.pose().translate(-cx, -cy, 0);
+        g.pose().translate((float)(cx),(float)(cy));
+        g.pose().scale((float)(1 + 2 * grow / width),(float)(1 + 2 * grow / height));
+        g.pose().translate((float)(-cx),(float)(-cy));
     }
 
     private boolean infoHit(double mx, double my) {
@@ -429,32 +428,29 @@ class GamblingButton extends Button {
         return infoOwner == null ? super.isMouseOver(x, y) : active && visible && infoHit(x, y);
     }
 
-    @Override protected boolean clicked(double x, double y) {
-        return infoOwner == null ? super.clicked(x, y) : isMouseOver(x, y);
-    }
 
-    private static final net.minecraft.resources.ResourceLocation[] GAME_CARD_ICONS={null,
-        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(GamblingApp.RESOURCE_ID,"textures/gui/game_cards/crash.png"),
-        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(GamblingApp.RESOURCE_ID,"textures/gui/game_cards/roulette.png"),
-        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(GamblingApp.RESOURCE_ID,"textures/gui/game_cards/upgrader.png"),
-        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(GamblingApp.RESOURCE_ID,"textures/gui/game_cards/mines.png"),
-        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(GamblingApp.RESOURCE_ID,"textures/gui/game_cards/cases.png"),
-        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(GamblingApp.RESOURCE_ID,"textures/gui/game_cards/slots.png"),
-        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(GamblingApp.RESOURCE_ID,"textures/gui/game_cards/lottery.png"),
-        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(GamblingApp.RESOURCE_ID,"textures/gui/game_cards/plinko.png")
+    private static final net.minecraft.resources.Identifier[] GAME_CARD_ICONS={null,
+        net.minecraft.resources.Identifier.fromNamespaceAndPath(GamblingApp.RESOURCE_ID,"textures/gui/game_cards/crash.png"),
+        net.minecraft.resources.Identifier.fromNamespaceAndPath(GamblingApp.RESOURCE_ID,"textures/gui/game_cards/roulette.png"),
+        net.minecraft.resources.Identifier.fromNamespaceAndPath(GamblingApp.RESOURCE_ID,"textures/gui/game_cards/upgrader.png"),
+        net.minecraft.resources.Identifier.fromNamespaceAndPath(GamblingApp.RESOURCE_ID,"textures/gui/game_cards/mines.png"),
+        net.minecraft.resources.Identifier.fromNamespaceAndPath(GamblingApp.RESOURCE_ID,"textures/gui/game_cards/cases.png"),
+        net.minecraft.resources.Identifier.fromNamespaceAndPath(GamblingApp.RESOURCE_ID,"textures/gui/game_cards/slots.png"),
+        net.minecraft.resources.Identifier.fromNamespaceAndPath(GamblingApp.RESOURCE_ID,"textures/gui/game_cards/lottery.png"),
+        net.minecraft.resources.Identifier.fromNamespaceAndPath(GamblingApp.RESOURCE_ID,"textures/gui/game_cards/plinko.png")
     };
 
-    static void gameIcon(GuiGraphics g, int game, int x, int y, int size) {
+    static void gameIcon(GuiGraphicsExtractor g, int game, int x, int y, int size) {
         if (game <= 0 || game >= GAME_CARD_ICONS.length) return;
         var icon = GAME_CARD_ICONS[game];
         if (!com.sss.cryptoexchange.client.CoinAtlas.drawMenuIcon(g, icon, x, y, size)) {
-            g.blit(icon,x,y,size,size,0F,0F,64,64,64,64);
+            g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED,icon,x,y,0F,0F,size,size,64,64,64,64);
         }
     }
 
     private static final String[] BOLT = {"...##..", "..###..", ".###...", "######.", "..###..", ".###...", ".##....", "#......"};
 
-    private void renderLightning(GuiGraphics g, GamblingPalette p) {
+    private void renderLightning(GuiGraphicsExtractor g, GamblingPalette p) {
         int x = getX(), y = getY();
         boolean fast = selection > 0;
         int accent = GamblingCards.textAccent(p.accent);
@@ -489,7 +485,7 @@ class GamblingButton extends Button {
         drawBolt(g, px, py, scale, color, surface, fast);
     }
 
-    static void drawBolt(GuiGraphics g, int px, int py, int scale, int color, int surface, boolean fast) {
+    static void drawBolt(GuiGraphicsExtractor g, int px, int py, int scale, int color, int surface, boolean fast) {
         for (int row = 0; row < 8; row++) {
             for (int col = 0; col < 7; col++) {
                 if (!bolt(row, col)) continue;
@@ -504,7 +500,7 @@ class GamblingButton extends Button {
         return row >= 0 && row < BOLT.length && col >= 0 && col < 7 && BOLT[row].charAt(col) == '#';
     }
 
-    private void drawPreview(GuiGraphics g, GamblingPalette theme, boolean selected) {
+    private void drawPreview(GuiGraphicsExtractor g, GamblingPalette theme, boolean selected) {
         int swatch = Math.max(2, Math.min(7, (width - 10) / 3));
         int left = getX() + (width - 3 * swatch) / 2;
         int top = getY() + 5 + Math.round(press * 2);

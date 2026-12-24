@@ -19,7 +19,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.HashMap;
 import java.util.Map;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 
@@ -36,7 +36,7 @@ final class ShopWire {
             if(type==null)throw new IllegalStateException("Unregistered shop payload");
             return new Envelope<>(type,body);
         }
-        <T> void sendToServer(T body){PacketDistributor.sendToServer(wrap(body));}
+        <T> void sendToServer(T body){net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(wrap(body));}
         <T> void send(ServerPlayer player,T body){PacketDistributor.sendToPlayer(player,wrap(body));}
         private final class Builder<T>{
             final Class<T> cls; final int id; final NetworkDirection direction;
@@ -46,7 +46,7 @@ final class ShopWire {
             Builder<T> decoder(Function<RegistryFriendlyByteBuf,T> v){decoder=v;return this;}
             Builder<T> consumerMainThread(BiConsumer<T,IPayloadContext> v){handler=v;return this;}
             void add(){
-                var type=new CustomPacketPayload.Type<Envelope<T>>(ResourceLocation.fromNamespaceAndPath(CryptoEconomy.ID,"shop/"+id));
+                var type=new CustomPacketPayload.Type<Envelope<T>>(Identifier.fromNamespaceAndPath(CryptoEconomy.ID,"shop/"+id));
                 if(types.putIfAbsent(cls,type)!=null)throw new IllegalStateException("Duplicate shop payload");
                 StreamCodec<RegistryFriendlyByteBuf,Envelope<T>> codec=StreamCodec.of((buf,payload)->encoder.accept(payload.body(),buf),buf->new Envelope<>(type,decoder.apply(buf)));
                 if(direction==NetworkDirection.PLAY_TO_SERVER)registrar.playToServer(type,codec,(payload,context)->handler.accept(payload.body(),context));
@@ -235,7 +235,7 @@ final class ShopWire {
                         LAST_HUD.put(player,player.tickCount);
                     }
                     var session=player.connection;
-                    var server=player.server;
+                    var server=player.level().getServer();
                     var id=player.getUUID();
                     com.sss.cryptoexchange.economy.GameWallet.watchHud(player,r.watch(),amount->{
                         var current=server.getPlayerList().getPlayer(id);
@@ -260,7 +260,7 @@ final class ShopWire {
                 .consumerMainThread((r,c)->{
                     if(!(c.player() instanceof ServerPlayer player))return;
                     if(player!=null&&PRICE_SENT.add(player)){
-                        var rows=LaptopCatalog.snapshot(player.server);
+                        var rows=LaptopCatalog.snapshot(player.level().getServer());
                         UUID token=UUID.randomUUID();
                         for(int start=0;start<rows.size();start+=CHUNK){
                             var chunk=rows.subList(start,Math.min(start+CHUNK,rows.size()));

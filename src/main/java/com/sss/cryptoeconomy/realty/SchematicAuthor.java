@@ -1,5 +1,7 @@
 package com.sss.cryptoeconomy.realty;
 
+import com.sss.cryptoeconomy.PortNbt;
+
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 
@@ -17,8 +19,8 @@ final class SchematicAuthor {
         }
         return clean.codePoints().allMatch(c->Character.isWhitespace(c)||Character.isSpaceChar(c))?"":clean;
     }
-    private static String text(CompoundTag root,String key){return root.contains(key,Tag.TAG_STRING)?sanitize(root.getString(key)):"";}
-    static String metadata(CompoundTag root){return root.contains("Metadata",Tag.TAG_COMPOUND)?text(root.getCompound("Metadata"),"Author"):"";}
+    private static String text(CompoundTag root,String key){return PortNbt.contains(root,key,Tag.TAG_STRING)?sanitize(root.getStringOr(key,"")):"";}
+    static String metadata(CompoundTag root){return PortNbt.contains(root,"Metadata",Tag.TAG_COMPOUND)?text(root.getCompoundOrEmpty("Metadata"),"Author"):"";}
     static String vanilla(CompoundTag root){return text(root,"author");}
     /** MCEdit has no mandatory author field. Recognize explicit optional credits only. */
     static String classic(CompoundTag root){

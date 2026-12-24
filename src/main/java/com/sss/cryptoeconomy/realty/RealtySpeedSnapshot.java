@@ -21,7 +21,7 @@ record RealtySpeedSnapshot(int operations,int solids,List<Option> options) {
         options=List.copyOf(options);
     }
     static BigInteger balance(ServerPlayer player){
-        try { var funds=GameWallet.availableAsync(player.serverLevel().getServer(),player.getUUID()).join();
+        try { var funds=GameWallet.availableAsync(player.level().getServer(),player.getUUID()).join();
             return funds==null?null:funds.max(BigDecimal.ZERO).movePointRight(2).toBigInteger(); }
         catch(RuntimeException unavailable){return null;}
     }

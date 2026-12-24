@@ -3,7 +3,7 @@ package com.sss.gambling;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /** A client-only European wheel. The server still supplies the winning number. */
 final class RouletteWheel {
@@ -73,12 +73,12 @@ final class RouletteWheel {
     }
 
     /** Outer wheel diameter in GUI pixels; reserve up to six more pixels above for the pointer. */
-    static void render(GuiGraphics g, Font font, int centerX, int centerY, int diameter, double rotationDegrees, int pointerGlow) {
+    static void render(GuiGraphicsExtractor g, Font font, int centerX, int centerY, int diameter, double rotationDegrees, int pointerGlow) {
         render(g, font, centerX, centerY, diameter, rotationDegrees, pointerGlow, -1);
     }
 
     /** landedNumber is the revealed result; use -1 while spinning or if no result is visible. */
-    static void render(GuiGraphics g, Font font, int centerX, int centerY, int diameter, double rotationDegrees,
+    static void render(GuiGraphicsExtractor g, Font font, int centerX, int centerY, int diameter, double rotationDegrees,
                        int pointerGlow, int landedNumber) {
         if (diameter < 20) return;
         var theme = GamblingTheme.palette();
@@ -88,7 +88,7 @@ final class RouletteWheel {
         double outer = radius * .889;
         double originalLabelRadius = radius * .707;
         double labels = radius * .781;
-        var pose = g.pose().last().pose();
+        var pose = g.pose();
         double guiScale = Minecraft.getInstance().getWindow().getGuiScale();
         double pixel = 1.0 / Math.max(1.0, guiScale * Math.hypot(pose.m00(), pose.m01()));
         double feather = .9 * pixel;
@@ -172,15 +172,15 @@ final class RouletteWheel {
             double angle = labelRotation(CLOCKWISE[i], rotationDegrees);
             var point = GamblingMesh.polar(centerX, centerY, labels, angle / 360.0);
             int color = CLOCKWISE[i] == 0 ? 0xffe6fff3 : 0xfff9f4fc;
-            g.pose().pushPose();
+            g.pose().pushMatrix();
             try {
-                g.pose().translate(point.x(), point.y(), 0);
-                g.pose().mulPose(Axis.ZP.rotationDegrees((float) angle));
-                g.pose().scale(scale, scale, 1);
-                g.pose().translate(-font.width(label) * .5, -font.lineHeight * .42, 0);
-                g.drawString(font, label, 0, 0, color, false);
+                g.pose().translate((float)(point.x()),(float)(point.y()));
+                g.pose().rotate((float)Math.toRadians((float) angle));
+                g.pose().scale((float)(scale),(float)(scale));
+                g.pose().translate((float)(-font.width(label) * .5),(float)(-font.lineHeight * .42));
+                g.text(font,label,0,0,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(color),false);
             } finally {
-                g.pose().popPose();
+                g.pose().popMatrix();
             }
         }
     }

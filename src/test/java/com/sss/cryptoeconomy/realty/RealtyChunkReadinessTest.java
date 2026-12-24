@@ -7,7 +7,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.SharedConstants;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.Bootstrap;
@@ -62,6 +62,11 @@ public final class RealtyChunkReadinessTest {
                     (pos, visitor) -> CompletableFuture.failedFuture(new IOException("fixture read failure"))).get(5, TimeUnit.SECONDS);
             check(unavailable == RealtyChunkReadiness.Evidence.UNKNOWN
                     && unavailable.reason().equals(RealtyChunkReadiness.UNLOADED), "read failure is not 'not generated'");
+            for (String partial : java.util.List.of("minecraft:terrain", "minecraft:noise", "minecraft:surface", "minecraft:carvers")) {
+                var old = new CompoundTag();
+                old.putString("Status", partial);
+                check(RealtyChunkReadiness.savedStatus(old) == RealtyChunkReadiness.Evidence.INCOMPLETE, partial);
+            }
             var unknownTag = new CompoundTag();
             unknownTag.putString("Status", "example:unknown");
             check(RealtyChunkReadiness.savedStatus(unknownTag) == RealtyChunkReadiness.Evidence.UNKNOWN,

@@ -93,7 +93,6 @@
         10.6,
         8.31
       ],
-      "shade": false,
       "faces": {
         "south": {
           "texture": "#brand_mark",
@@ -104,7 +103,8 @@
             16
           ]
         }
-      }
+      },
+      "shade_direction_override": "up"
     }
   ],
   "display": {

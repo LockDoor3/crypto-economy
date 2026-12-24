@@ -8,7 +8,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 
 import static com.sss.gambling.GamblingNetwork.*;
@@ -28,7 +28,7 @@ final class RoundHistoryBar {
         game = -1;
     }
 
-    Result draw(GuiGraphics g, Font font, State state, int section, int left, int top, int width,
+    Result draw(GuiGraphicsExtractor g, Font font, State state, int section, int left, int top, int width,
                 int mx, int my, long now, boolean animate, int panelOpacity) {
         if (state == null || width < 18) return null;
         if (game != section) {
@@ -63,36 +63,35 @@ final class RoundHistoryBar {
                 if (section == CASES) {
                     int item = CasesRules.Outcome.decode(result.detail()).item();
                     GamblingShapes.outline(g, x, top, chip, HEIGHT, HEIGHT / 2f, CasesView.border(item), CasesView.surface(item));
-                    g.pose().pushPose();
+                    g.pose().pushMatrix();
                     try {
-                        g.pose().translate(x + 4, top + 3, 0);
-                        g.pose().scale(.625f, .625f, 1);
+                        g.pose().translate((float)(x + 4),(float)(top + 3));
+                        g.pose().scale((float)(.625f),(float)(.625f));
                         CasesView.item(g, item, 0, 0);
                     } finally {
-                        g.pose().popPose();
+                        g.pose().popMatrix();
                     }
                     inset = 13;
                 } else {
                     GamblingShapes.rect(g, x, top, chip, HEIGHT, HEIGHT / 2f, color(result));
                 }
                 String text = font.plainSubstrByWidth(label, chip - inset - 4);
-                g.drawString(font, text, (int) (x + (chip + inset - font.width(text)) / 2f), top + 4,
-                        section == CASES ? CasesView.cardText() : textColor(result), false);
+                g.text(font,text,(int) (x + (chip + inset - font.width(text)) / 2f),top + 4,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(section == CASES ? CasesView.cardText() : textColor(result)),false);
                 if (mx >= Math.max(left, x) && mx < Math.min(right, x + chip)
                         && my >= top && my < top + HEIGHT) hovered = result;
             }
             if (overflow) {
                 float fade = Math.min(width * HISTORY_EDGE_FADE, Math.max(0, width - newest - GAP));
                 int surface = palette().panel;
-                g.pose().pushPose();
+                g.pose().pushMatrix();
                 try {
                     // Finish the item batches and cover their own model depth as well as that of the chips.
-                    g.flush();
-                    g.pose().translate(0, 0, 220);
+                    
+                    g.nextStratum();
                     GamblingShapes.gradient(g, left, top - 1, fade, HEIGHT + 2, 0,
                             GamblingMesh.alpha(surface, panelOpacity), GamblingMesh.alpha(surface, 0), true);
                 } finally {
-                    g.pose().popPose();
+                    g.pose().popMatrix();
                 }
             }
         } finally {

@@ -37,12 +37,12 @@ public final class LaptopOrigin {
 
     /** The hologram can be moved away from its laptop, but not used after that laptop closes/disappears. */
     public boolean previewValid(ServerPlayer player) {
-        return player.isAlive()&&!player.isSpectator()&&player.serverLevel()==level&&(pos==null?LaptopMenu.canUse(player,null):
+        return player.isAlive()&&!player.isSpectator()&&player.level()==level&&(pos==null?LaptopMenu.canUse(player,null):
                   level.hasChunkAt(pos)&&LaptopBlock.isOpen(level.getBlockState(pos)));
     }
 
     public boolean valid(ServerPlayer player) {
-        return player.serverLevel() == level && LaptopMenu.canUse(player, pos);
+        return player.level() == level && LaptopMenu.canUse(player, pos);
     }
 
     public boolean at(ServerLevel level, BlockPos pos) { return this.level == level && this.pos != null && this.pos.equals(pos); }

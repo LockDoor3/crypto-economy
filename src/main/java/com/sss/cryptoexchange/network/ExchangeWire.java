@@ -7,7 +7,7 @@ import com.sss.cryptoexchange.economy.ExchangeQueries;
 import com.sss.cryptoexchange.economy.MarketAsset;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
@@ -26,19 +26,19 @@ public final class ExchangeWire {
 
     public enum Query { QUOTES, ACCOUNT, CANDLES, HISTORY, MINING_STATS, SHOP_STATS }
     public record Request(int menu, Query query, MarketAsset asset, String interval, long offset, boolean futures) implements CustomPacketPayload {
-        public static final Type<Request> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(CryptoExchange.LEGACY_ID, "exchange_request"));
+        public static final Type<Request> TYPE = new Type<>(Identifier.fromNamespaceAndPath(CryptoExchange.LEGACY_ID, "exchange_request"));
         @Override public Type<Request> type() { return TYPE; }
     }
     public record Action(int menu, String command) implements CustomPacketPayload {
-        public static final Type<Action> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(CryptoExchange.LEGACY_ID, "exchange_action"));
+        public static final Type<Action> TYPE = new Type<>(Identifier.fromNamespaceAndPath(CryptoExchange.LEGACY_ID, "exchange_action"));
         @Override public Type<Action> type() { return TYPE; }
     }
     public record Notice(int menu, Component text) implements CustomPacketPayload {
-        public static final Type<Notice> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(CryptoExchange.LEGACY_ID, "exchange_notice"));
+        public static final Type<Notice> TYPE = new Type<>(Identifier.fromNamespaceAndPath(CryptoExchange.LEGACY_ID, "exchange_notice"));
         @Override public Type<Notice> type() { return TYPE; }
     }
     public record Activity(MarketAsset asset, String kind, Component text) implements CustomPacketPayload {
-        public static final Type<Activity> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(CryptoExchange.LEGACY_ID, "exchange_activity"));
+        public static final Type<Activity> TYPE = new Type<>(Identifier.fromNamespaceAndPath(CryptoExchange.LEGACY_ID, "exchange_activity"));
         @Override public Type<Activity> type() { return TYPE; }
     }
     public record LastSpotDisplay(BigDecimal price, Long ageMillis) {}
@@ -106,7 +106,7 @@ public final class ExchangeWire {
     public record Reply(int menu, Query query, MarketAsset asset, String interval, long offset, boolean futures,
                         List<Quote> quotes, Account account, List<Candle> candles, List<History> history, Health health,
                         String candleState, com.sss.mining.MiningStatistics.Summary miningStats, List<ShopTotals> shopStats) implements CustomPacketPayload {
-        public static final Type<Reply> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(CryptoExchange.LEGACY_ID, "exchange_reply"));
+        public static final Type<Reply> TYPE = new Type<>(Identifier.fromNamespaceAndPath(CryptoExchange.LEGACY_ID, "exchange_reply"));
         @Override public Type<Reply> type() { return TYPE; }
 
         public Reply(int menu, Query query, MarketAsset asset, String interval, long offset, boolean futures,
@@ -162,7 +162,7 @@ public final class ExchangeWire {
     }
 
     public static void request(Request request) {
-        PacketDistributor.sendToServer(request);
+        net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(request);
     }
 
     public static void send(ServerPlayer player, Reply reply) {
@@ -170,7 +170,7 @@ public final class ExchangeWire {
     }
 
     public static void action(Action action) {
-        PacketDistributor.sendToServer(action);
+        net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(action);
     }
 
     public static void notice(ServerPlayer player, Notice notice) {

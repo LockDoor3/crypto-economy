@@ -1,7 +1,7 @@
 package com.sss.cryptoeconomy.realty;
 
 import com.sss.cryptoeconomy.client.EconomyStyle;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /** Shop-style inset track with a thumb inside the rail; screens own their scroll offset and input. */
 final class RealtyScrollbar {
@@ -9,7 +9,7 @@ final class RealtyScrollbar {
 
     private RealtyScrollbar() {}
 
-    static void draw(GuiGraphics g, EconomyStyle.Palette p, int x, int y, int height,
+    static void draw(GuiGraphicsExtractor g, EconomyStyle.Palette p, int x, int y, int height,
                      int thumbY, int thumbHeight, boolean active) {
         if (height <= 0) return;
         EconomyStyle.panel(g, x, y, WIDTH, height, p.inset(), p.border());

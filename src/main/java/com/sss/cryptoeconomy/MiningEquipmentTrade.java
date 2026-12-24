@@ -1,7 +1,7 @@
 package com.sss.cryptoeconomy;
 
 import com.sss.mining.MiningIds;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -9,7 +9,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 /** Availability of NEW shop trades only. A change never rewrites prices, research or outstanding receipts. */
 public final class MiningEquipmentTrade {
     private MiningEquipmentTrade(){}
-    static boolean equipment(ResourceLocation id){
+    static boolean equipment(Identifier id){
         return id!=null&&MiningIds.ID.equals(id.getNamespace())&&MiningIds.miningItemPath(id.getPath());
     }
     public static boolean blocked(Item item){

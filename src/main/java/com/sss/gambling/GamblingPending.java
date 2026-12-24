@@ -26,17 +26,17 @@ final class GamblingPending {
     }
 
     static boolean recover(CompoundTag player, Receipts wallet, Consumer<Result> record) {
-        var pending = player.getCompound("pending");
-        if (!pending.hasUUID("id")) return true;
-        UUID round = pending.getUUID("id");
-        long wager = pending.getLong("wager");
+        var pending = player.getCompoundOrEmpty("pending");
+        if (!com.sss.cryptoeconomy.PortNbt.hasUuid(pending,"id")) return true;
+        UUID round = com.sss.cryptoeconomy.PortNbt.uuid(pending,"id");
+        long wager = pending.getLongOr("wager", 0L);
         ReceiptStatus stake = wallet.status(round, "stake");
         if (stake == ReceiptStatus.UNAVAILABLE) return false;
         if (stake == ReceiptStatus.APPLIED) {
-            if (pending.contains("resolved", Tag.TAG_COMPOUND)) {
-                var t = pending.getCompound("resolved");
-                var result = new Result(round, t.getInt("game"), wager, t.getLong("payout"),
-                        t.getInt("detail"), t.getLong("reached"), t.getLong("completed"), t.getInt("point"));
+            if (com.sss.cryptoeconomy.PortNbt.contains(pending,"resolved", Tag.TAG_COMPOUND)) {
+                var t = pending.getCompoundOrEmpty("resolved");
+                var result = new Result(round, t.getIntOr("game", 0), wager, t.getLongOr("payout", 0L),
+                        t.getIntOr("detail", 0), t.getLongOr("reached", 0L), t.getLongOr("completed", 0L), t.getIntOr("point", 0));
                 if ((result.game() != CRASH && result.game() != MINES) || wager <= 0 || result.payout() < 0
                         || !wallet.credit(round, result.payout())) return false;
                 record.accept(result); // The ledger and player history both recognize this round ID.

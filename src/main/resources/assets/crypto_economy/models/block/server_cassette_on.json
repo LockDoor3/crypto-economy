@@ -3,7 +3,7 @@
   "ambientocclusion": false,
   "textures": {
     "front": "crypto_economy:block/server_cassette_front_on",
-    "particle": "crypto_economy:item/gpu_module_170hx_mounted_on"
+    "particle": "crypto_economy:block/mining_gpu/gpu_module_170hx_mounted_on"
   },
   "elements": [
     {
@@ -17,7 +17,6 @@
         10,
         3
       ],
-      "shade": false,
       "faces": {
         "north": {
           "uv": [
@@ -28,7 +27,8 @@
           ],
           "texture": "#front"
         }
-      }
+      },
+      "shade_direction_override": "up"
     }
   ]
 }

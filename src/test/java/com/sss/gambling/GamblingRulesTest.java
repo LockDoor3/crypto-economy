@@ -401,13 +401,13 @@ public final class GamblingRulesTest {
         total.putLong("rounds", 80);
         games.put(Integer.toString(GamblingNetwork.CASES), total);
         var entry = new net.minecraft.nbt.CompoundTag();
-        entry.putUUID("id", result.id());
+        com.sss.cryptoeconomy.PortNbt.putUuid(entry,"id", result.id());
         entry.putInt("game", result.game());
         entry.putInt("detail", result.detail());
         entry.putLong("wager", result.wager());
         entry.putLong("payout", result.payout());
         var unknown = entry.copy();
-        unknown.putUUID("id", java.util.UUID.randomUUID());
+        com.sss.cryptoeconomy.PortNbt.putUuid(unknown,"id", java.util.UUID.randomUUID());
         unknown.remove("detail");
         var history = new net.minecraft.nbt.ListTag();
         history.add(entry);

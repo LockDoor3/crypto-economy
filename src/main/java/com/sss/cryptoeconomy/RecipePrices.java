@@ -7,7 +7,7 @@ import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Arrays;
+import java.util.Optional;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -18,7 +18,7 @@ import java.util.WeakHashMap;
 import net.minecraft.core.NonNullList;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
@@ -30,6 +30,7 @@ import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.item.crafting.SmithingTransformRecipe;
+import net.minecraft.world.item.crafting.display.SlotDisplay;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.crafting.ShapedRecipe;
 import net.minecraft.world.item.crafting.ShapelessRecipe;
@@ -38,8 +39,14 @@ import net.minecraft.world.item.crafting.ShapelessRecipe;
 final class RecipePrices {
     private static final int MAX_PASSES=64;
     private static final Map<RecipeManager,Map<Item,BigInteger>> CACHE=new WeakHashMap<>();
-    private static final Map<String,BigInteger> SEEDS=readSeeds();
+    private static final Map<String,BigInteger> SEEDS=readPriceMap("shop_seed_prices.json");
+    private static final Map<String,BigInteger> APPROVED_26_3=readPriceMap("shop_26_3_prices.json");
     private static final ReferenceData REFERENCE=readReference();
+    private static final Map<String,Fraction> LEGACY_RECIPE_COSTS=readLegacyRecipeCosts();
+    // Commodity roots retain the established units; reverse compression must not revalue them.
+    private static final Set<String> BASE_COMMODITIES=Set.of("diamond","emerald","iron_ingot","gold_ingot","copper_ingot",
+            "netherite_ingot","netherite_scrap","coal","redstone","lapis_lazuli","quartz","wheat","slime_ball",
+            "cobblestone","cobbled_deepslate","stone","amethyst_shard","nether_star");
     // Historical SHOP recipe valuations, independent of the current construction material prices.
     private static final long LAVA_RECIPE_CONTENT=32, WATER_RECIPE_CONTENT=1;
     private RecipePrices(){}
@@ -95,12 +102,12 @@ final class RecipePrices {
     }
 
     /** NeoForge's shared tags use c:, but some compatibility datapacks still publish forge:. */
-    private static Set<Item> priceTagItems(ResourceLocation id){
+    private static Set<Item> priceTagItems(Identifier id){
         var result=new HashSet<Item>();
-        BuiltInRegistries.ITEM.getTag(TagKey.create(Registries.ITEM,id)).ifPresent(tag->tag.forEach(h->result.add(h.value())));
+        BuiltInRegistries.ITEM.get(TagKey.create(Registries.ITEM,id)).ifPresent(tag->tag.forEach(h->result.add(h.value())));
         if(id.getNamespace().equals("forge")||id.toString().equals("minecraft:music_discs")){
-            var common=ResourceLocation.fromNamespaceAndPath("c",id.getPath());
-            BuiltInRegistries.ITEM.getTag(TagKey.create(Registries.ITEM,common)).ifPresent(tag->tag.forEach(h->result.add(h.value())));
+            var common=Identifier.fromNamespaceAndPath("c",id.getPath());
+            BuiltInRegistries.ITEM.get(TagKey.create(Registries.ITEM,common)).ifPresent(tag->tag.forEach(h->result.add(h.value())));
         }
         return result;
     }
@@ -109,7 +116,7 @@ final class RecipePrices {
         Map<Item,Price> prices=new HashMap<>();
         SEEDS.forEach((key,value)->{
             if(!key.startsWith("#"))return;
-            var id=ResourceLocation.tryParse(key.substring(1));
+            var id=Identifier.tryParse(key.substring(1));
             if(id==null)return;
             priceTagItems(id).forEach(item->
                     prices.merge(item,new Price(Fraction.whole(value),Set.of()),
@@ -117,7 +124,7 @@ final class RecipePrices {
         });
         SEEDS.forEach((key,value)->{
             if(key.startsWith("#"))return;
-            var id=ResourceLocation.tryParse(key);
+            var id=Identifier.tryParse(LegacyPriceBaseline.canonicalId(key));
             if(id!=null)BuiltInRegistries.ITEM.getOptional(id).ifPresent(item->
                     prices.put(item,new Price(Fraction.whole(value),Set.of())));
         });
@@ -125,7 +132,7 @@ final class RecipePrices {
         Map<Item,Price> importedTags=new HashMap<>();
         REFERENCE.seeds().forEach((key,value)->{
             if(!key.startsWith("#"))return;
-            var id=ResourceLocation.tryParse(key.substring(1));
+            var id=Identifier.tryParse(key.substring(1));
             if(id==null)return;
             priceTagItems(id).forEach(item->{
                 if(!"minecraft".equals(BuiltInRegistries.ITEM.getKey(item).getNamespace()))
@@ -135,39 +142,66 @@ final class RecipePrices {
         });
         REFERENCE.seeds().forEach((key,value)->{
             if(key.startsWith("#"))return;
-            var id=ResourceLocation.tryParse(key);
+            var id=Identifier.tryParse(LegacyPriceBaseline.canonicalId(key));
             if(id!=null)BuiltInRegistries.ITEM.getOptional(id).ifPresent(item->
                     prices.putIfAbsent(item,new Price(Fraction.whole(value),Set.of())));
         });
         importedTags.forEach(prices::putIfAbsent);
         // Keep unpriced ores out of the solver entirely, including the prices of dependent recipes.
         prices.keySet().removeIf(ShopPriceEligibility::unpricedItem);
-        Set<Item> fixed=Set.copyOf(prices.keySet());
+        // Previous unpriced items cannot receive a tag fallback just because the vanilla tag set changed.
+        // A genuine newly priced recipe can now value eligible craftable items; explicit exclusions stay in force.
+        for(String id:LegacyPriceBaseline.unpriced())
+            BuiltInRegistries.ITEM.getOptional(Identifier.tryParse(id)).ifPresent(prices::remove);
+        // Reviewed 26.3-only commodity and crafted caps. The legacy catalogue cannot be changed here.
+        APPROVED_26_3.forEach((key,value)->{
+            if(LegacyPriceBaseline.prices().containsKey(key)||LegacyPriceBaseline.unpriced().contains(key))
+                throw new IllegalStateException("26.3 price entry overlaps legacy catalogue: "+key);
+            var id=Identifier.tryParse(key);
+            if(id==null||!"minecraft".equals(id.getNamespace())||!ShopPriceLimits.valid(value))
+                throw new IllegalStateException("Invalid 26.3 price entry: "+key);
+            BuiltInRegistries.ITEM.getOptional(id).ifPresent(item->{
+                if(item!=Items.AIR&&!ShopPriceEligibility.unpricedItem(item))
+                    prices.put(item,new Price(Fraction.whole(value),Set.of()));
+            });
+        });
+        var explicitSeeds=Set.copyOf(prices.keySet());
+        // Old public values are the baseline. Noncraftable/base resources are fixed later; crafted outputs
+        // are conservative caps, corrected by the current recipe graph instead of arbitrary new seeds.
+        LegacyPriceBaseline.prices().forEach((id,cents)->
+                BuiltInRegistries.ITEM.getOptional(Identifier.tryParse(id)).ifPresent(item->{
+                    if(item!=Items.AIR&&!ShopPriceEligibility.unpricedItem(item))
+                        prices.put(item,new Price(Fraction.whole(cents),Set.of()));
+                }));
         var formulas=new ArrayList<Formula>();
-        server.getRecipeManager().getRecipes().stream().sorted(Comparator.comparing(recipe->recipe.id().toString())).forEach(holder->{
+        server.getRecipeManager().getRecipes().stream().sorted(Comparator.comparing(recipe->recipe.id().identifier().toString())).forEach(holder->{
             var recipe=holder.value();
             try{
-                if(recipe.isSpecial()){
-                    for(var coloring:ShulkerColorPriceRecipes.forRecipe(recipe)){
-                        if(!fixed.contains(coloring.output())&&!ShopPriceEligibility.unpricedItem(coloring.output())){
+                var colorings=ShulkerColorPriceRecipes.forRecipe(recipe);
+                if(!colorings.isEmpty()){
+                    for(var coloring:colorings){
+                        if(!ShopPriceEligibility.unpricedItem(coloring.output())){
                             formulas.add(new Formula(coloring.output(),1,
                                     List.of(List.of(Choice.consumed(coloring.base())),List.of(Choice.consumed(coloring.dye()))),0));
                         }
                     }
                     return;
                 }
-                ItemStack out=recipe.getResultItem(server.registryAccess());
-                if(!plainRecipeStack(out)||fixed.contains(out.getItem())||ShopPriceEligibility.unpricedItem(out.getItem()))return;
+                if(recipe.isSpecial())return;
+                ItemStack out=staticResult(recipe);
+                if(!plainRecipeStack(out)||ShopPriceEligibility.unpricedItem(out.getItem()))return;
                 var choices=new ArrayList<List<Choice>>();
                 boolean standard=recipe.getClass()==ShapedRecipe.class||recipe.getClass()==ShapelessRecipe.class;
                 boolean unambiguous=true;
                 var inputs=new ArrayList<List<ItemStack>>();
-                for(Ingredient ingredient:priceIngredients(recipe)){
-                    if(ingredient==Ingredient.EMPTY){inputs.add(List.of());continue;}
-                    var variants=ingredient.getItems();
-                    var alternatives=Arrays.stream(variants).filter(RecipePrices::plainRecipeStack).toList();
+                for(var slot:priceIngredients(recipe)){
+                    if(slot.isEmpty()){inputs.add(List.of());continue;}
+                    var ingredient=slot.get();
+                    var variants=ingredient.items().map(h->new ItemStack(h.value())).toList();
+                    // A custom ingredient may require components not represented by its advertised holders.
+                    var alternatives=variants.stream().filter(RecipePrices::plainRecipeStack).filter(ingredient::test).toList();
                     if(alternatives.isEmpty())return;
-                    unambiguous&=variants.length==1;
+                    unambiguous&=variants.size()==1;
                     inputs.add(alternatives);
                 }
                 List<ItemStack> remainder=!standard&&unambiguous&&recipe instanceof CraftingRecipe craft
@@ -187,27 +221,156 @@ final class RecipePrices {
         });
         // Rules here are deliberate item-only, deterministic transformations, not arbitrary machine outputs.
         for(var rule:REFERENCE.recipes()){
-            var outId=ResourceLocation.tryParse(rule.output());
+            var outId=Identifier.tryParse(LegacyPriceBaseline.canonicalId(rule.output()));
             if(outId==null||rule.count()<1||rule.count()>64)continue;
             var result=BuiltInRegistries.ITEM.getOptional(outId).orElse(Items.AIR);
-            if(result==Items.AIR||fixed.contains(result)||ShopPriceEligibility.unpricedItem(result))continue;
+            if(result==Items.AIR||ShopPriceEligibility.unpricedItem(result))continue;
             List<List<Choice>> choices=new ArrayList<>();
             boolean known=true;
             for(var input:rule.inputs().entrySet()){
-                var id=ResourceLocation.tryParse(input.getKey());
+                var id=Identifier.tryParse(LegacyPriceBaseline.canonicalId(input.getKey()));
                 var item=id==null?Items.AIR:BuiltInRegistries.ITEM.getOptional(id).orElse(Items.AIR);
                 if(item==Items.AIR||input.getValue()<1||input.getValue()>64){known=false;break;}
                 for(int n=0;n<input.getValue();n++)choices.add(List.of(Choice.consumed(item)));
             }
             if(known&&!choices.isEmpty())formulas.add(new Formula(result,rule.count(),List.copyOf(choices),0));
         }
-        resolveFormulas(formulas,prices);
+        var outputs=new HashSet<Item>();
+        for(var f:formulas)if(independentlyCraftable(f))outputs.add(f.result());
+        var fixed=new HashSet<Item>();
+        for(Item item:prices.keySet()){
+            var id=BuiltInRegistries.ITEM.getKey(item);
+            boolean vanillaOrOwn=id!=null&&(id.getNamespace().equals("minecraft")||id.getNamespace().equals(CryptoEconomy.ID));
+            if(!outputs.contains(item)||primaryCommodity(item)||(!vanillaOrOwn&&explicitSeeds.contains(item)))fixed.add(item);
+        }
+        // Keep exact fractions when a verified reversible conversion cannot be given two compatible
+        // positive whole-cent public unit prices. Remove ONLY the derived side's public offer.
+        var nonPublic=indivisibleReversibleOffers(formulas,prices,fixed);
+        resolveFormulas(formulas,prices,fixed,nonPublic,true);
+        raiseChangedDerivedCosts(formulas,prices,fixed,nonPublic);
+        // Approved weathering prices must remain equal even when a native recipe in
+        // one stage is cheaper. Re-settle only existing and explicitly approved rows.
+        nonPublic=new HashSet<>(nonPublic);
+        settleReviewedCopper(formulas,prices,fixed,nonPublic);
+        var bucket=prices.get(Items.BUCKET);
+        var snow=bucket==null?null:ReviewedShopPrices.powderSnowCents(bucket.value().cents(),1);
+        if(snow!=null)prices.put(Items.POWDER_SNOW_BUCKET,new Price(Fraction.whole(snow),Set.of(Items.BUCKET)));
         // Vanilla produces three plain rockets from one paper and one to three gunpowder.
-        // This special recipe has no ordinary static result; publish the base flight-1 valuation.
+        // It has no ordinary static result; recompute the flight-1 valuation from actual current inputs.
         var paper=prices.get(Items.PAPER); var powder=prices.get(Items.GUNPOWDER);
-        if(paper!=null&&powder!=null&&!fixed.contains(Items.FIREWORK_ROCKET))
-            prices.put(Items.FIREWORK_ROCKET,new Price(paper.value().add(powder.value()).per(3),Set.of(Items.PAPER,Items.GUNPOWDER)));
+        if(paper!=null&&powder!=null)
+            prices.put(Items.FIREWORK_ROCKET,new Price(publicCost(Items.PAPER,paper,nonPublic,true)
+                    .add(publicCost(Items.GUNPOWDER,powder,nonPublic,true)).per(3),Set.of(Items.PAPER,Items.GUNPOWDER)));
+        prices.keySet().removeAll(nonPublic);
         return cataloguePrices(prices);
+    }
+
+    static void settleReviewedCopper(List<Formula> formulas,Map<Item,Price> prices,Set<Item> fixed,Set<Item> nonPublic){
+        var copper=ReviewedShopPrices.copperItems();
+        if(!ReviewedShopPrices.normalizeCopper(prices,nonPublic))return;
+        // Never introduce new offers for unrelated legacy-unpriced recipe outputs.
+        var known=Set.copyOf(prices.keySet());
+        var affected=new HashSet<>(copper);
+        for(int pass=0;pass<MAX_PASSES;pass++){
+            boolean changed=false;
+            for(var formula:formulas){
+                if(!known.contains(formula.result()))continue;
+                if(formula.choices().stream().flatMap(List::stream).anyMatch(choice->
+                        affected.contains(choice.item())||affected.contains(choice.returned())))
+                    changed|=affected.add(formula.result());
+            }
+            if(!changed)break;
+        }
+        var scoped=formulas.stream().filter(f->known.contains(f.result())&&affected.contains(f.result())).toList();
+        var anchors=new HashSet<>(fixed);anchors.removeAll(copper);
+        for(int pass=0;pass<MAX_PASSES;pass++){
+            resolveFormulas(scoped,prices,anchors,nonPublic,true);
+            if(!ReviewedShopPrices.normalizeCopper(prices,nonPublic))return;
+        }
+        // A pathological datapack that never settles cannot publish unsafe staged prices.
+        nonPublic.addAll(copper);
+    }
+
+    static boolean primaryCommodity(Item item){
+        var id=BuiltInRegistries.ITEM.getKey(item);
+        if(id==null||!id.getNamespace().equals("minecraft"))return false;
+        String path=id.getPath();
+        // Logs/stems are source wood units; crafted all-bark wood, planks and sticks are NOT anchors.
+        return BASE_COMMODITIES.contains(path)||path.endsWith("_log")||path.endsWith("_stem");
+    }
+
+    private static boolean independentlyCraftable(Formula recipe){
+        // A smithing-template duplication, for example, needs itself as an unavoidable input.
+        return recipe.choices().stream().allMatch(slot->slot.stream().anyMatch(choice->
+                choice.item()!=recipe.result()||!choice.dependsOnInput()));
+    }
+
+    record Conversion(Item input,Item output,int inputs,int outputs){}
+    static List<Conversion> directConversions(List<Formula> formulas){
+        var result=new ArrayList<Conversion>();
+        for(var formula:formulas){
+            if(formula.processingCents()!=0||formula.choices().isEmpty())continue;
+            Item input=null;boolean valid=true;
+            for(var slot:formula.choices()){
+                if(slot.size()!=1){valid=false;break;}
+                var choice=slot.getFirst();
+                if(!choice.dependsOnInput()||choice.used()!=choice.total()||choice.returned()!=null||
+                        (input!=null&&input!=choice.item())){valid=false;break;}
+                input=choice.item();
+            }
+            if(valid&&input!=null&&input!=formula.result())result.add(new Conversion(input,formula.result(),formula.choices().size(),formula.count()));
+        }
+        return List.copyOf(result);
+    }
+
+    static Set<Item> indivisibleReversibleOffers(List<Formula> formulas,Map<Item,Price> prices,Set<Item> fixed){
+        var conversions=directConversions(formulas);
+        var blocked=new HashSet<Item>();
+        for(var c:conversions){
+            if(!primaryCommodity(c.input())||primaryCommodity(c.output()))continue;
+            var source=prices.get(c.input());if(source==null)continue;
+            boolean reversible=conversions.stream().anyMatch(r->r.input()==c.output()&&r.output()==c.input()
+                    &&(long)c.inputs()*r.inputs()==(long)c.outputs()*r.outputs());
+            if(!reversible)continue;
+            var exact=source.value().scale(c.inputs(),c.outputs());
+            if(!exact.den().equals(BigInteger.ONE)){
+                blocked.add(c.output());fixed.remove(c.output());
+                // Published floors are not the real cost of these now-unoffered inputs.
+                prices.put(c.output(),new Price(exact,Set.of(c.input())));
+            }
+        }
+        return Set.copyOf(blocked);
+    }
+
+    private static void raiseChangedDerivedCosts(List<Formula> formulas,Map<Item,Price> prices,Set<Item> fixed,Set<Item> nonPublic){
+        var already=new HashSet<Item>();
+        for(int pass=0;pass<MAX_PASSES;pass++){
+            var cheapest=new HashMap<Item,Price>();
+            // All price estimates here refer to settled current native inputs; the candidate is only
+            // eligible to rise when its old value matched the historical direct recipe cost.
+            for(var f:formulas){
+                if(fixed.contains(f.result())||already.contains(f.result())||nonPublic.contains(f.result()))continue;
+                var candidate=evaluate(f,prices,prices,nonPublic,true);
+                if(candidate!=null)cheapest.merge(f.result(),candidate,(a,b)->a.value().compareTo(b.value())<=0?a:b);
+            }
+            var raised=new HashSet<Item>();
+            for(var entry:cheapest.entrySet()){
+                Item item=entry.getKey();var id=BuiltInRegistries.ITEM.getKey(item);if(id==null)continue;
+                var previous=LegacyPriceBaseline.prices().get(id.toString());
+                var reference=LEGACY_RECIPE_COSTS.get(id.toString());var current=prices.get(item);
+                if(previous==null||reference==null||current==null||!previous.equals(reference.cents())||
+                        !previous.equals(current.value().cents()))continue;
+                if(entry.getValue().value().cents().compareTo(previous)>0){
+                    raised.add(item);
+                }
+            }
+            if(raised.isEmpty())return;
+            already.addAll(raised);
+            // Remove stale parent-derived values, then rederive the dependency chain using native formulas.
+            prices.entrySet().removeIf(e->!fixed.contains(e.getKey())&&(raised.contains(e.getKey())||
+                    e.getValue().parents().stream().anyMatch(raised::contains)));
+            resolveFormulas(formulas,prices,fixed,nonPublic,true);
+        }
     }
 
     static Map<Item,BigInteger> cataloguePrices(Map<Item,Price> prices){
@@ -221,11 +384,13 @@ final class RecipePrices {
     }
 
     static void resolveFormulas(List<Formula> formulas,Map<Item,Price> prices){
-        Set<Item> fixed=Set.copyOf(prices.keySet());
-        if(!relax(formulas,prices,fixed,Map.of()))return; // unfinished bases aren't safe for credits
+        // Pure arithmetic tests retain the original exact-fraction solver semantics.
+        resolveFormulas(formulas,prices,Set.copyOf(prices.keySet()),Set.of(),false);
+    }
 
-        // Deducting a moving output price isn't monotone. Freeze only values that can't be affected
-        // by any such credit, transitively through all possible positive ingredient choices.
+    private static void resolveFormulas(List<Formula> formulas,Map<Item,Price> prices,Set<Item> fixed,Set<Item> nonPublic,boolean publicCosts){
+        if(!relax(formulas,prices,fixed,Map.of(),nonPublic,publicCosts))return;
+        // Deducting moving output prices is not monotone. Freeze only stable return credits.
         var dependants=new HashMap<Item,Set<Item>>();
         var variable=new HashSet<Item>();
         var next=new ArrayDeque<Item>();
@@ -233,72 +398,65 @@ final class RecipePrices {
             if(fixed.contains(formula.result()))continue;
             for(var slot:formula.choices())for(var choice:slot){
                 if(choice.returned()!=null&&variable.add(formula.result()))next.add(formula.result());
-                if(choice.dependsOnInput())
-                    dependants.computeIfAbsent(choice.item(),unused->new HashSet<>()).add(formula.result());
+                if(choice.dependsOnInput())dependants.computeIfAbsent(choice.item(),unused->new HashSet<>()).add(formula.result());
             }
         }
         if(next.isEmpty())return;
-        while(!next.isEmpty()){
-            for(var output:dependants.getOrDefault(next.remove(),Set.of()))
-                if(variable.add(output))next.add(output);
-        }
-        var stable=new HashMap<>(prices);
-        stable.keySet().removeAll(variable);
-        relax(formulas,prices,fixed,Map.copyOf(stable));
+        while(!next.isEmpty())for(var output:dependants.getOrDefault(next.remove(),Set.of()))
+            if(variable.add(output))next.add(output);
+        var stable=new HashMap<>(prices);stable.keySet().removeAll(variable);
+        relax(formulas,prices,fixed,Map.copyOf(stable),nonPublic,publicCosts);
     }
 
-    private static boolean relax(List<Formula> formulas,Map<Item,Price> prices,Set<Item> fixed,Map<Item,Price> stable){
+    /** Priced ingredients can be bought at their actual published floor, not their hidden fraction. */
+    static Fraction publicCost(Item item,Price price,Set<Item> nonPublic,boolean publicCosts){
+        if(publicCosts&&!nonPublic.contains(item)&&ShopPriceLimits.valid(price.value().cents()))
+            return Fraction.whole(price.value().cents());
+        return price.value();
+    }
+
+    private static Price evaluate(Formula recipe,Map<Item,Price> prices,Map<Item,Price> stable,Set<Item> nonPublic,boolean publicCosts){
+        Fraction total=ZERO;
+        Set<Item> recipeParents=new HashSet<>();
+        for(var alternatives:recipe.choices){
+            Fraction best=null;Choice used=null;Price bestInput=null,bestReturned=null;
+            for(var choice:alternatives){
+                Price input=null,returned=null;Fraction cost=ZERO;
+                if(choice.fixedContentCents()>=0)cost=Fraction.whole(BigInteger.valueOf(choice.fixedContentCents()));
+                else if(choice.dependsOnInput()){
+                    input=prices.get(choice.item());
+                    if(!usablePrice(choice.item(),input,recipe.result))continue;
+                    var basis=publicCost(choice.item(),input,nonPublic,publicCosts);
+                    cost=choice.used()==choice.total()?basis:basis.scale(choice.used(),choice.total());
+                    if(choice.returned()!=null&&stable.containsKey(choice.item())){
+                        var credit=stable.get(choice.returned());
+                        if(usablePrice(choice.returned(),credit,recipe.result)){
+                            var net=cost.subtract(publicCost(choice.returned(),credit,nonPublic,publicCosts).scale(choice.returnedCount(),1));
+                            if(net.num().signum()>0){cost=net;returned=credit;}
+                        }
+                    }
+                }
+                if(best==null||cost.compareTo(best)<0){best=cost;used=choice;bestInput=input;bestReturned=returned;}
+            }
+            if(best==null)return null;
+            total=total.add(best);
+            if(bestInput!=null){recipeParents.add(used.item());recipeParents.addAll(bestInput.parents());}
+            if(bestReturned!=null){recipeParents.add(used.returned());recipeParents.addAll(bestReturned.parents());}
+        }
+        var value=outputPrice(total,recipe.count,recipe.processingCents);
+        if(value.num.signum()<=0||value.den.bitLength()>256||value.num.bitLength()>256)return null;
+        return new Price(value,Set.copyOf(recipeParents));
+    }
+
+    private static boolean relax(List<Formula> formulas,Map<Item,Price> prices,Set<Item> fixed,Map<Item,Price> stable,Set<Item> nonPublic,boolean publicCosts){
         for(int pass=0;pass<MAX_PASSES;pass++){
             boolean changed=false;
             for(var recipe:formulas){
                 if(fixed.contains(recipe.result))continue;
-                Fraction total=ZERO;
-                Set<Item> recipeParents=new HashSet<>();
-                boolean known=true;
-                for(var alternatives:recipe.choices){
-                    Fraction best=null;
-                    Choice used=null;
-                    Price bestInput=null,bestReturned=null;
-                    for(var choice:alternatives){
-                        Price input=null,returned=null;
-                        Fraction cost=ZERO;
-                        if(choice.fixedContentCents()>=0)cost=Fraction.whole(BigInteger.valueOf(choice.fixedContentCents()));
-                        else if(choice.dependsOnInput()){
-                            input=prices.get(choice.item());
-                            if(!usablePrice(choice.item(),input,recipe.result))continue;
-                            cost=choice.used()==choice.total()?input.value():input.value().scale(choice.used(),choice.total());
-                            if(choice.returned()!=null&&stable.containsKey(choice.item())){
-                                var credit=stable.get(choice.returned());
-                                if(usablePrice(choice.returned(),credit,recipe.result)){
-                                    var net=cost.subtract(credit.value().scale(choice.returnedCount(),1));
-                                    // A different returned item cannot make an otherwise consumed slot free.
-                                    if(net.num().signum()>0){cost=net;returned=credit;}
-                                }
-                            }
-                        }
-                        if(best==null||cost.compareTo(best)<0){
-                            best=cost;used=choice;bestInput=input;bestReturned=returned;
-                        }
-                    }
-                    if(best==null){known=false;break;}
-                    total=total.add(best);
-                    if(bestInput!=null){
-                        recipeParents.add(used.item());
-                        recipeParents.addAll(bestInput.parents());
-                    }
-                    if(bestReturned!=null){
-                        recipeParents.add(used.returned());
-                        recipeParents.addAll(bestReturned.parents());
-                    }
-                }
-                if(!known)continue;
-                Fraction value=outputPrice(total,recipe.count,recipe.processingCents);
-                if(value.num.signum()<=0||value.den.bitLength()>256||value.num.bitLength()>256)continue;
-                Price existing=prices.get(recipe.result);
-                if(existing==null||value.compareTo(existing.value)<0){
-                    prices.put(recipe.result,new Price(value,Set.copyOf(recipeParents)));
-                    changed=true;
-                }
+                Price candidate=evaluate(recipe,prices,stable,nonPublic,publicCosts);
+                if(candidate==null)continue;
+                Price current=prices.get(recipe.result);
+                if(current==null||candidate.value.compareTo(current.value)<0){prices.put(recipe.result,candidate);changed=true;}
             }
             if(!changed)return true;
         }
@@ -309,19 +467,24 @@ final class RecipePrices {
         return price!=null&&price.value().num().signum()>0&&item!=result&&!price.parents().contains(result);
     }
 
-    static List<Ingredient> priceIngredients(Recipe<?> recipe){
-        if(recipe.getClass()!=SmithingTransformRecipe.class)return recipe.getIngredients();
-        var smithing=(SmithingTransformRecipe)recipe;
-        // Resolve smithing ingredients independently of Recipe#getIngredients.
-        // Match normal, untagged stacks through the recipe's three public slot predicates.
-        var candidates=new ArrayList<ItemStack>();
-        for(Item item:BuiltInRegistries.ITEM){
-            if(item==Items.AIR)continue;
-            var stack=new ItemStack(item);
-            if(plainRecipeStack(stack))candidates.add(stack);
-        }
-        return smithingSlots(candidates,smithing::isTemplateIngredient,smithing::isBaseIngredient,
-                smithing::isAdditionIngredient).stream().map(slot->Ingredient.of(slot.stream())).toList();
+    /** Only static advertised outputs; dynamic/variant displays never create offers. */
+    static ItemStack staticResult(Recipe<?> recipe){
+        var displays=recipe.display();
+        if(displays.size()!=1)return ItemStack.EMPTY;
+        return switch(displays.getFirst().result()){
+            case SlotDisplay.ItemStackSlotDisplay stack -> stack.stack().create();
+            case SlotDisplay.ItemSlotDisplay item -> new ItemStack(item.item().value());
+            default -> ItemStack.EMPTY;
+        };
+    }
+
+    static List<Optional<Ingredient>> priceIngredients(Recipe<?> recipe){
+        // Native placement information retains shaped empty slots and the actual smithing inputs.
+        // No guessed positions, and dynamic recipes with no placeable recipe are left unpriced.
+        var info=recipe.placementInfo();
+        if(info.isImpossibleToPlace())return List.of();
+        return info.slotsToIngredientIndex().intStream().mapToObj(index->index<0
+                ? Optional.<Ingredient>empty() : Optional.of(info.ingredients().get(index))).toList();
     }
 
     static <T> List<List<T>> smithingSlots(Iterable<T> candidates,java.util.function.Predicate<T> isTemplate,
@@ -343,7 +506,8 @@ final class RecipePrices {
         try{
             var input=stack.copyWithCount(1);
             var probe=input.copy();
-            var returned=probe.hasCraftingRemainingItem()?probe.getCraftingRemainingItem():ItemStack.EMPTY;
+            var template=probe.getCraftingRemainder();
+            var returned=template==null?ItemStack.EMPTY:template.create();
             return craftingChoice(input,returned);
         }catch(RuntimeException unreliable){
             return consumed;
@@ -405,7 +569,7 @@ final class RecipePrices {
         var before=stacks.stream().map(ItemStack::copy).toList();
         var positioned=CraftingInput.ofPositioned(w,h,stacks);
         var grid=positioned.input();
-        if(!recipe.matches(grid,server.overworld())||!ItemStack.matches(recipe.assemble(grid,server.registryAccess()),expected))return List.of();
+        if(!recipe.matches(grid,server.overworld())||!ItemStack.matches(recipe.assemble(grid),expected))return List.of();
         var remaining=recipe.getRemainingItems(grid);
         if(remaining.size()!=grid.size())return List.of();
         for(int i=0;i<before.size();i++)if(!ItemStack.matches(stacks.get(i),before.get(i)))return List.of();
@@ -421,6 +585,21 @@ final class RecipePrices {
         return ItemStack.isSameItemSameComponents(stack,new ItemStack(stack.getItem()));
     }
 
+    private record HistoricalRecipeCosts(Map<String,String> costs){}
+    private static Map<String,Fraction> readLegacyRecipeCosts(){
+        try(var stream=RecipePrices.class.getResourceAsStream("/data/crypto_economy/shop_legacy_1211_recipe_costs.json")){
+            if(stream==null)throw new IllegalStateException("Legacy recipe cost comparison unavailable");
+            try(var reader=new InputStreamReader(stream,StandardCharsets.UTF_8)){
+                var data=new Gson().fromJson(reader,HistoricalRecipeCosts.class);
+                var result=new HashMap<String,Fraction>();
+                data.costs().forEach((id,cost)->{
+                    String[] pieces=cost.split("/",-1);
+                    result.put(id,new Fraction(new BigInteger(pieces[0]),pieces.length==2?new BigInteger(pieces[1]):BigInteger.ONE));
+                });return Map.copyOf(result);
+            }
+        }catch(java.io.IOException failure){throw new java.io.UncheckedIOException(failure);}
+    }
+
     private static ReferenceData readReference(){
         try(var stream=RecipePrices.class.getResourceAsStream("/data/crypto_economy/shop_reference_prices.json")){
             if(stream==null)throw new IllegalStateException("Shop reference prices unavailable");
@@ -430,9 +609,11 @@ final class RecipePrices {
         }catch(java.io.IOException failure){throw new java.io.UncheckedIOException(failure);}
     }
 
-    private static Map<String,BigInteger> readSeeds(){
-        try(var stream=RecipePrices.class.getResourceAsStream("/data/crypto_economy/shop_seed_prices.json")){
-            if(stream==null)throw new IllegalStateException("Shop seed prices unavailable");
+    static Map<String,BigInteger> approved263Prices(){return APPROVED_26_3;}
+
+    private static Map<String,BigInteger> readPriceMap(String file){
+        try(var stream=RecipePrices.class.getResourceAsStream("/data/crypto_economy/"+file)){
+            if(stream==null)throw new IllegalStateException("Shop price data unavailable: "+file);
             try(var reader=new InputStreamReader(stream,StandardCharsets.UTF_8)){
                 var type=new TypeToken<Map<String,BigInteger>>(){}.getType();
                 Map<String,BigInteger> result=new Gson().fromJson(reader,type);

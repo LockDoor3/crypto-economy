@@ -62,17 +62,17 @@ final class CursorEscrowJournal {
             throw new IOException("Invalid cursor escrow evidence");
     }
     private static CompoundTag encode(Entry e){
-        CompoundTag tag=new CompoundTag();tag.putInt("Version",VERSION);tag.putUUID("Owner",e.owner);
-        tag.putUUID("Token",e.token);tag.putString("Phase",e.phase.name());tag.put("Stack",e.stack.copy());
+        CompoundTag tag=new CompoundTag();tag.putInt("Version",VERSION);com.sss.cryptoeconomy.PortNbt.putUuid(tag,"Owner",e.owner);
+        com.sss.cryptoeconomy.PortNbt.putUuid(tag,"Token",e.token);tag.putString("Phase",e.phase.name());tag.put("Stack",e.stack.copy());
         tag.putInt("Destination",e.destination);return tag;
     }
     private Entry decode(CompoundTag tag)throws IOException{
-        if(tag==null||tag.getInt("Version")!=VERSION||!tag.hasUUID("Owner")||!tag.hasUUID("Token")
-                ||!tag.getUUID("Owner").equals(owner)||!tag.contains("Phase",Tag.TAG_STRING)
-                ||!tag.contains("Stack",Tag.TAG_COMPOUND)||!tag.contains("Destination",Tag.TAG_INT))
+        if(tag==null||tag.getIntOr("Version", 0)!=VERSION||!com.sss.cryptoeconomy.PortNbt.hasUuid(tag,"Owner")||!com.sss.cryptoeconomy.PortNbt.hasUuid(tag,"Token")
+                ||!com.sss.cryptoeconomy.PortNbt.uuid(tag,"Owner").equals(owner)||!com.sss.cryptoeconomy.PortNbt.contains(tag,"Phase",Tag.TAG_STRING)
+                ||!com.sss.cryptoeconomy.PortNbt.contains(tag,"Stack",Tag.TAG_COMPOUND)||!com.sss.cryptoeconomy.PortNbt.contains(tag,"Destination",Tag.TAG_INT))
             throw new IOException("Invalid cursor escrow owner or format");
         try{
-            var e=new Entry(owner,tag.getUUID("Token"),Phase.valueOf(tag.getString("Phase")),tag.getCompound("Stack"),tag.getInt("Destination"));
+            var e=new Entry(owner,com.sss.cryptoeconomy.PortNbt.uuid(tag,"Token"),Phase.valueOf(tag.getStringOr("Phase", "")),tag.getCompoundOrEmpty("Stack"),tag.getIntOr("Destination", 0));
             validate(e);return e;
         }catch(IllegalArgumentException ex){throw new IOException("Invalid cursor escrow phase",ex);}
     }
@@ -216,7 +216,7 @@ final class CursorEscrowJournal {
         Entry delivery=old.next(Phase.DELIVERY_INTENT,destination);writeFile(file(),temp(),delivery,true);return delivery;
     }
     static CompoundTag marker(Entry e,Phase phase){
-        CompoundTag tag=new CompoundTag();tag.putUUID("Token",e.token);tag.putString("Phase",phase.name());
+        CompoundTag tag=new CompoundTag();com.sss.cryptoeconomy.PortNbt.putUuid(tag,"Token",e.token);tag.putString("Phase",phase.name());
         tag.put("Stack",e.stack.copy());tag.putInt("Destination",e.destination);return tag;
     }
     static boolean nativeMatches(Entry e,Phase phase,CompoundTag marker){

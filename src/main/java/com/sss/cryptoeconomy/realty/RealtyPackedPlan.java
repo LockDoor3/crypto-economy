@@ -112,10 +112,8 @@ final class RealtyPackedPlan extends AbstractList<RealtyBuild.Step> implements R
     private static BlockState readState(DataInputStream in) throws IOException {
         String text=in.readUTF(); if(text.length()>4096) throw new IOException("Realty state too large");
         try {
-            var tag=TagParser.parseTag(text);
-            var state=NbtUtils.readBlockState(BuiltInRegistries.BLOCK.asLookup(),tag);
-            if(!NbtUtils.writeBlockState(state).equals(tag)) throw new IOException("Unavailable realty block state");
-            return state;
+            var tag=TagParser.parseCompoundFully(text);
+            return LitematicReader.frozenBlockState(tag);
         } catch(CommandSyntaxException e){ throw new IOException("Invalid realty block state",e); }
     }
     // Only the preparatory worker and its completion/cancel callback own this short-lived staging file.

@@ -38,15 +38,15 @@ public final class BalanceEditorIsolationTest {
         check(!AbstractContainerScreen.class.isAssignableFrom(editor), "JEI container handler would match editor");
         check(calls(LaptopScreen.class, "openBalancePosition").contains("com/sss/cryptoeconomy/LaptopClientSettings.openPlacement"),
                 "laptop must use the same standalone host as mod settings");
-        var paint = calls(editor, "render");
-        int dim = paint.indexOf("net/minecraft/client/gui/GuiGraphics.fill");
+        var paint = calls(editor, "extractRenderState");
+        int dim = paint.indexOf("net/minecraft/client/gui/GuiGraphicsExtractor.fill");
         int preview = paint.indexOf("com/sss/cryptoeconomy/LaptopBalancePosition.render");
-        int widgets = paint.indexOf("net/minecraft/client/gui/screens/Screen.render");
+        int widgets = paint.indexOf("net/minecraft/client/gui/screens/Screen.extractRenderState");
         check(dim >= 0 && dim < preview && preview < widgets, "order: dim, preview, editor controls");
-        check(paint.stream().noneMatch(n -> n.endsWith(".renderBackground") || n.endsWith(".renderBlurredBackground")),
+        check(paint.stream().noneMatch(n -> n.endsWith(".extractBackground") || n.endsWith(".extractBlurredBackground")),
                 "editor must not invoke vanilla background/blur");
-        for (var method : read(editor).methods) if (method.name.equals("renderBackground"))
-            check(calls(editor,"renderBackground").isEmpty(), "inherited background pass must not repaint the editor");
+        for (var method : read(editor).methods) if (method.name.equals("extractBackground"))
+            check(calls(editor,"extractBackground").isEmpty(), "inherited background pass must not repaint the editor");
         check(calls(editor, "onClose").stream().anyMatch(n -> n.endsWith(".parentAvailable")), "cannot restore stale server menu");
         check(calls(editor, "save").stream().anyMatch(n -> n.endsWith(".apply")), "Apply still commits the position");
         check(calls(editor, "onClose").stream().noneMatch(n -> n.endsWith(".apply")), "Cancel and Esc must not save");

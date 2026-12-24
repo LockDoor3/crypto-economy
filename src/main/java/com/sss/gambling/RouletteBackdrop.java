@@ -1,6 +1,6 @@
 package com.sss.gambling;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 import static com.sss.gambling.GamblingTheme.mix;
 import static com.sss.gambling.GamblingTheme.palette;
@@ -14,7 +14,7 @@ final class RouletteBackdrop {
 
     private RouletteBackdrop() {}
 
-    static void draw(GuiGraphics g, int x, int y, int width, int height) {
+    static void draw(GuiGraphicsExtractor g, int x, int y, int width, int height) {
         if (width <= 2 || height <= 2) return;
 
         var p = palette();

@@ -12,10 +12,7 @@ import net.minecraft.world.item.Items;
 /** A price change must reject the old confirmation, never silently change the debit. */
 public final class ShopPurchaseQuoteTest {
     public static void main(String[] args) throws Exception {
-        SharedConstants.tryDetectVersion();
-        var field=Bootstrap.class.getDeclaredField("isBootstrapped");field.setAccessible(true);field.setBoolean(null,true);
-        PortVanillaFixtures.prepareOfflineLoader();
-        BuiltInRegistries.bootStrap();
+        PortVanillaFixtures.ensureBootstrapped();
         var original=offer(Items.STONE,3,BigInteger.valueOf(4));
         check(LaptopCatalog.samePurchasedOffer(original,offer(Items.STONE,3,BigInteger.valueOf(4))),"exact duplicate offer");
         check(!LaptopCatalog.samePurchasedOffer(original,offer(Items.STONE,3,BigInteger.valueOf(5))),"one cent change");

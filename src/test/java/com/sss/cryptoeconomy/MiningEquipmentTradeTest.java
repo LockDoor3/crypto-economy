@@ -8,7 +8,7 @@ import net.minecraft.SharedConstants;
 import net.minecraft.core.MappedRegistry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.*;
@@ -18,38 +18,40 @@ import net.minecraft.core.Registry;
 public final class MiningEquipmentTradeTest {
     private static void check(boolean ok,String label){if(!ok)throw new AssertionError(label);}
     private static Item item(String key,MappedRegistry<Item> reg){
-        Item item=new Item(new Item.Properties());Registry.register(reg,ResourceLocation.parse(key),item);return item;
+        Item item=reg.getValue(Identifier.parse(key));
+        check(item!=null&&item!=Items.AIR,"actual registry item "+key);return item;
     }
     public static void main(String[] args)throws Exception{
-        SharedConstants.tryDetectVersion();
-        var boot=Bootstrap.class.getDeclaredField("isBootstrapped");boot.setAccessible(true);boot.setBoolean(null,true);
-        PortVanillaFixtures.prepareOfflineLoader();
-        BuiltInRegistries.bootStrap();
+        PortVanillaFixtures.ensureBootstrapped();
         var reg=(MappedRegistry<Item>)BuiltInRegistries.ITEM;
-        reg.unfreeze();
+        reg.unfreeze(false);
         var owned=new ArrayList<Item>();
         for(String path:List.of("basic_mining_rig","server_mining_rig","asic_rock","rtx_2060_super","rtx_3060_ti","rtx_3090_ti",
                 "rtx_4090","rtx_5090","cmp_170hx","gpu_module_170hx","configuration_card","upgrade_energy","upgrade_speed","upgrade_muffling"))
             owned.add(item("crypto_economy:"+path,reg));
         var unrelated=new ArrayList<Item>();
-        for(String key:List.of("crypto_economy:laptop_processor","crypto_economy:processed_silicon","other:cmp_170hx",
-                "crypto_economy:future_unrelated"))unrelated.add(item(key,reg));
+        for(String key:List.of("crypto_economy:laptop_processor","crypto_economy:processed_silicon","minecraft:iron_ingot",
+                "minecraft:dirt"))unrelated.add(item(key,reg));
         unrelated.add(Items.STONE);
         item("crypto_economy:laptop",reg);
         item("crypto_economy:market_interface",reg);
-        LaptopCatalog.contributeConfig();MiningPayoutSettings.contributeConfig();
-        var spec=UnifiedConfig.serverBuilder().build();var memory=CommentedConfig.inMemory();spec.correct(memory);
+        check(!MiningEquipmentTrade.equipment(Identifier.parse("other:cmp_170hx"))&&!MiningEquipmentTrade.equipment(Identifier.parse("crypto_economy:future_unrelated")),"namespace and unknown ID classification");
+        check(UnifiedConfig.serverSpec()!=null&&UnifiedConfig.serverSpec().isLoaded(),"actual mod config loaded");
+        var rowsField=LaptopCatalog.class.getDeclaredField("ROWS");rowsField.setAccessible(true);
+        @SuppressWarnings("unchecked") var rows=(net.neoforged.neoforge.common.ModConfigSpec.ConfigValue<List<? extends String>>)rowsField.get(null);
+        var original=List.copyOf(rows.get());
+        var previousRate=MiningPayoutSettings.multiplier();boolean previousEnabled=MiningPayoutSettings.enabled();
         var prices=new ArrayList<String>();var all=new ArrayList<>(owned);all.addAll(unrelated);
         var offers=new HashMap<Item,LaptopCatalog.Offer>();
         var cents=BigInteger.valueOf(500);var ten=cents.multiply(BigInteger.TEN);
         for(Item i:all){prices.add(reg.getKey(i)+"|1|500");offers.put(i,new LaptopCatalog.Offer(new ItemStack(i),cents));}
-        memory.set("offers",List.copyOf(prices));PortConfigFixture.bind(spec,memory);
-        var active=UnifiedConfig.class.getDeclaredField("serverSpec");active.setAccessible(true);active.set(null,spec);
+        rows.set(List.copyOf(prices));
         var tableClass=Class.forName("com.sss.cryptoeconomy.ShopMaterialPrice$PriceTable");
         var ctor=tableClass.getDeclaredConstructor(long.class,Map.class);ctor.setAccessible(true);
         var cache=ShopMaterialPrice.class.getDeclaredField("TABLES");cache.setAccessible(true);
         @SuppressWarnings("unchecked") var tables=(Map<MinecraftServer,Object>)cache.get(null);
-        tables.put(null,ctor.newInstance(ShopMaterialPrice.revision(),Map.copyOf(offers)));
+        var previousTable=tables.put(null,ctor.newInstance(ShopMaterialPrice.revision(),Map.copyOf(offers)));
+        try{
         var quotedBeforeToggle=ShopMaterialPrice.realtyBatch(null);
         for(boolean enabled:new boolean[]{true,false,true}){
             MiningPayoutSettings.save(BigDecimal.ONE,enabled,()->{});
@@ -74,7 +76,12 @@ public final class MiningEquipmentTradeTest {
                 }
             }
         }
-        check(prices.equals(memory.get("offers")),"authored prices changed");
+        check(prices.equals(rows.get()),"authored prices changed");
+        }finally{
+            rows.set(original);MiningPayoutSettings.save(previousRate,previousEnabled,()->{});
+            if(previousTable==null)tables.remove(null);else tables.put(null,previousTable);
+            ShopMaterialPrice.pricesChanged();
+        }
         System.out.println("14 mining-only items + 5 controls: enabled/disabled/re-enabled, stale quotes, direct and cached Realty and 10 market lanes passed.");
     }
 }

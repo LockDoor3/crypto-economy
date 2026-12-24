@@ -4,7 +4,7 @@ import com.sss.mining.MiningIds;
 import com.sss.mining.MiningSaveIds;
 import java.util.List;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
 
 public final class GpuResearchProgressionTest {
@@ -38,14 +38,14 @@ public final class GpuResearchProgressionTest {
                 CompoundTag stack=new CompoundTag();stack.putString("id",alias);stack.putByte("Count",(byte)1);
                 var state=new CompoundTag();state.putLong("Work",123L);stack.put("tag",state);
                 var fixed=MiningSaveIds.item(stack);
-                check(fixed.getString("id").equals(current)&&fixed.getByte("Count")==1
-                        &&fixed.getCompound("tag").getLong("Work")==123&&stack.getString("id").equals(alias),
+                check(fixed.getStringOr("id", "").equals(current)&&fixed.getByteOr("Count", (byte)0)==1
+                        &&fixed.getCompoundOrEmpty("tag").getLongOr("Work", 0L)==123&&stack.getStringOr("id", "").equals(alias),
                         "migration preserves item count and wear without changing the source tag");
                 learned.putBoolean(alias,true);
             }
             persistent.put(CryptoEconomy.ID+"_studied_items",learned);
             forge.put(Player.PERSISTED_NBT_TAG,persistent);
-            check(ShopResearch.missingMaterialIds(forge,List.of(ResourceLocation.parse(current))).count()==0,
+            check(ShopResearch.missingMaterialIds(forge,List.of(Identifier.parse(current))).count()==0,
                     "an already studied old GPU counts as the new ID");
             check(ShopResearch.revokeIds(forge,current)==1&&ShopResearch.revokeIds(forge,current)==0,
                     "unlearn removes both historical aliases once");

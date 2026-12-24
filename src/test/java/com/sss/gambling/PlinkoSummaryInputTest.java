@@ -18,7 +18,7 @@ public final class PlinkoSummaryInputTest {
             check(consulted[0]==(candidate?1:0),"no hit tests on purchase or covered/invalid input");checks+=2;
         }
         var node=new ClassNode();try(var in=PlinkoSummaryInputTest.class.getResourceAsStream("/com/sss/gambling/GamblingScreen.class")){new ClassReader(in).accept(node,0);}
-        var handler=node.methods.stream().filter(m->m.name.equals("mouseClicked")&&m.desc.equals("(DDI)Z")).findFirst().orElseThrow();
+        var handler=node.methods.stream().filter(m->m.name.equals("mouseClicked")&&m.desc.equals("(Lnet/minecraft/client/input/MouseButtonEvent;Z)Z")).findFirst().orElseThrow();
         int dismiss=-1,dialog=-1,delegate=-1,i=0;
         for(var ins:handler.instructions){if(ins instanceof MethodInsnNode call){
             if(call.name.equals("dismissPlinkoForControl"))dismiss=i;

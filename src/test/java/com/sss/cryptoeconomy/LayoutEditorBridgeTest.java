@@ -38,14 +38,14 @@ public final class LayoutEditorBridgeTest {
         check(invokes("com/sss/cryptoeconomy/LaptopShopScreen","button","namedWidget"),"real named shop control group");
         check(invokes("com/sss/cryptoeconomy/LaptopShopScreen","fitHeight","drawAlignedString"),"real slot-aware text align");
         check(invokes("com/sss/cryptoexchange/client/ExchangeScreen","text","drawString"),"real exchange text");
-        check(invokes("com/sss/cryptoeconomy/MiningPayoutScreen","render","drawString")||
-              invokes("com/sss/cryptoeconomy/MiningPayoutScreen","renderLabels","drawString"),"real mining-payment text");
+        check(invokes("com/sss/cryptoeconomy/MiningPayoutScreen","extractRenderState","drawString")||
+              invokes("com/sss/cryptoeconomy/MiningPayoutScreen","extractLabels","drawString"),"real mining-payment text");
         check(UiEditBridge.widget(null,0,0,18,18,true)==null,"icon scope inert outside editor");
         check(UiEditBridge.namedWidget(null,"gear",0,0,18,18,true)==null,"named gear scope inert");
         int[] paints={0};UiEditBridge.paintBox(null,"panel",0,0,30,20,()->paints[0]++);
         check(paints[0]==1,"inactive pure painter runs exactly once");
-        check(invokes("com/sss/cryptoeconomy/LaptopThemePicker$2","renderWidget","namedWidget"),"actual icon-only gear rendering");
-        check(invokes("com/sss/cryptoeconomy/LaptopThemePicker$1","renderWidget","drawAlignedString"),"actual label slot inside theme widget");
+        check(invokes("com/sss/cryptoeconomy/LaptopThemePicker$3","extractContents","namedWidget"),"actual icon-only gear rendering");
+        check(invokes("com/sss/cryptoeconomy/LaptopThemePicker$1","extractContents","drawAlignedString"),"actual label slot inside theme widget");
         check(invokes("com/sss/cryptoeconomy/LaptopThemePicker","render","drawAlignedString"),"independent settings heading/theme label");
         check(invokes("com/sss/cryptoeconomy/client/EconomyStyle","headerClose","widget"),"shared close symbol group");
         check(invokes("com/sss/gambling/GamblingTheme","economyWindow","paintBox"),"actual repeatable window painter");
@@ -53,3 +53,4 @@ public final class LayoutEditorBridgeTest {
         System.out.println("LayoutEditorBridgeTest PASS: inactive bridge, identity guard, actual render wiring and preview scope.");
     }
 }
+

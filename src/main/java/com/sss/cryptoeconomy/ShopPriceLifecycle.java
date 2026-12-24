@@ -6,7 +6,7 @@ import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.bus.api.SubscribeEvent;
 
 /** Server-side price lifecycle. RecipeManager and bound tags are authoritative. */
-@net.neoforged.fml.common.EventBusSubscriber(modid=CryptoEconomy.ID,bus=net.neoforged.fml.common.EventBusSubscriber.Bus.GAME)
+@net.neoforged.fml.common.EventBusSubscriber(modid=CryptoEconomy.ID)
 public final class ShopPriceLifecycle {
     private ShopPriceLifecycle(){}
 

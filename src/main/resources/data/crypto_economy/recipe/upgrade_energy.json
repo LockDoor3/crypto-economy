@@ -7,21 +7,11 @@
     "GGG"
   ],
   "key": {
-    "I": {
-      "item": "minecraft:iron_ingot"
-    },
-    "C": {
-      "item": "crypto_economy:laptop_processor"
-    },
-    "S": {
-      "item": "minecraft:netherite_scrap"
-    },
-    "E": {
-      "item": "minecraft:emerald"
-    },
-    "G": {
-      "item": "minecraft:gold_nugget"
-    }
+    "I": "minecraft:iron_ingot",
+    "C": "crypto_economy:laptop_processor",
+    "S": "minecraft:netherite_scrap",
+    "E": "minecraft:emerald",
+    "G": "minecraft:gold_nugget"
   },
   "result": {
     "count": 1,

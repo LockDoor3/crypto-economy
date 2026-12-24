@@ -7,13 +7,13 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.inventory.SimpleContainerData;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.items.ItemStackHandler;
-import net.neoforged.neoforge.items.SlotItemHandler;
+
+
 
 final class MarketInterfaceMenu extends AbstractContainerMenu {
     private static final int SAMPLE_WARNING=4, DATA_COUNT=5;
@@ -21,7 +21,7 @@ final class MarketInterfaceMenu extends AbstractContainerMenu {
     final boolean advanced;
     private final int laneCount, sampleMenuSlot, playerFirst;
     private final MarketInterfaceEntity market;
-    private final ItemStackHandler items;
+    private final MarketInventory items;
     private final ContainerData settings;
     private final BlockPos position;
     private BigInteger saleNotice=BigInteger.ZERO,purchaseNotice=BigInteger.ZERO;
@@ -51,15 +51,18 @@ final class MarketInterfaceMenu extends AbstractContainerMenu {
 
         // Menu slots are grouped by direction. The backing indices also preserve the old save format.
         for(int lane=0;lane<laneCount;lane++)
-            addSlot(new SlotItemHandler(items,MarketSlotLayout.input(lane),
-                    advanced?19+18*(lane%3):36,advanced?43+18*(lane/3):47));
+            addSlot(new Slot(items,MarketSlotLayout.input(lane),
+                    advanced?19+18*(lane%3):36,advanced?43+18*(lane/3):47){
+                @Override public boolean mayPlace(ItemStack stack){return items.isItemValid(getContainerSlot(),stack);}
+                @Override public boolean mayPickup(Player player){return items.mayExtract(getContainerSlot());}
+            });
         for(int lane=0;lane<laneCount;lane++){
-            addSlot(new SlotItemHandler(items,MarketSlotLayout.output(lane),
+            addSlot(new Slot(items,MarketSlotLayout.output(lane),
                     advanced?145+18*(lane%3):164,advanced?43+18*(lane/3):47){
                 @Override public boolean mayPlace(ItemStack stack){return false;}
             });
         }
-        addSlot(new SlotItemHandler(items,MarketSlotLayout.TEMPLATE,100,advanced?61:47){
+        addSlot(new Slot(items,MarketSlotLayout.TEMPLATE,100,advanced?61:47){
             @Override public boolean mayPlace(ItemStack stack){return false;}
             @Override public boolean mayPickup(Player player){return false;}
         });
@@ -68,8 +71,8 @@ final class MarketInterfaceMenu extends AbstractContainerMenu {
             addSlot(new Slot(inventory,9+row*9+col,28+col*18,inventoryY+row*18));
         for(int col=0;col<9;col++)addSlot(new Slot(inventory,col,28+col*18,advanced?209:185));
     }
-    static ItemStackHandler clientSaleItems(boolean advanced){
-        return new ItemStackHandler(MarketSlotLayout.size(advanced)){
+    static MarketInventory clientSaleItems(boolean advanced){
+        return new MarketInventory(MarketSlotLayout.size(advanced)){
             // Match the server's wear rejection when predicting drag/shift-click into a sale lane.
             // Research and live quotes remain server-authoritative; this handler never sets a price.
             @Override public boolean isItemValid(int slot,ItemStack stack){
@@ -107,9 +110,9 @@ final class MarketInterfaceMenu extends AbstractContainerMenu {
     @Override public boolean clickMenuButton(Player player,int id){
         return market!=null&&stillValid(player)&&market.control(id);
     }
-    @Override public void clicked(int id,int button,ClickType type,Player player){
+    @Override public void clicked(int id,int button,ContainerInput type,Player player){
         if(id==sampleMenuSlot){
-            if(market!=null&&stillValid(player)&&type==ClickType.PICKUP&&(button==0||button==1)&&(button==0||getCarried().isEmpty())){
+            if(market!=null&&stillValid(player)&&type==ContainerInput.PICKUP&&(button==0||button==1)&&(button==0||getCarried().isEmpty())){
                 var result=market.configure(getCarried());
                 sampleWarningUntil=result==MarketSampleSelection.UNRESEARCHED?player.tickCount+SAMPLE_WARNING_TICKS:0;
             }

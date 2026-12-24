@@ -40,7 +40,7 @@ public final class MiningPayoutMenu extends AbstractContainerMenu {
         this.laptop = laptop;
         this.session = session;
         this.viewer = viewer;
-        this.origin = viewer == null ? null : new LaptopOrigin(viewer.serverLevel(), laptop);
+        this.origin = viewer == null ? null : new LaptopOrigin(viewer.level(), laptop);
         this.snapshot = snapshot;
         this.lastSyncTick = viewer == null ? 0 : viewer.tickCount;
     }
@@ -81,20 +81,20 @@ public final class MiningPayoutMenu extends AbstractContainerMenu {
 
     private static Snapshot ownSnapshot(CompoundTag data) {
         List<Total> totals = new ArrayList<>(ASSETS.length);
-        var prices=data.getCompound("SpotPrices");
-        for (String asset : ASSETS) totals.add(new Total(asset, amount(data.getString(asset), "0"),
-            amount(data.getString("Paid_" + asset), "0"),amount(prices.getString(asset),"-")));
-        var rows = data.getList("History", Tag.TAG_COMPOUND);
+        var prices=data.getCompoundOrEmpty("SpotPrices");
+        for (String asset : ASSETS) totals.add(new Total(asset, amount(data.getStringOr(asset, ""), "0"),
+            amount(data.getStringOr("Paid_" + asset, ""), "0"),amount(prices.getStringOr(asset, ""),"-")));
+        var rows = com.sss.cryptoeconomy.PortNbt.list(data,"History", Tag.TAG_COMPOUND);
         List<Entry> history = new ArrayList<>();
         for (int i = 0; i < Math.min(rows.size(), MAX_HISTORY); i++) {
-            var row = rows.getCompound(i);
-            int asset = row.getInt("Coin");
+            var row = rows.getCompoundOrEmpty(i);
+            int asset = row.getIntOr("Coin", 0);
             if (asset >= 0 && asset < ASSETS.length)
-                history.add(new Entry(row.getLong("Time"), ASSETS[asset], amount(row.getString("Amount"), "-")));
+                history.add(new Entry(row.getLongOr("Time", 0L), ASSETS[asset], amount(row.getStringOr("Amount", ""), "-")));
         }
-        return new Snapshot(List.copyOf(totals), List.copyOf(history), data.getBoolean("Queued"),
-            data.getBoolean("MinuteActive"), data.getBoolean("PreviousMinute") && !history.isEmpty(),
-            Math.max(0, Math.min(60, data.getInt("MinuteSeconds"))));
+        return new Snapshot(List.copyOf(totals), List.copyOf(history), data.getBooleanOr("Queued", false),
+            data.getBooleanOr("MinuteActive", false), data.getBooleanOr("PreviousMinute", false) && !history.isEmpty(),
+            Math.max(0, Math.min(60, data.getIntOr("MinuteSeconds", 0))));
     }
 
     private static String amount(String raw, String missing) {
@@ -135,7 +135,7 @@ public final class MiningPayoutMenu extends AbstractContainerMenu {
         if (next.equals(snapshot)) return;
         snapshot = next;
         var payload = new CompoundTag();
-        payload.putUUID("PayoutSession", session);
+        com.sss.cryptoeconomy.PortNbt.putUuid(payload,"PayoutSession", session);
         payload.putLong("PayoutAnchor", anchorKey());
         payload.put("PayoutReport", report);
         Wire.sendPayout(viewer, containerId, payload);
@@ -143,10 +143,10 @@ public final class MiningPayoutMenu extends AbstractContainerMenu {
 
     /** Receives only the active view's state; a reused menu ID is not a session ID. */
     public void receiveUpdate(CompoundTag data) {
-        if (viewer == null && data.hasUUID("PayoutSession") && session.equals(data.getUUID("PayoutSession"))
-                && data.contains("PayoutAnchor", Tag.TAG_LONG) && data.getLong("PayoutAnchor") == anchorKey()
-                && data.contains("PayoutReport", Tag.TAG_COMPOUND)) {
-            snapshot = ownSnapshot(data.getCompound("PayoutReport"));
+        if (viewer == null && com.sss.cryptoeconomy.PortNbt.hasUuid(data,"PayoutSession") && session.equals(com.sss.cryptoeconomy.PortNbt.uuid(data,"PayoutSession"))
+                && com.sss.cryptoeconomy.PortNbt.contains(data,"PayoutAnchor", Tag.TAG_LONG) && data.getLongOr("PayoutAnchor", 0L) == anchorKey()
+                && com.sss.cryptoeconomy.PortNbt.contains(data,"PayoutReport", Tag.TAG_COMPOUND)) {
+            snapshot = ownSnapshot(data.getCompoundOrEmpty("PayoutReport"));
         }
     }
 

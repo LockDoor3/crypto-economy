@@ -1,26 +1,24 @@
-modLoader="javafml"
-loaderVersion="[4,)"
 license="All Rights Reserved with add-on and modpack permissions; see META-INF/LICENSE and third-party notices"
 
 [[mods]]
 modId="crypto_economy"
 version="1.1.0"
 displayName="Crypto Economy"
-logoFile="logo.png"
+iconFile="logo.png"
 authors="SSS_Loc"
 description="Standalone virtual economy for Minecraft."
 
 [[dependencies.crypto_economy]]
 modId="minecraft"
 type="required"
-versionRange="[1.21.1]"
+versionRange="[26.3]"
 ordering="NONE"
 side="BOTH"
 
 [[dependencies.crypto_economy]]
 modId="neoforge"
 type="required"
-versionRange="[21.1.148,21.2)"
+versionRange="[26.3.0.119,26.4)"
 ordering="NONE"
 side="BOTH"
 
