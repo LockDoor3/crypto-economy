@@ -8,10 +8,10 @@ import net.minecraftforge.common.ForgeConfigSpec;
 public final class RealtyAccessSettings {
     public static final long DEFAULT_PRICE_CENTS = 500_000L, MAX_PRICE_CENTS = 100_000_000_000L;
     public static final int MIB = 1024 * 1024;
-    public static final int DEFAULT_CHANGES=2_500_000, DEFAULT_SCAN_CELLS=5_000_000, DEFAULT_SCHEME_CELLS=5_000_000;
-    public static final int MAX_CHANGES = 10*DEFAULT_CHANGES, MAX_SCAN_CELLS = 10*DEFAULT_SCAN_CELLS,
+    public static final int DEFAULT_CHANGES=5_000_000, DEFAULT_SCAN_CELLS=10_000_000, DEFAULT_SCHEME_CELLS=5_000_000;
+    public static final int MAX_CHANGES = 250_000_000, MAX_SCAN_CELLS = 500_000_000,
             MAX_SCHEME_CELLS = 10*DEFAULT_SCHEME_CELLS;
-    public static final int DEFAULT_COMPRESSED_MIB=8, DEFAULT_DECODED_MIB=128;
+    public static final int DEFAULT_COMPRESSED_MIB=16, DEFAULT_DECODED_MIB=256;
     public static final int MAX_COMPRESSED_MIB=64*DEFAULT_COMPRESSED_MIB, MAX_DECODED_MIB=64*DEFAULT_DECODED_MIB;
     public static final long MAX_COMPRESSED_BYTES=(long)MAX_COMPRESSED_MIB*MIB, MAX_DECODED_BYTES=(long)MAX_DECODED_MIB*MIB;
     public static final int MAX_RADIUS = 500;

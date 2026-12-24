@@ -19,12 +19,16 @@ final class RealtyPackedPlan extends AbstractList<RealtyBuild.Step> implements R
     static final int THRESHOLD = 4096;
     private static final int MAGIC = 0x52504C31, MAX_KINDS = 131_072;
     private static final long DEFAULT_FILE_LIMIT = 64L << 20;
+    private static final int LEGACY_FILE_STEPS = 2_500_000;
     private static final int STEP_BYTES = Long.BYTES + Integer.BYTES;
     // Keep the original file budget for default/legacy plans; raised cell limits add just the
     // fixed-width step records, not an unbounded allowance for the state dictionary.
     static long fileLimit(int steps) {
         if (steps < 1 || steps > RealtyBuild.MAX_BLOCKS) throw new IllegalArgumentException("Invalid realty plan size");
-        return DEFAULT_FILE_LIMIT + (long)STEP_BYTES * Math.max(0, steps - com.sss.cryptoeconomy.RealtyAccessSettings.DEFAULT_CHANGES);
+        return DEFAULT_FILE_LIMIT + (long)STEP_BYTES * Math.max(0, steps - LEGACY_FILE_STEPS);
+    }
+    static boolean recoveryFitsHeap(int steps, long heapMax) {
+        return steps>0 && steps<=Math.max(LEGACY_FILE_STEPS,heapMax/4/32);
     }
     private final long[] positions;
     private final int[] ids;
@@ -174,6 +178,7 @@ final class RealtyPackedPlan extends AbstractList<RealtyBuild.Step> implements R
             int n=in.readInt(), k=in.readInt(), states=in.readInt();
             if(n<=0||n>RealtyBuild.MAX_BLOCKS||k<=0||k>n||k>MAX_KINDS||states<=0||states>(long)k*2 ||
                 length>fileLimit(n)||length<40L+(long)STEP_BYTES*n+24L*k) throw new IOException("Invalid realty plan dimensions");
+            if (!recoveryFitsHeap(n,Runtime.getRuntime().maxMemory())) throw new IOException("Insufficient heap for saved realty plan; checkpoint retained");
             var out=new RealtyPackedPlan(n); var table=new BlockState[states]; out.index=null;
             for(int i=0;i<states;i++)table[i]=readState(in);
             for(int i=0;i<k;i++){

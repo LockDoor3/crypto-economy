@@ -134,6 +134,8 @@ public final class RealtyBuild {
     private static final int PACKED_SAVE_INTERVAL = 2_400; // 2 min at 20 TPS; no flush when there was no progress
     private static final int SAVE_FAILURE_RETRY = 100;
     private static final Logger LOG = LogUtils.getLogger();
+    private static final org.apache.logging.log4j.Logger DIAGNOSTICS=
+            org.apache.logging.log4j.LogManager.getLogger("com.sss.cryptoeconomy.diagnostics");
     private static final WeakHashMap<MinecraftServer, Store> STORES = new WeakHashMap<>();
     private static final String DEFAULT_NAME = "Постройка";
 
@@ -200,9 +202,12 @@ public final class RealtyBuild {
         final java.util.BitSet skipped = new java.util.BitSet(); // all unbilled steps
         final java.util.BitSet satisfiedWater = new java.util.BitSet(); // not an inventory skip or proof of placement
         final java.util.BitSet satisfiedFlow = new java.util.BitSet(); // v16; older frozen flows can carry a material cost
+        final java.util.BitSet satisfiedExisting = new java.util.BitSet(); // v17 externally satisfied, never billed
+        final java.util.BitSet waivedBreak = new java.util.BitSet(); // v17 paid placement with no actual removal
+        boolean restoredManifest; // an exact-looking suffix after a crash is not proof of an external edit
         final Map<Block,Integer> skippedUnits = new HashMap<>();
         Map<Block,Integer> skipBudget = new HashMap<>();
-        int skippedCount, skippedSinceUpgrade;
+        int skippedCount, skippedSinceUpgrade, skippedClears;
 
         RealtyResearchQueue research=RealtyResearchQueue.EMPTY;
         private Step stepAt(int index){return steps.get(research.physicalIndex(index));}
@@ -215,8 +220,11 @@ public final class RealtyBuild {
             var state = afterAt(cursor);
             skipped.set(cursor++);
             skippedCount++;
-            if (upgrade != null) skippedSinceUpgrade++;
-            skippedUnits.merge(state.getBlock(),RealtyBlockMaterial.units(state),Math::addExact);
+            if (state.isAir()) skippedClears++;
+            else {
+                if (upgrade != null) skippedSinceUpgrade++;
+                skippedUnits.merge(state.getBlock(),RealtyBlockMaterial.units(state),Math::addExact);
+            }
         }
 
         boolean freeWaterStep(Step step) {
@@ -253,6 +261,39 @@ public final class RealtyBuild {
             advanceSkipped(); // no setBlock, first-placement fee proof, inventory consumption or labor
             waitingMaterials=false; waitingSite=null;
             return true;
+        }
+
+        boolean existingStep(Step step) {
+            return full && exactAccounting && ordinaryOrAir(step.before()) && ordinaryOrAir(step.after());
+        }
+
+        boolean waiveableStep(Step step) {
+            return full && exactAccounting && ordinaryOrAir(step.before()) && !step.before().isAir() && !step.after().isAir()
+                    && !RealtyTechnicalBlocks.unsupportedOutput(step.after())
+                    && step.breakFee()>0 && !stockItems.containsKey(step.after().getBlock());
+        }
+
+        boolean trySatisfyExisting(BlockState observed, boolean hasBlockEntity,
+                                   RealtyInventoryMaterials.PlacementReceipt receipt) {
+            // A restored priced suffix may already contain our own uncheckpointed placement.
+            // Keep the conservative recovery gate instead of converting that work to a refund.
+            if (restoredManifest || hasBlockEntity || receipt!=RealtyInventoryMaterials.PlacementReceipt.NONE
+                    || cursor>=steps.size()) return false;
+            Step step=stepAt(cursor);
+            if (!existingStep(step) || !matchesExistingTarget(step.after(),observed)) return false;
+            satisfiedExisting.set(cursor);
+            advanceSkipped();
+            waitingMaterials=false; waitingSite=null;
+            return true;
+        }
+
+        boolean allowsBeforeDrift(Step step, BlockState observed, boolean hasBlockEntity,
+                                  RealtyInventoryMaterials.PlacementReceipt receipt) {
+            if (receipt!=RealtyInventoryMaterials.PlacementReceipt.NONE
+                    || !safeTerrainBeforeMatches(step.before(), observed, hasBlockEntity, full && exactAccounting)) return false;
+            // Inventory receipts currently replay the frozen full step. Do not waive a fee for
+            // an inventory-backed placement until its independent debit proof can cover this exception.
+            return !observed.isAir() || step.before().isAir() || step.breakFee()==0 || !restoredManifest && waiveableStep(step);
         }
 
         int stockRemaining(Block block) {
@@ -366,10 +407,17 @@ public final class RealtyBuild {
             Math.addExact(total, orderFee);
 
         }
-        void advance() {
-            Step step = stepAt(cursor++);
-            spent = Math.addExact(spent, step.cost());
-            spentBreakFee = Math.addExact(spentBreakFee, step.breakFee());
+        void advance() { advance(false); }
+
+        void advance(boolean withoutBreak) {
+            Step step = stepAt(cursor);
+            if (withoutBreak) {
+                if (!waiveableStep(step)) throw new IllegalArgumentException("Invalid realty removal waiver");
+                waivedBreak.set(cursor);
+            }
+            cursor++;
+            spent = Math.addExact(spent, withoutBreak ? step.cost()-step.breakFee() : step.cost());
+            spentBreakFee = Math.addExact(spentBreakFee, withoutBreak ? 0 : step.breakFee());
             if (step.after().isAir()) cleared++;
             if (materials != null) materials.advance(step.after(), step.cost(), laborRate, step.breakFee());
         }
@@ -399,7 +447,8 @@ public final class RealtyBuild {
             return funded && manualPause && !abort && !checkpoint && !fast && upgrade == null && retunes.isEmpty()
                     && acceleratedRate() > laborRate && laborRate > 0 && remainingSolids() > 0;
         }
-        int remainingSolids() { return steps.size() - clears - (cursor - cleared); }
+        int processedClears() { return cleared + skippedClears; }
+        int remainingSolids() { return steps.size() - clears - (cursor - processedClears()); }
         long acceleratedRate() {
             if (placementSpeed == null) return RealtyLabor.fastRateForOrdinary(laborRate);
             // This is the retired one-way acceleration receipt, not the current five-speed retune.
@@ -423,13 +472,13 @@ public final class RealtyBuild {
             if (waitingSite != null) return waitingSite;
             if (waitingMaterials) return "waiting_materials";
             if (cursor == 0) return "waiting";
-            return cursor == cleared ? "clearing" : "in_progress";
+            return cursor == processedClears() ? "clearing" : "in_progress";
         }
         Order order(String status) {
             long captured = feeCaptured ? orderFee : 0;
             boolean upgraded = upgrade != null && upgrade.applied() && speedValidated;
             long surcharge = upgraded ? speedTotal() : 0;
-            long usedSurcharge = upgraded ? (long)(cursor - cleared - upgrade.solidsBefore() - skippedSinceUpgrade) * speedDelta() : 0;
+            long usedSurcharge = upgraded ? (long)(cursor - processedClears() - upgrade.solidsBefore() - skippedSinceUpgrade) * speedDelta() : 0;
             surcharge=Math.addExact(surcharge,plannedRetune());
             usedSurcharge=Math.addExact(usedSurcharge,spentRetune());
             return new Order(request, name, status, cursor-skippedCount, steps.size(), total + captured + surcharge,
@@ -1040,7 +1089,7 @@ public final class RealtyBuild {
         if (surcharge != quotedExtraCents) return reject("quote_changed");
         try {
             Math.addExact(Math.addExact(job.total, job.orderFee), surcharge);
-            job.upgrade = new SpeedUpgrade(job.cursor, job.cursor - job.cleared, false);
+            job.upgrade = new SpeedUpgrade(job.cursor, job.cursor - job.processedClears(), false);
             // Absent a durable intent, never touch paid funds. Request remains paused even after activation.
             persistProgress(player.server, store, job);
         } catch (IOException | RuntimeException failure) {
@@ -1398,6 +1447,36 @@ public final class RealtyBuild {
         return looseFluid(state) && state.getValue(net.minecraft.world.level.block.LiquidBlock.LEVEL)>0;
     }
 
+    // Only naturally equivalent terrain or an already-empty, ordinary approved cell may drift.
+    // The full-mode approval does not grant permission to remove a newly appearing solid.
+    static boolean ordinaryOrAir(BlockState state) {
+        if (state.isAir()) return true;
+        var block=state.getBlock();
+        return "minecraft".equals(BuiltInRegistries.BLOCK.getKey(block).getNamespace())
+                && !state.hasBlockEntity() && !RealtyTechnicalBlocks.unsupportedOutput(state)
+                && state.getFluidState().isEmpty() && !looseFluid(state)
+                && !(block instanceof net.minecraft.world.level.block.piston.PistonBaseBlock)
+                && !state.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.DOUBLE_BLOCK_HALF)
+                && !state.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.BED_PART)
+                && !RealtyContainerRemoval.bed(state);
+    }
+
+    private static boolean grassOrDirt(BlockState state) {
+        return state.is(Blocks.DIRT) || state.is(Blocks.GRASS_BLOCK);
+    }
+
+    static boolean safeTerrainBeforeMatches(BlockState before, BlockState observed, boolean hasBlockEntity, boolean fullExact) {
+        if (!fullExact || hasBlockEntity || !ordinaryOrAir(before) || !ordinaryOrAir(observed)) return false;
+        // Natural growth/decay (including the snowy bit), and interchangeable empty air variants.
+        // Air becoming a new solid remains unapproved, even when the new solid is grass.
+        return observed.isAir() || grassOrDirt(before) && grassOrDirt(observed);
+    }
+
+    static boolean matchesExistingTarget(BlockState target, BlockState observed) {
+        return ordinaryOrAir(target) && ordinaryOrAir(observed)
+                && (target.isAir() && observed.isAir() || placementMatches(target,observed));
+    }
+
     // Confirmed replacement covers the same block and wiring, not a transient signal.
     // Legacy orders can still use exact matching; recovery of already applied steps is separate.
     static boolean frozenBeforeMatches(BlockState before, BlockState actual, boolean confirmed) {
@@ -1566,6 +1645,8 @@ public final class RealtyBuild {
             BlockState current = level.getBlockState(step.pos());
             Item supplied = job.stockItems.get(step.after().getBlock());
             boolean charged = receipt==RealtyInventoryMaterials.PlacementReceipt.EXACT;
+            // Satisfied cells require neither new shop research nor an inventory debit.
+            if (job.trySatisfyExisting(current,level.getBlockEntity(step.pos())!=null,receipt)) continue;
             // Shop checks precede any mutation. A paid inventory receipt is only reconciled, never purchased again.
             if(job.exactAccounting&&!charged&&supplied==null
                     &&!studyCache.computeIfAbsent(step.after().getBlock(),b->missingResearch(player,b,false)).isEmpty()){
@@ -1578,7 +1659,8 @@ public final class RealtyBuild {
             // A neighbor may have filled the exact frozen cell already. No placement receipt or material delivery.
             if (current==step.after() && looseFluid(current) &&
                     job.trySatisfyFluid(current,level.getBlockEntity(step.pos())!=null,receipt)) continue;
-            if (current == step.after() || charged) {
+            if (current == step.after() || charged
+                    || job.full && job.exactAccounting && matchesExistingTarget(step.after(),current)) {
                 // An external edit is not evidence that we placed or removed anything. Retain the unpaid suffix.
                 if ((job.full || job.strictPlacement()) && !charged) {
                     pauseObstruction(job,player,current,tick);return;
@@ -1597,7 +1679,9 @@ public final class RealtyBuild {
             boolean approvedRemoval=job.exactAccounting && !step.before().isAir();
             var existingDevice=level.getBlockEntity(step.pos());
             boolean replacingFlow=looseFlow(current) && job.mayPlaceIntoFlow(step,current,existingDevice!=null,receipt);
-            if ((!replacingFlow && !frozenBeforeMatches(step.before(), current, job.full || job.exactAccounting))
+            boolean drift=job.allowsBeforeDrift(step,current,existingDevice!=null,receipt);
+            boolean withoutBreak=drift && current.isAir() && step.breakFee()>0;
+            if ((!replacingFlow && !drift && !frozenBeforeMatches(step.before(), current, job.full || job.exactAccounting))
                     || RealtyContainerRemoval.protectedAt(level,step.pos(),current,approvedRemoval) || !bedMateValid(player,job,step)) {
                 pauseObstruction(job,player,current,tick);return;
             }
@@ -1686,7 +1770,7 @@ public final class RealtyBuild {
                     RealtyInventoryMaterials.consumeReserved(supplied,player.getPersistentData(),job.request,cursorBefore,supplyUnits);
                     saveInventory = true;
                 }
-                job.advance();
+                job.advance(withoutBreak);
                 if (!step.after().getFluidState().isEmpty())
                     level.scheduleTick(step.pos(), step.after().getFluidState().getType(), 5);
                 if ((!job.effectiveFast() && !batched) || tick >= job.nextSoundTick) {
@@ -1864,11 +1948,10 @@ public final class RealtyBuild {
                 }
             }
             String status = job.abort ? "cancelled" : job.skippedCount > 0 ? "completed_partial" : "completed";
-            if (!"completed".equals(status)) {
-                long refund = job.order(status).refund();
-                if (refund > 0 && !RealtyWallet.refund(server, job.owner, receipt(job.request, "refund"),
-                        BigInteger.valueOf(refund))) return false;
-            }
+            // Even a completely placed order may have unused replacement fees.
+            long refund = job.order(status).refund();
+            if (refund > 0 && !RealtyWallet.refund(server, job.owner, receipt(job.request, "refund"),
+                    BigInteger.valueOf(refund))) return false;
             // After a crash, the same refund receipt and order UUID replay without double credit or rows.
             var terminal = job.order(status);
             var history = store.history(job.owner);
@@ -1904,7 +1987,11 @@ public final class RealtyBuild {
 
     private static void pauseObstruction(Job job,ServerPlayer player,BlockState actual,int tick){
         // Keep the cursor and all confirmed terms untouched. Retry at most once per second.
-        if(job.waitForObstacle(tick))notifyOwnerObstruction(player,actual);
+        if(job.waitForObstacle(tick)) {
+            Step step=job.stepAt(job.cursor);
+            LOG.info("Realty obstruction at {}: frozen before {}, desired {}, observed {}",step.pos(),step.before(),step.after(),actual);
+            notifyOwnerObstruction(player,actual);
+        }
     }
     private static void notifyOwnerObstruction(ServerPlayer player, BlockState actual) {
         player.sendSystemMessage(Component.translatableWithFallback("crypto_economy.realty.owner_obstructed",
@@ -1946,7 +2033,10 @@ public final class RealtyBuild {
         return clean.isEmpty() ? DEFAULT_NAME : clean;
     }
 
-    static Result reject(String code) { return new Result(false, code, 0, 0); }
+    static Result reject(String code) {
+        DIAGNOSTICS.debug("realty server action rejected: reason={}",RealtyPlacementFeedback.safeCode(code));
+        return new Result(false, code, 0, 0);
+    }
     private static Result result(Job job, String code) { return new Result(true, code, job.cursor-job.skippedCount, job.steps.size()); }
     // A replay, history query, refund or ordinary progress never repeats the purchase presentation.
     private static Result purchased(Job job, RealtyQuote.Quote accepted) {
@@ -2014,6 +2104,15 @@ public final class RealtyBuild {
                 var tag = LitematicReader.readNbt(file,MAX_CHECKPOINT_BYTES,MAX_CHECKPOINT_NBT_BYTES,false);
                 var steps = tag.getList("steps", Tag.TAG_COMPOUND);
                 int version = tag.getInt("version");
+                boolean hasTerrain=version==17;
+                if(hasTerrain){
+                    if(!tag.contains("terrainBase",Tag.TAG_INT) || !tag.contains("satisfiedExisting",Tag.TAG_LONG_ARRAY)
+                            || !tag.contains("waivedBreak",Tag.TAG_LONG_ARRAY))
+                        throw new IOException("Incomplete terrain drift checkpoint");
+                    version=tag.getInt("terrainBase");
+                    if(version<5||version>16)throw new IOException("Invalid terrain drift version");
+                }else if(tag.contains("terrainBase")||tag.contains("satisfiedExisting")||tag.contains("waivedBreak"))
+                    throw new IOException("Unversioned terrain drift checkpoint");
                 boolean hasFlow=version==16;
                 if(hasFlow){
                     if(!tag.contains("flowBase",Tag.TAG_INT)||!tag.contains("satisfiedFlow",Tag.TAG_LONG_ARRAY))
@@ -2157,10 +2256,23 @@ public final class RealtyBuild {
                     loaded.satisfiedFlow.or(bits);
                     skipBits.or(bits);
                 }
+                if(hasTerrain){
+                    var bits=java.util.BitSet.valueOf(tag.getLongArray("satisfiedExisting"));
+                    var waived=java.util.BitSet.valueOf(tag.getLongArray("waivedBreak"));
+                    if(!exact || !full || bits.isEmpty()&&waived.isEmpty() || bits.length()>progress || waived.length()>progress
+                            || skipBits.intersects(bits) || skipBits.intersects(waived) || bits.intersects(waived))
+                        throw new IOException("Invalid terrain drift cursor");
+                    for(int i=waived.nextSetBit(0);i>=0;i=waived.nextSetBit(i+1))
+                        if(!loaded.waiveableStep(loaded.stepAt(i)))throw new IOException("Invalid waived removal");
+                    loaded.satisfiedExisting.or(bits);
+                    loaded.waivedBreak.or(waived);
+                    skipBits.or(bits);
+                }
                 if(skipBits.length()>progress||(feeProof>=0&&skipBits.get(feeProof)))throw new IOException("Invalid skipped cursor");
                 for(int i=skipBits.nextSetBit(0);i>=0;i=skipBits.nextSetBit(i+1)){
                     if(loaded.satisfiedWater.get(i) ? !loaded.freeWaterStep(loaded.stepAt(i)) :
                             loaded.satisfiedFlow.get(i) ? !loaded.frozenFlowStep(loaded.stepAt(i)) :
+                            loaded.satisfiedExisting.get(i) ? !loaded.existingStep(loaded.stepAt(i)) :
                             !loaded.stockItems.containsKey(loaded.afterAt(i).getBlock()))
                         throw new IOException("Invalid unbilled realty step");
                 }
@@ -2171,10 +2283,15 @@ public final class RealtyBuild {
                     }
                     loaded.cursor=progress; loaded.spent=prefix.costs(); loaded.cleared=prefix.clears();
                     loaded.spentBreakFee=prefix.fees();
+                    for(int i=loaded.waivedBreak.nextSetBit(0);i>=0;i=loaded.waivedBreak.nextSetBit(i+1)){
+                        long fee=loaded.stepAt(i).breakFee();
+                        loaded.spent=Math.subtractExact(loaded.spent,fee);
+                        loaded.spentBreakFee=Math.subtractExact(loaded.spentBreakFee,fee);
+                    }
                     publishedPlan=loaded.request;
                 } else {
                     for(int i=0;i<progress;i++){
-                        if(skipBits.get(i))loaded.advanceSkipped();else loaded.advance();
+                        if(skipBits.get(i))loaded.advanceSkipped();else loaded.advance(loaded.waivedBreak.get(i));
                     }
                 }
                 if(skips){
@@ -2190,6 +2307,7 @@ public final class RealtyBuild {
                 }
                 // The recovered manifest is the only acknowledged prefix; never infer cursor from world state.
                 loaded.worldSavedCursor = progress;
+                loaded.restoredManifest = true;
                 loaded.restoredStock = !loaded.stockItems.isEmpty() && !loaded.checkpoint && progress<loaded.steps.size();
                 if (held) {
                     if (!loaded.restoredStock || tag.getInt("stockHold")!=progress
@@ -2200,7 +2318,9 @@ public final class RealtyBuild {
                 }
                 if (augmented) {
                     restoreUpgrade(tag, loaded);
-                    loaded.skippedSinceUpgrade=loaded.skipped.get(loaded.upgrade.at(),progress).cardinality();
+                    loaded.skippedSinceUpgrade=0;
+                    for(int i=loaded.skipped.nextSetBit(loaded.upgrade.at());i>=0;i=loaded.skipped.nextSetBit(i+1))
+                        if(!loaded.afterAt(i).isAir())loaded.skippedSinceUpgrade++;
                 }
                 if(retuned)restoreRetunes(tag,loaded);
                 job = loaded;
@@ -2220,7 +2340,7 @@ public final class RealtyBuild {
                     || (!instant.applied() && (!job.manualPause || job.abort || job.checkpoint || instant.at() != job.cursor)))
                 throw new IOException("Invalid realty speed boundary");
             int solids;
-            if (instant.at() == job.cursor) solids = job.cursor - job.cleared;
+            if (instant.at() == job.cursor) solids = job.cursor - job.processedClears();
             else if (job.steps instanceof RealtyPackedPlan p) solids = instant.at() - p.aggregate(instant.at(), null, 0, false,job.research).clears();
             else solids = (int)java.util.stream.IntStream.range(0,instant.at()).filter(i->!job.afterAt(i).isAir()).count();
             if (solids != instant.solidsBefore()) throw new IOException("Invalid realty speed accounting");
@@ -2272,6 +2392,7 @@ public final class RealtyBuild {
             var stockSkips=(java.util.BitSet)job.skipped.clone();
             stockSkips.andNot(job.satisfiedWater);
             stockSkips.andNot(job.satisfiedFlow);
+            stockSkips.andNot(job.satisfiedExisting);
             tag.putInt("version", job.multiUnitStock()?12:!job.retunes.isEmpty()?11:!stockSkips.isEmpty()||!job.skipBudget.isEmpty() ? 10 : job.placementSpeed != null ? 9
                     : !job.stockIds.isEmpty() ? 8 : job.upgrade != null ? 7 : packed ? 6 : job.exactAccounting ? 5 : job.range == null ? 3 : 4);
             if (job.holdStep>=0) {
@@ -2294,6 +2415,11 @@ public final class RealtyBuild {
             if(!job.satisfiedFlow.isEmpty()){
                 tag.putInt("flowBase",tag.getInt("version"));tag.putInt("version",16);
                 tag.putLongArray("satisfiedFlow",job.satisfiedFlow.toLongArray());
+            }
+            if(!job.satisfiedExisting.isEmpty() || !job.waivedBreak.isEmpty()){
+                tag.putInt("terrainBase",tag.getInt("version"));tag.putInt("version",17);
+                tag.putLongArray("satisfiedExisting",job.satisfiedExisting.toLongArray());
+                tag.putLongArray("waivedBreak",job.waivedBreak.toLongArray());
             }
             if(!job.retunes.isEmpty()){
                 tag.putBoolean("packedPlan",packed);tag.putBoolean("exact",job.exactAccounting);

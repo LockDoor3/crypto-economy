@@ -49,9 +49,31 @@ To produce a JAR from this checkout, see [Build from source](#build-from-source)
 2. Put `crypto-economy-1.0.0.jar` in the profile’s `mods/` directory.
 3. For multiplayer, install the **same JAR** on the server and every client. Two development builds can show the same version but use different network protocols.
 
+### Configuration files
+
+Crypto Economy keeps its Forge configuration in a `crypto_economy/` subfolder:
+
+| File | Purpose |
+| --- | --- |
+| `config/crypto_economy/crypto_economy-client.toml` | Client preferences. |
+| `<world>/serverconfig/crypto_economy/crypto_economy-server.toml` | Server settings for that world. |
+| `defaultconfigs/crypto_economy/crypto_economy-server.toml` | Optional template for new worlds (under your configured Forge template directory). |
+| `config/crypto_economy/shop_prices.toml` | Optional custom prices for the server instance. |
+
+Known old flat Crypto Economy config files and their generated backups are migrated to these folders. Existing settings in the new location take priority, missing valid values are merged, and originals are preserved when a merge is necessary. Files belonging to other mods are left untouched.
+
+The server creates `shop_prices.toml` with commented examples and no active overrides. To set a price for a single item, uncomment an example or add a line in the existing `[prices]` table:
+
+```toml
+[prices]
+"minecraft:carrot" = "0.64"
+```
+
+Use a complete item ID and a quoted positive decimal USDT amount with a dot and at most two decimal places. Prices are exact whole cents per individual item, not per stack. Restart the world/server or use `/reload` to apply changes. World-specific offers set through `/crypto_economy shop setprice` take priority, then custom file prices, then built-in and recipe-derived prices. File overrides do not recalculate other recipe prices. Removing an entry restores the normal price (unless a world offer still overrides it). Invalid files are rejected as a whole; previous valid overrides stay active until a successful reload or restart. Restarting with an invalid file uses defaults. Clients cannot alter a server's prices by editing their own files.
+
 ### Back up or move a world
 
-With the game or server stopped, back up the **whole world**, not just its wallet. Crypto Economy keeps its own wallet journal, market files, portfolio snapshots and Realty orders under `<world>/crypto_economy/`. On first load after updating, the mod moves its known loose files from older saves into that folder. Minecraft player data, SavedData and Forge configuration stay in their normal locations. If an old file and its destination both exist, migration stops rather than guessing which to keep. Restore a complete pre-update backup to roll back. [Storage details](docs/INTEGRATION.md#world-storage)
+With the game or server stopped, back up the **whole world**, not just its wallet. Crypto Economy keeps its own wallet journal, market files, portfolio snapshots and Realty orders under `<world>/crypto_economy/`. On first load after updating, the mod moves its known loose files from older saves into that folder. Minecraft player data and SavedData stay in their normal locations; mod configs are grouped as described above. If an old file and its destination both exist, migration stops rather than guessing which to keep. Restore a complete pre-update backup to roll back. [Storage details](docs/INTEGRATION.md#world-storage)
 
 ## First steps
 
@@ -130,13 +152,13 @@ In the placement preview, an eligible unpriced row reads **Available** in green 
 
 | What is limited | Default | Highest setting |
 | --- | ---: | ---: |
-| Actual world changes per order (including clearing) | 2,500,000 | 25,000,000 |
-| Cells checked on site | 5,000,000 | 50,000,000 |
+| Actual world changes per order (including clearing) | 5,000,000 | 250,000,000 |
+| Cells checked on site | 10,000,000 | 500,000,000 |
 | Schematic cells, including air | 5,000,000 | 50,000,000 |
-| Compressed file size | 8 MiB | 512 MiB |
-| Decoded NBT budget | 128 MiB | 8,192 MiB |
+| Compressed file size | 16 MiB | 1,024 MiB |
+| Decoded NBT budget | 256 MiB | 16,384 MiB |
 
-In multiplayer, the separate transport safety limits are at most 5 million cells and 16 MiB of canonical geometry (or the lower configured server limits); singleplayer retains its existing local-file limits. A small compressed file can still exceed the decoded NBT or cell limit. Raising one limit does not raise the others. Above the defaults, the effective limits for decoding, scanning, importing and construction also depend on the JVM heap. Placement reach has a separate maximum of **500 blocks**.
+In multiplayer, the separate transport safety limits are 32 MiB compressed and 256 MiB decoded canonical geometry, with at most 16,777,216 cells after the decoded-memory allowance (or lower server and heap limits). Singleplayer uses the separate local-file limits. The imported schematic limit of 50 million cells still bounds work in a single schematic, regardless of higher configured operation and site limits. A small compressed file can still exceed the decoded NBT or cell limit. Raising one limit does not raise the others. The effective limits for decoding, scanning, importing and construction also depend on the JVM heap. Placement reach has a separate maximum of **500 blocks**.
 
 World administrators can toggle Realty under **Server settings**, or use `/crypto_economy settings realty on` and `/crypto_economy settings realty off`. When disabled, the laptop tile stays visible but cannot open new orders. Existing orders are not cancelled.
 

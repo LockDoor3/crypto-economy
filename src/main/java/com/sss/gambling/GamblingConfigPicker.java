@@ -136,7 +136,7 @@ final class GamblingConfigPicker extends Screen {
             boolean client = i == CLIENT;
             Component heading = label(client ? "client_configurations" : "server_configurations");
             Component name = label(client ? "client_configuration" : "server_configuration");
-            String filename = client ? UnifiedConfig.CLIENT_FILE : UnifiedConfig.SERVER_FILE;
+            String filename = java.nio.file.Path.of(client ? UnifiedConfig.CLIENT_FILE : UnifiedConfig.SERVER_FILE).getFileName().toString();
             centerHeading(g, font, heading, card.x(), card.w(), card.y() - 11, SECTION);
             g.fill(card.x(), card.y(), card.right(), card.y() + card.h(), EDGE);
             if (card.w() > 2 && card.h() > 2) g.fill(card.x() + 1, card.y() + 1, card.right() - 1,

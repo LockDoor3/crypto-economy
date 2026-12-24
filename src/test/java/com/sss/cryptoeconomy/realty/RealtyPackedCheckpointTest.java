@@ -32,8 +32,8 @@ public final class RealtyPackedCheckpointTest {
         check(RealtyPackedPlan.fileLimit(4096)==original && RealtyPackedPlan.fileLimit(n)==original,
                 "default/legacy files retain their existing limit");
         check(RealtyPackedPlan.fileLimit(n+1)==original+12L
-                && RealtyPackedPlan.fileLimit(25_000_000)==original+12L*22_500_000
-                && RealtyPackedPlan.fileLimit(25_000_000)>12L*25_000_000+4096,
+                && RealtyPackedPlan.fileLimit(250_000_000)==original+12L*247_500_000
+                && RealtyPackedPlan.fileLimit(250_000_000)>12L*250_000_000+4096,
                 "opt-in large jobs have precisely enough extra room for their step records");
         long rate=900, fee=10_000, cost=rate+50, total=10+(n-1L)*cost;
         var range=new RealtyPlacementRange(new BlockPos(0,64,0),200);

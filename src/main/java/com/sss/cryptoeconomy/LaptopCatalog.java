@@ -89,7 +89,8 @@ final class LaptopCatalog {
             if(stack.getCount()<=stack.getMaxStackSize())quote=new Offer(stack,rule.price());
         }
         if(quote==null){
-            BigInteger cents=RecipePrices.unitPrices(server).get(item);
+            BigInteger cents=ShopPriceOverrides.snapshot(server).get(item);
+            if(cents==null)cents=RecipePrices.unitPrices(server).get(item);
             if(cents==null)return null;
             quote=new Offer(new ItemStack(item),cents);
         }
@@ -106,6 +107,9 @@ final class LaptopCatalog {
         var offers=new LinkedHashMap<net.minecraft.world.item.Item,Offer>();
         RecipePrices.unitPrices(server).entrySet().stream()
             .filter(entry->!ShopPriceEligibility.unpricedItem(entry.getKey()))
+            .sorted(Comparator.comparing(entry->ForgeRegistries.ITEMS.getKey(entry.getKey()).toString()))
+            .forEach(entry->offers.put(entry.getKey(),new Offer(new ItemStack(entry.getKey()),entry.getValue())));
+        ShopPriceOverrides.snapshot(server).entrySet().stream()
             .sorted(Comparator.comparing(entry->ForgeRegistries.ITEMS.getKey(entry.getKey()).toString()))
             .forEach(entry->offers.put(entry.getKey(),new Offer(new ItemStack(entry.getKey()),entry.getValue())));
         for(String row:ROWS.get()){

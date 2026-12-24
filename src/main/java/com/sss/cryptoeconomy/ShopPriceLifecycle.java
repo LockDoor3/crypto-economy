@@ -13,6 +13,7 @@ public final class ShopPriceLifecycle {
 
     @SubscribeEvent
     public static void onWorldStarted(ServerStartedEvent event){
+        ShopPriceOverrides.reload(event.getServer());
         var prices=RecipePrices.refresh(event.getServer());
         LogUtils.getLogger().info("Crypto Economy priced {} items from the loaded world recipes",prices.size());
     }
@@ -24,6 +25,7 @@ public final class ShopPriceLifecycle {
             RecipePrices.unitPrices(server);
             return;
         }
+        ShopPriceOverrides.reload(server);
         var prices=RecipePrices.refresh(server);
         for(var player:event.getPlayers()){
             // A shop session has immutable price/offer IDs; close it rather than trade on obsolete quotes.

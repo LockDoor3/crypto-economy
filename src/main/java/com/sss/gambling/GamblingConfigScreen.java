@@ -444,6 +444,8 @@ public final class GamblingConfigScreen extends Screen {
             return;
         }
         try {
+            com.sss.cryptoeconomy.ConfigMigration.safeConfigDirectory(template.getParent().getParent());
+            if(Files.exists(template,java.nio.file.LinkOption.NOFOLLOW_LINKS) && !Files.isRegularFile(template,java.nio.file.LinkOption.NOFOLLOW_LINKS))throw new IOException("Unsafe Crypto Economy template");
             Files.createDirectories(template.getParent());
             try (var config = CommentedFileConfig.builder(template).sync().build()) {
                 config.load();

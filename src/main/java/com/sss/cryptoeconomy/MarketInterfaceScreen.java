@@ -2,7 +2,6 @@ package com.sss.cryptoeconomy;
 
 import com.sss.cryptoeconomy.client.EconomyStyle;
 import com.sss.gambling.GamblingTheme;
-import java.math.BigInteger;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;

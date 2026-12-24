@@ -18,7 +18,6 @@ import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -83,8 +82,9 @@ public final class RealtyPlacementScreen extends Screen {
     private boolean sitePending;
     private java.util.UUID requestId;
     private Component status=Component.empty();
-    private Component notice=Component.empty();
-    private boolean terrainNotice;
+    private final RealtyPlacementFeedback feedback=new RealtyPlacementFeedback();
+    private static final org.apache.logging.log4j.Logger DIAGNOSTICS=
+            org.apache.logging.log4j.LogManager.getLogger("com.sss.cryptoeconomy.diagnostics");
     private int x,y,w,h,turn,diagnosticY,quoteDelayTicks;
     private volatile int revision; // stale heavy previews can be discarded on the server before inspecting
     private boolean mirror,replaceBlocks,fullReplace,reviewing,processing;
@@ -124,9 +124,10 @@ public final class RealtyPlacementScreen extends Screen {
         positioning.clear();
         translations.clear();
         if(!fits()) { submit=null; ++revision; RealtyPreview.clear(); return; }
-        var layout=panelLayout=RealtyPanelLayout.forHeight(height);
+        int panelBudget=RealtyPlacementFeedback.panelBudget(height,font.lineHeight+2);
+        var layout=panelLayout=RealtyPanelLayout.forHeight(panelBudget);
         w=Math.min(194,Math.max(136,width/2-12)); h=layout.height();
-        x=Math.max(4,width-w-8); y=layout.panelTop(height);
+        x=Math.max(4,width-w-8); y=layout.panelTop(panelBudget);
         diagnosticY=layout.diagnosticY(font.lineHeight);
         var moves=java.util.stream.IntStream.range(0,9).mapToObj(i->layout.moveCell(x,y,w,i)).toList();
         addMove(moves.get(0).x(),moves.get(0).y(),moves.get(0).width(),moves.get(0).height(),"↶","rotate_left",()->turn=(turn+3)&3);
@@ -302,7 +303,7 @@ public final class RealtyPlacementScreen extends Screen {
 
     private void changed(){
         if(processing)return;
-        notice=Component.empty();terrainNotice=false;
+        feedback.reset();
         int candidates=blueprint.cells().size()+(fullReplace?blueprint.airPositions().size():0);
         if(candidates<=RealtyBuild.PREVIEW_BATCH_CELLS){showAndQuote();return;}
         // Coalesce a burst of movements on a large schematic; invalidate consent immediately.
@@ -388,7 +389,6 @@ public final class RealtyPlacementScreen extends Screen {
         quote=result==null?null:result.quote();
         quotedReplacements=quote==null?0:quote.replacedSolids();
         site=result==null?null:result.site();
-        if(site!=null&&terrainNotice){notice=Component.empty();terrainNotice=false;} // show the fresh site state
         status=quote==null?t("unavailable"):!quote.unavailable().isEmpty()?t("unpriced",quote.unavailable().size())
                 :hasEstimate()?Component.empty():t("unavailable");
         refreshControls();
@@ -423,6 +423,45 @@ public final class RealtyPlacementScreen extends Screen {
         if(pos!=null)detail.append("\n").append(t("blocker_coordinates",pos.getX(),pos.getY(),pos.getZ()));
         if(RealtyChunkReadiness.terrainIssue(blocker.reason()))detail.append("\n").append(t("blocker_terrain_wait"));
         return detail;
+    }
+
+    private Component rejectionNotice(){
+        var reason=feedback.rejection();
+        if(reason==null)return null;
+        if("local_only".equals(reason))return t("local_only");
+        var size=RealtySizeNotice.forSite(reason,true,offer.limits);
+        if(size!=null)return size;
+        String key="build_result_"+reason;
+        return net.minecraft.client.resources.language.I18n.exists("crypto_economy.realty."+key)
+                ?t(key):t("build_result_unavailable");
+    }
+
+    private String disabledReason(){
+        boolean pending=status.equals(t("calculating"))||remotePending||sitePending;
+        return RealtyPlacementFeedback.disabledReason(processing,quote!=null,quote!=null&&!quote.unavailable().isEmpty(),
+                hasEstimate(),site!=null,site!=null&&site.blocked(),site==null||site.blocker()==null?null:site.blocker().reason(),
+                site!=null&&site.affordable(),pending);
+    }
+
+    private Component diagnosticMessage(boolean detailed){
+        var rejection=rejectionNotice();
+        var current=siteIssue(detailed);
+        // A fresh site survey may add useful detail, but a valid estimate is not proof an order was accepted.
+        if(rejection!=null&&(!RealtyPlacementFeedback.preferCurrentSite(feedback.rejection())||current==null))return rejection;
+        if(current!=null)return current;
+        if(quote!=null&&!quote.unavailable().isEmpty())return t("unpriced",quote.unavailable().size());
+        if(submit!=null&&feedback.showDisabled(submit.active)){
+            String reason=disabledReason();
+            if("checking".equals(reason)||"quote_pending".equals(reason))return t("build_result_quote_pending");
+            if("nothing_to_do".equals(reason))return t("blocker_short_nothing_to_do");
+            if(reason!=null)return status.getString().isBlank()?t("build_result_unavailable"):status;
+        }
+        return null;
+    }
+
+    private void rejected(String reason){
+        feedback.reject(reason);
+        DIAGNOSTICS.debug("realty placement rejected: reason={}",feedback.rejection());
     }
 
     @Override public void tick(){
@@ -477,10 +516,14 @@ public final class RealtyPlacementScreen extends Screen {
         submit.setMessage(t("build"));
         submit.active=!processing&&quote!=null&&quote.unavailable().isEmpty()&&quote.blocks()>0
                 &&site!=null&&site.affordable()&&!site.blocked();
-        var issue=siteIssue(true);
+        if(submit.active)feedback.clearDisabled();
+        var issue=diagnosticMessage(true);
         var info=new ArrayList<Component>(6);
         if(issue!=null)info.add(issue.copy().withStyle(ChatFormatting.RED));
-        if(!notice.getString().isBlank())info.add(notice);
+        var notice=rejectionNotice();
+        if(notice!=null&&!notice.equals(issue))info.add(notice);
+        var siteDetail=siteIssue(true);
+        if(siteDetail!=null&&!siteDetail.equals(issue))info.add(siteDetail.copy().withStyle(ChatFormatting.RED));
         if(site!=null&&site.blocker()!=null&&"materials_unstudied".equals(site.blocker().reason())){
             var missing=site.blocker();
             info.add(t("materials_unstudied_detail",missing.unstudiedCount()).copy().withStyle(ChatFormatting.GOLD));
@@ -550,6 +593,7 @@ public final class RealtyPlacementScreen extends Screen {
     private void requestBuild(){
         if(reviewing||selectingSpeed||!submit.active||quote==null)return;
         if(!fullReplace){submitBuild();return;}
+        feedback.reset();
         reviewing=true;
         int buttonY=reviewY()+reviewHeight()-25;
         reviewBack.setY(buttonY);reviewBuild.setY(buttonY);
@@ -566,7 +610,7 @@ public final class RealtyPlacementScreen extends Screen {
 
     private void submitBuild(){
         if(!submit.active||quote==null||fullReplace&&!reviewing)return;
-        processing=true;notice=Component.empty();terrainNotice=false;status=t("checking");
+        processing=true;feedback.reset();status=t("checking");
         var expected=quote;
         var anchor=origin;
         var cells=quotedCells;
@@ -577,7 +621,7 @@ public final class RealtyPlacementScreen extends Screen {
         var confirmationId=requestId;
         int request=++revision; // cancel any outstanding periodic survey before revalidating consent
         if(remoteHandle!=null){
-            if(remoteTicket==null){processing=false;showAndQuote();return;}
+            if(remoteTicket==null){processing=false;rejected("quote_changed");showAndQuote();return;}
             var client=Minecraft.getInstance();var local=client.player;var world=client.level;
             RealtyRemoteClient.start(remoteHandle.id(),remoteTicket).whenComplete((v,e)->{
                 if(left||request!=revision||client.screen!=this||client.player!=local||client.level!=world)return;
@@ -587,14 +631,14 @@ public final class RealtyPlacementScreen extends Screen {
         if(!callServerAsync(player->RealtyLargePreflight.large(cells.size(),air.size(),fullMode)
                 ?RealtyLargePreflight.start(player,offer,anchor,confirmationId,cells,selectedSpeed,replaceMode,fullMode,air,expected,blueprint.name(),()->!left&&request==revision)
                 :java.util.concurrent.CompletableFuture.completedFuture(RealtyBuild.start(player,offer,anchor,confirmationId,cells,selectedSpeed,replaceMode,fullMode,air,expected,blueprint.name())),this::applyBuild)){
-            processing=false;reviewing=false;status=t("local_only");refreshControls();
+            processing=false;reviewing=false;rejected("local_only");status=t("local_only");refreshControls();
         }
     }
 
     private void applyBuild(RealtyBuild.Result result){
 
             processing=false;
-            if(result==null){notice=t("unavailable");showAndQuote();return;}
+            if(result==null){rejected("connection");showAndQuote();return;}
             status=RealtySizeNotice.forSite(result.code(),true,offer.limits);
             if(status==null)status=t("build_result_"+result.code());
             if(result.accepted()){
@@ -602,8 +646,7 @@ public final class RealtyPlacementScreen extends Screen {
                 if(minecraft.player!=null)minecraft.player.closeContainer();
                 minecraft.setScreen(null);
             }else{
-                notice="materials_unstudied".equals(result.code())?Component.empty():status;
-                terrainNotice=RealtyChunkReadiness.terrainIssue(result.code());
+                rejected(result.code());
                 showAndQuote();
             }
     }
@@ -653,6 +696,7 @@ public final class RealtyPlacementScreen extends Screen {
     boolean materialsLoading(){return materialsLoading;}
 
     void toggleMaterial(net.minecraft.resources.ResourceLocation id){
+        feedback.reset();
         if(!hiddenMaterials.add(id))hiddenMaterials.remove(id);
         ++filterRevision;readyFilter=null;
         materialRows=materialRows.stream().map(row->row.id().equals(id)
@@ -809,6 +853,18 @@ public final class RealtyPlacementScreen extends Screen {
             return true;
         }
         checkTranslationShift();
+        if(button==GLFW.GLFW_MOUSE_BUTTON_LEFT){
+            var control=reviewing?reviewBuild:submit;
+            if(control!=null&&control.visible&&!control.active&&x>=control.getX()&&x<control.getX()+control.getWidth()
+                    &&y>=control.getY()&&y<control.getY()+control.getHeight()){
+                String reason=disabledReason();
+                if(reason!=null){
+                    feedback.clickedDisabled();
+                    DIAGNOSTICS.debug("realty placement disabled click: reason={}",RealtyPlacementFeedback.safeCode(reason));
+                    refreshControls();
+                }
+            }
+        }
         boolean choosingBefore = selectingSpeed;
         boolean handled = super.mouseClicked(x,y,button);
         // Vanilla focuses the clicked widget after its callback, even when that widget just became hidden.
@@ -945,14 +1001,30 @@ public final class RealtyPlacementScreen extends Screen {
         var p=EconomyStyle.theme();
         EconomyStyle.panel(g,x,y,w,h,p.panel(),p.border());
         g.drawCenteredString(font,font.plainSubstrByWidth(title.getString(),w-36),x+w/2,y+RealtyPanelLayout.TITLE_Y,p.text());
-        var issue=siteIssue(false);
-        drawPlacementCards(g,p,mx,my,diagnosticY<0?issue:null);
-        if(issue!=null&&diagnosticY>=0)center(g,issue.getString(),y+diagnosticY,p.negative());
+        var issue=diagnosticMessage(false);
+        var strip=issue==null?null:RealtyPlacementFeedback.below(x,y,w,h,height,font.lineHeight+2);
+        drawPlacementCards(g,p,mx,my,strip==null&&diagnosticY<0?issue:null);
+        if(issue!=null&&strip==null&&diagnosticY>=0)center(g,issue.getString(),y+diagnosticY,p.negative());
         super.render(g,mx,my,partial);
-        if(issue!=null&&diagnosticY>=0&&mx>=x+8&&mx<x+w-8
+        if(issue!=null&&strip!=null)drawDiagnostic(g,p,strip,issue,mx,my);
+        else if(issue!=null&&diagnosticY>=0&&mx>=x+8&&mx<x+w-8
                 &&my>=y+diagnosticY-2&&my<y+diagnosticY+font.lineHeight+2)
             hoverHint=new HoverHint(submit.hint,mx,my);
         if(hoverHint!=null)RealtyTooltip.draw(g,font,hoverHint.lines(),hoverHint.x(),hoverHint.y(),width,height);
+    }
+
+    private void drawDiagnostic(GuiGraphics g,EconomyStyle.Palette p,RealtyPlacementFeedback.Strip strip,
+                                Component message,int mx,int my){
+        var lines=font.split(message,strip.textWidth());
+        int shown=Math.min(strip.lines(),lines.size());
+        if(shown==0)return;
+        EconomyStyle.panel(g,strip.x(),strip.y(),strip.width(),strip.height(shown),p.panel(),p.border());
+        for(int i=0;i<shown;i++){
+            var line=lines.get(i);
+            if(i==shown-1&&shown<lines.size())line=RealtyTooltip.placementContinuation(font,line,strip.textWidth());
+            g.drawString(font,line,strip.x()+(strip.width()-font.width(line))/2,strip.textY()+i*strip.pitch(),p.negative(),false);
+        }
+        if(strip.contains(mx,my,shown))hoverHint=new HoverHint(submit.hint,mx,my);
     }
 
     private void drawPlacementCards(GuiGraphics g,EconomyStyle.Palette p,int mx,int my,Component compactIssue){
@@ -965,8 +1037,9 @@ public final class RealtyPlacementScreen extends Screen {
         var name=Component.literal(blueprint.name());
         boolean estimated=hasEstimate();
         boolean priced=estimated&&quote.unavailable().isEmpty();
+        var notice=rejectionNotice();
         var price=priced?Component.literal(money(quote.total())+" USDT")
-                :!notice.getString().isBlank()?notice:!status.getString().isBlank()?status:Component.literal("\u2014");
+                :notice!=null?notice:!status.getString().isBlank()?status:Component.literal("\u2014");
         var duration=estimated?RealtyOrdersScreen.timeValue(
                 RealtyBuildPace.previewSeconds(quote.blocks(),speed)*1000L,true):Component.literal("\u2014");
         var time=estimated?t("preview_time_short",duration):t("preview_time_pending");
@@ -987,7 +1060,10 @@ public final class RealtyPlacementScreen extends Screen {
         if(nameBox.contains(mx,my))hoverHint=new HoverHint(List.of(name),mx,my);
         else if(priceBox.contains(mx,my)){
             var hint=new ArrayList<Component>();
-            if(compactIssue!=null)hint.add(compactIssue);
+            if(compactIssue!=null){
+                var detail=diagnosticMessage(true);
+                hint.add(detail==null?compactIssue:detail);
+            }
             hint.add(price);
             if(estimated&&quote.orderFee()>0){hint.add(t("order_fee_value",money(quote.orderFee())));hint.add(t("order_fee_when"));}
             hoverHint=new HoverHint(hint,mx,my);

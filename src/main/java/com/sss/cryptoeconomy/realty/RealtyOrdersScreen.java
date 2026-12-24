@@ -3,7 +3,6 @@ package com.sss.cryptoeconomy.realty;
 import com.sss.cryptoeconomy.SmoothScrollPosition;
 import com.sss.cryptoeconomy.realty.RealtyOrdersCodec.Op;
 import com.sss.cryptoeconomy.client.EconomyStyle;
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -1070,7 +1069,7 @@ public final class RealtyOrdersScreen extends Screen {
     private List<DetailLine> detailLines(RealtyBuild.Order order) {
         var p=EconomyStyle.theme();
         var rows=new java.util.ArrayList<DetailLine>();
-        boolean finalPrice="completed".equals(order.status());
+        boolean finalPrice="completed".equals(order.status()) && order.refund()==0;
         if (order.laborRate() > 0) {
             rows.add(new DetailLine(say("Работа (смета)", "Labor (quoted)"), order.plannedLabor(), p.text()));
         } else {
@@ -1098,7 +1097,7 @@ public final class RealtyOrdersScreen extends Screen {
         rows.add(new DetailLine(say("Потрачено", "Spent"), order.spent(), p.text()));
         boolean recovery="waiting_recovery".equals(order.status());
         if (!finalPrice&&!recovery) {
-            String refundLabel = hasSettledRefund(order.status()) ? say("Возвращено", "Refunded")
+            String refundLabel = (hasSettledRefund(order.status()) || "completed".equals(order.status())) ? say("Возвращено", "Refunded")
                     : "refund_pending".equals(order.status()) ? say("К возврату", "Refund due")
                     : say("Вернётся ≈", "Est. refund");
             rows.add(new DetailLine(refundLabel, order.refund(), p.positive()));

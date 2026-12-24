@@ -163,6 +163,7 @@
   "gui.crypto_exchange.history_refund": "\u0412\u043e\u0437\u0432\u0440\u0430\u0442",
   "gui.crypto_exchange.filter_realty": "\u041d\u0435\u0434\u0432\u0438\u0436\u0438\u043c\u043e\u0441\u0442\u044c",
   "gui.crypto_exchange.history_sale": "Продажа",
+  "gui.crypto_exchange.history_cheats": "Читы",
   "gui.crypto_exchange.history_value": "Стоимость на момент перевода: %s",
   "gui.crypto_exchange.transfer_fee_confirm": "Перевести игроку %1$s? %2$s",
   "gui.crypto_exchange.transfer_gross": "Сумма перевода: %s",

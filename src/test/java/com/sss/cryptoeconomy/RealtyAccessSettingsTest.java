@@ -21,7 +21,7 @@ public final class RealtyAccessSettingsTest {
                 RealtyAccessSettings.MIB, RealtyAccessSettings.MIB, 1));
         expectInvalid(() -> new RealtyAccessSettings.Settings(true, 650_000, 1, 1, 1,
                 RealtyAccessSettings.MIB + 1, RealtyAccessSettings.MIB, 1));
-        check(defaults.maxChanges() == 2_500_000 && defaults.maxScanCells() == 5_000_000,
+        check(defaults.maxChanges() == 5_000_000 && defaults.maxScanCells() == 10_000_000,
                 "distinct order and site-scan upper defaults");
         var explicit = CommentedConfig.inMemory();
         explicit.set(List.of("realty", "maxBuildChanges"), 300_000);
@@ -67,15 +67,15 @@ public final class RealtyAccessSettingsTest {
                 serverSpec.setConfig(config);
                 check(RealtyAccessSettings.snapshot().maxSchemeCells() == 10_000_000,
                         "Forge accepts an explicit higher cell limit");
-                var upper=new RealtyAccessSettings.Settings(true,defaults.priceCents(),25_000_000,50_000_000,50_000_000,
-                        512L*RealtyAccessSettings.MIB,8192L*RealtyAccessSettings.MIB,200);
+                var upper=new RealtyAccessSettings.Settings(true,defaults.priceCents(),250_000_000,500_000_000,50_000_000,
+                        1024L*RealtyAccessSettings.MIB,16384L*RealtyAccessSettings.MIB,200);
                 RealtyAccessSettings.save(upper);
-                check(RealtyAccessSettings.snapshot().equals(upper), "live spec handles 8 GiB without integer overflow");
+                check(RealtyAccessSettings.snapshot().equals(upper), "live spec handles 16 GiB without integer overflow");
                 var upperTemplate=CommentedConfig.inMemory();
                 RealtyAccessSettings.writeTemplate(upperTemplate,upper);
                 check(RealtyAccessSettings.readTemplate(upperTemplate).equals(upper),"upper limits round-trip through template");
-                expectInvalid(()->new RealtyAccessSettings.Settings(true,defaults.priceCents(),25_000_000,50_000_000,50_000_000,
-                        512L*RealtyAccessSettings.MIB,8193L*RealtyAccessSettings.MIB,200));
+                expectInvalid(()->new RealtyAccessSettings.Settings(true,defaults.priceCents(),250_000_000,500_000_000,50_000_000,
+                        1024L*RealtyAccessSettings.MIB,16385L*RealtyAccessSettings.MIB,200));
 
                 check(RealtyAccessSettings.feeEnabled(), "a world without the key defaults to paid");
                 RealtyAccessSettings.save(edited);
@@ -139,9 +139,9 @@ public final class RealtyAccessSettingsTest {
         check((long) parse.invoke(fields[0], "5000,01") == 500_001L, "fee honours exact cents");
         check((long) parse.invoke(fields[0], "5000.001") < 0, "fee rejects fractional cents");
         check((long) parse.invoke(fields[1], "300K") == 300_000, "whole build count supports suffix");
-        check((long)parse.invoke(fields[1],"25M")==25_000_000 && (long)parse.invoke(fields[2],"50M")==50_000_000
-                &&(long)parse.invoke(fields[3],"50M")==50_000_000&&(long)parse.invoke(fields[4],"512")==512
-                &&(long)parse.invoke(fields[5],"8192")==8192,"server UI accepts all new maxima");
+        check((long)parse.invoke(fields[1],"250M")==250_000_000 && (long)parse.invoke(fields[2],"500M")==500_000_000
+                &&(long)parse.invoke(fields[3],"50M")==50_000_000&&(long)parse.invoke(fields[4],"1024")==1024
+                &&(long)parse.invoke(fields[5],"16384")==16384,"server UI accepts all new maxima");
         check((long) parse.invoke(fields[1], String.valueOf(RealtyAccessSettings.MAX_CHANGES + 1)) < 0 && (long) parse.invoke(fields[1], "12.5") < 0,
                 "build count rejects out of range and fractional entries");
         for (int h = 124; h <= 1080; h++) {

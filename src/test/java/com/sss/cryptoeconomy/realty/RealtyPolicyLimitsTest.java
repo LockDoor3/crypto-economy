@@ -21,22 +21,29 @@ public final class RealtyPolicyLimitsTest {
         bootstrapped.setBoolean(null, true);
         BuiltInRegistries.bootStrap();
         int mb = RealtyAccessSettings.MIB;
-        check(RealtyLimits.DEFAULT.decodedBytes()==128L*mb && RealtyLimits.DEFAULT.compressedBytes()==8L*mb
-                && RealtyLimits.DEFAULT.schemeCells()==5_000_000 && RealtyLimits.DEFAULT.changes()==2_500_000
-                && RealtyLimits.DEFAULT.scanCells()==5_000_000,"defaults are unchanged");
-        var upper=new RealtyAccessSettings.Settings(true,500_000,25_000_000,50_000_000,50_000_000,
-                512L*mb,8192L*mb,500);
+        check(RealtyLimits.DEFAULT.decodedBytes()==256L*mb && RealtyLimits.DEFAULT.compressedBytes()==16L*mb
+                && RealtyLimits.DEFAULT.schemeCells()==5_000_000 && RealtyLimits.DEFAULT.changes()==5_000_000
+                && RealtyLimits.DEFAULT.scanCells()==10_000_000,"new defaults preserve the five-million scheme cap");
+        var upper=new RealtyAccessSettings.Settings(true,500_000,250_000_000,500_000_000,50_000_000,
+                1024L*mb,16384L*mb,500);
         check(RealtyLimits.from(upper,64L*1024*mb).equals(RealtyLimits.HARD), "all opt-in caps fit a large heap");
         var guarded=RealtyLimits.from(upper,4L*1024*mb);
-        check(guarded.decodedBytes()==1024L*mb && guarded.compressedBytes()==512L*mb
-                &&guarded.changes()<25_000_000&&guarded.schemeCells()<50_000_000,
+        check(guarded.decodedBytes()==1024L*mb && guarded.compressedBytes()==1024L*mb
+                &&guarded.changes()<250_000_000&&guarded.schemeCells()<50_000_000,
                 "limited memory lowers effective raised ceilings without changing the saved settings");
-        check(RealtyLimits.from(RealtyAccessSettings.defaults(),1024L*mb).equals(RealtyLimits.DEFAULT),
-                "guard applies only to opt-in limits above defaults");
+        check(RealtyLimits.from(RealtyAccessSettings.defaults(),2048L*mb).equals(RealtyLimits.DEFAULT),
+                "raised defaults fit a realistic heap");
+        var smallHeap=RealtyLimits.from(RealtyAccessSettings.defaults(),1024L*mb);
+        check(smallHeap.changes()<RealtyLimits.DEFAULT.changes() && smallHeap.scanCells()<RealtyLimits.DEFAULT.scanCells(),"raised defaults still obey the low-heap guard");
+        check(RealtyPackedPlan.recoveryFitsHeap(2_500_000,1024L*mb) && !RealtyPackedPlan.recoveryFitsHeap(250_000_000,4L*1024*mb),"recover legacy jobs but reject raised plan allocation on insufficient heap");
+        check(RealtyGridTransfer.limit(RealtyLimits.HARD,64L*1024*mb)==32*mb && RealtyGridTransfer.cellLimit(RealtyLimits.HARD,64L*1024*mb)==16_777_216,"hard transport bytes and effective cell limit");
+        check(RealtyGridTransfer.cellLimit(RealtyLimits.HARD,1024L*mb)==1_864_135 && RealtyGridTransfer.limit(RealtyLimits.HARD,512L*mb)==(512L*mb/72),"active and queued remote sessions have a conservative low-heap budget");
+        byte[] wire=RealtyMultiplayer.bytes(buf->RealtyMultiplayer.limits(buf,RealtyLimits.HARD),256);
+        var wireInput=RealtyMultiplayer.read(wire);try{check(RealtyMultiplayer.limits(wireInput).equals(RealtyLimits.HARD) && !wireInput.isReadable(),"new maxima round-trip over real VarInt/VarLong protocol");}finally{wireInput.release();}
         var retained = new RealtyLimits(2, 4, 3, mb, 32*mb, 8);
         check(RealtyLimits.HARD.permits(retained), "existing lower world limits remain valid");
         try {
-            new RealtyLimits(2, 4, 3, mb, 8193L*mb, 8);
+            new RealtyLimits(2, 4, 3, mb, 16385L*mb, 8);
             throw new AssertionError("decoded NBT exceeds the hard limit");
         } catch (IllegalArgumentException expected) { }
         var strict = new RealtyLimits(2, 4, 3, mb, mb, 8);
@@ -104,7 +111,7 @@ public final class RealtyPolicyLimitsTest {
             var oldNbtBudget=new RealtyLimits(2, 4, 4, mb, 32*mb, 8);
             reject(file,oldNbtBudget,LitematicReader.Limit.NBT,32);
             check(LitematicReader.read(file,RealtyLimits.DEFAULT).cells().size()==1,
-                    "40 MiB decoded fixture is readable with 128 MiB but not the old 32 MiB cap");
+                    "40 MiB decoded fixture is readable with 256 MiB but not the old 32 MiB cap");
 
             var extras=new byte[mb+1024];
             tag.putByteArray("Extras",extras);

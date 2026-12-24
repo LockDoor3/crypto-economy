@@ -399,16 +399,6 @@ final class CasesView {
         }
     }
 
-    private static void drawResultAmount(GuiGraphics g, Font font, int x, int width, String label, String value,
-                                         int ink, float opacity) {
-        var p = palette();
-        GamblingShapes.outline(g, x, 109, width, 27, 6, faded(mix(p.border, ink, .31f), opacity),
-                faded(mix(p.panel, ink, .10f), opacity));
-        int midpoint = x + width / 2;
-        centered(g, font, label, midpoint, 113, width - 8, .91f, faded(p.secondaryText(), opacity));
-        centered(g, font, value, midpoint, 124, width - 8, 1.13f, faded(ink, opacity));
-    }
-
     private static float reveal(long elapsed, int delay) {
         return (float) ease((elapsed - delay) / (double) (RESULT_FADE_MS - delay));
     }

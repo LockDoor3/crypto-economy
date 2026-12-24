@@ -40,6 +40,13 @@ final class Rig extends BlockEntity implements MenuProvider {
             level.sendBlockUpdated(worldPosition,getBlockState(),getBlockState(),2);
         }
     }
+    // Serialised progress/energy must dirty the chunk every tick. No analog output exists on these rigs;
+    // the full vanilla notification is still used for inventory, visible state and settlement changes.
+    void markProgressDirty(){
+        if(level!=null&&!level.isClientSide&&!getBlockState().hasAnalogOutputSignal())
+            level.blockEntityChanged(worldPosition);
+        else setChanged();
+    }
     // The energy port remains directional; the six compute bays are the same from every side.
     LazyOptional<net.minecraftforge.items.IItemHandler> computePort(Direction side){return asic()?LazyOptional.empty():io.compute;}
     public <T> LazyOptional<T> getCapability(Capability<T> cap,Direction side){
@@ -173,7 +180,8 @@ final class Rig extends BlockEntity implements MenuProvider {
             if(supply!=0)next=supply;
         }
         int sound=next==5&&upgrades(8)==0?count:0;
-        if(next!=status||sound!=volume){
+        boolean visualChanged=next!=status||sound!=volume;
+        if(visualChanged){
             volume=sound;status=next;
             int led=status==5?2:status==4?1:0;
             if(getBlockState().getValue(Rack.LED)!=led)level.setBlock(worldPosition,getBlockState().setValue(Rack.LED,led),2);
@@ -196,7 +204,8 @@ final class Rig extends BlockEntity implements MenuProvider {
         MiningStatistics.observe(level.getServer(),this,actual);
         work=work.add(tickProduct.get(Rules.rate(coin),actual));
         if(++progress>=Rules.seconds.get()*20)settle();
-        setChanged();
+        if(visualChanged)setChanged();
+        else markProgressDirty();
     }
     // Each payee and coin retain their own unfinished period.
     void select(UUID target,int asset){

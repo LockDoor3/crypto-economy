@@ -24,16 +24,16 @@ record RealtyLimits(int changes, int scanCells, int schemeCells, long compressed
         return from(RealtyAccessSettings.snapshot(),Runtime.getRuntime().maxMemory());
     }
 
-    /** Larger opt-in jobs still need room for NBT, packed grids, sort buffers and the running world. */
+    /** Larger jobs, including newly raised defaults, still need room for NBT, packed grids, sort buffers and the running world. */
     static RealtyLimits from(RealtyAccessSettings.Settings settings,long heapMax) {
         long mib=RealtyAccessSettings.MIB;
         long budget=heapMax/4;
         long decode=Math.min(settings.maxDecodedBytes(),
-                Math.max(RealtyAccessSettings.DEFAULT_DECODED_MIB*mib,(budget/mib)*mib));
+                Math.max(128*mib,(budget/mib)*mib));
         int changes=(int)Math.min(settings.maxChanges(),
-                Math.max(RealtyAccessSettings.DEFAULT_CHANGES,budget/64));
+                Math.max(2_500_000,budget/64));
         int scan=(int)Math.min(settings.maxScanCells(),
-                Math.max(RealtyAccessSettings.DEFAULT_SCAN_CELLS,budget/32));
+                Math.max(5_000_000,budget/32));
         int scheme=(int)Math.min(settings.maxSchemeCells(),
                 Math.max(RealtyAccessSettings.DEFAULT_SCHEME_CELLS,budget/32));
         return new RealtyLimits(changes,scan,scheme,settings.maxCompressedBytes(),decode,settings.maxRadius());

@@ -8,11 +8,9 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.*;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.network.*;
 import net.minecraftforge.network.simple.SimpleChannel;
 
@@ -95,7 +93,7 @@ public final class RealtyMultiplayer {
                 if(origin==null||(existing!=null&&existing.starting))throw new IllegalStateException();
                 String title=RealtyBuild.cleanName(b.readUtf(96));int size=between(b.readVarInt(),1,RealtyGridTransfer.limit(RealtyLimits.snapshot()));
                 // Both uploaded and inflated plans are globally bounded. No client-controlled file writes.
-                if(ACTIVE.values().stream().filter(RealtyMultiplayer::occupies).count()-(occupies(existing)?1:0)>=4)throw new IllegalStateException();
+                if(ACTIVE.values().stream().filter(RealtyMultiplayer::occupies).count()-(occupies(existing)?1:0)>=RealtyGridTransfer.MAX_SESSIONS)throw new IllegalStateException();
                 remove(p);var offer=RealtyBuild.beginOffer(p,origin.realtyPreviewCenter(p.position()));if(offer==null)throw new IllegalStateException();offer.remoteOrigin=origin;
                 var s=new State(origin,offer,size,title,p.server.getTickCount());ACTIVE.put(p,s);send(p,m.id,o->{o.writeUUID(s.token);limits(o,offer.limits);});}
             case CARD->{if(!mayUseOrders(p))throw new IllegalStateException();RealtyRemoteCards.answer(p,b,o->send(p,m.id,o));}

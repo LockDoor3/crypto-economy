@@ -63,7 +63,7 @@ public final class RealtyLaborSizeTest {
             check(RealtyLabor.speedForFrozenRate(old,false)==2 && RealtyLabor.speedForFrozenRate(old,true)==50,
                     "legacy order retains its old pace and never compares its remaining size");
         }
-        check(!RealtyBuild.exceedsOperationLimit(2_500_000) && RealtyBuild.exceedsOperationLimit(2_500_001),
+        check(!RealtyBuild.exceedsOperationLimit(5_000_000) && RealtyBuild.exceedsOperationLimit(5_000_001),
                 "operation limit is inclusive and separate from imported slots");
         check(RealtyBuild.MAX_SCAN_CELLS >= RealtyBuild.MAX_BLOCKS, "scan can cover the full operation budget");
         check(RealtyBuild.previewRefreshTicks(806, false, false) == 30

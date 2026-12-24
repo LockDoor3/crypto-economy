@@ -9,10 +9,21 @@ import net.minecraft.world.level.block.state.BlockState;
 /** Only the visible block grid leaves the client. Never transports or opens a user-supplied path,
  * entity data, tile NBT, ticks, inventory contents or command data. */
 final class RealtyGridTransfer {
-    static final int CHUNK=24*1024, MAX_BYTES=16*1024*1024;
+    static final int CHUNK=24*1024, MAX_BYTES=32*1024*1024;
+    private static final long MAX_DECODED_BYTES=256L<<20;
+    static final int MAX_SESSIONS=4;
+    // One active worker plus four queued jobs can temporarily outlive replaced sessions.
+    private static final int MEMORY_SLOTS=MAX_SESSIONS+5;
     private static final int MAGIC=0x52475931;
-    static int limit(RealtyLimits limits){return (int)Math.min(limits.compressedBytes(),MAX_BYTES);}
-    static int cellLimit(RealtyLimits l){return (int)Math.min(l.schemeCells(),Math.min(l.decodedBytes()/16,5_000_000L));}
+    static int limit(RealtyLimits limits){return limit(limits,Runtime.getRuntime().maxMemory());}
+    static int limit(RealtyLimits limits,long heapMax){return (int)Math.min(limits.compressedBytes(),Math.min(MAX_BYTES,heapMax/(8*MEMORY_SLOTS)));}
+    static int cellLimit(RealtyLimits l){return cellLimit(l,Runtime.getRuntime().maxMemory());}
+    static int cellLimit(RealtyLimits l,long heapMax){
+        // Count active sessions plus queued decoder work even after session replacement;
+        // budget 16 bytes per canonical cell from one-quarter heap; separate scan/world memory checks still apply.
+        long cells=Math.min(Math.min(l.decodedBytes(),MAX_DECODED_BYTES)/16,heapMax/(4L*MEMORY_SLOTS*16));
+        return (int)Math.min(l.schemeCells(),cells);
+    }
     static byte[] encode(LitematicReader.Blueprint source,RealtyLimits limits) throws IOException {
         int n=Math.addExact(source.cells().size(),source.airPositions().size());
         if(n<1||n>cellLimit(limits))throw new IOException("Schematic exceeds multiplayer import limit");
@@ -52,7 +63,7 @@ final class RealtyGridTransfer {
         if(raw.length<1||raw.length>limit(limits))throw new IOException("Invalid transfer length");
         try(var gz=new GZIPInputStream(new ByteArrayInputStream(raw))){
             var bounded=new FilterInputStream(gz){
-                long left=Math.min(limits.decodedBytes(),128L<<20);
+                long left=Math.min(limits.decodedBytes(),MAX_DECODED_BYTES);
                 public int read(byte[] b,int off,int len)throws IOException{if(left<=0)throw new IOException("Decoded limit");int n=super.read(b,off,(int)Math.min(left,len));if(n>0)left-=n;return n;}
                 public int read()throws IOException{if(left<=0)throw new IOException("Decoded limit");int n=super.read();if(n>=0)left--;return n;}
             };

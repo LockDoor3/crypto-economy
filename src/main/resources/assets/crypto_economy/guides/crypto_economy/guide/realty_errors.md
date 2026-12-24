@@ -16,7 +16,7 @@ navigation:
 
 **Materials or funds:** unstudied shop materials appear as missing, but do not prevent an order. Study them to continue their placements. For eligible unpriced blocks, supply the matching item or hide the material. If the estimate has changed, reopen or refresh it and check the new total before confirming. Another active job can also block a new one.
 
-**Size limits:** defaults are 2,500,000 block changes, 5,000,000 inspected site cells and 5,000,000 imported cells including air. Server settings can raise them to 25,000,000 / 50,000,000 / 50,000,000. Compressed file and decoded NBT default to 8 / 128 MiB and can be raised to 512 / 8,192 MiB. Effective raised limits depend on the JVM heap. Placement reach from the purchase point is still at most 500 blocks.
+**Size limits:** defaults are 5,000,000 block changes, 10,000,000 inspected site cells and 5,000,000 imported cells including air. Server settings can raise them to 250,000,000 / 500,000,000 / 50,000,000. Compressed file and decoded NBT default to 16 / 256 MiB and can be raised to 1,024 / 16,384 MiB. Effective limits depend on the JVM heap. Placement reach from the purchase point is still at most 500 blocks.
 
 **Construction waiting:** check **My Builds** for a manual pause, player presence and loaded chunks. Click **Waiting for materials**, or open **Missing materials** from the active order. Use **Take from inventory** with ordinary matching items to fill the reserved / required amount, or explicitly continue without the missing quantity. Carrying the items alone does not refill the reserve, and the mod does not buy them automatically.
 

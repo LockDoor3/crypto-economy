@@ -9,8 +9,9 @@ import net.minecraftforge.fml.config.ModConfig;
 
 /** The one Forge owner and one spec per config scope for all Crypto Economy features. */
 public final class UnifiedConfig {
-    public static final String CLIENT_FILE = CryptoEconomy.ID + "-client.toml";
-    public static final String SERVER_FILE = CryptoEconomy.ID + "-server.toml";
+    public static final String DIRECTORY = CryptoEconomy.ID;
+    public static final String CLIENT_FILE = DIRECTORY + "/" + CryptoEconomy.ID + "-client.toml";
+    public static final String SERVER_FILE = DIRECTORY + "/" + CryptoEconomy.ID + "-server.toml";
     private static final ForgeConfigSpec.Builder CLIENT = new ForgeConfigSpec.Builder();
     private static final ForgeConfigSpec.Builder SERVER = new ForgeConfigSpec.Builder();
     private static ForgeConfigSpec clientSpec;

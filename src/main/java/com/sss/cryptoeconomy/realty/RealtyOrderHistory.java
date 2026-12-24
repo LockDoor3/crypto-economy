@@ -275,7 +275,8 @@ final class RealtyOrderHistory {
 
     private static final long MAX_SPEED_ADJUSTMENT=15_000L*RealtyBuild.MAX_BLOCKS;
     private static void validate(RealtyBuild.Order row) throws IOException {
-        boolean done = "completed".equals(row.status()) && row.placed() == row.blocks() && row.refund() == 0;
+        boolean done = "completed".equals(row.status()) && row.placed() == row.blocks()
+                && row.refund() == (row.plannedReplacement() < 0 ? 0 : row.plannedReplacement()-row.spentReplacement());
         boolean cancelled = ("cancelled".equals(row.status()) || "completed_partial".equals(row.status()))
                 && row.placed() < row.blocks() && row.refund() > 0;
         if ((!done && !cancelled) || row.id() == null || row.name() == null || row.name().isBlank()
