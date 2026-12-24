@@ -10,13 +10,13 @@ public final class RealtyHomeRoutesTest {
                 orders=source("RealtyOrdersScreen"), materials=source("RealtyMaterialsScreen"),
                 placement=source("RealtyPlacementScreen"), missing=source("RealtyMissingMaterialsScreen"),
                 home=source("RealtyHome");
-        check(catalog,"@Override public void onClose() { returnHome(); }","RealtyHome.attached(client,back)",
+        check(catalog,"@Override public void onClose() {", "menuNavigation.cancel(); returnHome();", "menuNavigation.request(\"close\",this::returnHome)","RealtyHome.attached(client,back)",
                 "detached.reopenAfterRealty(player)");
-        check(access,"if(!confirming)RealtyHome.attached(minecraft,laptop)","b->onClose()");
+        check(access,"if(!confirming)RealtyHome.attached(minecraft,laptop)","b->menuNavigation.request(\"close\",()->!confirming,this::onClose)");
         check(orders,"if (speedDialog) dismissSpeedDialog()","else if (deleteDialog) dismissDeleteDialog()",
                 "else if (confirm) leaveDetails()","else returnHome()","if (cancelling || changingPause",
-                "button -> onClose()");
-        check(materials,"b -> backToMaterialsParent()","b -> onClose()",
+                "button -> queueOrderNavigation(\"close\",this::onClose)", "menuNavigation.cancel();");
+        check(materials,"b -> menuNavigation.request(\"back\",this::backToMaterialsParent)","b -> menuNavigation.request(\"close\",this::onClose)","menuNavigation.cancel();",
                 "if (back instanceof RealtyPlacementScreen) { minecraft.setScreen(back); }","orders.returnHome()");
         if(materials.contains("placement.returnHome()"))
             throw new AssertionError("Placement materials must return to the same parent, not end the offer");

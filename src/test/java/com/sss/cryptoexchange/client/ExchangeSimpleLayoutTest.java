@@ -122,10 +122,10 @@ public final class ExchangeSimpleLayoutTest {
             if(settings.display().height()>0){
                 check(settings.compact().height()==0,"no duplicate settings control");
                 check(settings.charts().height()==settings.display().height(),"equal card heights");
-                check(settings.display().right()+7<=settings.charts().x()
-                        ||settings.display().bottom()+7<=settings.charts().y(),"settings cards stay separate");
+                check(settings.display().right()+ExchangeSimpleLayout.SETTINGS_GAP==settings.charts().x()
+                        ||settings.display().bottom()+ExchangeSimpleLayout.SETTINGS_GAP==settings.charts().y(),"settings cards stay separate");
             }
-            int p=ExchangeSimpleLayout.sectionGap(frame.height());
+            int p=ExchangeSimpleLayout.SETTINGS_GAP;
             check(panel.bottom()+p<=footer.mode().y(),"inner panel is separate from outer footer");
             check(footer.mode().right()+p<=footer.reset().x(),"footer actions do not collide");
             check(footer.mode().x()==panel.x()&&footer.reset().right()==panel.right(),"footer aligns with settings cards");
@@ -133,11 +133,38 @@ public final class ExchangeSimpleLayoutTest {
                     "footer and content use the same inset");
             check(footer.mode().height()==16&&footer.reset().height()==16,"footer actions keep their compact height");
             var advancedFooter=ExchangeSimpleLayout.settingsFooter(frame,false);
-            check(advancedFooter.mode().x()-frame.x()==8&&frame.bottom()-advancedFooter.mode().bottom()==5,
-                    "advanced settings footer coordinates remain untouched");
+            check(advancedFooter.equals(footer),"advanced and simple footer share identical geometry");
+            int inset=ExchangeSimpleLayout.settingsInset(frame);
+            check(panel.x()-frame.x()==inset&&frame.right()-panel.right()==inset&&panel.y()-frame.y()==inset,"outer settings insets equal");
             if(settings.display().height()>0)checkSettingsControls(settings);
             check(footer.mode().width()==footer.reset().width(),"equal action widths");
             if(w>=360)check(footer.mode().width()==154,"same as advanced action width");
+        }
+        var recorded=ExchangeSimpleLayout.contentFrame(new Box(340,134,600,425),true);
+        var recordedCards=ExchangeSimpleLayout.settingsSections(ExchangeSimpleLayout.settingsPanel(recorded));
+        var recordedFooter=ExchangeSimpleLayout.settingsFooter(recorded);
+        check(recordedCards.display().x()==356&&recordedCards.charts().right()==924&&recordedCards.display().width()==282&&recordedCards.charts().width()==282,"captured settings viewport uses equal responsive cards, no 540 cap");
+        check(recordedFooter.mode().x()==356&&recordedFooter.reset().right()==924&&recordedFooter.mode().y()==recorded.bottom()-ExchangeSimpleLayout.SETTINGS_PAD-ExchangeSimpleLayout.SETTINGS_ACTION_HEIGHT,"captured footer aligned with both cards and outer bottom inset");
+        for(int w=240;w<=1100;w+=7)for(int h=100;h<=620;h+=5){
+            Box outer=new Box(21,40,w,h);
+            if(ExchangeSimpleLayout.advancedSettingsCompact(outer))continue;
+            var panel=ExchangeSimpleLayout.settingsPanel(outer);
+            int row=ExchangeSimpleLayout.advancedSettingsRow(outer),gap=ExchangeSimpleLayout.SETTINGS_GAP,pad=ExchangeSimpleLayout.SETTINGS_PAD;
+            Box notification=ExchangeSimpleLayout.advancedSettingsGroup(outer,0,0,0,3);
+            Box audio=ExchangeSimpleLayout.advancedSettingsGroup(outer,0,3,1,2);
+            Box market=ExchangeSimpleLayout.advancedSettingsGroup(outer,0,5,2,2);
+            Box chart=ExchangeSimpleLayout.advancedSettingsGroup(outer,1,0,0,6);
+            for(Box card:java.util.List.of(notification,audio,market,chart))inside(panel,card);
+            check(notification.x()==market.x()&&notification.x()==audio.x()&&chart.right()==panel.right()&&notification.right()+gap==chart.x(),"advanced exterior card grid");
+            check(audio.y()-notification.bottom()==gap&&market.y()-audio.bottom()==gap,"advanced equal group gaps");
+            var n1=ExchangeSimpleLayout.advancedSettingsCell(notification,1,0,1,row);
+            var n2=ExchangeSimpleLayout.advancedSettingsCell(notification,2,0,1,row);
+            check(n1.x()-notification.x()==pad&&notification.right()-n1.right()==pad&&n2.y()-n1.bottom()==gap&&notification.bottom()-n2.bottom()==pad,"advanced row/cell insets");
+            int cols=chart.width()>=190?9:5;
+            var left=ExchangeSimpleLayout.advancedSettingsCell(chart,4,0,cols,row);
+            var right=ExchangeSimpleLayout.advancedSettingsCell(chart,4,cols-1,cols,row);
+            inside(chart,left);inside(chart,right);
+            check(left.x()-chart.x()==pad&&chart.right()-right.right()==pad,"advanced refresh row edges");
         }
         for(int w:new int[]{196,256,320,460,600}){
             var box=new Box(20,7,w,400);
@@ -207,17 +234,17 @@ public final class ExchangeSimpleLayoutTest {
     private static void checkSettingsControls(ExchangeSimpleLayout.SettingsSections cards) {
         var controls=ExchangeSimpleLayout.settingsControls(cards);
         Box left=cards.display(),right=cards.charts();
-        int p=ExchangeSimpleLayout.FRAME_PAD;
+        int p=ExchangeSimpleLayout.SETTINGS_PAD,g=ExchangeSimpleLayout.SETTINGS_GAP;
         for(var button:controls.displayToggles()){
             inside(left,button);
             check(button.x()-left.x()==p&&left.right()-button.right()==p,"equal settings toggle insets");
         }
         var chart=controls.chartToggles();
         for(var button:chart)inside(right,button);
-        check(chart.get(1).x()-chart.get(0).right()==p&&chart.get(3).x()-chart.get(2).right()==p,
+        check(chart.get(1).x()-chart.get(0).right()==g&&chart.get(3).x()-chart.get(2).right()==g,
                 "same settings chart gutters");
-        check(chart.get(2).y()-chart.get(0).bottom()==p
-                &&controls.displayToggles().get(1).y()-controls.displayToggles().get(0).bottom()==p,"equal settings row spacing");
+        check(chart.get(2).y()-chart.get(0).bottom()==g
+                &&controls.displayToggles().get(1).y()-controls.displayToggles().get(0).bottom()==g,"equal settings row spacing");
         check(controls.rates().size()==9,"all chart update rates have a button");
         for(int i=0;i<controls.rates().size();i++){
             Box a=controls.rates().get(i);
@@ -225,8 +252,8 @@ public final class ExchangeSimpleLayoutTest {
             check(a.height()==chart.get(0).height()&&a.height()==controls.displayToggles().get(0).height(),"all settings buttons equal height");
             if(i>0){
                 Box b=controls.rates().get(i-1);
-                if(a.y()==b.y())check(a.x()-b.right()==p,"same refresh button gutters");
-                else check(a.y()-b.bottom()==p,"same refresh row gutters");
+                if(a.y()==b.y())check(a.x()-b.right()==g,"same refresh button gutters");
+                else check(a.y()-b.bottom()==g,"same refresh row gutters");
             }
         }
         check(right.bottom()-controls.rates().get(8).bottom()==p&&left.bottom()-controls.duration().bottom()==p,
@@ -236,7 +263,7 @@ public final class ExchangeSimpleLayoutTest {
     private static void checkGeometry(Box c) {
         Box panel = ExchangeSimpleLayout.settings(c);
         inside(c, panel);
-        check(panel.width() <= 540 && Math.abs((panel.x()-c.x())-(c.right()-panel.right())) <= 1, "centered panel");
+        check(panel.x()-c.x()==ExchangeSimpleLayout.settingsInset(c)&&c.right()-panel.right()==ExchangeSimpleLayout.settingsInset(c),"settings aligned to actual exterior frame");
         var wallet = ExchangeSimpleLayout.wallet(c);
         inside(c, wallet.hero());
         inside(c, wallet.assets());

@@ -2,6 +2,7 @@ package com.sss.cryptoeconomy;
 
 import com.mojang.math.Axis;
 import com.sss.cryptoeconomy.client.EconomyStyle;
+import com.sss.cryptoeconomy.client.MenuNavigationPress;
 import com.sss.gambling.GamblingTheme;
 import java.util.ArrayList;
 import java.util.List;
@@ -18,7 +19,7 @@ import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import org.lwjgl.glfw.GLFW;
 
 @EventBusSubscriber(modid=CryptoEconomy.ID,bus=EventBusSubscriber.Bus.MOD,value=Dist.CLIENT)
-public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> {
+public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> implements com.sss.cryptoeconomy.client.UiEditBridge.Page {
     private static final net.minecraft.resources.ResourceLocation[] APP_ICONS={
         net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CryptoEconomy.ID,"textures/gui/laptop_apps/exchange.png"),
         net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CryptoEconomy.ID,"textures/gui/laptop_apps/gambling.png"),
@@ -30,14 +31,15 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> {
     // Match the accent family of the Gambling home cards.
     private static final int[] APP_COLORS={0xff469cdb,0xff8a70ce,0xff43a484,0xffba8550,0xffdfbd57};
     private final List<Button> apps=new ArrayList<>(4);
+    private final MenuNavigationPress navigation=new MenuNavigationPress(()->minecraft!=null&&minecraft.screen==this
+            &&!com.sss.cryptoeconomy.client.UiEditBridge.previewing(this));
     private long nextActionAt;
     private int headerHeight,pad;
     private boolean compact, themesOpen;
     private Button themeSettings,expandedExchange,realty;
     private int appIconCellHeight,appIconCellWidth;
     private LaptopThemePicker themePicker;
-    private LaptopBalancePosition balancePosition;
-    private boolean balancePositionOpen, returnedFromRealty;
+    private boolean returnedFromRealty;
     private LaptopDividerStyle dividerStyle;
 
     LaptopScreen(LaptopMenu menu,Inventory inventory,Component title){
@@ -54,6 +56,7 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> {
     }
 
     @Override protected void init(){
+        navigation.cancel();
         if(returnedFromRealty){
             returnedFromRealty=false;
             if(minecraft!=null&&minecraft.gameMode!=null&&minecraft.player!=null&&minecraft.player.containerMenu==menu)
@@ -67,51 +70,34 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> {
         expandedExchange=null;
         realty=null;
         compact=imageWidth<338||imageHeight<191;
-        pad=Math.min(18,Math.max(3,imageWidth/20));
         headerHeight=compact?Math.min(43,Math.max(16,imageHeight/4)):62;
-        boolean restorePosition=balancePositionOpen&&balancePosition!=null;
-        int oldX=restorePosition?balancePosition.x():HudBalanceOverlay.savedX();
-        int oldY=restorePosition?balancePosition.y():HudBalanceOverlay.savedY();
-        balancePosition=null;
+        var grid=LaptopHomeGrid.fit(imageWidth,imageHeight,headerHeight,compact);
+        pad=grid.pad();
         themeSettings=null;
         themePicker=null;
         if(imageWidth>=118&&imageHeight>=110){
             themeSettings=addRenderableWidget(LaptopThemePicker.settingsButton(
                     leftPos+imageWidth-EconomyStyle.HEADER_RIGHT-EconomyStyle.HEADER_CLOSE_WIDTH,
-                    topPos+EconomyStyle.HEADER_TOP,()->setThemesOpen(true)));
-            themePicker=new LaptopThemePicker(font,leftPos,topPos,imageWidth,imageHeight,()->setThemesOpen(false),this::openBalancePosition);
+                    topPos+EconomyStyle.HEADER_TOP,()->requestTheme(true),()->navigation.pressed(LaptopThemePicker.OPEN_SETTINGS)));
+            themePicker=new LaptopThemePicker(font,leftPos,topPos,imageWidth,imageHeight,()->requestTheme(false),this::requestBalancePosition,navigation);
             for(var control:themePicker.widgets())addRenderableWidget(control);
-            balancePosition=new LaptopBalancePosition(font,width,height,()->closeBalancePosition(true),()->closeBalancePosition(false),true);
-            for(var control:balancePosition.widgets())addRenderableWidget(control);
-            if(restorePosition)balancePosition.open(oldX,oldY);
         }else{
             themesOpen=false;
-            balancePositionOpen=false;
         }
         syncControls();
-        int y=topPos+headerHeight+(compact?6:15);
-        int heightForApps=topPos+imageHeight-pad-y;
-        int roomW=imageWidth-2*pad;
-        int gap=compact?5:12;
-        int columns=roomW<135&&heightForApps>=5*12+4*gap?1:2;
-        int rows=4/columns;
-        int unitW=(roomW-(columns-1)*gap)/columns,unitH=(heightForApps-rows*gap)/(rows+1);
-        int roomH=rows*unitH+(rows-1)*gap;
-        int realtyHeight=heightForApps-roomH-gap;
-        if(unitW<26||unitH<12)return;
-        appIconCellHeight=unitH;
-        appIconCellWidth=unitW;
+        if(!grid.fits())return;
+        int columns=grid.columns(),roomW=grid.roomW();
+        int y=topPos+grid.appTop();
+        appIconCellHeight=grid.unitH();
+        appIconCellWidth=grid.unitW();
         int[] actions={LaptopMenu.EXCHANGE,LaptopMenu.GAMES,LaptopMenu.PAYOUT,LaptopMenu.SHOP};
         String[] keys={"exchange","gambling","payout","shop"};
         for(int i=0;i<actions.length;i++){
             int col=i%columns,row=i/columns;
-            int xOffset=col*(unitW+gap),yOffset=row*(unitH+gap);
-            int w=col==columns-1?roomW-xOffset:unitW;
-            int h=row==rows-1?roomH-yOffset:unitH;
-            apps.add(addRenderableWidget(app(leftPos+pad+xOffset,y+yOffset,w,h,
+            apps.add(addRenderableWidget(app(leftPos+grid.appX(col),topPos+grid.appY(row),grid.appWidth(col),grid.appHeight(row),
                     actions[i],APP_COLORS[i],i,Component.translatable("crypto_economy.laptop."+keys[i]))));
         }
-        realty=addRenderableWidget(app(leftPos+pad,y+roomH+gap,roomW,realtyHeight,
+        realty=addRenderableWidget(app(leftPos+pad,topPos+grid.realtyY(),roomW,grid.realtyHeight(),
                 APP_COLORS[4],4,Component.translatable("crypto_economy.realty.title"),()->{
                     if(ready()&&!themesOpen&&minecraft!=null&&menu.realtyAppEnabled()){
                         if(minecraft.gameMode!=null)
@@ -121,10 +107,27 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> {
                     }
                 }));
         // Fill exactly the two top cells; in the one-column fallback those cells stack vertically.
-        int expandedHeight=columns==1?2*unitH+gap:unitH;
+        int expandedHeight=grid.expandedHeight();
         expandedExchange=addRenderableWidget(app(leftPos+pad,y,roomW,expandedHeight,
                 actions[0],APP_COLORS[0],0,Component.translatable("crypto_economy.laptop."+keys[0])));
         syncControls();
+    }
+
+    private boolean menuAvailable(){return minecraft!=null&&minecraft.gameMode!=null&&minecraft.player!=null&&minecraft.player.containerMenu==menu;}
+    private void requestTheme(boolean open){
+        if(!ready()||themesOpen==open||themePicker==null)return;
+        String key=open?LaptopThemePicker.OPEN_SETTINGS:LaptopThemePicker.BACK;
+        navigation.request(key,()->menuAvailable()&&themesOpen!=open&&themePicker!=null,()->setThemesOpen(open));
+    }
+    private void requestBalancePosition(){
+        if(!ready()||!themesOpen)return;
+        navigation.request(LaptopThemePicker.HUD_POSITION,()->menuAvailable()&&themesOpen,this::openBalancePosition);
+    }
+    private static String appKey(int icon){return "laptop.app."+icon;}
+    private void requestApp(int icon,Runnable open){
+        if(!ready()||themesOpen)return;
+        navigation.request(appKey(icon),()->menuAvailable()&&!themesOpen
+                &&(icon!=1||menu.gamblingAppEnabled())&&(icon!=4||menu.realtyAppEnabled()),open);
     }
 
     private void setThemesOpen(boolean open){
@@ -134,31 +137,16 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> {
     }
 
     private void openBalancePosition(){
-        if(balancePosition==null||!themesOpen||!ready())return;
+        if(!themesOpen||!ready()||minecraft==null)return;
         setFocused(null);
-        balancePosition.open(HudBalanceOverlay.savedX(),HudBalanceOverlay.savedY());
-        balancePositionOpen=true;
-        syncControls();
-    }
-
-    boolean isEditingBalancePosition(){return balancePositionOpen;}
-
-    private void closeBalancePosition(boolean save){
-        if(!balancePositionOpen||balancePosition==null)return;
-        if(save)balancePosition.apply();
-        setFocused(null);
-        balancePositionOpen=false;
-        syncControls();
+        LaptopClientSettings.openPlacement(minecraft,this);
     }
 
     @Override public boolean mouseClicked(double x,double y,int button){
-        if(balancePositionOpen&&button==0&&balancePosition.startDrag(x,y)){
-            setFocused(null);
+        if(navigation.pending())return true;
+        if(themesOpen&&themePicker!=null&&ready()&&themePicker.clickCredit(x,y,button))
             return true;
-        }
-        if(themesOpen&&!balancePositionOpen&&themePicker!=null&&ready()&&themePicker.clickCredit(x,y,button))
-            return true;
-        if(!themesOpen&&!balancePositionOpen&&ready()&&button==0){
+        if(!themesOpen&&ready()&&button==0){
             var band=appDivider();
             if(band!=null&&band.contains(x,y)){
                 dividerStyle=dividerStyle.next();
@@ -170,16 +158,8 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> {
         return super.mouseClicked(x,y,button);
     }
 
-    @Override public boolean mouseDragged(double x,double y,int button,double dx,double dy){
-        return (balancePositionOpen&&button==0&&balancePosition.drag(x,y))||super.mouseDragged(x,y,button,dx,dy);
-    }
-
-    @Override public boolean mouseReleased(double x,double y,int button){
-        return (balancePositionOpen&&button==0&&balancePosition.endDrag())||super.mouseReleased(x,y,button);
-    }
-
     private void syncControls(){
-        boolean interactive=ready();
+        boolean interactive=ready()||navigation.pending();
         boolean showGambling=menu.gamblingAppEnabled();
         for(int i=0;i<apps.size();i++){
             var button=apps.get(i);
@@ -198,19 +178,11 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> {
             themeSettings.visible=!themesOpen&&interactive;
             themeSettings.active=themeSettings.visible;
         }
-        if(themePicker!=null)themePicker.show(themesOpen&&!balancePositionOpen,interactive);
-        if(balancePosition!=null)balancePosition.show(balancePositionOpen);
+        if(themePicker!=null)themePicker.show(themesOpen,interactive);
     }
 
     @Override public boolean keyPressed(int key,int scanCode,int modifiers){
-        if(balancePositionOpen){
-            if(key==GLFW.GLFW_KEY_ESCAPE){closeBalancePosition(false);return true;}
-            if(getFocused() instanceof net.minecraft.client.gui.components.EditBox box){
-                if(key==GLFW.GLFW_KEY_ENTER||key==GLFW.GLFW_KEY_KP_ENTER){balancePosition.confirmFields();return true;}
-                if(box.keyPressed(key,scanCode,modifiers))return true;
-                if(key!=GLFW.GLFW_KEY_TAB)return true;
-            }
-        }
+        if(navigation.pending()){if(key==GLFW.GLFW_KEY_ESCAPE)navigation.cancel();else return true;}
         if(themesOpen&&key==GLFW.GLFW_KEY_ESCAPE){
             setThemesOpen(false);
             return true;
@@ -218,8 +190,9 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> {
         return super.keyPressed(key,scanCode,modifiers);
     }
 
+    public String layoutPreviewPage(){return themesOpen?"theme":"home";}
     private boolean ready(){
-        return Util.getMillis()>=nextActionAt;
+        return !navigation.pending()&&Util.getMillis()>=nextActionAt;
     }
 
     private void click(int action){
@@ -234,7 +207,7 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> {
     }
 
     private Button app(int x,int y,int w,int h,int accent,int icon,Component label,Runnable open){
-        var button=new Button(x,y,w,h,label,b->open.run(),narration->narration.get()){
+        var button=new Button(x,y,w,h,label,b->requestApp(icon,open),narration->narration.get()){
             private final EconomyStyle.Motion motion=new EconomyStyle.Motion();
 
             @Override public void onPress(){
@@ -242,10 +215,12 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> {
                 super.onPress();
             }
             @Override public void renderWidget(GuiGraphics g,int mx,int my,float partial){
+        try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
                 var palette=EconomyStyle.theme();
                 motion.update(active&&isHoveredOrFocused());
                 float hover=motion.hover();
-                int bx=getX(),baseY=getY(),by=baseY+Math.round(motion.depression()*2f);
+                float depression=navigation.pressed(appKey(icon))?1f:motion.depression();
+                int bx=getX(),baseY=getY(),by=baseY+Math.round(depression*2f);
                 boolean disabledRealty=icon==4&&!menu.realtyAppEnabled();
                 int tint=disabledRealty?palette.muted():EconomyStyle.mix(accent,palette.accent(),.16f);
                 int caption=disabledRealty?palette.muted():palette.text();
@@ -273,7 +248,8 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> {
                     drawIcon(g,bx+placed.x(),by+placed.y(),placed.size(),icon);
                     label(g,label,bx+w/2,by+placed.labelY(),Math.max(1,w-14),caption,true);
                 }
-            }
+            
+        }}
         };
         button.active=ready();
         return button;
@@ -295,7 +271,7 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> {
     private void label(GuiGraphics g,Component text,int x,int y,int room,int color,boolean center){
         float scale=Math.min(1f,room/(float)Math.max(1,font.width(text)));
         g.pose().pushPose();g.pose().translate(x,y,0);g.pose().scale(scale,scale,1);
-        g.drawString(font,text,center?-font.width(text)/2:0,0,color,!EconomyStyle.theme().light());
+        com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,text,center?-font.width(text)/2:0,0,color,!EconomyStyle.theme().light());
         g.pose().popPose();
     }
 
@@ -303,7 +279,6 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> {
     @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial) { renderBg(g,partial,mx,my); }
 
     @Override protected void renderBg(GuiGraphics g,float partial,int mouseX,int mouseY){
-        if(balancePositionOpen&&balancePosition!=null){balancePosition.render(g);return;}
         if(imageWidth<4||imageHeight<4)return;
         var palette=EconomyStyle.theme();
         int x=leftPos,y=topPos;
@@ -313,10 +288,9 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> {
             themePicker.render(g);
             return;
         }
-        int inset=Math.max(3,pad/2),bodyY=y+headerHeight+(compact?2:6);
-        int bodyW=imageWidth-2*inset,bodyH=y+imageHeight-inset-bodyY;
-        if(bodyW>=4&&bodyH>=4)
-            EconomyStyle.panel(g,x+inset,bodyY,bodyW,bodyH,palette.panel(),palette.panel());
+        var grid=LaptopHomeGrid.fit(imageWidth,imageHeight,headerHeight,compact);
+        if(grid.bodyWidth()>=4&&grid.bodyHeight()>=4)
+            EconomyStyle.panel(g,x+grid.bodyInset(),y+grid.bodyTop(),grid.bodyWidth(),grid.bodyHeight(),palette.panel(),palette.panel());
         renderAppDivider(g,palette);
     }
 
@@ -414,21 +388,25 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> {
         if(subtitle)label(g,Component.translatable("crypto_economy.laptop.subtitle"),imageWidth/2,top+SUBTITLE_OFFSET,width,palette.muted(),true);
     }
 
+    @Override protected void containerTick(){super.containerTick();navigation.tick();}
+    @Override public void removed(){navigation.cancel();super.removed();}
+
     @Override public void render(GuiGraphics g,int x,int y,float partial){
         g.flush();
         renderBlurredBackground(partial);
         EconomyStyle.worldBackdrop(g,width,height);
         syncControls();
-        if(!balancePositionOpen&&getFocused() instanceof Button focused&&!focused.visible){
+        if(getFocused() instanceof Button focused&&!focused.visible){
             if(themesOpen&&themePicker!=null)setFocused(themePicker.initialFocus());
             else if(focused==expandedExchange&&!apps.isEmpty())setFocused(apps.get(0));
             else if(expandedExchange!=null&&expandedExchange.visible&&apps.contains(focused))setFocused(expandedExchange);
             else setFocused(themeSettings);
         }
         super.render(g,x,y,partial);
-        if(!balancePositionOpen&&realty!=null&&realty.visible&&realty.isHovered()
+        if(realty!=null&&realty.visible&&realty.isHovered()
                 &&menu.realtyAppDisabledByServer()){
             g.renderTooltip(font,Component.translatable("crypto_economy.realty.disabled_on_server"),x,y);
         }
+        navigation.rendered();
     }
 }

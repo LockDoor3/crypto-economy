@@ -2,6 +2,7 @@ package com.sss.gambling;
 
 import com.sss.cryptoeconomy.LaptopGamblingMenu;
 import com.sss.cryptoeconomy.LaptopOrigin;
+import com.sss.cryptoeconomy.LaptopLayoutGrid;
 
 import com.sss.cryptoeconomy.client.EconomyStyle;
 
@@ -31,7 +32,9 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 import static com.sss.gambling.GamblingNetwork.*;
 import static com.sss.gambling.GamblingTheme.*;
 
-class GamblingScreen extends Screen {
+class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEditBridge.Page {
+    private final com.sss.cryptoeconomy.client.MenuNavigationPress menuNavigation = new com.sss.cryptoeconomy.client.MenuNavigationPress(
+            () -> minecraft != null && minecraft.screen == this && menuPresent() && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this));
     private int rouletteDuration = SpinAnimation.NORMAL_MS;
     private static final int HISTORY_ROW = 22;
     private static final int SHORT_NUMERIC_INPUT_LENGTH = 24;
@@ -259,6 +262,7 @@ class GamblingScreen extends Screen {
 
     @Override
     protected void init() {
+        menuNavigation.cancel();
         resizeTransition = null;
         applyLayout(GamblingLayout.target(width, height, fullscreen()));
         rebuild();
@@ -312,13 +316,13 @@ class GamblingScreen extends Screen {
         return true;
     }
 
-    private int navigationHeight() { return Math.max(10, Math.min(24, (h - 62) / SECTIONS.length)); }
+    private GamblingSidebarLayout sidebarLayout() { return new GamblingSidebarLayout(x + GAP, y + 34, side, h - 42); }
 
     private int navigationY(int index) {
-        int row = navigationHeight();
-        if (index >= HISTORY) return y + h - 12 - row * (SECTIONS.length - index);
+        var sidebar = sidebarLayout();
+        if (index >= HISTORY) return sidebar.utilityY(index - HISTORY);
         int before = displayedGames & ((1 << Math.max(0, index - 1)) - 1);
-        return y + 38 + row * (index == 0 ? 0 : 1 + Integer.bitCount(before));
+        return sidebar.gameY(index == 0 ? 0 : 1 + Integer.bitCount(before));
     }
 
     private int homeInfoY() { return bottom - 55; }
@@ -356,10 +360,10 @@ class GamblingScreen extends Screen {
             closeButton.setY(y + 7);
             for (int i = 0; i < navigation.length; i++) {
                 var nav = navigation[i];
-                nav.setX(x + GAP + 3);
+                nav.setX(sidebarLayout().buttonX());
                 nav.setY(navigationY(i));
-                nav.setWidth(side - 6);
-                nav.setHeight(navigationHeight() - 2);
+                nav.setWidth(sidebarLayout().buttonWidth());
+                nav.setHeight(sidebarLayout().buttonHeight());
             }
             navIndicatorY = navigation[section].getY();
             layoutSettings();
@@ -391,18 +395,18 @@ class GamblingScreen extends Screen {
         homeInfoLayout = null;
         clearWidgets();
         setFocused(null);
-        closeButton = button(x + w - 27, y + 7, 19, 18, Component.literal("×"), false, this::onClose);
-        closeButton.offsetLabelX(1);
+        closeButton = button(x + w - 27, y + 7, 19, 18, Component.literal("×"), false, ()->queueNavigation("close",this::onClose)).menuPress(()->menuNavigation.pressed("close"));
+        closeButton.closeGlyph();
         closeButton.setTooltip(Tooltip.create(t("close")));
-        int rowHeight = navigationHeight();
+        var sidebar = sidebarLayout();
         for (int i = 0; i < SECTIONS.length; i++) {
             int index = i;
             int row = navigationY(i);
-            var nav = button(x + GAP + 3, row, side - 6, rowHeight - 2,
-                    t(SECTIONS[i]), section == i, () -> {
+            var nav = button(sidebar.buttonX(), row, sidebar.buttonWidth(), sidebar.buttonHeight(),
+                    t(SECTIONS[i]), section == i, () -> queueNavigation("section-"+index, () -> {
                         if (index == HISTORY) openHistory(0);
                         else select(index);
-                    });
+                    })).menuPress(()->menuNavigation.pressed("section-"+index));
             nav.setIcon(i);
             nav.enableHeldHoverPulse();
             nav.visible = i == 0 || i >= HISTORY || homeGameVisible(i);
@@ -460,12 +464,12 @@ class GamblingScreen extends Screen {
             return;
         }
         button(gameHistoryShortcutX(), centeredGameHeaderY(HISTORY_SHORTCUT_SIZE),
-                HISTORY_SHORTCUT_SIZE, HISTORY_SHORTCUT_SIZE, Component.literal("↶"), false, () -> openHistory(section))
-                .setTooltip(Tooltip.create(t("history")));
+                HISTORY_SHORTCUT_SIZE, HISTORY_SHORTCUT_SIZE, Component.literal("↶"), false, () -> queueNavigation("game-history",()->openHistory(section)))
+                .menuPress(()->menuNavigation.pressed("game-history")).symbolOnly().setTooltip(Tooltip.create(t("history")));
         if (section == CRASH || section == MINES) {
             int right = crashControlsX(), rightWidth = body + bodyWidth - 8 - right;
             betAmount = new BetAmountControl();
-            play = button(right + 7, actionY(), rightWidth - 14, ACTION_HEIGHT, t("play"), true,
+            play = button(stakeX(), actionY(), stakeWidth(), ACTION_HEIGHT, t("play"), true,
                     () -> {
                         if (section == CRASH && crashSkipButton) {
                             crashPlayback = null;
@@ -513,16 +517,16 @@ class GamblingScreen extends Screen {
             for (int i = 0; i < CHANCES.length; i++) {
                 int index = i;
                 var label = Component.literal(CHANCES[i] + "%");
-                chanceButtons[i] = raisedButton(right + quickOffset(room, 3, i), shortcuts.chanceY(),
-                        quickWidth(room, 3), shortcuts.rowHeight(), label, () -> applyChance(index));
+                chanceButtons[i] = raisedButton(right+quickOffset(room,3,i,LaptopLayoutGrid.GAP),shortcuts.chanceY(),
+                        quickWidth(room,3,LaptopLayoutGrid.GAP), shortcuts.rowHeight(), label, () -> applyChance(index));
                 chanceButtons[i].fitLabel();
                 chanceButtons[i].setTooltip(Tooltip.create(t("upgrade.shortcuts.chance").copy().append(": ").append(label)));
             }
             for (int i = 0; i < UPGRADE_PRESETS.length; i++) {
                 int multiplier = UPGRADE_PRESETS[i];
                 String label = multiplier == 15 ? "×1.5" : "×" + multiplier / 10;
-                upgradeButtons[i] = raisedButton(right + quickOffset(room, 4, i), shortcuts.multiplierY(),
-                        quickWidth(room, 4), shortcuts.rowHeight(), Component.literal(label),
+                upgradeButtons[i] = raisedButton(right+quickOffset(room,4,i,LaptopLayoutGrid.GAP),shortcuts.multiplierY(),
+                        quickWidth(room,4,LaptopLayoutGrid.GAP), shortcuts.rowHeight(), Component.literal(label),
                         () -> applyUpgradePreset(multiplier));
                 upgradeButtons[i].fitLabel();
                 upgradeButtons[i].setTooltip(Tooltip.create(t("upgrade.shortcuts.multiplier").copy().append(": ").append(label)));
@@ -532,7 +536,7 @@ class GamblingScreen extends Screen {
         updatePlay();
     }
 
-    private int actionY() { return bottom - ACTION_INSET - ACTION_HEIGHT; }
+    private int actionY(){return stakeLayout().actionY();}
 
     private void buildCases() {
         int right = stakeX(), room = stakeWidth();
@@ -540,8 +544,8 @@ class GamblingScreen extends Screen {
         for (var difficulty : CasesRules.Difficulty.ALL) {
             int i = difficulty.ordinal();
             var label = t(difficulty.key());
-            caseChoices[i] = raisedButton(right + quickOffset(room, caseChoices.length, i), casesDifficultyY(),
-                    quickWidth(room, caseChoices.length), h < 240 ? 15 : 18, label, () -> {
+            caseChoices[i] = raisedButton(right+quickOffset(room,caseChoices.length,i,LaptopLayoutGrid.GAP),casesDifficultyY(),
+                    quickWidth(room,caseChoices.length,LaptopLayoutGrid.GAP), h < 240 ? 15 : 18, label, () -> {
                         if (stakeLocked()) return;
                         caseDifficulty = difficulty;
                         updatePlay();
@@ -558,7 +562,7 @@ class GamblingScreen extends Screen {
         buildAnimationAction(right, room, CASES, t("cases.open"), () -> request(CASES, caseDifficulty.ordinal()));
     }
 
-    private int casesDifficultyY() { return y + 121; }
+    private int casesDifficultyY() { return stakeLayout().casesDifficultyY(font.lineHeight); }
 
     private static ModConfigSpec.BooleanValue fastOption(int game) {
         return switch (game) {
@@ -574,7 +578,7 @@ class GamblingScreen extends Screen {
     }
 
     private void buildAnimationAction(int left, int width, int game, Component label, Runnable action) {
-        int gap = 4;
+        int gap = LaptopLayoutGrid.GAP;
         play = button(left, actionY(), width - ACTION_HEIGHT - gap, ACTION_HEIGHT, label, true, action);
         play.fitLabel();
         var option = fastOption(game);
@@ -594,8 +598,7 @@ class GamblingScreen extends Screen {
         animationSpeed.setTooltip(Tooltip.create(t(fast ? "animation.fast" : "animation.normal")));
     }
 
-    private static final int ROULETTE_CHOICE_HEIGHT = 26, ROULETTE_CHOICE_GAP = 4, ROULETTE_CHOICE_COLUMNS = 3;
-    private static final int STAKE_QUICK_HEIGHT = 18;
+    private static final int ROULETTE_CHOICE_HEIGHT = 26, ROULETTE_CHOICE_GAP = LaptopLayoutGrid.GAP, ROULETTE_CHOICE_COLUMNS = 3;
 
     private record RouletteLayout(int centerX, int centerY, int diameter, int choicesX, int choicesY,
                                   int choicesWidth, int choiceHeight) {}
@@ -620,31 +623,7 @@ class GamblingScreen extends Screen {
                 groupTop + diameter + wheelGap, choicesWidth, choiceHeight);
     }
 
-    private static final int UPGRADER_COMPACT_HEIGHT = 246;
-
-    private record UpgraderShortcuts(int targetTitleY, int targetTitleHeight, int targetY, int targetHeight,
-                                     int limitY, int limitHeight, int chanceTitleY, int chanceY,
-                                     int multiplierTitleY, int multiplierY, int rowHeight, int titleHeight) {}
-
-    private UpgraderShortcuts upgradeShortcuts() {
-        boolean compact = h < UPGRADER_COMPACT_HEIGHT;
-        int targetTitleY = stakeQuickY() + stakeQuickHeight() + (compact ? 3 : 4);
-        int targetTitleHeight = compact ? 7 : 9;
-        int targetY = targetTitleY + targetTitleHeight + 1, targetHeight = compact ? 17 : 19;
-        int limitY = targetY + targetHeight + (compact ? 3 : 4);
-        int room = actionY() - (compact ? 3 : 4) - limitY;
-        int limitGap = compact ? 2 : 4, sectionGap = compact ? room >= 48 ? 2 : 1 : 4;
-        int title = room >= 65 ? 9 : room >= 52 ? 7 : 6, titleGap = room >= 54 ? 1 : 0;
-        int minimumLimit = compact ? 9 : 10;
-        int preferredLimit = compact ? 15 : h < 266 ? 20 : 26;
-        int preferredRow = room >= 75 ? 18 : room >= 64 ? 15 : room >= 54 ? 12 : 9;
-        int row = Math.min(preferredRow, (room - limitGap - sectionGap - minimumLimit) / 2 - title - titleGap);
-        int limitHeight = Math.min(preferredLimit, room - 2 * (row + title + titleGap) - sectionGap - limitGap);
-        int chanceTitleY = limitY + limitHeight + limitGap, chanceY = chanceTitleY + title + titleGap;
-        int multiplierTitleY = chanceY + row + sectionGap, multiplierY = multiplierTitleY + title + titleGap;
-        return new UpgraderShortcuts(targetTitleY, targetTitleHeight, targetY, targetHeight, limitY, limitHeight,
-                chanceTitleY, chanceY, multiplierTitleY, multiplierY, row, title);
-    }
+    private GamblingStakeLayout.UpgraderShortcuts upgradeShortcuts(){return stakeLayout().upgrader();}
 
     private void buildFilters() {
         int filterWidth = bodyWidth - 16;
@@ -831,7 +810,7 @@ class GamblingScreen extends Screen {
         return control.getY() + control.getHeight() + 11 + row.lines.size() * settingsNoteStep();
     }
 
-    private int mineRandomY() { return actionY() - RANDOM_TILE_HEIGHT - 4; }
+    private int mineRandomY() { return stakeLayout().mineRandomY(); }
 
     /** Shared with the board backdrop so the tile grid is centred inside the visible frame. */
     private GamblingCards.Box minesBoard() {
@@ -840,9 +819,9 @@ class GamblingScreen extends Screen {
     }
 
     private void buildMines(int right, int rightWidth) {
-        mineSlider = addRenderableWidget(new MineSlider(right + 7, y + 111, rightWidth - 14));
+        mineSlider = addRenderableWidget(new MineSlider(stakeX(), stakeLayout().nextY(), stakeWidth()));
         var random = t("mines.open_random");
-        mineRandomButton = raisedButton(right + 7, mineRandomY(), rightWidth - 14, RANDOM_TILE_HEIGHT,
+        mineRandomButton = raisedButton(stakeX(), mineRandomY(), stakeWidth(), RANDOM_TILE_HEIGHT,
                 random, () -> request(MINE_RANDOM, 0));
         mineRandomButton.wrapLabel();
         mineRandomButton.setTooltip(Tooltip.create(random));
@@ -872,8 +851,10 @@ class GamblingScreen extends Screen {
         }
 
         @Override public void renderWidget(GuiGraphics g, int mx, int my, float partial) {
+        try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
             GamblingTheme.drawMinesSlider(g,font,getX(),getY(),width,height,getMessage(),value,active);
-        }
+        
+        }}
 
         void sync() {
             value = (mineCount - 1) / 23.0;
@@ -934,6 +915,7 @@ class GamblingScreen extends Screen {
         }
 
         @Override public void renderWidget(GuiGraphics g, int mx, int my, float partial) {
+        try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
             long now = Util.getMillis();
             double target = (option.get() - min) / (double) (max - min);
             displayed += (target - displayed) * -Math.expm1(-(now - painted) / 60.0);
@@ -949,7 +931,8 @@ class GamblingScreen extends Screen {
             if (filled > 0) GamblingShapes.rect(g, trackX, trackY, filled, 3, 1.5f, palette().motionFill());
             if (isHoveredOrFocused()) GamblingShapes.glow(g, trackX + filled - 3, trackY - 2, 7, 7, 4, palette().accent, .55f);
             GamblingShapes.rect(g, trackX + filled - 3, trackY - 2, 7, 7, 4, palette().accentText());
-        }
+        
+        }}
     }
 
     private void drawSettings(GuiGraphics g, int mx, int my, float partial) {
@@ -1051,10 +1034,12 @@ class GamblingScreen extends Screen {
         @Override protected void onDrag(double mx, double my, double dx, double dy) { move(my); }
 
         @Override public void renderWidget(GuiGraphics g, int mx, int my, float partial) {
+        try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
             panel(g, getX(), getY(), width, height, palette().background);
             int start = thumbY();
             panel(g, getX() + 1, start, width - 2, thumb(), isHoveredOrFocused() && active ? palette().accent : palette().border);
-        }
+        
+        }}
     }
 
     private GamblingButton button(int x, int y, int w, int h, Component label, boolean primary, Runnable action) {
@@ -1079,17 +1064,18 @@ class GamblingScreen extends Screen {
     private static int quickWidth(int width, int count, int gap) { return (width + gap) / count - gap; }
 
     // Shared stake-column geometry for the side panels.
-    private int stakePadding() { return 7; }
-    private int stakeX() { return crashControlsX() + stakePadding(); }
-    private int stakeY() { return y + 70; }
-    private int stakeQuickY() { return stakeY() + 21; }
-    private int stakeQuickHeight() { return STAKE_QUICK_HEIGHT; }
+    private GamblingStakeLayout stakeLayout(){return new GamblingStakeLayout(y,h);}
+    private int stakePadding(){return LaptopLayoutGrid.PAD;}
+    private int stakeX(){return LaptopLayoutGrid.inset(crashControlsX());}
+    private int stakeY(){return stakeLayout().fieldY();}
+    private int stakeQuickY(){return stakeLayout().quickY();}
+    private int stakeQuickHeight(){return GamblingStakeLayout.QUICK_HEIGHT;}
     private int stakeWidth() { return body + bodyWidth - 8 - stakePadding() - stakeX(); }
     private void drawStakeCaption(GuiGraphics g, Component caption) {
         String label = caption.getString();
         String suffix = "(USDT)";
         if (label.endsWith(suffix)) label = label.substring(0, label.length() - suffix.length()).stripTrailing();
-        draw(g, label, stakeX(), stakeY() - 9, palette().text, stakeWidth());
+        draw(g, label, stakeX(), stakeLayout().fieldCaptionY(font.lineHeight), palette().text, stakeWidth());
     }
 
     private final class BetAmountControl {
@@ -1099,14 +1085,14 @@ class GamblingScreen extends Screen {
 
         BetAmountControl(String text) {
             int x = stakeX(), y = stakeY(), width = stakeWidth();
-            wager = input(x, y, width, section == LOTTERY ? "lottery.price" : "stake", text);
+            wager = input(x,y,width,section==LOTTERY?"lottery.price":"stake",text,false,GamblingStakeLayout.FIELD_HEIGHT);
             wager.setHint(Component.literal("USDT"));
             Component[] labels = {Component.literal("½"), Component.literal("2×"), t("max")};
 
             int quickTop = stakeQuickY();
             for (int i = 0; i < quick.length; i++) {
                 int mode = i;
-                quick[i] = raisedButton(x + quickOffset(width, 3, i), quickTop, quickWidth(width, 3),
+                quick[i] = raisedButton(x+quickOffset(width,3,i,LaptopLayoutGrid.GAP),quickTop,quickWidth(width,3,LaptopLayoutGrid.GAP),
                         stakeQuickHeight(), labels[i], () -> change(mode));
 
                 quick[i].setTooltip(Tooltip.create(labels[i]));
@@ -1163,6 +1149,7 @@ class GamblingScreen extends Screen {
             }
 
             @Override public void renderWidget(GuiGraphics g, int mx, int my, float partial) {
+        try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
                 var theme = palette();
                 int fieldWidth = getWidth() + 2 * horizontalInset;
                 boolean invalid = editable && !getValue().isEmpty() && invalidInput(name, getValue());
@@ -1180,7 +1167,8 @@ class GamblingScreen extends Screen {
                 setTextColor(theme.text);
                 setTextColorUneditable(theme.secondaryText());
                 super.renderWidget(new GamblingInputGraphics(g, theme, getValue().isEmpty()), mx, my, partial);
-            }
+            
+        }}
         };
         box.setBordered(false);
         box.setMaxLength(multiplier || name.equals("mines.auto.count") ? SHORT_NUMERIC_INPUT_LENGTH : 64);
@@ -1248,29 +1236,31 @@ class GamblingScreen extends Screen {
     }
 
     private void buildPlinko() {
-        int left = crashControlsX() + 7, room = body + bodyWidth - 15 - left;
+        int left=stakeX(),room=stakeWidth();
         var lock = plinko.lock();
         betAmount = new BetAmountControl(lock == null ? plinkoWagerText : UsdtAmounts.input(lock.getLong("stake")));
-        plinkoSlider = addRenderableWidget(new RowsSlider(left, y + 110, room));
-        plinkoPrevious = raisedButton(left, y + 131, 18, 19, Component.literal("‹"), () -> changePlinkoDifficulty(-1));
-        plinkoNext = raisedButton(left + room - 18, y + 131, 18, 19, Component.literal("›"), () -> changePlinkoDifficulty(1));
+        plinkoSlider = addRenderableWidget(new RowsSlider(left,stakeLayout().nextY(),room));
+        plinkoPrevious = raisedButton(left,stakeLayout().difficultyY(),18,GamblingStakeLayout.DIFFICULTY_HEIGHT, Component.literal("‹"), () -> changePlinkoDifficulty(-1)).symbolOnly();
+        plinkoNext = raisedButton(left+room-18,stakeLayout().difficultyY(),18,GamblingStakeLayout.DIFFICULTY_HEIGHT, Component.literal("›"), () -> changePlinkoDifficulty(1)).symbolOnly();
         plinkoMass = new GamblingButton(left, actionY() - 29, room, 26, PlinkoView.t("mass"), false,
                 b -> openPlinkoPurchase(number(wager), plinkoRows(), plinkoDifficulty())) {
             @Override public void renderWidget(GuiGraphics g, int mx, int my, float partial) {
+        try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
                 var p = palette();
                 int fill = mix(p.card, PlinkoView.CORAL, active ? (isHoveredOrFocused() ? .54f : .37f) : .15f);
                 GamblingShapes.rect(g, getX(), getY() + 3, width, height - 3, 5, mix(p.raisedDepth(), fill, .32f));
                 GamblingShapes.outline(g, getX(), getY(), width, height - 3, 5, mix(p.border, PlinkoView.CORAL, .46f), fill);
                 GamblingCards.text(g, font, getMessage(), getX() + width / 2, getY() + 3, width - 5, 1, p.text);
                 GamblingCards.text(g, font, PlinkoView.t("cost_99"), getX() + width / 2, getY() + 13, width - 5, .82f, p.secondaryText());
-            }
+            
+        }}
         };
         addRenderableWidget(plinkoMass);
         play = button(left, actionY(), room, ACTION_HEIGHT, PlinkoView.t("launch"), true,
                 () -> sendPlinko(false, number(wager), plinkoRows(), plinkoDifficulty()));
         play.fitLabel();
-        raisedButton(body + 8, bottom - 19, 39, 19, Component.literal("↶"), () -> openHistory(PLINKO))
-                .setTooltip(Tooltip.create(t("history")));
+        raisedButton(body + 8, bottom - 19, 39, 19, Component.literal("↶"), () -> queueNavigation("plinko-history",()->openHistory(PLINKO))).menuPress(()->menuNavigation.pressed("plinko-history"))
+                .symbolOnly().setTooltip(Tooltip.create(t("history")));
     }
 
     private final class RowsSlider extends AbstractSliderButton {
@@ -1291,9 +1281,11 @@ class GamblingScreen extends Screen {
         }
 
         @Override public void renderWidget(GuiGraphics g, int mx, int my, float partial) {
+        try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
             renderCountSlider(g, getX(), getY(), width, height, getMessage(),
                     (plinkoRows() - PlinkoRules.MIN_ROWS) / (double) (PlinkoRules.MAX_ROWS - PlinkoRules.MIN_ROWS), active);
-        }
+        
+        }}
     }
 
     private void renderCountSlider(GuiGraphics g, int left, int top, int room, int height,
@@ -1340,10 +1332,11 @@ class GamblingScreen extends Screen {
     }
 
     private void drawPlinko(GuiGraphics g, int mx, int my, long now) {
-        int left = body + 8, right = crashControlsX(), top = y + 58, room = body + bodyWidth - 15 - right - 7;
-        insetPanel(g, right, top, room + 14, bottom - top, palette().background);
+        int left=body+LaptopLayoutGrid.PAD,right=crashControlsX(),top=y+GamblingStakeLayout.PANEL_TOP,room=stakeWidth();
+        insetPanel(g,right,top,room+2*stakePadding(),bottom-top,palette().background);
         drawStakeCaption(g, t("stake"));
-        plinko.drawDifficulty(g, font, new GamblingCards.Box(right + 28, y + 131, room - 42, 19), plinkoDifficulty(), now);
+        plinko.drawDifficulty(g,font,new GamblingCards.Box(stakeX()+18+LaptopLayoutGrid.GAP,stakeLayout().difficultyY(),
+                room-2*(18+LaptopLayoutGrid.GAP),GamblingStakeLayout.DIFFICULTY_HEIGHT),plinkoDifficulty(),now);
         plinko.recent(g, font, new GamblingCards.Box(left, top, 39, bottom - top - 22), now);
         var field = new GamblingCards.Box(left + 44, top, right - left - 49, bottom - top);
         plinko.draw(g, font, field, visiblePlinkoBounds(field), plinkoRows(), plinkoDifficulty(), number(wager),
@@ -1352,8 +1345,9 @@ class GamblingScreen extends Screen {
         if (state != null && !stakeLocked() && !wager.getValue().isBlank() && (stake < minimumWager() || stake > panelWagerLimit())) {
             var reason = stake < minimumWager() ? PlinkoView.t("minimum", format(minimumWager()))
                     : PlinkoView.t("maximum", format(panelWagerLimit()));
-            int reasonY = actionY() - 29 >= y + 164 ? y + 153 : y + 46;
-            GamblingCards.text(g, font, reason, right + 7 + room / 2, reasonY, room, .9f, palette().loss());
+            int afterDifficulty=LaptopLayoutGrid.after(stakeLayout().difficultyY()+GamblingStakeLayout.DIFFICULTY_HEIGHT);
+            int reasonY=afterDifficulty+font.lineHeight+LaptopLayoutGrid.GAP<=actionY()-29?afterDifficulty:y+46;
+            GamblingCards.text(g,font,reason,stakeX()+room/2,reasonY,room,.9f,palette().loss());
         }
     }
 
@@ -1553,13 +1547,13 @@ class GamblingScreen extends Screen {
         drawStatsScrollbar(g, left + room - 5, top, bottom, content);
     }
     private void buildLottery() {
-        int left = crashControlsX() + 7, room = body + bodyWidth - 15 - left;
+        int left=stakeX(),room=stakeWidth();
         betAmount = new BetAmountControl(lottery.active() ? UsdtAmounts.input(lottery.price()) : lotteryWagerText);
-        int typeHeight = h < 240 ? 28 : 36;
-        lotteryType = raisedButton(left, y + 111, room, typeHeight, LotteryView.t("type"),
+        int typeHeight=stakeLayout().lotteryTypeHeight();
+        lotteryType=raisedButton(left,stakeLayout().nextY(),room,typeHeight, LotteryView.t("type"),
             () -> lottery.open(LotteryView.Dialog.TYPES));
         lotteryType.fitLabel();
-        lotteryPaytable = raisedButton(left, y + 113 + typeHeight, room, 18, LotteryView.t("paytable"),
+        lotteryPaytable = raisedButton(left,stakeLayout().lotteryPaytableY(),room,18, LotteryView.t("paytable"),
             () -> lottery.open(LotteryView.Dialog.PAYTABLE));
         lotteryPaytable.fitLabel();
         lotteryAuto = raisedButton(left, actionY() - 20, room, 17, Component.empty(), lottery::toggleAuto);
@@ -1584,7 +1578,7 @@ class GamblingScreen extends Screen {
             var stroke = lottery.nextStroke();
             if (stroke != null) {
                 sendLottery(LOTTERY_SCRATCH, stroke.cell(), stroke.mask(), now);
-            } else if (shown && lottery.nextAuto(now)) {
+            } else if (shown && !menuNavigation.pending() && lottery.nextAuto(now)) {
                 sendLottery(LOTTERY_AUTO, 0, null, now);
             }
         }
@@ -1605,13 +1599,13 @@ class GamblingScreen extends Screen {
     }
 
     private int slotsProgressY() {
-        return Math.min(y + 155, bottom - ACTION_INSET - SLOT_ACTION_HEIGHT - 32 - 3);
+        return stakeLayout().slotsProgressY();
     }
 
     private void buildSlots() {
-        int left = crashControlsX() + 7, room = body + bodyWidth - 8 - left - 7;
+        int left=stakeX(),room=stakeWidth();
         betAmount = new BetAmountControl();
-        int row = Math.min(y + 114, slotsProgressY() - 37), half = quickWidth(room, 2);
+        int row=stakeLayout().nextY(),half=quickWidth(room,2,LaptopLayoutGrid.GAP);
         slotsAutoButton = raisedButton(left, row, half, 16, Component.empty(), () -> {
             if (slotsView.auto()) slotsView.stopPaid();
             else slotsView.open(SlotsView.Dialog.AUTO);
@@ -1621,7 +1615,7 @@ class GamblingScreen extends Screen {
         slotsBuyButton = raisedButton(left + room - half, row, half, 16, SlotsView.t("buy"),
                 () -> { slotsView.stopPaid(); slotsView.open(SlotsView.Dialog.BUY); });
         slotsBuyButton.fitLabel();
-        var paytable = raisedButton(left, row + 19, room, 16, SlotsView.t("paytable"),
+        var paytable=raisedButton(left,stakeLayout().slotsPaytableY(),room,GamblingStakeLayout.SLOT_ROW_HEIGHT,SlotsView.t("paytable"),
                 () -> slotsView.open(SlotsView.Dialog.PAYTABLE));
         paytable.fitLabel();
         paytable.setTooltip(Tooltip.create(SlotsView.t("paytable")));
@@ -1719,6 +1713,13 @@ class GamblingScreen extends Screen {
         } else if (changed && section == 0) {
             rebuild();
         }
+    }
+
+    private void queueNavigation(String key,Runnable action) {
+        int from=section;
+        if(menuNavigation.request(key,()->closing==0&&section==from&&homeInfoGame==0&&!plinkoDialogVisible()
+                &&!caseDrops&&!lottery.modal()&&(section!=SLOTS||!slotsView.modal(Util.getMillis())),action))
+            homeTarget=0; // supersede an earlier home-card transition, never dispatch it after Back
     }
 
     private void select(int index) {
@@ -2113,6 +2114,14 @@ class GamblingScreen extends Screen {
         caseSpinSound = null;
     }
 
+    public String layoutPreviewPage(){return "section-"+section;}
+    public boolean canPreviewLayout(){
+        long now=Util.getMillis();
+        return state!=null&&state.betReady()&&closing==0&&homeTarget==0&&sent==0&&lotterySent==0
+                &&roundReveal.pending()==null&&!running()&&!crashPlaying(now)&&!mineBoard().active()&&!mineAuto.active()
+                &&!lottery.automatic()&&!lottery.hasQueuedStroke()&&!lottery.active()&&!slotsView.active()&&!slotsView.auto()
+                &&!plinko.active()&&!casesView.locked(now)&&!spinning(now)&&!upgradeSpinning(now);
+    }
     private boolean running() { return state != null && state.crashTime() >= 0; }
 
     private boolean crashPlaying(long now) { return crashPlayback != null && crashPlayback.playing(now); }
@@ -2290,11 +2299,14 @@ class GamblingScreen extends Screen {
 
     @Override
     public void tick() {
+        menuNavigation.tick();
+        if (minecraft == null || minecraft.screen != this) return;
         long now = Util.getMillis();
         if (!menuPresent()) {
             minecraft.setScreen(null);
             return;
         }
+        if (com.sss.cryptoeconomy.client.UiEditBridge.previewing(this)) return;
         if (section == 0 && closing == 0 && homeTarget != 0 && now >= homeSelectAt) select(homeTarget);
         if (laptopMenu!=null&&closing==0&&minecraft.gameMode!=null) {
             int button=LaptopGamblingMenu.displayButton(section);
@@ -2306,7 +2318,7 @@ class GamblingScreen extends Screen {
         revealIfReady(now);
         if (now - polled >= (sent != 0 && now - sent > 2000 ? 250 : running() ? 350 : 1000)) request(STATUS);
         updateGameAvailability(now);
-        tickMineAuto(now);
+        if(!menuNavigation.pending())tickMineAuto(now);
         tickLottery(now);
         if (section == PLINKO) {
 
@@ -2329,7 +2341,7 @@ class GamblingScreen extends Screen {
                 stopCaseSpinSound();
                 slotsSoundPlaying = false;
             }
-            if (play != null && play.active && !slotsView.modal(now)) {
+            if (!menuNavigation.pending() && play != null && play.active && !slotsView.modal(now)) {
                 if (slotsView.active() && slotsView.continuing) request(SLOTS_NEXT, 0);
                 else if (!slotsView.active() && slotsView.auto()) startSlots();
             }
@@ -2447,6 +2459,7 @@ class GamblingScreen extends Screen {
             flushOverlay(g);
             slotsView.drawDialog(g, font, width, height, mx, my, number(wager), now);
         } else if (casesTooltip != null || !tooltipLines.isEmpty()) drawTooltip(g, mx, my);
+        menuNavigation.rendered();
     }
 
     private void drawWindow(GuiGraphics g, int mx, int my, float partial, long now, boolean anim) {
@@ -2454,11 +2467,11 @@ class GamblingScreen extends Screen {
         if (section == SLOTS) slotsView.perimeter(g,x,y,w,h,now);
         if (section == LOTTERY) lottery.perimeter(g, x, y, w, h, now);
         EconomyStyle.window(g, x, y, w, h);
-        panel(g, x + GAP, y + 34, side, h - 42, palette().sidebar());
+        var sidebar = sidebarLayout();
         panel(g, body, y + GAME_FRAME_TOP, bodyWidth, h - 42, palette().panel);
         drawHeader(g, mx, my, now);
-        int divider = y + h - 16 - 3 * navigationHeight();
-        g.hLine(x + GAP + 8, x + GAP + side - 8, divider, palette().border);
+        int divider = sidebar.dividerY();
+        g.hLine(sidebar.buttonX(), sidebar.buttonX() + sidebar.buttonWidth() - 1, divider, palette().border);
         drawContent(g, now, anim, mx, my);
         if (section >= CRASH && section <= CASES) {
             int barLeft = body + GAME_INSET + font.width(t(SECTIONS[section])) + HISTORY_HEADER_GAP;
@@ -2652,7 +2665,7 @@ class GamblingScreen extends Screen {
             drawStakeCaption(g, t("stake"));
             long estimated = cashout != null ? cashout.payout()
                     : running ? GamblingRules.multiply(state.wager(), at, 100) : initialPayout();
-            drawPayout(g, right + 7, panelWidth - 14, estimated, cashout, mx, my, actionY(), Integer.MIN_VALUE);
+            drawPayout(g,stakeX(),stakeWidth(),estimated,cashout,mx,my,actionY(),stakeLayout().nextY());
             drawAutoPanel(g, left, right - left - 6);
         } else if (section == MINES) {
             int right = crashControlsX(), panelWidth = left + room - right, cardTop = top + 14;
@@ -2663,14 +2676,14 @@ class GamblingScreen extends Screen {
             insetPanel(g, right, cardTop, panelWidth, bottom - cardTop, palette().background);
             drawStakeCaption(g, t("stake"));
             MineBoard board = mineBoard();
-            drawPayout(g, right + 7, panelWidth - 14, board.active() ? board.payout() : initialPayout(),
-                    null, mx, my, mineRandomY(), y + 131);
+            drawPayout(g,stakeX(),stakeWidth(),board.active()?board.payout():initialPayout(),
+                    null,mx,my,mineRandomY(),stakeLayout().minePayoutY());
             drawMineAutoPanel(g, gridFrame.x(), gridFrame.w());
         } else if (section == CASES) {
             int right = crashControlsX(), controlsWidth = left + room - right, cardTop = top + 14;
             insetPanel(g, right, cardTop, controlsWidth, bottom - cardTop, palette().background);
             drawStakeCaption(g, t("stake"));
-            draw(g, t("cases.difficulty").getString(), right + 7, casesDifficultyY() - 11, palette().secondaryText(), controlsWidth - 14);
+            draw(g,t("cases.difficulty").getString(),stakeX(),stakeLayout().nextCaptionY(),palette().secondaryText(),stakeWidth());
             if (casesView.draw(g, font, left, cardTop, right - left - 6, bottom - cardTop, caseDifficulty,
                     visible == null ? null : lastResult(visible, CASES), now, fullscreen())) {
                 playCaseSpinSound(now);
@@ -2682,7 +2695,7 @@ class GamblingScreen extends Screen {
             insetPanel(g, right, top + 14, controlsWidth, bottom - top - 14, palette().background);
             drawStakeCaption(g, t("stake"));
             var shortcuts = upgradeShortcuts();
-            int shortcutsX = right + 7, shortcutsWidth = controlsWidth - 14;
+            int shortcutsX=stakeX(),shortcutsWidth=stakeWidth();
             GamblingCards.text(g, font, t("target"), shortcutsX + shortcutsWidth / 2, shortcuts.targetTitleY(),
                     shortcutsWidth, Math.min(1, shortcuts.targetTitleHeight() / (float) font.lineHeight), palette().text);
             drawUpgradeLimit(g, shortcutsX, shortcutsWidth, mx, my, shortcuts);
@@ -2696,12 +2709,12 @@ class GamblingScreen extends Screen {
             int right = crashControlsX(), cardTop = top + 14;
             insetPanel(g,right,cardTop,left+room-right,bottom-cardTop,palette().background);
             drawStakeCaption(g, t("stake"));
-            int progressY = slotsProgressY(), progressWidth = left + room - right - 14;
+            int progressY=slotsProgressY(),progressWidth=stakeWidth();
             boolean rightHasDetail = bottom - ACTION_INSET - SLOT_ACTION_HEIGHT - progressY >= 49;
             var board = slotsBoard();
             slotsView.draw(g, font, board.x(), board.y(), board.w(), board.h(), now, !rightHasDetail);
-            slotsView.drawProgress(g, font, right + 7, progressY, progressWidth, rightHasDetail, now);
-            Component progressTip = slotsView.progressTooltip(right + 7, progressY, progressWidth, mx, my);
+            slotsView.drawProgress(g,font,stakeX(),progressY,progressWidth,rightHasDetail,now);
+            Component progressTip=slotsView.progressTooltip(stakeX(),progressY,progressWidth,mx,my);
             if (progressTip != null) setTooltipForNextRenderPass(font.split(progressTip, Math.min(220, width - 16)),
                     DefaultTooltipPositioner.INSTANCE, false);
         } else if (section == PLINKO) {
@@ -2710,9 +2723,10 @@ class GamblingScreen extends Screen {
             int right = crashControlsX(), cardTop = top + 14;
             insetPanel(g, right, cardTop, left + room - right, bottom - cardTop, palette().background);
             drawStakeCaption(g, LotteryView.t("price"));
-            if (actionY() - 18 >= y + 181) GamblingCards.text(g, font,
-                LotteryView.t("minimum", UsdtAmounts.exact(state == null ? LotteryRules.MIN_PRICE : minimumWager())),
-                right + (left + room - right) / 2, y + 170, left + room - right - 14, .9f, palette().secondaryText());
+            int minY=LaptopLayoutGrid.after(stakeLayout().lotteryPaytableY()+18);
+            if(minY+font.lineHeight+LaptopLayoutGrid.GAP<=actionY()-20)GamblingCards.text(g,font,
+                LotteryView.t("minimum",UsdtAmounts.exact(state==null?LotteryRules.MIN_PRICE:minimumWager())),
+                stakeX()+stakeWidth()/2,minY,stakeWidth(),.9f,palette().secondaryText());
             lottery.draw(g, font, lotteryBoard(), now);
         } else if (section == HISTORY) {
             int rows = historyRows();
@@ -3071,7 +3085,7 @@ class GamblingScreen extends Screen {
             String amount = UsdtAmounts.exact(payout) + " USDT";
             String compactAmount = UsdtAmounts.compact(payout) + " USDT";
             int summaryX = stakeX(), summaryWidth = stakeWidth();
-            int summaryY = stakeQuickY() + stakeQuickHeight() + 5;
+            int summaryY=stakeLayout().nextY();
             RouletteStakeSummary.draw(g, font, summaryX, summaryY, summaryWidth, odds, multiplier, amount, compactAmount);
             if (mx >= summaryX && mx < summaryX + summaryWidth && my >= summaryY
                     && my < summaryY + RouletteStakeSummary.HEIGHT) {
@@ -3275,11 +3289,11 @@ class GamblingScreen extends Screen {
                 g.pose().pushPose();
                 g.pose().translate(1.05 * Math.cos(angle), 1.05 * Math.sin(angle), 0);
                 g.pose().scale(scale, scale, 1);
-                g.drawString(font, label, -measured / 2, 0, glowColor, false);
+                com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font, label, -measured / 2, 0, glowColor, false);
                 g.pose().popPose();
             }
             g.pose().scale(scale, scale, 1);
-            g.drawString(font, label, -measured / 2, 0, ink, false);
+            com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font, label, -measured / 2, 0, ink, false);
         } finally {
             g.pose().popPose();
         }
@@ -3504,24 +3518,29 @@ class GamblingScreen extends Screen {
         int center = x + width / 2;
         int titleHeight = font.lineHeight;
         var title = font.split(t(cashout == null ? "potential" : "cases.payout_label"), width - 8);
-        int standardControls = GamblingLayout.target(this.width, height, false).controls() - 14;
-        int digitsScale = Math.min(width, standardControls) >= 105 ? 2 : 1;
-        int cardHeight = 8 + title.size() * titleHeight + font.lineHeight * (digitsScale + 1) + 5;
-        int y = below - 4 - cardHeight;
-        if (y < minimumTop) {
-            int height = below - 4 - minimumTop;
-            if (height <= 0) return;
-            var exact = BigInteger.valueOf(emc);
-            String amount = UsdtAmounts.exact(exact) + " USDT";
-            if (font.width(amount) > width - 8) amount = UsdtAmounts.compact(exact) + " USDT";
-            insetPanel(g, x, minimumTop, width, height, palette().panel);
-            centered(g, t("potential").getString(), center, minimumTop + 3, 1, width - 8, palette().secondaryText());
-            centered(g, amount, center, minimumTop + height - font.lineHeight - 2, 1, width - 8, palette().winText());
-            if (mx >= x && mx < x + width && my >= minimumTop && my < below - 4) exactTooltip(exact, false);
+        int standardControls=GamblingLayout.target(this.width,height,false).controls()-2*LaptopLayoutGrid.PAD;
+        int digitsScale=Math.min(width,standardControls)>=105?2:1;
+        int cardHeight=2*LaptopLayoutGrid.GAP+title.size()*titleHeight+font.lineHeight*(digitsScale+1)+5;
+        int y=minimumTop,available=below-stakeLayout().gap()-minimumTop;
+        if(available<=0)return;
+        // Anchor the payout at the same next-section boundary as the other games. Compact mines has room for two scaled lines.
+        if(cardHeight>available){
+            var exact=BigInteger.valueOf(emc);
+            String amount=UsdtAmounts.exact(exact)+" USDT";
+            if(font.width(amount)>width-2*LaptopLayoutGrid.GAP)amount=UsdtAmounts.compact(exact)+" USDT";
+            insetPanel(g,x,y,width,available,palette().panel);
+            float scale=Math.min(1f,Math.max(0f,(available-6f)/(2*font.lineHeight)));
+            if(scale>=.65f){
+                centered(g,t(cashout==null?"potential":"cases.payout_label").getString(),center,y+2,scale,width-8,palette().secondaryText());
+                centered(g,amount,center,y+available-Math.round(scale*font.lineHeight)-2,scale,width-8,palette().winText());
+            }else if(available>=font.lineHeight+2){
+                centered(g,amount,center,y+(available-font.lineHeight)/2,1,width-8,palette().winText());
+            }
+            if(mx>=x&&mx<x+width&&my>=y&&my<y+available){if(cashout==null)exactTooltip(exact,false);else showRoundTooltip(cashout);}
             return;
         }
-        insetPanel(g, x, y, width, cardHeight, palette().panel);
-        int textY = y + 4;
+        insetPanel(g,x,y,width,cardHeight,palette().panel);
+        int textY=y+stakeLayout().gap();
         for (var line : title) {
             GamblingTheme.drawText(g, font, line, center - font.width(line) / 2, textY, palette().secondaryText());
             textY += titleHeight;
@@ -3552,7 +3571,7 @@ class GamblingScreen extends Screen {
         centered(g, title, x + 5 + space / 2, autoY() + 8, 1, space, palette().secondaryText());
     }
 
-    private void drawUpgradeLimit(GuiGraphics g, int x, int width, int mx, int my, UpgraderShortcuts shortcuts) {
+    private void drawUpgradeLimit(GuiGraphics g, int x, int width, int mx,int my,GamblingStakeLayout.UpgraderShortcuts shortcuts) {
         int y = shortcuts.limitY(), height = shortcuts.limitHeight();
         insetPanel(g, x, y, width, height, palette().panel);
         BigInteger amount = state == null ? BigInteger.ZERO : BigInteger.valueOf(upgradeLimit(number(wager)));
@@ -3656,9 +3675,26 @@ class GamblingScreen extends Screen {
     private static String multiple(int at) { return String.format(Locale.ROOT, "%.2f×", at / 100.0); }
     private static String percent(double n) { return String.format(Locale.US, "%.2f%%", n * 100); }
 
+    static boolean canDismissPlinkoSummary(boolean closing, boolean purchase, boolean visiblePoint,
+            boolean resultPoint, int button, java.util.function.BooleanSupplier enabledControl) {
+        return !closing && !purchase && button == 0 && visiblePoint && !resultPoint && enabledControl.getAsBoolean();
+    }
+
+    /** A settled result is informational, not a transaction modal. Only a genuinely visible,
+        enabled control outside the result may dismiss it and receive the very same click. */
+    private boolean dismissPlinkoForControl(double mx, double my, int button) {
+        if (!canDismissPlinkoSummary(closing != 0, plinkoPurchase != null,
+                !compactViewport() || insideViewport(mx, my), plinkoDialog().box().contains(mx, my), button,
+                () -> children().stream().anyMatch(child -> child instanceof AbstractWidget control
+                    && control.visible && control.active && control.isMouseOver(mx, my)))) return false;
+        plinko.closeSummary();
+        updatePlay();
+        return true;
+    }
+
     @Override
     public boolean mouseClicked(double x, double y, int button) {
-        if (plinkoDialogVisible()) {
+        if (plinkoDialogVisible() && !dismissPlinkoForControl(x, y, button)) {
             if (button == 0) clickPlinkoDialog(x, y);
             return true;
         }
@@ -3781,6 +3817,7 @@ class GamblingScreen extends Screen {
 
     @Override
     public void onClose() {
+        menuNavigation.cancel();
         if (plinkoPurchase != null) { plinkoPurchase = null; return; }
         if (plinkoDialogVisible()) { plinko.closeSummary(); return; }
         if (homeInfoGame != 0) { homeInfoGame = 0; return; }
@@ -3814,6 +3851,7 @@ class GamblingScreen extends Screen {
 
     @Override
     public void removed() {
+        menuNavigation.cancel();
         flushPreferences();
         if (state != null && minecraft.getConnection() != null)
             dispatch(new Request(CLOSE_GUI, menuId, state.token(), 0, 0, 0));

@@ -57,8 +57,7 @@ final class HudBalanceOverlay {
         }
         if(!enabled||connection==null||mc.player==null||mc.level==null)return;
         // The position editor still draws the balance even while F1 hides the in-world HUD.
-        boolean visible=!mc.options.hideGui||LaptopClientSettings.isBalancePlacementScreen(mc.screen)
-                ||(mc.screen instanceof LaptopScreen laptop&&laptop.isEditingBalancePosition());
+        boolean visible=!mc.options.hideGui||LaptopClientSettings.isBalancePlacementScreen(mc.screen);
         if(!visible&&requested){
             ShopWire.watchHudBalance(false,generation++);
             requested=false;
@@ -156,11 +155,15 @@ final class HudBalanceOverlay {
                 value,font,language,screenWidth,screenHeight,requestedX,requestedY,styleFlags);
     }
 
+    /** The editor draws its own preview; keep the game HUD out of its coordinate canvas. */
+    @SubscribeEvent public static void hideHudForPositionEditor(RenderGuiEvent.Pre event){
+        if(LaptopClientSettings.isBalancePlacementScreen(Minecraft.getInstance().screen))event.setCanceled(true);
+    }
+
     @SubscribeEvent public static void render(RenderGuiEvent.Post event){
         var mc=Minecraft.getInstance();
         var screen=mc.screen;
-        if(!shouldRender(mc)||LaptopClientSettings.isBalancePlacementScreen(screen)
-                ||(screen instanceof LaptopScreen laptop&&laptop.isEditingBalancePosition()))return;
+        if(!shouldRender(mc)||LaptopClientSettings.isBalancePlacementScreen(screen))return;
         // Forge draws the HUD before the active Screen. Let the real screen
         // cover or shade it, rather than drawing a second, artificially dimmed copy.
         paintHud(mc,event.getGuiGraphics());

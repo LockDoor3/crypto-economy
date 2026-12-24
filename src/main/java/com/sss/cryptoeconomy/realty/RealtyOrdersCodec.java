@@ -53,6 +53,7 @@ final class RealtyOrdersCodec {
     static final class Reply {
         boolean ok, hasMaterials, changed; String code="unavailable"; UUID ticket;
         List<RealtyBuild.Order> orders; RealtySpeed speed; RealtyBuild.SpeedChangeQuote quote;
+        RealtySpeedSnapshot speedSnapshot;
         Mark mark; RealtyOrderMaterials.Snapshot materials; RealtyBuild.WaitingOrderItem waiting;
         Map<ResourceLocation,Integer> shortages=Map.of(); Set<ResourceLocation> unstudied=Set.of();
         List<RealtyBuild.MissingMaterial> missing=List.of();
@@ -74,6 +75,7 @@ final class RealtyOrdersCodec {
             speed(b,r.speed);b.writeBoolean(r.quote!=null);
             if(r.quote!=null){var q=r.quote;speed(b,q.target());b.writeLong(q.before());b.writeLong(q.after());b.writeLong(q.delta());
                 b.writeVarInt(q.cursor());b.writeVarInt(q.revision());b.writeBoolean(q.affordable());b.writeLong(q.estimateMillis());}
+            RealtySpeedSnapshot.write(b,r.speedSnapshot);
             b.writeBoolean(r.mark!=null);if(r.mark!=null){b.writeUtf(r.mark.state,64);b.writeVarInt(r.mark.placed);b.writeVarInt(r.mark.blocks);}
             b.writeBoolean(r.materials!=null);
             if(r.materials!=null){size(b,r.materials.rows().size(),ROWS);for(var row:r.materials.rows()){
@@ -96,6 +98,7 @@ final class RealtyOrdersCodec {
             if(b.readBoolean()){var list=new ArrayList<RealtyBuild.Order>();int n=count(b,201);for(int i=0;i<n;i++)list.add(readOrder(b));r.orders=List.copyOf(list);}
             r.speed=speed(b);if(b.readBoolean()){var target=speed(b);if(target==null)throw invalid();
                 r.quote=new RealtyBuild.SpeedChangeQuote(target,b.readLong(),b.readLong(),b.readLong(),b.readVarInt(),b.readVarInt(),b.readBoolean(),b.readLong());}
+            r.speedSnapshot=RealtySpeedSnapshot.read(b);
             if(b.readBoolean())r.mark=new Mark(b.readUtf(64),b.readVarInt(),b.readVarInt());
             if(b.readBoolean()){var list=new ArrayList<RealtyOrderMaterials.Row>();int n=count(b,ROWS);for(int i=0;i<n;i++)
                 list.add(new RealtyOrderMaterials.Row(key(b),b.readVarInt(),b.readVarInt(),b.readVarLong(),b.readVarLong()));r.materials=new RealtyOrderMaterials.Snapshot(list,b.readVarInt(),b.readVarInt());}

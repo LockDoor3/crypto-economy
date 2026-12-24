@@ -18,6 +18,20 @@ final class RealtyPlacementFeedback {
         return reason!=null&&reason.matches("[a-z_]{1,48}")?reason:"unavailable";
     }
 
+    /** Technical logs use a strict vocabulary, not arbitrary server/third-party strings. */
+    static String diagnosticCode(String reason){
+        if(reason==null)return "unavailable";
+        return switch(reason){
+            case "checking","site_blocked","quote_pending","unavailable","unpriced","nothing_to_do",
+                    "low_balance","blocked","materials_unstudied","not_generated","unloaded","quote_changed",
+                    "settings_changed","busy","waiting_recovery","access_locked","checkpoint_too_large",
+                    "funds_or_wallet","speed_pending","too_large","scan_too_large","invalid_cell","duplicate_cell",
+                    "outside_world","too_far","no_permission","player_in_way","already_matches","bed_pair_required",
+                    "storage_or_device","protected_block","occupied","unsafe_output","connection" -> reason;
+            default -> "unavailable";
+        };
+    }
+
     static boolean preferCurrentSite(String rejection){
         return "blocked".equals(rejection)||"unloaded".equals(rejection)||"not_generated".equals(rejection)
                 ||"materials_unstudied".equals(rejection);

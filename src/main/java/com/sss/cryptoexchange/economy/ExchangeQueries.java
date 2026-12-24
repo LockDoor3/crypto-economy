@@ -1,5 +1,7 @@
 package com.sss.cryptoexchange.economy;
 
+import static com.sss.cryptoeconomy.DiagnosticProbe.reject;
+
 import com.sss.cryptoeconomy.CryptoEconomyCommands;
 import com.sss.cryptoexchange.network.ExchangeWire;
 import net.minecraft.server.level.ServerPlayer;
@@ -30,11 +32,13 @@ public final class ExchangeQueries {
     private ExchangeQueries() {}
 
     public static void action(ServerPlayer player, Action action) {
-        if (!active(player, action.menu()) || !PLAYER_ACTION.matcher(action.command()).matches()) return;
+        if (!active(player, action.menu())) {reject("exchange","action","stale_menu");return;}
+        if (!PLAYER_ACTION.matcher(action.command()).matches()) {reject("exchange","action","invalid_command");return;}
         long now = System.nanoTime();
         ActionWindow last = ACTIONS.get(player);
         if (last != null && now - last.started() < TimeUnit.MILLISECONDS.toNanos(ACTION_COOLDOWN_MS)) {
             if (!last.notified()) {
+                reject("exchange","action","rate_limit");
                 ACTIONS.put(player, new ActionWindow(last.started(), true));
                 notice(player, new Notice(action.menu(), Component.translatable(ACTION_BUSY_KEY)));
             }

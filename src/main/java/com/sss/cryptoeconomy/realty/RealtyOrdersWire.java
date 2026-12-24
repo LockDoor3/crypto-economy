@@ -16,7 +16,7 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 /** The client may name one order and one intention, but never supplies an owner, an inventory, or money. */
 public final class RealtyOrdersWire {
-    private static final String VERSION="2";
+    private static final String VERSION="3";
     // Values must not retain their weak player keys; retained views expire even for a connected idle player.
     private static final Map<ServerPlayer,State> SESSIONS=Collections.synchronizedMap(new WeakHashMap<>());
     private static long now(){return System.nanoTime()/1_000_000L;}
@@ -92,6 +92,7 @@ public final class RealtyOrdersWire {
                 case CANCEL -> {var outcome=RealtyBuild.cancel(p,id);r.ok=outcome.accepted();r.code=outcome.code();r.orders=RealtyBuild.orders(p);}
                 case QUOTE -> {r.speed=RealtyBuild.pausedSpeed(p,id);r.ok=r.speed!=null;
                     r.quote=req.target()==null?null:RealtyBuild.speedChangeQuote(p,id,req.target());
+                    if(req.target()==null&&r.ok)r.speedSnapshot=RealtyBuild.speedPickerSnapshot(p,id);
                     s.quote=r.quote==null?null:new Ticket<>(id,r.quote,n);r.ticket=s.quote==null?null:s.quote.id;}
                 case RETUNE -> {var t=s.quote;if(t!=null&&t.accepts(id,req.ticket(),n)){
                     s.quote=null;var result=RealtyBuild.changeSpeed(p,id,t.data);r.ok=result.accepted();r.code=result.code();

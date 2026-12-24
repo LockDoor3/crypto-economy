@@ -1,5 +1,7 @@
 package com.sss.cryptoexchange.economy;
 
+import static com.sss.cryptoeconomy.DiagnosticProbe.reject;
+
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.arguments.LongArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -194,8 +196,10 @@ final class EconomyCommands {
                     supply == null ? null : supply.circulating());
         }).whenComplete((settled, error) -> source.getServer().execute(() -> {
             if (error != null) {
+                reject("exchange",buy?"spot_buy":"spot_sell","operation_failed");
                 source.sendFailure(Component.translatable("command.crypto_exchange.spot_failed"));
             } else if (settled == null) {
+                reject("exchange",buy?"spot_buy":"spot_sell","market_quote_unavailable");
                 if(economy.markets.liveCryptoEnabled()&&economy.markets.fixedPriceMode()){
                     source.sendFailure(Component.translatableWithFallback("command.crypto_exchange.market_frozen","Spot trading is paused until live prices recover."));
                     return;
@@ -254,7 +258,7 @@ final class EconomyCommands {
         var maximum = asset == null ? ExchangeRates.MAX_USDT : ExchangeRates.MAX_TOKEN_QUANTITY;
         if (economy == null || !name.matches("[A-Za-z0-9_]{1,16}")
                 || amount.signum() <= 0 || amount.compareTo(maximum) > 0) {
-            throw INVALID_AMOUNT.create();
+            reject("exchange","transfer_request","invalid_terms_or_storage");throw INVALID_AMOUNT.create();
         }
         ServerPlayer online = server.getPlayerList().getPlayerByName(name);
         if (online != null) {
@@ -270,7 +274,10 @@ final class EconomyCommands {
                 if (error == null && recipient.isPresent()) {
                     var value = recipient.orElseThrow();
                     offerTransfer(source, sender, economy, value.getId(), value.getName(), asset, amount);
-                } else source.sendFailure(Component.translatable("chat.crypto_exchange.transfer_unknown"));
+                } else {
+                    reject("exchange","transfer_request",error!=null?"recipient_lookup_failed":"recipient_unknown");
+                    source.sendFailure(Component.translatable("chat.crypto_exchange.transfer_unknown"));
+                }
             }, server);
         }
         return 1;
@@ -279,6 +286,7 @@ final class EconomyCommands {
     private static void offerTransfer(CommandSourceStack source, ServerPlayer sender, WorldEconomy economy,
                                       UUID recipient, String name, MarketAsset asset, BigDecimal amount) {
         if (source.getServer().getPlayerList().getPlayer(sender.getUUID()) != sender || sender.getUUID().equals(recipient)) {
+            reject("exchange","transfer_request","invalid_sender_or_recipient");
             source.sendFailure(Component.translatable("chat.crypto_exchange.transfer_unknown"));
             return;
         }
@@ -303,9 +311,12 @@ final class EconomyCommands {
         ServerPlayer sender = source.getPlayerOrException();
         WorldEconomy economy = EconomyLifecycle.get(source.getServer());
         var draft = economy == null ? null : economy.transferDrafts.get(sender.getUUID());
-        if (draft == null || !draft.id().toString().equals(StringArgumentType.getString(context, "request"))
-                || System.nanoTime() - draft.expiresAt() >= 0) {
-            throw INVALID_AMOUNT.create();
+        if (draft == null) {reject("exchange","transfer_confirm","draft_missing");throw INVALID_AMOUNT.create();}
+        if (!draft.id().toString().equals(StringArgumentType.getString(context, "request"))) {
+            reject("exchange","transfer_confirm","draft_mismatch");throw INVALID_AMOUNT.create();
+        }
+        if (System.nanoTime() - draft.expiresAt() >= 0) {
+            reject("exchange","transfer_confirm","draft_expired");throw INVALID_AMOUNT.create();
         }
         economy.transferDrafts.remove(sender.getUUID());
         UUID senderId = sender.getUUID();
@@ -323,8 +334,12 @@ final class EconomyCommands {
                 })
                 .whenComplete((result, error) -> source.getServer().execute(() -> {
                     if (error != null) {
+                        reject("exchange","transfer_confirm","ledger_rejected");
                         reportError(source, error);
+                    } else if (result == TransferResult.REPEATED) {
+                        reject("exchange","transfer_confirm","already_applied");
                     } else if (result == TransferResult.QUOTE_UNAVAILABLE) {
+                        reject("exchange","transfer_confirm","quote_unavailable");
                         source.sendFailure(Component.translatable("gui.crypto_exchange.market_stale"));
                     } else if (result == TransferResult.APPLIED) {
                         if (draft.asset() == null) economy.transferChat.deliver(source.getServer(), economy, draft.recipient());

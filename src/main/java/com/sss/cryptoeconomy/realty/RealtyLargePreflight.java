@@ -221,6 +221,8 @@ public final class RealtyLargePreflight {
         void run(){
             if(!valid())return;
             long deadline=System.nanoTime()+SLICE_NS;
+            var lvl=p.serverLevel();
+            var chunks=expected==null?new RealtyChunkReadiness.SurveyChunks<>(pos->RealtyChunkReadiness.loadedChunk(lvl,pos)):null;
             int total=solids.size()+(full?air.size():0), n=0;
             while(cursor<total && n<SLICE_CELLS && (n==0||System.nanoTime()-deadline<0)){
                 boolean placing=cursor<solids.size();
@@ -229,12 +231,11 @@ public final class RealtyLargePreflight {
                 BlockState target=placing?(cell==null?null:cell.state()):Blocks.AIR.defaultBlockState();
                 cursor++;n++;
                 if(pos==null||target==null||(placing&&target.isAir())){fail("invalid_cell",pos,null);return;}
-                var lvl=p.serverLevel();
                 String unreadable=RealtyBuild.unreadableReason(p,lvl,offer.range,pos);
                 if(unreadable!=null){fail(unreadable,pos,null);return;}
                 int k=relativeKey(pos,offer.range.center());
                 if(!seen.add(k)){fail("duplicate_cell",pos,null);return;}
-                var chunk=RealtyChunkReadiness.loadedChunk(lvl,pos);
+                var chunk=chunks==null?RealtyChunkReadiness.loadedChunk(lvl,pos):chunks.read(pos);
                 if(chunk==null){fail(RealtyChunkReadiness.missingReason(lvl,pos),pos,null);return;}
                 var before=chunk.getBlockState(pos);
                 boolean matches=RealtyBuild.placementMatches(target,before)||(!placing&&before.isAir());

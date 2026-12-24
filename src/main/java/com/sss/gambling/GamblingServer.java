@@ -1,5 +1,7 @@
 package com.sss.gambling;
 
+import static com.sss.cryptoeconomy.DiagnosticProbe.reject;
+
 import com.sss.cryptoeconomy.CryptoEconomy;
 import com.sss.cryptoeconomy.LaptopGamblingMenu;
 import com.sss.cryptoeconomy.LaptopOrigin;
@@ -91,9 +93,14 @@ public final class GamblingServer {
     }
 
     static void handle(ServerPlayer player, Request request) {
-        if (player == null || request.action() < STATUS || request.action() > PLINKO_MASS) return;
+        if (player == null || request.action() < STATUS || request.action() > PLINKO_MASS) {
+            reject("gambling","request","invalid_action_or_sender");return;
+        }
         Session session = SESSIONS.get(player.getUUID());
-        if (!validMenu(player, session, request.menu())) return;
+        if (!validMenu(player, session, request.menu())) {
+            if(request.action()!=STATUS&&request.action()!=CLOSE_GUI)reject("gambling",diagnosticAction(request.action()),"stale_menu");
+            return;
+        }
         if (request.action() == CLOSE_GUI) {
             if (request.menu() < -1) session.commandMenu = -1;
             return;
@@ -110,7 +117,10 @@ public final class GamblingServer {
             return;
         }
         if (now < session.nextAction) {
-            if (session.token.equals(request.token())) session.rateLimited = true;
+            if (session.token.equals(request.token())) {
+                if(!session.rateLimited)reject("gambling",diagnosticAction(request.action()),"rate_limit");
+                session.rateLimited = true;
+            }
             return;
         }
         session.rateLimited = false;
@@ -126,7 +136,32 @@ public final class GamblingServer {
                 status = play(player, wallet, session, request, now);
             }
         }
+        if(diagnosticRejection(status))reject("gambling",diagnosticAction(request.action()),status);
         send(player, wallet, session, now, status);
+    }
+
+    private static String diagnosticAction(int action){
+        return switch(action){
+            case CRASH -> "crash"; case ROULETTE -> "roulette"; case UPGRADER -> "upgrader";
+            case MINES -> "mines"; case CASES -> "cases"; case SLOTS -> "slots";
+            case LOTTERY -> "lottery"; case CASH_OUT -> "crash_cash_out";
+            case MINE_REVEAL -> "mine_reveal"; case MINE_CASH_OUT -> "mine_cash_out";
+            case MINE_RANDOM -> "mine_random"; case LOTTERY_SCRATCH -> "lottery_scratch";
+            case LOTTERY_AUTO -> "lottery_auto"; case LOTTERY_REBUY -> "lottery_rebuy";
+            case SLOTS_NEXT -> "slots_next"; case SLOTS_ACK -> "slots_ack"; case SLOTS_QUOTE -> "slots_quote";
+            case PLINKO_DROP -> "plinko_drop"; case PLINKO_MASS -> "plinko_mass";
+            default -> "action";
+        };
+    }
+
+    // Only fixed, real action rejections. Partial ticket progress and status polling are not errors.
+    private static boolean diagnosticRejection(String status){
+        return switch(status){
+            case "stale","disabled","wait","plinko_busy","lottery_active","lottery_recovery",
+                    "choice","wager","funds","auto","payout","upgrade_limit","mine_pick","lottery_pick",
+                    "slots_quote_needed","slots_buy_min","slots_continue","slots_reset_needed" -> true;
+            default -> false;
+        };
     }
 
     static boolean allowsRequest(Limits limits, int action) {
@@ -523,7 +558,7 @@ public final class GamblingServer {
     }
 
     private static boolean debit(ServerPlayer player, WalletAccount wallet, UUID id, long wager) {
-        if (!wallet.change(id, "stake", wager, 0)) return false;
+        if (!wallet.change(id, "stake", wager, 0)) {reject("gambling","debit","wallet_refused");return false;}
         CompoundTag pending = new CompoundTag();
         pending.putUUID("id", id);
         pending.putLong("wager", wager);
@@ -534,20 +569,24 @@ public final class GamblingServer {
 
     private static boolean settlePending(ServerPlayer p, WalletAccount wallet, Session s, UUID id, Result result) {
         CompoundTag pending = data(p).getCompound("pending");
-        if (!pending.hasUUID("id") || !id.equals(pending.getUUID("id")) || pending.getLong("wager") != result.wager()) return false;
+        if (!pending.hasUUID("id") || !id.equals(pending.getUUID("id")) || pending.getLong("wager") != result.wager()) {
+            reject("gambling","settlement","pending_receipt_mismatch");return false;
+        }
         GamblingPending.remember(pending, result);
         boolean[] recorded = {false};
         GamblingPending.recover(data(p), wallet, resolved -> {
             recordResult(p, id, resolved);
             recorded[0] = true;
         });
-        if (!recorded[0]) return false;
+        if (!recorded[0]) {reject("gambling","settlement","recovery_incomplete");return false;}
         s.nextGame = Util.getMillis() + GamblingConfig.COOLDOWN.get();
         return true;
     }
 
     private static boolean finish(ServerPlayer p, WalletAccount wallet, UUID id, Result result, long debit) {
-        if (!wallet.change(id, "terminal", debit, result.payout())) return false;
+        if (!wallet.change(id, "terminal", debit, result.payout())) {
+            reject("gambling","settlement","wallet_refused");return false;
+        }
         recordResult(p, id, result);
         return true;
     }

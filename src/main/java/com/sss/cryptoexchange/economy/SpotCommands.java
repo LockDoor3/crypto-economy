@@ -1,5 +1,7 @@
 package com.sss.cryptoexchange.economy;
 
+import static com.sss.cryptoeconomy.DiagnosticProbe.reject;
+
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -77,7 +79,7 @@ final class SpotCommands {
         var source = context.getSource();
         var player = source.getPlayerOrException().getUUID();
         var economy = EconomyLifecycle.get(source.getServer());
-        if (economy != null && economy.markets.fixedPriceMode()) throw STATIC_ONLY.create();
+        if (economy != null && economy.markets.fixedPriceMode()) {reject("exchange","spot_order","market_disabled");throw STATIC_ONLY.create();}
         var asset = EconomyCommands.asset(context);
         var quantity = EconomyCommands.readDecimal(context, "quantity");
         var trigger = readTrigger(context);
@@ -95,7 +97,7 @@ final class SpotCommands {
         var source = context.getSource();
         var owner = source.getPlayerOrException().getUUID();
         var economy = EconomyLifecycle.get(source.getServer());
-        if (economy != null && economy.markets.fixedPriceMode()) throw STATIC_ONLY.create();
+        if (economy != null && economy.markets.fixedPriceMode()) {reject("exchange","spot_order","market_disabled");throw STATIC_ONLY.create();}
         UUID id = id(context);
         var quantity = EconomyCommands.readDecimal(context, "quantity");
         var trigger = readTrigger(context);
@@ -110,11 +112,13 @@ final class SpotCommands {
             throws IOException {
         var quote = economy.markets.quote(asset, Instant.now());
         if (quote == null) {
+            reject("exchange","spot_order","quote_unavailable");
             throw new IllegalArgumentException("Market quote unavailable");
         }
         var order = new SpotOrder(id, owner, asset, kind, buy, quantity, trigger, quote.price());
         BigDecimal minimumPrice = kind == SpotOrder.Kind.LIMIT ? trigger : quote.price();
         if (minimumPrice.multiply(quantity).compareTo(ExchangeRates.MIN_SPOT_TRADE_USDT) < 0) {
+            reject("exchange","spot_order","minimum_not_met");
             throw new IllegalArgumentException("Spot minimum not met");
         }
         if (buy) {
@@ -130,7 +134,7 @@ final class SpotCommands {
         var source = context.getSource();
         var owner = source.getPlayerOrException().getUUID();
         var economy = EconomyLifecycle.get(source.getServer());
-        if (economy != null && economy.markets.fixedPriceMode()) throw STATIC_ONLY.create();
+        if (economy != null && economy.markets.fixedPriceMode()) {reject("exchange","spot_order","market_disabled");throw STATIC_ONLY.create();}
         UUID id = id(context);
         return submitOrder(source, economy, ledger -> {
             ledger.cancelSpotOrder(owner, id);
@@ -170,11 +174,13 @@ final class SpotCommands {
 
     private static int submit(CommandSourceStack source, WorldEconomy economy, WorldEconomy.Task<Component> action) {
         if (economy == null) {
+            reject("exchange","spot_order","storage_unavailable");
             source.sendFailure(Component.translatable("command.crypto_exchange.storage_unavailable"));
             return 0;
         }
         economy.submit(action).whenComplete((message, error) -> source.getServer().execute(() -> {
             if (error != null) {
+                reject("exchange","spot_order","operation_failed");
                 source.sendFailure(Component.translatable("command.crypto_exchange.spot_failed"));
             } else {
                 source.sendSuccess(() -> message, false);

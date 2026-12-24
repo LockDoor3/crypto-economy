@@ -18,6 +18,8 @@ import net.minecraft.resources.ResourceLocation;
 
 /** Local-world entry check. Only the dedicated confirmation control can request a payment. */
 public final class RealtyAccessScreen extends Screen {
+    private final com.sss.cryptoeconomy.client.MenuNavigationPress menuNavigation = new com.sss.cryptoeconomy.client.MenuNavigationPress(
+            () -> minecraft != null && minecraft.screen == this && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this));
     private static final ResourceLocation HOUSE = ResourceLocation.fromNamespaceAndPath(CryptoEconomy.ID,
             "textures/gui/laptop_apps/realty.png");
     private static final int GOLD = 0xffdfbd57, POLL_TICKS = 40, TIMEOUT_TICKS = 240;
@@ -62,6 +64,7 @@ public final class RealtyAccessScreen extends Screen {
     @Override public boolean isPauseScreen(){return false;}
 
     @Override protected void init(){
+        menuNavigation.cancel();
         layout=Layout.calculate(width,height);
         if(layout!=null){
             var l=layout;
@@ -70,19 +73,21 @@ public final class RealtyAccessScreen extends Screen {
             Component closeLabel=t("back");
             close=addRenderableWidget(new Button(l.x()+l.w()-EconomyStyle.HEADER_RIGHT-EconomyStyle.HEADER_CLOSE_WIDTH,
                     l.y()+EconomyStyle.HEADER_TOP,EconomyStyle.HEADER_CLOSE_WIDTH,EconomyStyle.HEADER_HEIGHT,
-                    closeLabel,b->onClose(),narration->narration.get()){
+                    closeLabel,b->menuNavigation.request("close",()->!confirming,this::onClose),narration->narration.get()){
                 private final EconomyStyle.Motion motion=new EconomyStyle.Motion();
                 @Override public void onPress(){motion.press();super.onPress();}
                 @Override protected void renderWidget(GuiGraphics g,int mx,int my,float partial){
+        try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
                     motion.update(active&&isHoveredOrFocused());
                     EconomyStyle.headerClose(g,getX(),getY(),getWidth(),getHeight(),
-                            active,motion.hover(),motion.depression());
-                }
+                            active,motion.hover(),menuNavigation.pressed("close")?1f:motion.depression());
+                
+        }}
             });
-            back=addRenderableWidget(EconomyStyle.widget(left,foot,half,h,t("back"),b->onClose()));
+            back=addRenderableWidget(EconomyStyle.navigationWidget(left,foot,half,h,t("back"),b->menuNavigation.request("back",()->!confirming,this::onClose),()->menuNavigation.pressed("back")));
             pay=addRenderableWidget(EconomyStyle.widget(actionX,foot,actionW,h,t("access_pay"),true,b->purchase()));
             refresh=addRenderableWidget(EconomyStyle.widget(actionX,foot,actionW,h,t("access_refresh"),b->request(false)));
-            orders=addRenderableWidget(EconomyStyle.widget(left,l.orderY(),right-left,h,t("access_orders"),b->openOrders()));
+            orders=addRenderableWidget(EconomyStyle.navigationWidget(left,l.orderY(),right-left,h,t("access_orders"),b->menuNavigation.request("orders",()->!confirming,this::openOrders),()->menuNavigation.pressed("orders")));
             syncControls();
         }
         if(!checking&&!confirming)request(false);
@@ -185,6 +190,8 @@ public final class RealtyAccessScreen extends Screen {
     }
 
     @Override public void tick(){
+        menuNavigation.tick();
+        if (minecraft == null || minecraft.screen != this) return;
         ++ticks;
         if((checking||confirming)&&ticks-started>=TIMEOUT_TICKS){
             ++revision;checking=confirming=false;view=null;notice="access_unavailable";syncControls();
@@ -193,10 +200,12 @@ public final class RealtyAccessScreen extends Screen {
     }
 
     @Override public void onClose(){
+        menuNavigation.cancel();
         if(!confirming)RealtyHome.attached(minecraft,laptop);
     }
 
     @Override public void removed(){
+        menuNavigation.cancel();
         ++revision;
         checking=confirming=false;
         super.removed();
@@ -209,7 +218,7 @@ public final class RealtyAccessScreen extends Screen {
         EconomyStyle.worldBackdrop(g,width,height);
         if(layout==null){
             int overlayText = EconomyStyle.theme().text();
-            g.drawCenteredString(font,t("reduce_scale"),width/2,height/2,overlayText);
+            com.sss.cryptoeconomy.client.UiEditBridge.drawCenteredString(g,font,t("reduce_scale"),width/2,height/2,overlayText);
             return;
         }
         var l=layout;
@@ -219,7 +228,7 @@ public final class RealtyAccessScreen extends Screen {
         var header=font.split(offer()?t("access_title"):t("title"),l.w()-64);
         int headingY=l.y()+(header.size()>1?9:13);
         for(int i=0;i<Math.min(2,header.size());i++)
-            g.drawString(font,header.get(i),cx-font.width(header.get(i))/2,headingY+i*10,theme.text(),false);
+            com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,header.get(i),cx-font.width(header.get(i))/2,headingY+i*10,theme.text(),false);
 
         int heroX=l.x()+l.pad(), heroY=l.bodyY(), hh=l.heroH(), icon=hh-(l.tight()?8:13);
         int border=EconomyStyle.mix(theme.border(),GOLD,theme.light()?.40f:.56f);
@@ -261,6 +270,7 @@ public final class RealtyAccessScreen extends Screen {
             ty=b.getY()+b.getHeight()/2;
         }
         if(tip!=null)RealtyTooltip.draw(g,font,List.of(tip),tx,ty,width,height);
+        menuNavigation.rendered();
     }
 
     private Component paymentHint(){
@@ -284,7 +294,7 @@ public final class RealtyAccessScreen extends Screen {
         try{
             g.pose().translate(x,y,0);
             g.pose().scale(scale,scale,1);
-            g.drawString(font,display,center?-font.width(display)/2:0,0,ink,false);
+            com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,display,center?-font.width(display)/2:0,0,ink,false);
         }finally{g.pose().popPose();}
     }
 }

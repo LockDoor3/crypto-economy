@@ -66,6 +66,27 @@ public final class CryptoEconomyCommands {
                         .then(Commands.argument("player",net.minecraft.commands.arguments.EntityArgument.player())
                                 .executes(context->ShopRecovery.inspect(context.getSource(),
                                         net.minecraft.commands.arguments.EntityArgument.getPlayer(context,"player")))))
+                .then(Commands.literal("cursor_recovery").requires(source->source.hasPermission(2))
+                        .then(Commands.argument("player",net.minecraft.commands.arguments.EntityArgument.player())
+                                .executes(context->CursorSaleWitness.inspect(context.getSource(),
+                                        net.minecraft.commands.arguments.EntityArgument.getPlayer(context,"player")))
+                                .then(Commands.literal("archives").executes(context->CursorSaleWitness.inspectArchives(context.getSource(),
+                                        net.minecraft.commands.arguments.EntityArgument.getPlayer(context,"player"))))
+                                .then(Commands.literal("inspect")
+                                        .then(Commands.argument("token",net.minecraft.commands.arguments.UuidArgument.uuid())
+                                                .executes(context->CursorSaleWitness.inspectToken(context.getSource(),
+                                                        net.minecraft.commands.arguments.EntityArgument.getPlayer(context,"player"),
+                                                        net.minecraft.commands.arguments.UuidArgument.getUuid(context,"token")))))
+                                .then(Commands.literal("ack_present")
+                                        .then(Commands.argument("token",net.minecraft.commands.arguments.UuidArgument.uuid())
+                                                .then(Commands.literal("confirm").executes(context->CursorSaleWitness.reconcile(context.getSource(),
+                                                        net.minecraft.commands.arguments.EntityArgument.getPlayer(context,"player"),
+                                                        net.minecraft.commands.arguments.UuidArgument.getUuid(context,"token"),false)))))
+                                .then(Commands.literal("restore_lost")
+                                        .then(Commands.argument("token",net.minecraft.commands.arguments.UuidArgument.uuid())
+                                                .then(Commands.literal("confirm").executes(context->CursorSaleWitness.reconcile(context.getSource(),
+                                                        net.minecraft.commands.arguments.EntityArgument.getPlayer(context,"player"),
+                                                        net.minecraft.commands.arguments.UuidArgument.getUuid(context,"token"),true)))))))
                 .then(Commands.literal("learn")
                         .requires(CryptoEconomyCommands::canChangeOwnResearch)
                         .then(Commands.literal("*").executes(context->learnShop(context,null)))

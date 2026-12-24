@@ -32,7 +32,7 @@ class GamblingButton extends Button {
     private boolean fitLabel;
     private int labelOffsetX;
     private boolean wrapLabel;
-    private boolean lightning, homeCard;
+    private boolean lightning, homeCard, symbolOnly, closeGlyph;
     private GamblingButton infoOwner;
     private Component continuation;
     private GamblingPalette preview;
@@ -41,6 +41,7 @@ class GamblingButton extends Button {
     private float press;
     private HoverPressPulse heldHoverPulse;
     private long pressedAt;
+    private java.util.function.BooleanSupplier menuPressed;
     private long last = Util.getMillis();
     private long pulseAt;
     private int pulseDuration;
@@ -72,7 +73,9 @@ class GamblingButton extends Button {
 
     void wrapLabel() { wrapLabel = true; }
 
-    void lightning() { lightning = true; }
+    void lightning() { lightning = true; } GamblingButton symbolOnly(){symbolOnly=true;return this;}
+
+    void closeGlyph() { closeGlyph=true;symbolOnly=true; }
 
     void info(GamblingButton owner) { infoOwner = owner; }
 
@@ -100,6 +103,7 @@ class GamblingButton extends Button {
     }
 
     void depress(long now) { pressedAt = now; }
+    GamblingButton menuPress(java.util.function.BooleanSupplier pressed){menuPressed=pressed;return this;}
 
     @Override public void onPress() {
         depress(Util.getMillis());
@@ -114,6 +118,7 @@ class GamblingButton extends Button {
 
     @Override
     protected void renderWidget(GuiGraphics g, int mx, int my, float partial) {
+        try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.widget(g,getX(),getY(),getWidth(),getHeight(),symbolOnly||lightning||mineTile||infoOwner!=null)) {
         var theme = GamblingTheme.palette();
         long now = Util.getMillis();
         boolean animated = true;
@@ -122,7 +127,8 @@ class GamblingButton extends Button {
         hover += ((active && pointed ? 1 : 0) - hover) * dt;
         float selected = preview == null ? selection : preview == theme ? 1 : 0;
         if (raised) navigation += ((active || wrapLabel ? selected : 0) - navigation) * dt;
-        press += ((animated && pressedAt != 0 && now - pressedAt < 70 ? 1 : 0) - press) * dt;
+        if(menuPressed!=null&&menuPressed.getAsBoolean()) press=1f;
+        else press += ((animated && pressedAt != 0 && now - pressedAt < 70 ? 1 : 0) - press) * dt;
         last = now;
         if (infoOwner != null) {
             var font = Minecraft.getInstance().font;
@@ -184,6 +190,11 @@ class GamblingButton extends Button {
             GamblingShapes.raised(g, getX(), getY(), width, height, 5, depth, press * (depth - .5f), shadow,
                     surface, GamblingTheme.mix(surface, theme.accent, .06f + highlight * .06f));
             if (highlight >= .55f) textColor = theme.primaryText();
+        }
+        if(closeGlyph) {
+            float faceOffset=theme.flat()?GamblingTheme.economyButtonOffset(width,height,active,press):press*(depth-.5f);
+            GamblingTheme.closeGlyph(g,getX(),getY(),width,height,depth,faceOffset,textColor);
+            return;
         }
         var font = Minecraft.getInstance().font;
         int textY = getY() + (height - depth - 8) / 2 + Math.round(persistentLip ? lipTravel(depth) : press *
@@ -262,7 +273,7 @@ class GamblingButton extends Button {
         if (!theme.flat() && navigation > 0.1f) {
             int haze = GamblingMesh.alpha(theme.accent, (int) (24 * navigation));
             GamblingShapes.rect(g, getX() + 3, textY - 1, 12, 10, 4, haze);
-            g.drawString(font, label, getX() + 18, textY + 1, haze, false);
+            com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font, label, getX() + 18, textY + 1, haze, false);
         }
         for (int row = 0; row < 8; row++) {
             for (int col = 0; col < 8; col++) {
@@ -274,7 +285,8 @@ class GamblingButton extends Button {
         }
         GamblingTheme.drawText(g, font, label, getX() + 18, textY,
                 textColor);
-    }
+    
+        }}
 
     private int renderFramedSelection(GuiGraphics g, GamblingPalette theme, float selected, int depth) {
         // Use the choice, not focus or enabled state, to decide whether it is painted selected.

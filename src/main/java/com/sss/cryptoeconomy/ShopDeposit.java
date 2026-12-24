@@ -1,5 +1,7 @@
 package com.sss.cryptoeconomy;
 
+import static com.sss.cryptoeconomy.DiagnosticProbe.reject;
+
 import com.sss.cryptoexchange.economy.ShopWallet;
 import java.math.BigInteger;
 import java.util.HashSet;
@@ -65,23 +67,37 @@ public final class ShopDeposit extends SimpleContainer {
     }
 
     Sale sell(int count,BigInteger cents,UUID origin){
-        if(!valid(cents,origin))return Sale.REJECTED;
+        if(!valid(cents,origin)){reject("shop","deposit_sale","invalid_terms_or_owner");return Sale.REJECTED;}
         ItemStack before=getItem(0).copy();
-        if(count<1||count>before.getCount()||before.getCount()>127||ShopSaleEligibility.damaged(before))return Sale.REJECTED;
-        if(hasPending(owner))return Sale.PENDING;
+        if(count<1||count>before.getCount()||before.getCount()>127||ShopSaleEligibility.damaged(before)){
+            reject("shop","deposit_sale","quantity_or_wear_invalid");return Sale.REJECTED;
+        }
+        if(hasPending(owner)){reject("shop","sale","recovery_pending");return Sale.PENDING;}
         var held=new Reserved(UUID.randomUUID(),before.copyWithCount(count),cents,origin);
         int remainder=before.getCount()-count;
         var pending=describe(held,remainder,null);
-        if(!open(held))return Sale.PENDING;
+        if(!open(held)){reject("shop","sale","checkpoint_begin_refused");return Sale.PENDING;}
         savePending(pending);
         setItem(0,remainder==0?ItemStack.EMPTY:before.copyWithCount(remainder));
         return sealAndSubmit(held,pending);
     }
 
     Sale sellInventory(ItemStack stack,BigInteger cents,UUID origin,Map<Slot,ItemStack> selected){
+        return sellInventory(stack,cents,origin,selected,null);
+    }
+    boolean readyForHeldSale(BigInteger cents,UUID origin){
+        return valid(cents,origin)&&!hasPending(owner)&&ShopRecovery.ready(owner);
+    }
+    Sale sellInventoryHeld(ItemStack stack,BigInteger cents,UUID origin,Map<Slot,ItemStack> selected,CursorSaleWitness witness){
+        if(witness==null||!witness.authorized(owner)||!witness.matchesSelected(stack)){
+            reject("shop","held_sale","cursor_witness_mismatch");return Sale.REJECTED;
+        }
+        return sellInventory(stack,cents,origin,selected,witness);
+    }
+    private Sale sellInventory(ItemStack stack,BigInteger cents,UUID origin,Map<Slot,ItemStack> selected,CursorSaleWitness witness){
         if(!valid(cents,origin)||stack.isEmpty()||ShopSaleEligibility.damaged(stack)||stack.getCount()>MAX_BULK_COUNT||selected.isEmpty()
-                ||selected.size()>SLOTS)return Sale.REJECTED;
-        if(hasPending(owner))return Sale.PENDING;
+                ||selected.size()>SLOTS){reject("shop","inventory_sale","invalid_terms_or_selection");return Sale.REJECTED;}
+        if(hasPending(owner)){reject("shop","sale","recovery_pending");return Sale.PENDING;}
         int[] counts=new int[SLOTS];
         int total=0;
         for(var row:selected.entrySet()){
@@ -89,31 +105,42 @@ public final class ShopDeposit extends SimpleContainer {
             ItemStack expected=row.getValue();
             if(slot==null||expected==null||expected.isEmpty()||slot.container!=owner.getInventory()
                     ||!slot.mayPickup(owner)||!ItemStack.matches(slot.getItem(),expected)
-                    ||!ItemStack.isSameItemSameComponents(stack,expected))return Sale.REJECTED;
+                    ||witness!=null&&witness.isCarriedReference(slot.getItem())
+                    ||!ItemStack.isSameItemSameComponents(stack,expected)){
+                reject("shop","inventory_sale","slot_or_stack_changed");return Sale.REJECTED;
+            }
             int index=slot.getContainerSlot(),count=expected.getCount();
-            if(index<0||index>=SLOTS||counts[index]!=0||count>127)return Sale.REJECTED;
+            if(index<0||index>=SLOTS||counts[index]!=0||count>127){
+                reject("shop","inventory_sale","duplicate_or_invalid_slot");return Sale.REJECTED;
+            }
             counts[index]=count;
             total+=count;
         }
-        if(total!=stack.getCount())return Sale.REJECTED;
+        if(total!=stack.getCount()){reject("shop","inventory_sale","count_mismatch");return Sale.REJECTED;}
         var held=new Reserved(UUID.randomUUID(),stack.copy(),cents,origin);
         var pending=describe(held,-1,counts);
-        if(!open(held))return Sale.PENDING;
+        if(witness!=null)pending.putUUID("CursorWitness",witness.token());
+        if(!open(held,witness)){reject("shop","sale","checkpoint_begin_refused");return Sale.PENDING;}
         savePending(pending);
         selected.keySet().forEach(slot->slot.set(ItemStack.EMPTY));
         owner.getInventory().setChanged();
-        return sealAndSubmit(held,pending);
+        return sealAndSubmit(held,pending,witness);
     }
 
-    private boolean open(Reserved held){
+    private boolean open(Reserved held){return open(held,null);}
+    private boolean open(Reserved held,CursorSaleWitness witness){
         var item=BuiltInRegistries.ITEM.getKey(held.stack().getItem());
         // Before taking ownership only; records already in escrow must still settle.
-        return item!=null&&!MiningEquipmentTrade.blocked(held.stack())&&ShopRecovery.begin(owner,receipt(owner,held),ShopRecovery.Kind.SALE,
-                held.cents(),item.toString(),held.stack().getCount());
+        if(item==null||MiningEquipmentTrade.blocked(held.stack()))return false;
+        return witness==null?ShopRecovery.begin(owner,receipt(owner,held),ShopRecovery.Kind.SALE,
+                held.cents(),item.toString(),held.stack().getCount()):
+                ShopRecovery.beginHeldInventorySale(owner,receipt(owner,held),held.cents(),item.toString(),held.stack().getCount(),witness);
     }
 
-    private Sale sealAndSubmit(Reserved held,CompoundTag proof){
-        if(!ShopRecovery.seal(owner,receipt(owner,held),root->ShopSaleRemovalProof.matches(root,owner.getUUID(),proof))){
+    private Sale sealAndSubmit(Reserved held,CompoundTag proof){return sealAndSubmit(held,proof,null);}
+    private Sale sealAndSubmit(Reserved held,CompoundTag proof,CursorSaleWitness witness){
+        if(!ShopRecovery.seal(owner,receipt(owner,held),root->ShopSaleRemovalProof.matches(root,owner.getUUID(),proof)
+                &&(witness==null||witness.nativeProof(root)),witness)){
             warn(owner,held.id(),"unverified inventory checkpoint");
             return Sale.PENDING;
         }
@@ -153,6 +180,16 @@ public final class ShopDeposit extends SimpleContainer {
 
     private static void warn(ServerPlayer p,UUID id,String reason){
         if(id.equals(WARNED.put(p,id)))return;
+        reject("shop","recovery",switch(reason){
+            case "unverified inventory checkpoint" -> "inventory_checkpoint_unverified";
+            case "wallet rejected; escrow retained" -> "wallet_receipt_refused";
+            case "wallet acknowledged but final checkpoint unconfirmed" -> "final_checkpoint_unconfirmed";
+            case "legacy, held or incomplete sale record" -> "incomplete_or_held_record";
+            case "sale terms or native marker disagree with recovery record" -> "terms_or_marker_conflict";
+            case "no matching sealed inventory checkpoint" -> "sealed_checkpoint_missing";
+            case "previous sale not confirmed by exact wallet receipt" -> "previous_receipt_unconfirmed";
+            default -> "manual_review";
+        });
         LOG.warn("Shop sale held for review: player={}, operation={}, reason={}",p.getUUID(),id,reason);
         p.displayClientMessage(Component.translatable("crypto_economy.shop.sell_held"),false);
     }
@@ -175,9 +212,12 @@ public final class ShopDeposit extends SimpleContainer {
             server.execute(()->{
                 release(server,ticket);
                 if(!live(player)||!state(player).getCompound(PENDING).equals(expected)||!ShopRecovery.sealed(player,ticket)||!sameTerms(player,held))return;
-                if(failure!=null||result==null||result==ShopWallet.ReservedCredit.RETRY)return;
+                if(failure!=null||result==null||result==ShopWallet.ReservedCredit.RETRY){
+                    reject("shop","credit","wallet_retry");return;
+                }
                 if(result==ShopWallet.ReservedCredit.FULL){
                     if(!expected.getBoolean(CAP_WAIT)){
+                        reject("shop","credit","balance_capacity_wait");
                         var data=state(player);
                         data.getCompound(PENDING).putBoolean(CAP_WAIT,true);
                         store(player,data);

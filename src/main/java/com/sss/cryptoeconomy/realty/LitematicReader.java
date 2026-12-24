@@ -285,6 +285,10 @@ public final class LitematicReader {
     static Blueprint readBlueprint(Path file, boolean includeAir, RealtyLimits limits, boolean centered) throws IOException {
         String fallback = litematicName(file);
         CompoundTag root = readNbt(file, limits, false);
+        return readBlueprint(root,fallback,includeAir,limits,centered);
+    }
+
+    static Blueprint readBlueprint(CompoundTag root,String fallback,boolean includeAir,RealtyLimits limits,boolean centered)throws IOException {
         int dataVersion = litematicDataVersion(root);
         GridBlueprint<BlockState> grid = decodeGrid(root, fallback, tag -> RealtyTechnicalBlocks.importState(blockState(tag, dataVersion)),
                 state -> state.isAir() || RealtyTechnicalBlocks.unsupportedOutput(state),
@@ -521,11 +525,11 @@ public final class LitematicReader {
         int version = integer(root, "Version");
         // Litematica 1.21.1 writes format 7/subversion 1. Its grid packing is unchanged;
         // changed entity/tile/tick payloads are intentionally never read into a Realty blueprint.
-        if (version < 4 || version > 7) throw new SchemeImports.ImportIssue("Unsupported .litematic version: " + version);
+        if (version < 4 || version > 7) throw new SchemeImports.ImportIssue("unsupported_litematic_version","Unsupported .litematic version: " + version);
         if (version == 7 && root.contains("SubVersion")) {
             int subVersion = integer(root, "SubVersion");
             if (subVersion < 0 || subVersion > 1)
-                throw new SchemeImports.ImportIssue("Unsupported .litematic subversion: " + subVersion);
+                throw new SchemeImports.ImportIssue("unsupported_litematic_subversion","Unsupported .litematic subversion: " + subVersion);
         }
         if (!root.contains("MinecraftDataVersion")) {
             if (version == 7) throw new IOException("Missing Minecraft data version");
@@ -534,7 +538,7 @@ public final class LitematicReader {
         int dataVersion = integer(root, "MinecraftDataVersion");
         if (dataVersion <= 0) throw new IOException("Invalid schematic data version");
         if (dataVersion > SharedConstants.WORLD_VERSION)
-            throw new SchemeImports.ImportIssue("Schematic uses newer Minecraft data: " + dataVersion + ".");
+            throw new SchemeImports.ImportIssue("newer_data_version","Schematic uses newer Minecraft data: " + dataVersion + ".");
         return dataVersion;
     }
 
@@ -663,7 +667,7 @@ public final class LitematicReader {
                 if (!(fixed instanceof CompoundTag state)) throw new IOException("Invalid upgraded schematic block state");
                 return blockState(state);
             } catch (RuntimeException invalid) {
-                throw new SchemeImports.ImportIssue("Cannot upgrade schematic block: " + displayName(name));
+                throw new SchemeImports.ImportIssue("block_upgrade_failed","Cannot upgrade schematic block: " + displayName(name));
             }
         }
         return blockState(tag);
@@ -673,10 +677,10 @@ public final class LitematicReader {
         String name = tag.getString("Name");
         ResourceLocation id = name.length() <= 256 ? ResourceLocation.tryParse(name) : null;
         if (id == null || !BuiltInRegistries.BLOCK.containsKey(id)) {
-            throw new SchemeImports.ImportIssue("Unknown schematic block: " + displayName(name));
+            throw new SchemeImports.ImportIssue("unknown_block","Unknown schematic block: " + displayName(name));
         }
         Block block = BuiltInRegistries.BLOCK.get(id);
-        if (block == null) throw new SchemeImports.ImportIssue("Unavailable schematic block: " + displayName(id.toString()));
+        if (block == null) throw new SchemeImports.ImportIssue("unavailable_block","Unavailable schematic block: " + displayName(id.toString()));
         BlockState state = block.defaultBlockState();
         if (!tag.contains("Properties")) return state;
 
@@ -684,7 +688,7 @@ public final class LitematicReader {
         for (String key : properties.getAllKeys()) {
             Property<?> property = block.getStateDefinition().getProperty(key);
             if (property == null || !properties.contains(key, Tag.TAG_STRING)) {
-                throw new SchemeImports.ImportIssue("Invalid block property " + displayName(key) + " on " + displayName(id.toString()) + ".");
+                throw new SchemeImports.ImportIssue("invalid_block_property","Invalid block property " + displayName(key) + " on " + displayName(id.toString()) + ".");
             }
             state = value(state, property, properties.getString(key));
         }
@@ -751,7 +755,7 @@ public final class LitematicReader {
     private static <T extends Comparable<T>> BlockState value(BlockState state, Property<T> property, String raw)
             throws IOException {
         T parsed = property.getValue(raw)
-                .orElseThrow(() -> new SchemeImports.ImportIssue("Unsupported block state " + displayName(raw) + " for " + displayName(property.getName()) + "."));
+                .orElseThrow(() -> new SchemeImports.ImportIssue("unsupported_block_state","Unsupported block state " + displayName(raw) + " for " + displayName(property.getName()) + "."));
         return state.setValue(property, parsed);
     }
 

@@ -2,7 +2,8 @@ package com.sss.cryptoeconomy.realty;
 
 /** Shared coordinates for the catalogue and its order-history list. */
 record RealtyBrowserLayout(int x, int y, int width, int height) {
-    static final int INSET = 8, BODY_TOP = 57, BODY_BOTTOM_GAP = 20;
+    static final int INSET = com.sss.cryptoeconomy.LaptopLayoutGrid.PAD, BODY_TOP = 57,
+            BODY_BOTTOM_GAP = 5*com.sss.cryptoeconomy.LaptopLayoutGrid.UNIT;
     static final int TITLE_BASELINE = 12, FOOTER_BUTTON_HEIGHT = 18, FOOTER_BUTTON_WIDTH = 94;
     private static final int MAX_WIDTH = 460, MAX_HEIGHT = 440;
 

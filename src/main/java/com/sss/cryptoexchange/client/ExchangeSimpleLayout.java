@@ -1,6 +1,7 @@
 package com.sss.cryptoexchange.client;
 
 import java.util.List;
+import com.sss.cryptoeconomy.LaptopLayoutGrid;
 
 /** Logical GUI pixels. Content excludes the window header and bottom navigation. */
 final class ExchangeSimpleLayout {
@@ -64,7 +65,7 @@ final class ExchangeSimpleLayout {
         int reserve=Math.max(0,Math.min(16,space.height()-49));
         int limit=Math.max(0,Math.min(146,space.height()-reserve));
         boolean full=limit>=103, title=limit>=84, percent=limit>=70;
-        int p=limit>=125?7:limit>=84?4:limit>=55?3:2, gap=limit>=125?4:limit>=55?2:1;
+        int p=limit>=125?LaptopLayoutGrid.PAD:limit>=84?LaptopLayoutGrid.GAP:limit>=55?3:2, gap=limit>=125?LaptopLayoutGrid.GAP:limit>=55?2:1;
         if(limit<49||width<40){
             int h=Math.min(limit,29),x=space.x()+(space.width()-width)/2,y=space.y()+(space.height()-h-reserve)/2;
             Box frame=new Box(x,y,width,h),empty=new Box(x,y,0,0);
@@ -95,7 +96,8 @@ final class ExchangeSimpleLayout {
 
     /** The spot sidebar uses the same horizontal and vertical gutters for every input and button. */
     static SpotForm spotForm(Box frame){
-        int h=frame.height(),p=h>=160?7:h>=104?4:3,gap=h>=160?3:h>=104?2:1;
+        int h=frame.height(),p=h>=180?LaptopLayoutGrid.PAD:h>=104?LaptopLayoutGrid.GAP:3,
+                gap=h>=180?LaptopLayoutGrid.GAP:h>=104?2:1;
         int x=frame.x()+p,y=frame.y()+p,w=frame.width()-2*p;
         Box empty=new Box(x,y,0,0);
         if(h<84||w<40)return new SpotForm(empty,List.of(),empty,empty,empty,empty,List.of(),empty,empty,empty,empty,gap);
@@ -127,11 +129,11 @@ final class ExchangeSimpleLayout {
     static final int FRAME_PAD=7, COMPACT_PAD=4;
     private static final int CONTROL_HEIGHT=18, SETTINGS_TITLE_HEIGHT=9, REFRESH_CHOICES=9;
 
-    static int sectionGap(int height){return height<116?COMPACT_PAD:FRAME_PAD;}
+    static int sectionGap(int height){return LaptopLayoutGrid.GAP;}
     static final int SETTINGS_ACTION_WIDTH=154, SETTINGS_ACTION_HEIGHT=16;
 
     static final int HEADER_DIVIDER_Y=33, FOOTER_DIVIDER_INSET=16;
-    static int navigationGap(boolean compact){return compact?COMPACT_PAD:FRAME_PAD;}
+    static int navigationGap(boolean compact){return LaptopLayoutGrid.GAP;}
     static int headerGap(int windowHeight){return windowHeight<265?5:7;}
     static int footerDivider(Box window){return window.bottom()-FOOTER_DIVIDER_INSET;}
 
@@ -144,7 +146,7 @@ final class ExchangeSimpleLayout {
             boolean compact=window.height()<200;
             bottom-=navigationHeight(compact)+navigationGap(compact);
         }
-        return new Box(window.x()+8,top,window.width()-16,bottom-top);
+        return new Box(LaptopLayoutGrid.inset(window.x()),top,window.width()-2*LaptopLayoutGrid.PAD,bottom-top);
     }
 
     private static int navigationHeight(boolean compact){return compact?16:21;}
@@ -159,76 +161,105 @@ final class ExchangeSimpleLayout {
         return new Box(center-half,baseline,half*2,9);
     }
 
+    static final int SETTINGS_PAD=LaptopLayoutGrid.PAD, SETTINGS_GAP=LaptopLayoutGrid.GAP;
+
+    static int settingsInset(Box content){
+        return Math.max(0,Math.min(SETTINGS_PAD,Math.min(content.width()/6,content.height()/12)));
+    }
+
     static SettingsFooter settingsFooter(Box content) { return settingsFooter(content,true); }
 
     static SettingsFooter settingsFooter(Box content, boolean simple) {
-        var span=simple?settings(content):new Box(content.x()+Math.min(8,content.width()/2),content.y(),
-                content.width()-16,content.height());
-        int gap=simple?sectionGap(content.height()):6;
-        int bottom=simple?content.bottom()-span.bottom():5;
-        int w=Math.max(0,Math.min(SETTINGS_ACTION_WIDTH,(span.width()-gap)/2));
-        int h=content.height()>=SETTINGS_ACTION_HEIGHT+bottom?SETTINGS_ACTION_HEIGHT:0;
-        int y=content.bottom()-Math.min(content.height(),bottom+h);
+        // Both views share the same actual exterior frame, including the footer.
+        var span=settings(content);
+        int p=settingsInset(content);
+        int w=Math.max(0,Math.min(SETTINGS_ACTION_WIDTH,(span.width()-SETTINGS_GAP)/2));
+        int h=Math.min(SETTINGS_ACTION_HEIGHT,Math.max(0,span.height()));
+        int y=content.bottom()-p-h;
         return new SettingsFooter(new Box(span.x(),y,w,h),new Box(span.right()-w,y,w,h));
     }
 
     static Box settingsPanel(Box content) {
         var inside=settings(content);
-        int limit=settingsFooter(content).mode().y()-sectionGap(content.height());
+        int limit=settingsFooter(content).mode().y()-SETTINGS_GAP;
         return new Box(inside.x(),inside.y(),inside.width(),Math.max(0,Math.min(inside.bottom(),limit)-inside.y()));
     }
 
     static boolean compactActivity(int contentHeight){return contentHeight<148;}
 
     private static int refreshColumns(int cardWidth){
-        int width=cardWidth-2*FRAME_PAD;
+        int width=cardWidth-2*SETTINGS_PAD;
         return width>=200?9:width>=113?5:3;
     }
 
     private static int settingsCardHeight(int width){
         int columns=refreshColumns(width);
         int refreshRows=(REFRESH_CHOICES+columns-1)/columns;
-        return CONTROL_HEIGHT*(2+refreshRows)+2*SETTINGS_TITLE_HEIGHT+FRAME_PAD*(5+refreshRows);
+        return 2*SETTINGS_PAD+CONTROL_HEIGHT*(2+refreshRows)+2*SETTINGS_TITLE_HEIGHT+SETTINGS_GAP*(3+refreshRows);
     }
 
     static SettingsSections settingsSections(Box frame) {
-        int p=FRAME_PAD;
+        int g=SETTINGS_GAP;
         Box empty=new Box(frame.x(),frame.y(),0,0);
-        int left=(frame.width()-p)/2, right=frame.width()-p-left;
+        int left=(frame.width()-g)/2, right=frame.width()-g-left;
         int sideHeight=settingsCardHeight(right);
         if(left>=115&&frame.height()>=sideHeight){
             return new SettingsSections(new Box(frame.x(),frame.y(),left,sideHeight),
                     new Box(frame.right()-right,frame.y(),right,sideHeight),empty);
         }
         int height=settingsCardHeight(frame.width());
-        if(frame.width()>=115&&frame.height()>=2*height+p)
+        if(frame.width()>=115&&frame.height()>=2*height+g)
             return new SettingsSections(new Box(frame.x(),frame.y(),frame.width(),height),
-                    new Box(frame.x(),frame.y()+height+p,frame.width(),height),empty);
+                    new Box(frame.x(),frame.y()+height+g,frame.width(),height),empty);
         return new SettingsSections(empty,empty,new Box(frame.x(),frame.y(),frame.width(),Math.min(30,frame.height())));
     }
 
     static SettingsControls settingsControls(SettingsSections sections) {
-        int p=FRAME_PAD,h=CONTROL_HEIGHT;
+        int p=SETTINGS_PAD,g=SETTINGS_GAP,h=CONTROL_HEIGHT;
         Box left=sections.display(),right=sections.charts();
         int leftX=left.x()+p,leftW=left.width()-2*p;
         int rightX=right.x()+p,rightW=right.width()-2*p;
-        int firstY=left.y()+p+SETTINGS_TITLE_HEIGHT+p;
-        int chartY=right.y()+p+SETTINGS_TITLE_HEIGHT+p;
-        var toggles=List.of(new Box(leftX,firstY,leftW,h),new Box(leftX,firstY+h+p,leftW,h));
-        Box duration=new Box(leftX,left.bottom()-p-h-SETTINGS_TITLE_HEIGHT-p,leftW,h+SETTINGS_TITLE_HEIGHT+p);
+        int firstY=left.y()+p+SETTINGS_TITLE_HEIGHT+g;
+        int chartY=right.y()+p+SETTINGS_TITLE_HEIGHT+g;
+        var toggles=List.of(new Box(leftX,firstY,leftW,h),new Box(leftX,firstY+h+g,leftW,h));
+        Box duration=new Box(leftX,left.bottom()-p-h-SETTINGS_TITLE_HEIGHT-g,leftW,h+SETTINGS_TITLE_HEIGHT+g);
         var chartButtons=new java.util.ArrayList<Box>(4);
         for(int i=0;i<2;i++)
-            chartButtons.addAll(columns(new Box(rightX,chartY+i*(h+p),rightW,h),2,p));
+            chartButtons.addAll(columns(new Box(rightX,chartY+i*(h+g),rightW,h),2,g));
         int cols=refreshColumns(right.width()), rows=(REFRESH_CHOICES+cols-1)/cols;
-        int rateY=right.bottom()-p-rows*h-(rows-1)*p;
-        var title=new Box(rightX,rateY-p-SETTINGS_TITLE_HEIGHT,rightW,SETTINGS_TITLE_HEIGHT);
+        int rateY=right.bottom()-p-rows*h-(rows-1)*g;
+        var title=new Box(rightX,rateY-g-SETTINGS_TITLE_HEIGHT,rightW,SETTINGS_TITLE_HEIGHT);
         var rates=new java.util.ArrayList<Box>(REFRESH_CHOICES);
         for(int row=0;row<rows;row++){
-            var slots=columns(new Box(rightX,rateY+row*(h+p),rightW,h),cols,p);
+            var slots=columns(new Box(rightX,rateY+row*(h+g),rightW,h),cols,g);
             rates.addAll(slots.subList(0,Math.min(cols,REFRESH_CHOICES-row*cols)));
         }
         return new SettingsControls(toggles,duration,List.copyOf(chartButtons),title,List.copyOf(rates));
     }
+
+    // Advanced settings use the very same outer span; the longer left column has seven rows in
+    // three cards (3+2+2). Reserve its internal spacing and footer before choosing row height.
+    static int advancedSettingsRow(Box content){
+        int available=settingsPanel(content).height()-6*SETTINGS_PAD-6*SETTINGS_GAP;
+        return Math.max(0,Math.min(20,available/7));
+    }
+    static boolean advancedSettingsCompact(Box content){return content.width()<252||advancedSettingsRow(content)<11;}
+    static Box advancedSettingsGroup(Box content,int column,int precedingRows,int precedingGroups,int rows){
+        Box panel=settingsPanel(content);
+        int width=(panel.width()-SETTINGS_GAP)/2;
+        int x=column==0?panel.x():panel.x()+width+SETTINGS_GAP;
+        int w=column==0?width:panel.right()-x;
+        int row=advancedSettingsRow(content);
+        int y=panel.y()+precedingRows*(row+SETTINGS_GAP)+precedingGroups*2*SETTINGS_PAD;
+        int h=2*SETTINGS_PAD+rows*row+(rows-1)*SETTINGS_GAP;
+        return new Box(x,y,Math.max(0,w),h);
+    }
+    static Box advancedSettingsCell(Box group,int row,int column,int columns,int height){
+        Box line=new Box(group.x()+SETTINGS_PAD,group.y()+SETTINGS_PAD+row*(height+SETTINGS_GAP),
+                group.width()-2*SETTINGS_PAD,height);
+        return columns(line,columns,SETTINGS_GAP).get(column);
+    }
+
     /** Use the same coin icon and price bounds for painting and for opening the existing info dialog. */
     static CoinQuote coinQuote(Box bar) {
         Box empty=new Box(bar.x(),bar.y(),0,0);
@@ -320,9 +351,8 @@ final class ExchangeSimpleLayout {
     static int assetFooter(int height){return height<36?2:FRAME_PAD;}
 
     static Box settings(Box content) {
-        Box span = centered(content, PANEL_MAX);
-        int pad = Math.min(sectionGap(content.height()),content.height()/12);
-        return new Box(span.x(), content.y() + pad, span.width(), content.height() - 2 * pad);
+        int pad=settingsInset(content);
+        return new Box(content.x()+pad,content.y()+pad,content.width()-2*pad,content.height()-2*pad);
     }
 
     private static Box centered(Box content, int maxWidth) {

@@ -6,7 +6,7 @@ record RealtyPanelLayout(int height, int moveTop, int moveHeight, int moveGap,
     static final int MIN_GUI_HEIGHT=190;
     static final int CAMERA_HINT_TOP=5;
     static final int TITLE_Y=5;
-    static final int CONTENT_INSET=8, CARD_GAP=2;
+    static final int CONTENT_INSET=com.sss.cryptoeconomy.LaptopLayoutGrid.PAD,CARD_GAP=com.sss.cryptoeconomy.LaptopLayoutGrid.GAP/2;
     private static final int CARD_TOP=16, FRAME_GAP=2;
     private static final int MOVE_WIDTH=22, MOVE_X_GAP=4;
 

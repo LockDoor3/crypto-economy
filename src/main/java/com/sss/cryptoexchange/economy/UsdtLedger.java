@@ -1,5 +1,7 @@
 package com.sss.cryptoexchange.economy;
 
+import static com.sss.cryptoeconomy.DiagnosticProbe.reject;
+
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -472,8 +474,8 @@ public final class UsdtLedger implements AutoCloseable {
         if(kind!=ShopWallet.ReceiptKind.PURCHASE&&kind!=ShopWallet.ReceiptKind.STUDY)
             return ShopWallet.MarketDebit.REJECTED;
         switch(shopReceiptState(owner,receipt,kind,value)){
-            case APPLIED -> {return ShopWallet.MarketDebit.ALREADY;}
-            case CONFLICT -> {return ShopWallet.MarketDebit.CONFLICT;}
+            case APPLIED -> {reject("shop","debit","already_applied");return ShopWallet.MarketDebit.ALREADY;}
+            case CONFLICT -> {reject("shop","debit","receipt_conflict");return ShopWallet.MarketDebit.CONFLICT;}
             case UNAVAILABLE -> {return ShopWallet.MarketDebit.RETRY;}
             case ABSENT -> { }
         }
@@ -813,6 +815,7 @@ public final class UsdtLedger implements AutoCloseable {
     synchronized void requireSpotSupply(MarketAsset asset, BigDecimal quantity, BigDecimal circulating) {
         BigDecimal available = availableSpotSupply(asset, circulating);
         if (available == null || quantity.compareTo(available) > 0) {
+            reject("exchange","spot_buy","supply_limit_or_unknown");
             throw new IllegalArgumentException("Spot asset supply limit exceeded or unknown");
         }
     }
@@ -963,6 +966,7 @@ public final class UsdtLedger implements AutoCloseable {
             if (previous.operation() != entry.operation() || !previous.player().equals(entry.player())
                     || !Objects.equals(previous.other(), entry.other()) || !previous.amount().equals(entry.amount())
                     || !Objects.equals(previous.details(), entry.details())) {
+                reject("wallet","receipt","operation_id_conflict");
                 throw new IllegalArgumentException("Operation ID is already in use");
             }
             return false;
@@ -1047,11 +1051,13 @@ public final class UsdtLedger implements AutoCloseable {
     private Change evaluate(Entry entry) {
         boolean transfer = entry.operation() == Operation.TRANSFER || entry.operation() == Operation.SPOT_TRANSFER;
         if (transfer != (entry.other() != null) || entry.player().equals(entry.other())) {
+            reject("wallet","transfer","invalid_recipient");
             throw new IllegalArgumentException("Invalid transfer recipient");
         }
         if (entry.operation() != Operation.SPOT_LIMIT && entry.operation() != Operation.FUT_LIQUIDATE
                 && entry.operation() != Operation.FUT_TRAIL
                 && (prepared.containsKey(entry.player()) || (transfer && prepared.containsKey(entry.other())))) {
+            reject("wallet","user_operation","recovery_pending");
             throw new IllegalArgumentException("An EMC exchange is awaiting recovery");
         }
         Balance first = balance(entry.player());
@@ -1121,6 +1127,7 @@ public final class UsdtLedger implements AutoCloseable {
             case SPOT_SELL -> {
                 if (spotBalance(entry.player(), spot.asset()).subtract(reservedTokens(entry.player(), spot.asset(), matchingOrder))
                         .compareTo(spot.tokens()) < 0) {
+                    reject("exchange","spot_sell","insufficient_tokens");
                     throw new IllegalArgumentException("Insufficient token quantity");
                 }
                 yield new Change(entry, new Balance(first.available(), first.pending().add(amount))
@@ -1148,6 +1155,7 @@ public final class UsdtLedger implements AutoCloseable {
             case SPOT_TRANSFER -> {
                 MarketAsset asset = TransferRecord.read(entry).asset();
                 if (freeTokens(entry.player(), asset).compareTo(amount) < 0) {
+                    reject("wallet","transfer","insufficient_tokens");
                     throw new IllegalArgumentException("Insufficient free tokens");
                 }
                 yield new Change(entry, first, balance(entry.other()));
@@ -1184,6 +1192,7 @@ public final class UsdtLedger implements AutoCloseable {
 
     private static Balance debit(Balance balance, BigDecimal available, BigDecimal amount) {
         if (amount.compareTo(available) > 0) {
+            reject("wallet","debit","insufficient_unreserved_usdt");
             throw new IllegalArgumentException("Insufficient unreserved USDT");
         }
         return balance.debit(amount);
@@ -1204,6 +1213,7 @@ public final class UsdtLedger implements AutoCloseable {
         var owned = playerOrders.get(owner);
         SpotOrder order = owned == null ? null : owned.get(id);
         if (order == null) {
+            reject("exchange","spot_order","unknown_order");
             throw new IllegalArgumentException("Unknown spot order");
         }
         return order;
@@ -1217,15 +1227,18 @@ public final class UsdtLedger implements AutoCloseable {
                 || freeOrderSlots(order.owner()) <= 0)
                 || previous != null && (previous.asset() != order.asset() || previous.kind() != order.kind()
                 || previous.buy() != order.buy())) {
+            reject("exchange","spot_order","invalid_change_or_order_limit");
             throw new IllegalArgumentException("Invalid order change or maximum order count reached");
         }
         if (order.buy()) {
             if (balance(order.owner()).available().subtract(reservedUsdt(order.owner(), order.id()))
                     .compareTo(order.reservedUsdt()) < 0) {
+                reject("exchange","spot_order","insufficient_usdt");
                 throw new IllegalArgumentException("Insufficient USDT for spot order");
             }
         } else if (spotBalance(order.owner(), order.asset()).subtract(reservedTokens(order.owner(), order.asset(), order.id()))
                 .compareTo(order.quantity()) < 0) {
+            reject("exchange","spot_order","insufficient_tokens");
             throw new IllegalArgumentException("Insufficient tokens for spot order");
         }
     }
@@ -1458,6 +1471,7 @@ public final class UsdtLedger implements AutoCloseable {
         expire(timestamps, time);
         Instant minuteAgo = time.minus(MINUTE);
         if (timestamps.size() >= 500 || timestamps.stream().filter(at -> at.isAfter(minuteAgo)).count() >= 20) {
+            reject("wallet","user_operation","rate_limit");
             throw new IllegalArgumentException("USDT transfer rate limit exceeded");
         }
     }

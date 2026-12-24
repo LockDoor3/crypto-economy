@@ -1,5 +1,7 @@
 package com.sss.cryptoeconomy;
 
+import static com.sss.cryptoeconomy.DiagnosticProbe.reject;
+
 import com.mojang.logging.LogUtils;
 import com.sss.cryptoexchange.economy.ShopWallet;
 import java.io.*;
@@ -61,6 +63,7 @@ public final class ShopRecovery {
     private static boolean checked(ServerPlayer p,Check f){
         if(!live(p))return false;
         try{return f.get();}catch(Exception e){
+            reject("shop","checkpoint","storage_or_verification_exception");
             LOG.warn("Player shop checkpoint unavailable for {}; no automatic monetary or item adjustment",p.getUUID(),e);
             return false;
         }
@@ -69,8 +72,20 @@ public final class ShopRecovery {
     public static boolean legacy(ServerPlayer p){return checked(p,()->journal(p).read()==null&&loaded(p)==null);}
     static boolean cursorClear(net.minecraft.world.item.ItemStack stack){return stack!=null&&stack.isEmpty();}
     public static boolean begin(ServerPlayer p,UUID receipt,Kind kind,BigInteger cents,String itemId,int count){
-        return checked(p,()->cursorClear(p.containerMenu.getCarried())&&journal(p).begin(loaded(p),receipt,
-                ShopRecoveryJournal.Kind.valueOf(kind.name()),cents,itemId,count));
+        return checked(p,()->{
+            if(!cursorClear(p.containerMenu.getCarried())){
+                reject("shop","checkpoint_begin","cursor_not_empty");return false;
+            }
+            boolean accepted=journal(p).begin(loaded(p),receipt,
+                    ShopRecoveryJournal.Kind.valueOf(kind.name()),cents,itemId,count);
+            if(!accepted)reject("shop","checkpoint_begin","journal_refused");
+            return accepted;
+        });
+    }
+    /** Narrow exception for a proven, matching actual held-stack witness on an inventory sale only. */
+    static boolean beginHeldInventorySale(ServerPlayer p,UUID receipt,BigInteger cents,String itemId,int count,CursorSaleWitness witness){
+        return checked(p,()->witness!=null&&witness.authorized(p)&&journal(p).begin(loaded(p),receipt,
+                ShopRecoveryJournal.Kind.SALE,cents,itemId,count));
     }
     public static boolean abortUntouched(ServerPlayer p,UUID receipt){
         return checked(p,()->journal(p).abortUntouched(loaded(p),receipt));
@@ -124,24 +139,71 @@ public final class ShopRecovery {
         }
     }
     public static boolean seal(ServerPlayer p,UUID receipt,Predicate<CompoundTag> verifiedNativeState){
+        return seal(p,receipt,verifiedNativeState,null);
+    }
+    static boolean seal(ServerPlayer p,UUID receipt,Predicate<CompoundTag> verifiedNativeState,CursorSaleWitness witness){
         return checked(p,()->{
+            if(witness!=null&&!witness.authorized(p))return false;
             var j=journal(p);
-            if(verifiedNativeState==null||!j.canSeal(loaded(p),receipt))return false;
+            if(verifiedNativeState==null||!j.canSeal(loaded(p),receipt)){
+                reject("shop","checkpoint_seal","journal_or_proof_refused");return false;
+            }
             stamp(p,receipt);
             nativeSave(p);
             Path pd=p.server.getWorldPath(LevelResource.PLAYER_DATA_DIR);
             if(!Files.isDirectory(pd,LinkOption.NOFOLLOW_LINKS)||
-                    !proof(readNative(pd.resolve(p.getUUID()+".dat"),PLAYER_LIMIT),p.getUUID(),receipt,verifiedNativeState))
-                return false;
+                    !proof(readNative(pd.resolve(p.getUUID()+".dat"),PLAYER_LIMIT),p.getUUID(),receipt,verifiedNativeState)){
+                reject("shop","checkpoint_seal","native_player_proof_failed");return false;
+            }
             if(p.server.isSingleplayerOwner(p.getGameProfile())){
                 CompoundTag host=p.server.getPlayerList().getSingleplayerData();
-                if(!proof(host,p.getUUID(),receipt,verifiedNativeState))return false;
+                if(!proof(host,p.getUUID(),receipt,verifiedNativeState)){
+                    reject("shop","checkpoint_seal","host_snapshot_proof_failed");return false;
+                }
                 saveOwnerMeta(p,host);
                 Path file=p.server.getWorldPath(LevelResource.ROOT).resolve("level.dat");
                 CompoundTag persistedHost=readNative(file,LEVEL_LIMIT).getCompound("Data").getCompound("Player");
-                if(!proof(persistedHost,p.getUUID(),receipt,verifiedNativeState))return false;
+                if(!proof(persistedHost,p.getUUID(),receipt,verifiedNativeState)){
+                    reject("shop","checkpoint_seal","host_disk_proof_failed");return false;
+                }
             }
-            return j.markSealed(receipt);
+            // The separate cursor receipt becomes native-verified before the monetary sale may become SEALED.
+            if(witness!=null&&(!witness.authorized(p)||!witness.markNative()))return false;
+            boolean sealed=j.markSealed(receipt);
+            if(!sealed)reject("shop","checkpoint_seal","seal_mark_refused");
+            return sealed;
+        });
+    }
+
+    /** Verify the actual previously saved native evidence, never rewrite a mismatch before issuing an item. */
+    static boolean verifyCursorNative(ServerPlayer p,Predicate<CompoundTag> evidence){
+        return checked(p,()->{
+            if(evidence==null)return false;
+            Path pd=p.server.getWorldPath(LevelResource.PLAYER_DATA_DIR);
+            if(!Files.isDirectory(pd,LinkOption.NOFOLLOW_LINKS)||!evidence.test(readNative(pd.resolve(p.getUUID()+".dat"),PLAYER_LIMIT)))return false;
+            if(p.server.isSingleplayerOwner(p.getGameProfile())){
+                Path file=p.server.getWorldPath(LevelResource.ROOT).resolve("level.dat");
+                if(!evidence.test(readNative(file,LEVEL_LIMIT).getCompound("Data").getCompound("Player")))return false;
+            }
+            return true;
+        });
+    }
+
+    /** Cursor release/delivery has its own token. It never advances the monetary checkpoint marker. */
+    static boolean saveCursorState(ServerPlayer p,Predicate<CompoundTag> evidence){
+        return checked(p,()->{
+            if(evidence==null||!cursorClear(p.containerMenu.getCarried()))return false;
+            nativeSave(p);
+            Path pd=p.server.getWorldPath(LevelResource.PLAYER_DATA_DIR);
+            if(!Files.isDirectory(pd,LinkOption.NOFOLLOW_LINKS)||!evidence.test(readNative(pd.resolve(p.getUUID()+".dat"),PLAYER_LIMIT)))return false;
+            if(p.server.isSingleplayerOwner(p.getGameProfile())){
+                CompoundTag host=p.server.getPlayerList().getSingleplayerData();
+                if(host==null||!evidence.test(host))return false;
+                saveOwnerMeta(p,host);
+                Path file=p.server.getWorldPath(LevelResource.ROOT).resolve("level.dat");
+                if(!evidence.test(readNative(file,LEVEL_LIMIT).getCompound("Data").getCompound("Player")))return false;
+            }
+            return true;
         });
     }
 
@@ -189,6 +251,7 @@ public final class ShopRecovery {
                         }
                         case ABORT_UNTOUCHED->j.abortUntouched(mark,e.id());
                         case KEEP->{
+                            reject("shop","recovery","checkpoint_review_required");
                             LOG.warn("Shop checkpoint requires review: player={}, receipt={}, kind={}, phase={}, journal={}, loaded={}",
                                 p.getUUID(),e.id(),e.kind(),e.phase(),status,mark);yield false;
                         }

@@ -16,6 +16,8 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -36,8 +38,8 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import org.lwjgl.glfw.GLFW;
 
 /** The catalogue occupies square tiles; only the quantity overlay can confirm a purchase. */
-final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
-    private static final int PAD=10, SCROLL_GUTTER=10, TARGET_ROWS=4, MIN_TILE=16, MAX_TILE=54, MAX_COLUMNS=9;
+final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> implements com.sss.cryptoeconomy.client.UiEditBridge.Page {
+    private static final int PAD=LaptopLayoutGrid.PAD, TARGET_ROWS=LaptopShopTileGrid.TARGET_ROWS, MIN_TILE=16, MAX_COLUMNS=LaptopShopTileGrid.MAX_COLUMNS;
     private static final int SALE_HOLD_MS=775, SALE_FADE_MS=575;
     private static final int[] PRESETS={1,8,16,32,64};
     private static final int MAX_VISIBLE=MAX_COLUMNS*(TARGET_ROWS+1);
@@ -52,7 +54,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
     private Button closeButton, studyFilterButton;
     private Tooltip closeTooltip, studyFilterTooltip;
     private boolean studiedOnly;
-    private static final int TOOLBAR_GAP=8, TOOLBAR_COMPACT_GAP=4, TOOLBAR_MIN_SEARCH=28;
+    private static final int TOOLBAR_GAP=LaptopLayoutGrid.GAP, TOOLBAR_COMPACT_GAP=2, TOOLBAR_MIN_SEARCH=28;
     private String query="";
     private List<LaptopCatalog.Offer> offersSeen;
     private List<Entry> all=List.of(),matches=List.of();
@@ -74,11 +76,11 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
     private double categoryMarkerFrom;
     private long categoryMarkerAt;
     private int categoryMarkerTarget=-1;
-    private static final int CATEGORY_BUTTON_GAP=2;
+    private static final int CATEGORY_BUTTON_GAP=LaptopLayoutGrid.GAP;
     private static final long CATEGORY_MARKER_MS=155;
     private long categoryHoverSince,categorySelectionSince;
     private int hoveredCategory=-1,marqueeSelectedCategory=-1;
-    private static final int CATEGORY_FRAME_PAD=3, JOINED_FRAME_GAP=8, SCROLLBAR_WIDTH=7, SCROLLBAR_GAP=2;
+    private static final int INVENTORY_JOINED_PAD=3, JOINED_FRAME_GAP=LaptopLayoutGrid.PAD, SCROLLBAR_WIDTH=LaptopShopTileGrid.SCROLLBAR_WIDTH, SCROLLBAR_GAP=2;
     private boolean draggingCategories,categoryDrawer;
     private record Category(CreativeModeTab tab,Component name,ItemStack icon,java.util.Set<Item> items){}
     private Entry detail;
@@ -113,6 +115,8 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
         preferredCategory=view.category();
     }
 
+    public String layoutPreviewPage(){return detail!=null?"detail":categoryDrawer?"category":"catalog";}
+    public boolean canPreviewLayout(){return !dragging&&!draggingScroll&&!draggingCategories&&!bulkRelease;}
     private static String categoryKey(CreativeModeTab tab){
         if(tab==null)return "";
         var key=net.minecraft.core.registries.BuiltInRegistries.CREATIVE_MODE_TAB.getKey(tab);
@@ -139,7 +143,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
         leftPos=(width-imageWidth)/2;
         // Measure joined-pane padding from the decorative border, not the vanilla slot area.
         int inventoryBottomGap=compactCategoryRail()?(height<202?3:7):
-                JOINED_FRAME_GAP+CATEGORY_FRAME_PAD+ShopInventoryFrame.BOTTOM-LaptopMenu.INVENTORY_HEIGHT;
+                JOINED_FRAME_GAP+INVENTORY_JOINED_PAD+ShopInventoryFrame.BOTTOM-LaptopMenu.INVENTORY_HEIGHT;
         topPos=ShopInventoryFrame.inventoryTop(panelY+panelHeight,inventoryBottomGap);
         search=null;
         closeButton=null;
@@ -163,6 +167,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
                 super.onPress();
             }
             @Override protected void renderWidget(GuiGraphics g,int mx,int my,float partial){
+        try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
                 motion.update(active&&isHoveredOrFocused());
                 float press=active?motion.depression():0;
                 GamblingTheme.economyButton(g,getX(),getY(),getWidth(),getHeight(),true,studiedOnly,
@@ -172,7 +177,8 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
                         +Math.round(GamblingTheme.economyButtonOffset(getWidth(),getHeight(),true,press));
                 boolean light=EconomyStyle.theme().light();
                 drawShopLock(g,x,y,ShopLockRaster.filterSpans(studiedOnly),studyLockInk(light,studiedOnly),light);
-            }
+            
+        }}
         });
         studyFilterTooltip=Tooltip.create(studyFilterAction());
         studyFilterButton.setTooltip(studyFilterTooltip);
@@ -186,33 +192,25 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
                 super.onPress();
             }
             @Override protected void renderWidget(GuiGraphics g,int mx,int my,float partial){
+        try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
                 motion.update(active&&isHoveredOrFocused());
                 EconomyStyle.headerClose(g,getX(),getY(),getWidth(),getHeight(),menu.getCarried().isEmpty(),
                         active?motion.hover():0,active?motion.depression():0);
-            }
+            
+        }}
         });
         closeTooltip=Tooltip.create(backLabel);
         closeButton.setTooltip(closeTooltip);
     }
 
     private void layoutGrid(){
-        int gridHeight=Math.max(0,gridBottom()-gridTop());
         int firstVisible=scrollRow*columns;
-        int gridWidth=gridWidth();
-        gridGap=Math.min(6,Math.max(2,gridHeight/34));
-        int minimum=minimumTile();
-        rows=Math.min(TARGET_ROWS,(gridHeight+gridGap)/(minimum+gridGap));
-        // Reserve four rows before enlarging tiles, not the other way around.
-        // On very short windows the same scrollbar serves fewer complete rows.
-        int maxByHeight=rows==0?minimum:(gridHeight-(rows-1)*gridGap)/rows;
-        int maxByWidth=Math.max(minimum,(gridWidth-gridGap*2)/3);
-        int nextTile=Math.min(MAX_TILE,Math.min(maxByHeight,maxByWidth));
-        if(nextTile!=tile)java.util.Arrays.fill(tilePrices,null);
-        tile=nextTile;
-        columns=Math.min(MAX_COLUMNS,Math.max(1,(gridWidth+gridGap)/(tile+gridGap)));
+        var pane=shopPane();
+        var grid=LaptopShopTileGrid.fit(pane.x(),pane.y(),pane.right(),gridBottom(),gridPadding(),minimumTile());
+        if(grid.tile()!=tile)java.util.Arrays.fill(tilePrices,null);
+        tile=grid.tile();columns=grid.columns();rows=grid.rows();gridGap=grid.gap();
         tileBoxes=new Rect[rows==0?0:columns*(rows+1)];
-        int step=tile+gridGap,gx=gridLeft()+(gridWidth-columns*step+gridGap)/2,gy=gridTop();
-        for(int i=0;i<tileBoxes.length;i++)tileBoxes[i]=new Rect(gx+i%columns*step,gy+i/columns*step,tile,tile);
+        for(int i=0;i<tileBoxes.length;i++)tileBoxes[i]=new Rect(grid.tileX(i),grid.tileY(i),tile,tile);
         scrollRow=Math.min(maxScroll(),firstVisible/columns);
         gridPosition.snap(scrollRow);
         keyboardTile=-1;
@@ -221,6 +219,17 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
         categoryPosition.snap(categoryOffset);
         hoveredCategory=marqueeSelectedCategory=-1;
         draggingCategories=false;
+        alignSearchWidget();
+    }
+
+    /** Categories arrive asynchronously; the actual EditBox and its click rectangle must agree. */
+    private void alignSearchWidget(){
+        if(search==null)return;
+        Rect input=searchBox();
+        if(search.getX()!=input.x())search.setX(input.x());
+        if(search.getY()!=input.y())search.setY(input.y());
+        if(search.getWidth()!=input.w())search.setWidth(input.w());
+        if(search.getHeight()!=input.h())search.setHeight(input.h());
     }
 
     private static Component translate(String key,Object... values){
@@ -364,11 +373,16 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
         return close.y()+close.h()+5+Math.min(3,densityPad()/2);
     }
     private int minimumTile(){return height<202?14:MIN_TILE;}
-    private int gridTop(){
-        int rowBottom=searchTop()+EconomyStyle.HEADER_HEIGHT;
-        int available=gridBottom()-rowBottom-minimumTile();
-        // Keep one full tile on short screens before taking the preferred breathing room.
-        return rowBottom+Math.min(panelHeight<230?6:8,Math.max(3,available));
+    private int searchBottom(){return searchTop()+EconomyStyle.HEADER_HEIGHT;}
+    private int gridFreeSpace(){return gridBottom()-searchBottom()-minimumTile();}
+    private int gridPadding(){return LaptopShopTileGrid.padding(gridFreeSpace());}
+    private int gridPaneTop(){return LaptopLayoutGrid.after(searchBottom(),LaptopShopTileGrid.topGap(gridFreeSpace()));}
+    private int gridTop(){return gridPaneTop()+gridPadding();}
+    private Rect shopPane(){
+        int left=joinedCategoryRail()?categoryArea().right()+JOINED_FRAME_GAP:panelX;
+        int edge=right()-(joinedCategoryRail()?JOINED_FRAME_GAP:0);
+        int top=gridPaneTop();
+        return new Rect(left,top,Math.max(0,edge-left),Math.max(0,bottom()-JOINED_FRAME_GAP-top));
     }
     private boolean sideFooter(){return height<202&&panelWidth>=300;}
     private int footerTop(){return topPos-(sideFooter()?14:25+Math.min(3,densityPad()/3));}
@@ -377,17 +391,15 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
     private int inventoryFrameTop(){return topPos+ShopInventoryFrame.TOP;}
 
     private int toolbarGap(){return panelWidth<180?TOOLBAR_COMPACT_GAP:TOOLBAR_GAP;}
+    private int toolbarLeft(){return joinedCategoryRail()?shopPane().x():panelX+PAD;}
+    private LaptopShopToolbar toolbar(){return LaptopShopToolbar.fit(toolbarLeft(),closeBox().x(),panelWidth,toolbarGap(),TOOLBAR_MIN_SEARCH);}
     private Rect searchBox(){
-        Rect sort=sortBox();
-        int x=panelX+PAD;
-        return new Rect(x,sort.y(),Math.max(1,sort.x()-toolbarGap()-x),sort.h());
+        var t=toolbar();
+        return new Rect(t.searchX(),searchTop(),t.searchWidth(),EconomyStyle.HEADER_HEIGHT);
     }
     private Rect sortBox(){
-        Rect lock=studyFilterBox();
-        int gap=toolbarGap();
-        int available=lock.x()-panelX-PAD-2*gap-TOOLBAR_MIN_SEARCH;
-        int w=Math.max(1,Math.min(available,Math.min(115,Math.max(40,panelWidth/3))));
-        return new Rect(lock.x()-gap-w,lock.y(),w,lock.h());
+        var t=toolbar();
+        return new Rect(t.sortX(),searchTop(),t.sortWidth(),EconomyStyle.HEADER_HEIGHT);
     }
     private Rect studyFilterBox(){
         Rect close=closeBox();
@@ -397,18 +409,18 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
         return new Rect(right()-EconomyStyle.HEADER_RIGHT-EconomyStyle.HEADER_CLOSE_WIDTH,
                 panelY+EconomyStyle.HEADER_TOP,EconomyStyle.HEADER_CLOSE_WIDTH,EconomyStyle.HEADER_HEIGHT);
     }
-    private int gridLeft(){return panelX+PAD;}
-    private int gridWidth(){return Math.max(0,right()-PAD-SCROLL_GUTTER-gridLeft());}
+    private int gridLeft(){return shopPane().x()+gridPadding();}
+    private int gridWidth(){return Math.max(0,shopPane().right()-gridPadding()-LaptopShopTileGrid.SCROLL_LANE-gridLeft());}
     private boolean hasScrollbar(){return rows>0&&maxScroll()>0;}
     private Rect scrollTrack(){
-        return new Rect(right()-PAD-SCROLLBAR_WIDTH,gridTop(),SCROLLBAR_WIDTH,Math.max(1,rows*tile+(rows-1)*gridGap));
+        return new Rect(shopPane().right()-gridPadding()-SCROLLBAR_WIDTH,gridTop(),SCROLLBAR_WIDTH,Math.max(1,rows*tile+(rows-1)*gridGap));
     }
     private Rect scrollThumb(){
         return scrollbarThumb(scrollTrack(),rows,totalRows(),gridPosition.position(),maxScroll());
     }
     private int categoryMinStep(){return height<202?18:20;}
     private int categoryRoom(){
-        return Math.max(0,(compactCategoryRail()?gridBottom():bottom()-JOINED_FRAME_GAP-CATEGORY_FRAME_PAD)-gridTop());
+        return Math.max(0,(compactCategoryRail()?gridBottom():bottom()-JOINED_FRAME_GAP-gridPadding())-gridTop());
     }
     private int categoryStep(){
         int base=categoryMinStep();
@@ -422,7 +434,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
     private Rect categoryToggle(){return new Rect(panelX+PAD,headerY()-3,16,15);}
     private int categoryWidth(){
         if(categories.isEmpty()||panelWidth<105||categoryRoom()<categoryMinStep())return 0;
-        return compactCategoryRail()?Math.min(126,panelWidth-2*PAD):Math.min(126,panelX-19);
+        return compactCategoryRail()?Math.min(126,panelWidth-2*PAD):Math.min(126,panelX-24);
     }
     private boolean joinedCategoryRail(){return catalogueVisible()&&!compactCategoryRail()&&categoryWidth()>0;}
     private int outerLeft(){return joinedCategoryRail()?categoryArea().x()-JOINED_FRAME_GAP:panelX;}
@@ -441,8 +453,8 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
     private Rect categoryBox(int row){return new Rect(categoryX(),gridTop()+row*categoryStep()-categoryShift(),categoryWidth()-(categoryOverflow()?SCROLLBAR_WIDTH+SCROLLBAR_GAP:0),categoryStep()-CATEGORY_BUTTON_GAP);}
     private Rect categoryArea(){
         int contentHeight=compactCategoryRail()?Math.max(0,categoryViewportBottom()-gridTop()):categoryRoom();
-        return new Rect(categoryX()-CATEGORY_FRAME_PAD,gridTop()-CATEGORY_FRAME_PAD,
-                categoryWidth()+2*CATEGORY_FRAME_PAD,contentHeight+2*CATEGORY_FRAME_PAD);
+        int pad=gridPadding();
+        return new Rect(categoryX()-pad,gridPaneTop(),categoryWidth()+2*pad,contentHeight+2*pad);
     }
     private Rect categoryTrack(){return new Rect(categoryX()+categoryWidth()-SCROLLBAR_WIDTH,gridTop(),SCROLLBAR_WIDTH,categorySlots()*categoryStep()-CATEGORY_BUTTON_GAP);}
     private Rect categoryThumb(){
@@ -494,7 +506,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
             int index=categoryPosition.first()+i;
             var category=categories.get(index);
             var b=categoryBox(i);
-            String key="category"+index;
+            String key="category"+index; try(var layoutPart=com.sss.cryptoeconomy.client.UiEditBridge.namedWidget(g,"shop.control/"+key,b.x(),b.y(),b.w(),b.h(),b.w()<44)){
             int color=paintCategoryButton(g,key,b,mx,my,category.tab()==selectedCategory);
             g.pose().pushPose();
             try{
@@ -504,7 +516,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
                 renderIcon(g,category.icon(),b.x()+(labeled?7:Math.max(5,(b.w()-11)/2)),b.y()+Math.max(0,(face-11)/2),11);
                 long elapsed=index==target?now-categorySelectionSince:index==hover?now-categoryHoverSince:0;
                 if(labeled)drawCategoryLabel(g,category.name(),b,face,color,elapsed);
-            }finally{g.pose().popPose();}
+            }finally{g.pose().popPose();}}
         }
         }finally{g.disableScissor();}
         if(categorySlots()==0)return;
@@ -538,7 +550,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
         int y=button.y()+Math.max(0,(face-font.lineHeight)/2);
         var text=name.getVisualOrderText();
         int excess=font.width(text)-(right-left);
-        if(excess<=0){g.drawString(font,text,left,y,color,false);return;}
+        if(excess<=0){com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,text,left,y,color,false);return;}
         long pause=950, travel=Math.max(400,excess*40L);
         long phase=Math.floorMod(elapsed,2*(pause+travel));
         double p=phase<pause?0:phase<pause+travel?(phase-pause)/(double)travel:
@@ -548,7 +560,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
         g.pose().pushPose();
         try{
             g.pose().translate(-Math.round(excess*p),0,0);
-            g.drawString(font,text,left,y,color,false);
+            com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,text,left,y,color,false);
         }finally{
             g.pose().popPose();
             g.disableScissor();
@@ -859,6 +871,19 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
         bulkSample=ItemStack.EMPTY;
     }
 
+    /** The same native slot callback is used by normal Shift-click and standard inventory helpers. */
+    private boolean quickInventoryClick(Slot slot,int index,ClickType type){
+        if(type!=ClickType.QUICK_MOVE||!ShopQuickMoves.inventorySlot(index)||slot==null
+                ||slot!=menu.slots.get(index))return false;
+        if(hasDialog()||!menu.offersReady())return true;
+        if(!menu.requestQuickInventorySale(index))return false;
+        blurSearch();
+        return true;
+    }
+    @Override protected void slotClicked(Slot slot,int slotId,int button,ClickType type){
+        if(!quickInventoryClick(slot,slotId,type))super.slotClicked(slot,slotId,button,type);
+    }
+
     private boolean bulkClick(double x,double y,int button){
         if(hasDialog()||button!=GLFW.GLFW_MOUSE_BUTTON_LEFT||!hasShiftDown()
                 ||!menu.getCarried().isEmpty()){
@@ -887,8 +912,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
             return true;
         }
         clearBulkGesture();
-        if(menu.bulkOffer(current)<0||!menu.requestQuickInventorySale(hit))return false;
-        blurSearch();
+        if(menu.bulkOffer(current)<0||!quickInventoryClick(menu.slots.get(hit),hit,ClickType.QUICK_MOVE))return false;
         // The first click is sent now, without waiting to see if another click follows.
         // Its slot may be empty when the second click arrives after the sale sync.
         bulkCandidate=hit;
@@ -1047,7 +1071,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
             scrollCategories(delta>0?-1:1);
             return true;
         }
-        if(x>=gridLeft()&&x<right()-PAD&&y>=gridTop()&&y<gridBottom()&&delta!=0){
+        if(x>=gridLeft()&&x<shopPane().right()-gridPadding()&&y>=gridTop()&&y<gridBottom()&&delta!=0){
             changeScroll(scrollRow+(delta>0?-1:1));
             return true;
         }
@@ -1150,7 +1174,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
                            int lineHeight,int color,int align){
         if(right<=left||textWidth<=0||textWidth>right-left)return;
         int start=align==2?right-textWidth:align==1?(left+right-textWidth)/2:left;
-        g.drawString(font,text,start,y+(lineHeight-font.lineHeight)/2,color,false);
+        com.sss.cryptoeconomy.client.UiEditBridge.drawAlignedString(g,font,text,start,y+(lineHeight-font.lineHeight)/2,color,false,left,y,right-left,lineHeight,align,textWidth);
     }
     private boolean mouseDown(){
         return minecraft!=null&&GLFW.glfwGetMouseButton(minecraft.getWindow().getWindow(),GLFW.GLFW_MOUSE_BUTTON_LEFT)
@@ -1177,6 +1201,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
     }
 
     private void button(GuiGraphics g,String key,Rect b,Component label,int mx,int my,boolean selected,boolean enabled){
+        try (var layoutPart=com.sss.cryptoeconomy.client.UiEditBridge.namedWidget(g,"shop.control/"+key,b.x(),b.y(),b.w(),b.h(),key.equals("categoryToggle"))) {
         int color=paintButton(g,key,b,mx,my,selected,enabled);
         g.pose().pushPose();
         try{
@@ -1184,19 +1209,22 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
             int faceHeight=b.h()-EconomyStyle.buttonDepth(b.w(),b.h());
             fit(g,label,b.x()+3,b.right()-3,b.y()+(faceHeight-font.lineHeight)/2,color,1);
         }finally{g.pose().popPose();}
-    }
+    
+        }}
 
     private float controlOffset(String key,Rect b,boolean enabled){
         return GamblingTheme.economyButtonOffset(b.w(),b.h(),enabled,ShopStudyPriceLayout.depression(motionByControl.get(key)));
     }
 
     private void renderIcon(GuiGraphics g,ItemStack stack,int x,int y,int size){
+        try (var layoutPart=com.sss.cryptoeconomy.client.UiEditBridge.box(g,"icon",x,y,size,size)) {
         g.pose().pushPose();
         g.pose().translate(x,y,0);
         g.pose().scale(size/16f,size/16f,1);
         g.renderItem(stack,0,0);
         g.pose().popPose();
-    }
+    
+        }}
 
     private TilePrice tilePrice(Entry entry){
         TilePrice cached=tilePrices[entry.serverId()];
@@ -1226,7 +1254,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
         try{
             g.pose().translate(left+(right-left-price.width()*scale)*.5f,y+(height-font.lineHeight*scale)*.5f,0);
             g.pose().scale(scale,scale,1);
-            g.drawString(font,price.text(),0,0,color,false);
+            com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,price.text(),0,0,color,false);
         }finally{g.pose().popPose();}
     }
 
@@ -1312,9 +1340,9 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
         if(joinedCategoryRail()){
             Rect rail=categoryArea();
             int paneHeight=bottom()-JOINED_FRAME_GAP-rail.y();
-            int shopPaneX=rail.right()+JOINED_FRAME_GAP;
+            Rect shop=shopPane();
             EconomyStyle.panel(g,rail.x(),rail.y(),rail.w(),paneHeight,theme.panel(),0);
-            EconomyStyle.panel(g,shopPaneX,rail.y(),right()-JOINED_FRAME_GAP-shopPaneX,paneHeight,theme.panel(),0);
+            EconomyStyle.panel(g,shop.x(),shop.y(),shop.w(),shop.h(),theme.panel(),0);
         }
         drawInventoryPanel(g,theme);
         if(!catalogueVisible())return;
@@ -1404,7 +1432,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
         button(g,"deposit",depositActionBox(),translate(study?"study":"sell"),mx,my,false,canActOnDeposit());
         boolean auto=menu.isAutoDeposit();
         Rect autoBox=depositAutoBox();
-        paintButton(g,"deposit_auto",autoBox,mx,my,auto,true);
+        try(var layoutPart=com.sss.cryptoeconomy.client.UiEditBridge.namedWidget(g,"shop.control/deposit_auto",autoBox.x(),autoBox.y(),autoBox.w(),autoBox.h(),true)){paintButton(g,"deposit_auto",autoBox,mx,my,auto,true);
         if(autoBox.w()>=7){
             int faceHeight=autoBox.h()-EconomyStyle.buttonDepth(autoBox.w(),autoBox.h());
             int x=autoBox.x()+(autoBox.w()-7)/2,y=autoBox.y()+(faceHeight-8)/2;
@@ -1413,7 +1441,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
                 g.pose().translate(0,controlOffset("deposit_auto",autoBox,true),0);
                 GamblingTheme.economyBolt(g,x,y,auto?theme.accent():theme.muted(),theme.button(),auto);
             }finally{g.pose().popPose();}
-        }
+        }}
     }
 
 
@@ -1442,7 +1470,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
         var theme=EconomyStyle.theme();
         int titleLeft=compactCategoryRail()&&categoryWidth()>0?categoryToggle().right()+4:joinedCategoryRail()?categoryX():panelX+PAD;
         Rect close=closeBox();
-        int balanceRight=close.x()-EconomyStyle.HEADER_GAP;
+        int balanceRight=toolbar().balanceRight();
         int badgeMinimum=font.width("USDT")+8+14+font.width("0.00");
         int titleRight=Math.min(titleLeft+font.width(title),balanceRight-badgeMinimum-10);
         if(titleRight>titleLeft)fit(g,title,titleLeft,titleRight,headerY(),theme.text(),0);
@@ -1477,7 +1505,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
             if(lines.size()>capacity)lines=font.split(LaptopMenu.studyPrerequisiteMessage(prerequisite,true),textWidth);
             int shown=Math.min(lines.size(),capacity);
             int y=notice.y()+(notice.h()-shown*line)/2;
-            for(int i=0;i<shown;i++)g.drawString(font,lines.get(i),left,y+i*line,theme.muted(),false);
+            for(int i=0;i<shown;i++)com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,lines.get(i),left,y+i*line,theme.muted(),false);
             renderIcon(g,prerequisite,iconX,notice.y()+(notice.h()-icon)/2,icon);
             var price=translate("study_gpu_cost",dollars(menu.studyFee(researchId)));
             int start=notice.y()+notice.h(),end=studyCancelBox(p).y();
@@ -1537,7 +1565,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
         try{
             g.pose().translate(left+(available-measured*scale)/2f,y+(font.lineHeight-font.lineHeight*scale)/2f,0);
             g.pose().scale(scale,scale,1);
-            g.drawString(font,text,0,0,ink,false);
+            com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,text,0,0,ink,false);
         }finally{g.pose().popPose();}
     }
 
@@ -1599,7 +1627,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> {
                 int y=top+2*(line+gap);
                 if(wrapped==null)drawStudyValue(g,status,left,right,y,statusInk);
                 else for(var row:wrapped){
-                    g.drawString(font,row,left+(available-font.width(row))/2,y,statusInk,false);
+                    com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,row,left+(available-font.width(row))/2,y,statusInk,false);
                     y+=line;
                 }
             }

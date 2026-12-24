@@ -29,6 +29,8 @@ import java.util.Map;
 import java.util.UUID;
 
 final class RealtyMaterialsScreen extends Screen {
+    private final com.sss.cryptoeconomy.client.MenuNavigationPress menuNavigation = new com.sss.cryptoeconomy.client.MenuNavigationPress(
+            () -> minecraft != null && minecraft.screen == this && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this));
     private static final int ROW_HEIGHT = 23;
     private static final int HEADER_HEIGHT = 22;
     private static final int SUMMARY_HEIGHT = 32;
@@ -144,6 +146,7 @@ final class RealtyMaterialsScreen extends Screen {
     }
 
     @Override protected void init() {
+        menuNavigation.cancel();
         ru = minecraft.getLanguageManager().getSelected().startsWith("ru");
         draggingThumb = false;
         panelWidth = Math.max(1, Math.min(610, width - 18));
@@ -158,8 +161,8 @@ final class RealtyMaterialsScreen extends Screen {
         int buttonWidth = Math.min(actions?84:126, Math.max(1, panelWidth - 2 * PADDING));
         int footerY=panelY+panelHeight-28;
         int backX=actions?panelX+PADDING:panelX+(panelWidth-buttonWidth)/2;
-        addRenderableWidget(EconomyStyle.widget(backX,footerY,buttonWidth,20,
-                Component.literal(local("Назад", "Back")), b -> backToMaterialsParent()));
+        addRenderableWidget(EconomyStyle.navigationWidget(backX,footerY,buttonWidth,20,
+                Component.literal(local("Назад", "Back")), b -> menuNavigation.request("back",this::backToMaterialsParent),()->menuNavigation.pressed("back")));
         if(actions) {
             int bookmarkWidth=Math.min(188,panelWidth-2*PADDING-buttonWidth-FOOTER_GAP);
             bookmarksButton=addRenderableWidget(EconomyStyle.widget(
@@ -196,6 +199,8 @@ final class RealtyMaterialsScreen extends Screen {
     }
 
     @Override public void tick() {
+        menuNavigation.tick();
+        if (minecraft == null || minecraft.screen != this) return;
         if (orderView()) {
             if (++orderTicks % 24 == 0) refreshOrder();
         } else {
@@ -211,6 +216,7 @@ final class RealtyMaterialsScreen extends Screen {
     @Override public boolean isPauseScreen() { return false; }
 
     @Override public void onClose() {
+        menuNavigation.cancel();
         ++orderRevision;
         orderLoading = false;
         if (back instanceof RealtyPlacementScreen) { minecraft.setScreen(back); }
@@ -227,13 +233,15 @@ final class RealtyMaterialsScreen extends Screen {
         var label = detailText("close");
         closeButton = addRenderableWidget(new Button(panelX + panelWidth - EconomyStyle.HEADER_RIGHT - EconomyStyle.HEADER_CLOSE_WIDTH,
                 panelY + EconomyStyle.HEADER_TOP, EconomyStyle.HEADER_CLOSE_WIDTH, EconomyStyle.HEADER_HEIGHT,
-                label, b -> onClose(), n -> n.get()) {
+                label, b -> menuNavigation.request("close",this::onClose), n -> n.get()) {
             private final EconomyStyle.Motion motion = new EconomyStyle.Motion();
             @Override public void onPress() { motion.press(); super.onPress(); }
             @Override protected void renderWidget(GuiGraphics g, int mx, int my, float partialTick) {
+        try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
                 motion.update(active && isHoveredOrFocused());
-                EconomyStyle.headerClose(g, getX(), getY(), getWidth(), getHeight(), active, motion.hover(), motion.depression());
-            }
+                EconomyStyle.headerClose(g, getX(), getY(), getWidth(), getHeight(), active, motion.hover(), menuNavigation.pressed("close")?1f:motion.depression());
+            
+        }}
         });
     }
 
@@ -293,6 +301,7 @@ final class RealtyMaterialsScreen extends Screen {
     }
 
     @Override public void removed(){
+        menuNavigation.cancel();
         super.removed();
         ++inventoryRevision;++orderRevision;orderLoading=false;
         inventoryLoading=false;
@@ -469,6 +478,7 @@ final class RealtyMaterialsScreen extends Screen {
             fit(g, message.getString(), panelX + PADDING, panelWidth - 2 * PADDING,
                     panelY + panelHeight / 2 - font.lineHeight, theme.text(), true);
             super.render(g, mx, my, partialTick);
+            menuNavigation.rendered();
             return;
         }
         String heading = !orderView() && placement.largeMaterials() ? local("Материалы схемы", "Schematic materials") : orderView() ? detailText("materials").getString() : local("Материалы", "Materials");
@@ -554,6 +564,7 @@ final class RealtyMaterialsScreen extends Screen {
             else tooltip=bookmarkNotice==null?List.of(hint):List.of(hint,bookmarkNotice);
         }
         if (tooltip != null) RealtyTooltip.draw(g, font, tooltip, mx, my, width, height);
+        menuNavigation.rendered();
     }
 
     private List<Component> paintSummary(GuiGraphics g, EconomyStyle.Palette theme, int y, int mx, int my) {
@@ -759,7 +770,7 @@ final class RealtyMaterialsScreen extends Screen {
         int measured = font.width(value);
         int start = center ? x + w / 2 : x;
         if (measured <= w) {
-            g.drawString(font, value, center ? start - measured / 2 : start, y, color, false);
+            com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font, value, center ? start - measured / 2 : start, y, color, false);
             return;
         }
         float scale = w / (float) measured;
@@ -768,7 +779,7 @@ final class RealtyMaterialsScreen extends Screen {
             try {
                 g.pose().translate(start, y + (font.lineHeight * (1f - scale)) / 2f, 0);
                 g.pose().scale(scale, scale, 1);
-                g.drawString(font, value, center ? -measured / 2 : 0, 0, color, false);
+                com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font, value, center ? -measured / 2 : 0, 0, color, false);
             } finally {
                 g.pose().popPose();
             }
@@ -776,7 +787,7 @@ final class RealtyMaterialsScreen extends Screen {
             String end = "…";
             if (w < font.width(end)) return;
             String cut = font.plainSubstrByWidth(value, w - font.width(end)) + end;
-            g.drawString(font, cut, center ? start - font.width(cut) / 2 : start, y, color, false);
+            com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font, cut, center ? start - font.width(cut) / 2 : start, y, color, false);
         }
     }
 

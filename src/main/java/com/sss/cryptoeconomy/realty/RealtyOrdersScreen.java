@@ -16,6 +16,8 @@ import org.lwjgl.glfw.GLFW;
 
 /** The game server alone owns the order history and cancellation/refund state. */
 public final class RealtyOrdersScreen extends Screen {
+    private final com.sss.cryptoeconomy.client.MenuNavigationPress menuNavigation = new com.sss.cryptoeconomy.client.MenuNavigationPress(
+            () -> minecraft != null && minecraft.screen == this && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this));
     private static final int PAD = RealtyBrowserLayout.INSET, ROW_GAP = 4, ROW_HEIGHT = 32, ROW_STEP = ROW_HEIGHT + ROW_GAP;
     private static final int LIST_INSET = 4;
     private static final int SCROLLBAR_WIDTH = RealtyScrollbar.WIDTH, SCROLLBAR_GAP = 2;
@@ -47,9 +49,12 @@ public final class RealtyOrdersScreen extends Screen {
     }
     private String notice = "";
     private boolean speedDialog, speedLoading, speedApplying;
+    private long speedPreviewStart,speedPreviewElapsed;
     private boolean deleteDialog, deleting, deleteFailed;
     private UUID speedTicket;
     private RealtyBuild.SpeedChangeQuote speedQuote;
+    private RealtySpeedSnapshot speedSnapshot;
+    private long speedSnapshotReceived;
     private RealtySpeed speedTarget,speedCurrent;
     private Component speedNotice;
 
@@ -62,6 +67,7 @@ public final class RealtyOrdersScreen extends Screen {
     @Override public boolean isPauseScreen() { return false; }
 
     @Override protected void init() {
+        menuNavigation.cancel();
         russian = minecraft.getLanguageManager().getSelected().startsWith("ru");
         layout = RealtyBrowserLayout.fit(width, height);
         x = layout.x(); y = layout.y(); w = layout.width(); h = layout.height();
@@ -164,14 +170,14 @@ public final class RealtyOrdersScreen extends Screen {
                 buildDetailFooter(foot, order, selected.equals(materialsAvailableFor));
             } else {
                 int availableWidth = w - 2 * PAD - 6, half = availableWidth / 2;
-                Button backButton = confirm ? button(x + PAD, foot, half, "Назад", "Back", false, this::leaveDetails)
-                        : button(x + PAD, foot, half, "К списку", "Orders", false, this::leaveDetails);
+                Button backButton = confirm ? button(x + PAD, foot, half, "Назад", "Back", false, this::leaveDetails,"details-back")
+                        : button(x + PAD, foot, half, "К списку", "Orders", false, this::leaveDetails,"details-back");
                 backButton.active = !cancelling;
                 if (order != null && isRunning(order)) {
                     Button action = confirm ? button(end - (availableWidth - half), foot, availableWidth - half,
                             "Подтвердить", "Confirm", true, this::cancel)
                             : button(end - (availableWidth - half), foot, availableWidth - half,
-                            "Отменить стройку", "Cancel build", false, this::showConfirmation);
+                            "Отменить стройку", "Cancel build", false, this::showConfirmation,"cancel-dialog");
                     action.active = !cancelling;
                 }
             }
@@ -187,7 +193,9 @@ public final class RealtyOrdersScreen extends Screen {
         }
     }
 
-    private record Action(Component title, Component compact, Runnable perform) {}
+    private record Action(Component title,Component compact,Runnable perform,String navigationKey){
+        Action(Component title,Component compact,Runnable perform){this(title,compact,perform,null);}
+    }
     private void buildDetailFooter(int foot, RealtyBuild.Order order, boolean hasMaterials) {
         if (showsSpeedAction(order)) {
             boolean roomy = RealtyOrderDetailLayout.hasUpgradeFooter(h);
@@ -195,28 +203,28 @@ public final class RealtyOrdersScreen extends Screen {
             int buttonX = roomy ? x + (w - buttonWidth) / 2 : x + w - PAD - DETAIL_CARD_INSET - buttonWidth;
             int buttonY = roomy ? foot - 22 : detailTop() + 3;
             var speedButton = footerButton(buttonX, buttonY, buttonWidth, roomy ? 18 : 15,
-                    detailsText("speed_open"), detailsText("speed_open"), this::openSpeedDialog);
+                    detailsText("speed_open"), detailsText("speed_open"), this::openSpeedDialog,"speed-dialog");
             speedButton.active = !changingPause && hasSpeedAction(order);
             if (!speedButton.active && !"paused_by_player".equals(order.status()))
                 footerHints.put(speedButton, detailsText("speed_pause_first"));
         }
         var buttons=new ArrayList<Action>(4);
-        buttons.add(new Action(label("К списку","Orders"),label("Назад","Back"),this::leaveDetails));
-        if(hasMaterials)buttons.add(new Action(detailsText("materials"),detailsText("materials_compact"),this::openMaterials));
+        buttons.add(new Action(label("К списку","Orders"),label("Назад","Back"),this::leaveDetails,"details-back"));
+        if(hasMaterials)buttons.add(new Action(detailsText("materials"),detailsText("materials_compact"),this::openMaterials,"materials"));
         if(isRunning(order)){
-            if(hasMaterials)buttons.add(new Action(detailsText("missing_stock"),detailsText("missing_stock_short"),this::openMissingMaterials));
+            if(hasMaterials)buttons.add(new Action(detailsText("missing_stock"),detailsText("missing_stock_short"),this::openMissingMaterials,"missing"));
             boolean resume="paused_by_player".equals(order.status());
             buttons.add(new Action(detailsText(resume?"resume":"pause"),detailsText(resume?"resume_compact":"pause_compact"),
                     ()->requestPause(!resume)));
-            buttons.add(new Action(label("Отменить стройку","Cancel build"),label("Отмена","Cancel"),this::showConfirmation));
+            buttons.add(new Action(label("Отменить стройку","Cancel build"),label("Отмена","Cancel"),this::showConfirmation,"cancel-dialog"));
         }
         if (isTerminal(order))
             buttons.add(new Action(label("Удалить постройку", "Delete build"),
-                    label("Удалить", "Delete"), this::openDeleteDialog));
+                    label("Удалить", "Delete"), this::openDeleteDialog,"delete-dialog"));
         for(int i=0;i<buttons.size();i++){
             var rect=RealtyOrderDetailLayout.action(w,PAD,buttons.size(),i);
             var button=buttons.get(i);
-            footerButton(x+rect.left(),foot,rect.width(),button.title(),button.compact(),button.perform());
+            footerButton(x+rect.left(),foot,rect.width(),18,button.title(),button.compact(),button.perform(),button.navigationKey());
         }
     }
 
@@ -276,8 +284,8 @@ public final class RealtyOrdersScreen extends Screen {
         var okay = RealtyOrderDetailLayout.action(box.width(), PAD, 2, 1);
         var backLabel = label("Назад", "Back");
         var deleteLabel = label("Удалить", "Delete");
-        footerButton(box.x() + cancel.left(), box.footer(), cancel.width(), backLabel, backLabel,
-                this::dismissDeleteDialog).active = !deleting;
+        footerButton(box.x() + cancel.left(), box.footer(), cancel.width(),18, backLabel, backLabel,
+                this::dismissDeleteDialog,"delete-back").active = !deleting;
         footerButton(box.x() + okay.left(), box.footer(), okay.width(), deleteLabel, deleteLabel,
                 this::deleteHistoryOrder).active = !deleting;
     }
@@ -316,6 +324,7 @@ public final class RealtyOrdersScreen extends Screen {
     private void openSpeedDialog() {
         if (speedDialog || changingPause || !hasSpeedAction(find(selected))) return;
         speedDialog = true;
+        speedPreviewStart=System.nanoTime();speedPreviewElapsed=0;
         speedNotice = null;
         speedTarget=speedCurrent=null;
         refreshSpeedQuote();
@@ -337,6 +346,7 @@ public final class RealtyOrdersScreen extends Screen {
         if (!speedDialog || speedApplying || selected == null) return;
         Minecraft client = minecraft;
         speedQuote = null;speedTicket=null;
+        if(speedTarget==null)speedSnapshot=null;
         if (!RealtyOrdersRemote.ready(client)) {
             speedLoading = false;
             speedNotice = detailsText("speed_unavailable");
@@ -355,6 +365,7 @@ public final class RealtyOrdersScreen extends Screen {
                     || !orderId.equals(selected)) return;
             speedLoading = false;
             speedCurrent=active;speedTicket=r.ticket;
+            if(target==null){speedSnapshot=r.speedSnapshot;speedSnapshotReceived=System.nanoTime();}
             speedQuote = quoted;
             if(target!=null&&quoted==null&&speedNotice==null)speedNotice=detailsText("speed_unavailable");
             rebuild();
@@ -397,20 +408,20 @@ public final class RealtyOrdersScreen extends Screen {
         if(speedTarget==null){
             var picker=RealtySpeedLayout.of(width,height);
             for(var mode:RealtySpeed.values()){
-                speedOption(picker.innerX(),picker.optionY(mode.ordinal()),picker.innerWidth(),picker.optionHeight(),
-                        RealtyPlacementScreen.modeLabel(mode),mode,()->{
+                var card=picker.option(mode.ordinal());
+                speedOption(card.x(),card.y(),card.width(),card.height(),RealtyPlacementScreen.modeLabel(mode),mode,()->{
                             speedTarget=mode;speedNotice=null;refreshSpeedQuote();
                         });
             }
             speedOption(picker.innerX(),picker.backY(),picker.innerWidth(),RealtySpeedLayout.BACK_HEIGHT,
-                    Component.translatable("crypto_economy.realty.back"),null,this::dismissSpeedDialog);
+                    Component.translatable("crypto_economy.realty.back"),null,()->queueOrderNavigation("speed-back",this::dismissSpeedDialog));
             return;
         }
         var box = RealtyOrderDetailLayout.speedDialog(x, y, w, h);
         var cancel = RealtyOrderDetailLayout.action(box.width(), PAD, 2, 0);
         var okay = RealtyOrderDetailLayout.action(box.width(), PAD, 2, 1);
-        footerButton(box.x() + cancel.left(), box.footer(), cancel.width(), detailsText("speed_cancel"),
-                detailsText("speed_cancel"), ()->{speedTarget=null;speedQuote=null;speedNotice=null;refreshSpeedQuote();}).active = !speedApplying;
+        footerButton(box.x() + cancel.left(), box.footer(), cancel.width(),18, detailsText("speed_cancel"),
+                detailsText("speed_cancel"), ()->{speedTarget=null;speedQuote=null;speedNotice=null;speedPreviewStart=System.nanoTime();speedPreviewElapsed=0;refreshSpeedQuote();},"speed-quote-back").active = !speedApplying;
         footerButton(box.x() + okay.left(), box.footer(), okay.width(), detailsText("speed_confirm"),
                 detailsText("speed_confirm"), this::confirmSpeed).active =
                 !speedLoading && !speedApplying && speedQuote != null && speedQuote.affordable();
@@ -423,11 +434,14 @@ public final class RealtyOrdersScreen extends Screen {
             private final EconomyStyle.Motion motion=new EconomyStyle.Motion();
             @Override public void onPress(){motion.press();super.onPress();}
             @Override protected void renderWidget(GuiGraphics g,int mx,int my,float partialTick){
+        try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
+                if(mode==null&&menuNavigation.pressed("speed-back"))motion.press();
                 motion.update(active&&isHoveredOrFocused());
-                RealtyPlacementScreen.renderSpeedButton(g,font,this,mode,selected,active||selected,motion,russian);
-                if(isHoveredOrFocused()&&mode==RealtySpeed.INSTANT)
-                    pointerTooltip=List.of(Component.translatable("crypto_economy.realty.speed_instant_safety"));
-            }
+                RealtyPlacementScreen.renderSpeedButton(g,font,this,mode,selected,active||selected,motion,russian,speedPreviewElapsed);
+                if(mode!=null&&(isHovered()||pointerTooltip.isEmpty()&&isFocused()&&minecraft.getLastInputType().isKeyboard()))
+                    pointerTooltip=RealtySpeedHint.lines(mode,speedSnapshot,speedSnapshotReceived,true);
+            
+        }}
         };
         button.active=mode==null||!speedLoading&&!selected;
         addRenderableWidget(button);
@@ -479,7 +493,7 @@ public final class RealtyOrdersScreen extends Screen {
         try {
             g.pose().translate(right - font.width(value) * scale, yy + (1f - scale) * font.lineHeight / 2f, 0);
             g.pose().scale(scale, scale, 1);
-            g.drawString(font, value, 0, 0, color, false);
+            com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font, value, 0, 0, color, false);
         } finally { g.pose().popPose(); }
         if (mx >= left && mx < right && my >= yy && my < yy + font.lineHeight)
             pointerTooltip = List.of(Component.literal(name), Component.literal(value));
@@ -509,11 +523,16 @@ public final class RealtyOrdersScreen extends Screen {
     }
 
     private Button footerButton(int x,int y,int w,int height,Component title,Component compact,Runnable click){
+        return footerButton(x,y,w,height,title,compact,click,null);
+    }
+    private Button footerButton(int x,int y,int w,int height,Component title,Component compact,Runnable click,String navigationKey){
         Component caption=font.width(title)<=w-6?title:compact;
-        var button=new Button(x,y,w,height,caption,b->click.run(),n->title.copy()){
+        var button=new Button(x,y,w,height,caption,b->{if(navigationKey==null)click.run();else queueOrderNavigation(navigationKey,click);},n->title.copy()){
             private final EconomyStyle.Motion motion = new EconomyStyle.Motion();
             @Override public void onPress() { motion.press(); super.onPress(); }
             @Override protected void renderWidget(GuiGraphics g, int mx, int my, float partialTick) {
+        try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
+                if(navigationKey!=null&&menuNavigation.pressed(navigationKey))motion.press();
                 motion.update(active && isHoveredOrFocused());
                 int ink = EconomyStyle.button(g, getX(), getY(), getWidth(), getHeight(), false, active, motion);
                 int depth = EconomyStyle.buttonDepth(getWidth(), getHeight());
@@ -521,7 +540,8 @@ public final class RealtyOrdersScreen extends Screen {
                         getWidth(), getHeight(), active, motion.depression()));
                 drawScaled(g, getMessage().getString(), getX() + 3, getY() + (getHeight() - depth - font.lineHeight) / 2 + offset,
                         getWidth() - 6, ink, 1);
-            }
+            
+        }}
         };
         button.active=!changingPause;
         footerHints.put(button, title);
@@ -583,6 +603,12 @@ public final class RealtyOrdersScreen extends Screen {
         refresh();
     }
 
+    private void queueOrderNavigation(String key,Runnable action){
+        UUID before=selected;boolean priorConfirm=confirm,priorSpeed=speedDialog,priorDelete=deleteDialog;
+        menuNavigation.request(key,()->java.util.Objects.equals(before,selected)&&priorConfirm==confirm&&
+                priorSpeed==speedDialog&&priorDelete==deleteDialog&&!cancelling&&!changingPause,action);
+    }
+
     private void leaveDetails() {
         if (cancelling || changingPause) return;
         draggingDetail = false;
@@ -593,6 +619,7 @@ public final class RealtyOrdersScreen extends Screen {
     }
 
     @Override public void onClose() {
+        menuNavigation.cancel();
         if (speedDialog) dismissSpeedDialog();
         else if (deleteDialog) dismissDeleteDialog();
         else if (confirm) leaveDetails();
@@ -600,6 +627,7 @@ public final class RealtyOrdersScreen extends Screen {
     }
 
     void returnHome() {
+        menuNavigation.cancel();
         if (cancelling || changingPause || minecraft == null) return;
         if (back instanceof RealtyCatalogScreen catalog) catalog.returnHome();
         else if (back instanceof RealtyAccessScreen access) access.onClose();
@@ -607,13 +635,17 @@ public final class RealtyOrdersScreen extends Screen {
     }
 
     @Override public void removed() {
+        menuNavigation.cancel();
         ++revision;loading=false;speedLoading=false;
         super.removed();
     }
 
     @Override public void tick() {
+        menuNavigation.tick();
+        if (minecraft == null || minecraft.screen != this) return;
         super.tick();
         if (++ticks % 24 == 0) refresh();
+        if(speedDialog&&speedTarget==null&&!speedLoading&&!speedApplying&&ticks%400==0)refreshSpeedQuote();
     }
 
     @Override public boolean keyPressed(int key, int scan, int mods) {
@@ -807,13 +839,16 @@ public final class RealtyOrdersScreen extends Screen {
         pointerTooltip=List.of();
         EconomyStyle.worldBackdrop(g, width, height);
         if (!fits()) {
-            g.drawCenteredString(font, label("Уменьши масштаб интерфейса", "Reduce GUI scale"), width / 2, height / 2, 0xffeeeeee);
+            com.sss.cryptoeconomy.client.UiEditBridge.drawCenteredString(g,font, label("Уменьши масштаб интерфейса", "Reduce GUI scale"), width / 2, height / 2, 0xffeeeeee);
             return;
         }
         if(speedDialog&&speedTarget==null){
+            if(speedPreviewStart==0)speedPreviewStart=System.nanoTime();
+            speedPreviewElapsed=Math.max(0,System.nanoTime()-speedPreviewStart);
             RealtyPlacementScreen.renderSpeedWindow(g,font,RealtySpeedLayout.of(width,height));
             super.render(g,mx,my,partialTick);
             RealtyTooltip.draw(g,font,pointerTooltip,mx,my,width,height);
+            menuNavigation.rendered();
             return;
         }
         var p = EconomyStyle.theme();
@@ -868,6 +903,7 @@ public final class RealtyOrdersScreen extends Screen {
             ty=Math.max(listTop(),row.getY()+row.getHeight()/2);
         }
         RealtyTooltip.draw(g,font,pointerTooltip,tx,ty,width,height);
+        menuNavigation.rendered();
     }
 
     private ScrollBox waitingPill(int left,int top,int width,RealtyBuild.Order order){
@@ -1141,7 +1177,7 @@ public final class RealtyOrdersScreen extends Screen {
         try {
             g.pose().translate(left, y + (font.lineHeight - font.lineHeight * scale) / 2, 0);
             g.pose().scale(scale, scale, 1);
-            g.drawString(font, shown, 0, 0, color, false);
+            com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font, shown, 0, 0, color, false);
         } finally { g.pose().popPose(); }
     }
 
@@ -1179,23 +1215,29 @@ public final class RealtyOrdersScreen extends Screen {
         Component caption = label("Закрыть", "Close");
         var close = new Button(x + w - EconomyStyle.HEADER_RIGHT - EconomyStyle.HEADER_CLOSE_WIDTH,
                 y + EconomyStyle.HEADER_TOP, EconomyStyle.HEADER_CLOSE_WIDTH, EconomyStyle.HEADER_HEIGHT,
-                caption, button -> onClose(), narration -> narration.get()) {
+                caption, button -> queueOrderNavigation("close",this::onClose), narration -> narration.get()) {
             private final EconomyStyle.Motion motion = new EconomyStyle.Motion();
             @Override public void onPress() { motion.press(); super.onPress(); }
             @Override protected void renderWidget(GuiGraphics g, int mx, int my, float partialTick) {
+        try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
                 motion.update(active && isHoveredOrFocused());
                 EconomyStyle.headerClose(g, getX(), getY(), getWidth(), getHeight(),
-                        active, motion.hover(), motion.depression());
-            }
+                        active, motion.hover(), menuNavigation.pressed("close")?1f:motion.depression());
+            
+        }}
         };
         close.active = !cancelling && !changingPause;
         closeButton=close;
         addRenderableWidget(close);
     }
 
-    private Button button(int x, int y, int w, String ru, String en, boolean chosen, Runnable click) {
-        Component title = label(ru, en);
-        var button = EconomyStyle.widget(x, y, w, 18, title, chosen, b -> click.run());
+    private Button button(int x,int y,int w,String ru,String en,boolean chosen,Runnable click){
+        return button(x,y,w,ru,en,chosen,click,null);
+    }
+    private Button button(int x,int y,int w,String ru,String en,boolean chosen,Runnable click,String navigationKey){
+        Component title=label(ru,en);
+        var button=navigationKey==null?EconomyStyle.widget(x,y,w,18,title,chosen,b->click.run())
+                :EconomyStyle.navigationWidget(x,y,w,18,title,b->queueOrderNavigation(navigationKey,click),()->menuNavigation.pressed(navigationKey));
         return addRenderableWidget(button);
     }
 
@@ -1218,12 +1260,12 @@ public final class RealtyOrdersScreen extends Screen {
     }
 
     private void clip(GuiGraphics g, String s, int x, int y, int w, int color) {
-        g.drawString(font, fit(s, w), x, y, color, false);
+        com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font, fit(s, w), x, y, color, false);
     }
 
     private void center(GuiGraphics g, String s, int center, int y, int w, int color) {
         String shown = fit(s, w);
-        g.drawString(font, shown, center - font.width(shown) / 2, y, color, false);
+        com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font, shown, center - font.width(shown) / 2, y, color, false);
     }
 
     private final class OrderRow extends Button {
@@ -1232,7 +1274,7 @@ public final class RealtyOrdersScreen extends Screen {
 
         OrderRow(RealtyBuild.Order order, int bx, int by, int bw) {
             super(bx, by, bw, ROW_HEIGHT, Component.literal(safe(order.name())),
-                    button -> open(order.id()), narration -> narration.get());
+                    button -> queueOrderNavigation("order/"+order.id(),()->open(order.id())), narration -> narration.get());
             id = order.id();
         }
 
@@ -1250,12 +1292,13 @@ public final class RealtyOrdersScreen extends Screen {
             var order=find(id);
             if(button==GLFW.GLFW_MOUSE_BUTTON_LEFT&&order!=null&&"waiting_materials".equals(order.status())
                     &&orderViewportContains(mx,my)&&waitingPill(getX()+5,getY()+16,width,order).contains(mx,my)){
-                openMissingMaterials(id);return true;
+                queueOrderNavigation("order-missing/"+id,()->openMissingMaterials(id));return true;
             }
             return orderViewportContains(mx, my) && super.mouseClicked(mx, my, button);
         }
 
         @Override protected void renderWidget(GuiGraphics g, int mx, int my, float partialTick) {
+        try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
             var order = find(id);
             if (order == null) return;
             // Hide both pixels and hover behavior for the fraction of a scrolling card outside the list.
@@ -1263,6 +1306,7 @@ public final class RealtyOrdersScreen extends Screen {
             if(isHovered)pointerTooltip=tooltip();
             g.enableScissor(getX(), listTop(), getX() + width, listBottom());
             try {
+                if(menuNavigation.pressed("order/"+id)||menuNavigation.pressed("order-missing/"+id))motion.press();
                 motion.update(active && isHoveredOrFocused());
                 int ink = EconomyStyle.button(g, getX(), getY(), width, height, false, active, motion);
                 int press = Math.round(motion.depression() * Math.max(0, EconomyStyle.buttonDepth(width, height) - 1));
@@ -1284,6 +1328,7 @@ public final class RealtyOrdersScreen extends Screen {
             } finally {
                 g.disableScissor();
             }
-        }
+        
+        }}
     }
 }

@@ -29,10 +29,6 @@ final class LaptopBalancePosition {
     private int firstButtonOffset(){ return fieldOffset()+19+5; }
     private boolean dragging;
 
-    LaptopBalancePosition(Font font,int width,int height,Runnable done,Runnable cancel){
-        this(font,width,height,done,cancel,false);
-    }
-
     LaptopBalancePosition(Font font,int width,int height,Runnable done,Runnable cancel,boolean insideLaptop){
         this.font=font;
         this.insideLaptop=insideLaptop;

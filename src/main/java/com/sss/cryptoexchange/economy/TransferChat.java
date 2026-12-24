@@ -1,5 +1,7 @@
 package com.sss.cryptoexchange.economy;
 
+import static com.sss.cryptoeconomy.DiagnosticProbe.reject;
+
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
@@ -23,6 +25,7 @@ final class TransferChat {
                 server.execute(() -> {
                     var player = server.getPlayerList().getPlayer(recipient);
                     if (error != null || player == null || !player.connection.isAcceptingMessages() || entries.isEmpty()) {
+                        if(error!=null)reject("exchange","transfer_notice","read_failed");
                         draining.remove(recipient);
                         return;
                     }
@@ -43,7 +46,7 @@ final class TransferChat {
                         if (ackError == null) {
                             entries.forEach(entry -> sentAwaitingAck.remove(entry.id()));
                             deliver(server, economy, recipient);
-                        }
+                        }else reject("exchange","transfer_notice","ack_failed");
                     }));
                 }));
     }

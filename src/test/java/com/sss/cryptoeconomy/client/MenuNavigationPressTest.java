@@ -1,0 +1,54 @@
+package com.sss.cryptoeconomy.client;
+
+public final class MenuNavigationPressTest {
+    private static int checks;
+    private static void check(boolean yes,String reason){checks++;if(!yes)throw new AssertionError(reason);}
+    public static void main(String[] args){
+        long[] time={0};boolean[] current={true},valid={true};int[] calls={0};
+        MenuNavigationPress press=new MenuNavigationPress(()->current[0],()->time[0]);
+        Runnable called=()->calls[0]++;
+        check(!press.pending()&&!press.pressed("close"),"default unaffected");
+        check(press.request("close",called)&&press.pending()&&press.pressed("close"),"accept and track exact key");
+        check(!press.pressed("back")&&!press.request("back",called),"repeat not scheduled");
+        time[0]=84_000_000;press.rendered();press.tick();
+        check(calls[0]==0&&press.pressed("close"),"hold until deadline");
+        time[0]=85_000_000;press.tick();press.rendered();press.tick();
+        check(calls[0]==1&&!press.pending(),"exactly one transition after display");
+        check(press.request("back",called),"next request allowed");
+        time[0]+=500_000_000;press.tick();
+        check(calls[0]==1,"slow client still must paint first frame");
+        press.rendered();
+        check(calls[0]==1&&press.pressed("back"),"first rendered frame visible, no same-frame transition");
+        press.tick();
+        check(calls[0]==2&&!press.pending(),"later tick transitions once");
+
+        check(press.request("close",called),"new pending close");
+        press.rendered();current[0]=false;time[0]+=200_000_000;press.tick();
+        check(calls[0]==2&&!press.pending(),"screen replacement cancels");
+        current[0]=true;press.rendered();press.tick();
+        check(calls[0]==2,"stale request never runs on reopened screen");
+        check(press.request("tab",()->valid[0],called),"conditional page navigation");
+        press.rendered();valid[0]=false;time[0]+=200_000_000;press.rendered();
+        check(calls[0]==2&&!press.pending(),"changed page/refused context cancels");
+        valid[0]=true;
+        check(press.request("escape",called),"keyboard navigation can be explicitly deferred");
+        press.cancel();time[0]+=200_000_000;press.rendered();press.tick();
+        check(calls[0]==2&&!press.pending(),"removed/init discard");
+        current[0]=false;
+        check(!press.request("close",called),"inactive screen cannot request");
+        current[0]=true;
+        check(press.request("nav",()->{
+            check(!press.pending(),"consumed before callback");
+            calls[0]++;
+        }),"request callback");
+        press.rendered();time[0]+=200_000_000;press.rendered();
+        check(calls[0]==3&&!press.pending(),"render can finish after first frame");
+        // Monotonic subtraction is safe even if nanoTime wraps its signed long representation.
+        time[0]=Long.MAX_VALUE-10;
+        check(press.request("overflow",called),"wraparound request");
+        press.rendered();time[0]+=MenuNavigationPress.PRESS_NANOS;
+        press.tick();check(calls[0]==4,"monotonic duration works across wrap");
+        check(!press.request("invalid",()->{throw new IllegalStateException();},called),"invalid guard refuses");
+        System.out.println("MenuNavigationPressTest PASS: "+checks+" checks; frame guarantee, elapsed press, replay, stale context, cancellation.");
+    }
+}
