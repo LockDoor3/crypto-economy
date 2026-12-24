@@ -6,7 +6,7 @@ buildscript {
 
 apply plugin: 'net.minecraftforge.gradle'
 group = 'com.sss.cryptoeconomy'
-version = '1.0.0'
+version = '1.1.0'
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 sourceSets.main.resources.srcDir 'src/generated/resources'
 // Forge loads some classes only on first interaction. A per-launch, untracked

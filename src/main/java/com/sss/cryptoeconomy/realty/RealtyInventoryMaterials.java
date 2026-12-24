@@ -136,6 +136,82 @@ final class RealtyInventoryMaterials {
         return amount;
     }
 
+    /**
+     * A plain stock step can use the exact missing units from the player's actual inventory.
+     * This is a read-only check, never a deposit at catalogue/quote/preview time.
+     */
+    static boolean canSupply(Inventory inventory,Item item,CompoundTag data,int units){
+        int previous=balance(data,item);
+        return units>0&&units<=CAPACITY&&previous>=0
+                &&(previous>=units||planExact(inventory,item,units-previous)!=null);
+    }
+
+    private record Debit(int slot,ItemStack stack,int before,int amount){}
+    private static java.util.List<Debit> planExact(Inventory inventory,Item item,int units){
+        var aliases=new java.util.IdentityHashMap<ItemStack,Integer>();
+        for(int i=0;i<inventory.getContainerSize();i++){
+            var stack=inventory.getItem(i);
+            if(!stack.isEmpty())aliases.merge(stack,1,Integer::sum);
+        }
+        var debits=new java.util.ArrayList<Debit>();
+        for(int i=0;i<inventory.getContainerSize()&&units>0;i++){
+            var stack=inventory.getItem(i);
+            // Aliased stacks are not valid ordinary inventory data. Do not spend or restore them.
+            if(aliases.getOrDefault(stack,0)!=1||!matching(stack,item))continue;
+            int amount=Math.min(units,stack.getCount());
+            debits.add(new Debit(i,stack,stack.getCount(),amount));units-=amount;
+        }
+        return units==0?debits:null;
+    }
+
+    /** The temporary transfer uses the existing player-data reserve and never grants placement itself. */
+    static final class PlacementReservation {
+        private final Item item;
+        private final int previous,added;
+        private final java.util.List<Debit> debits;
+        private PlacementReservation(Item item,int previous,int added,java.util.List<Debit> debits){
+            this.item=item;this.previous=previous;this.added=added;this.debits=debits;
+        }
+        boolean changed(){return added>0;}
+
+        /**
+         * A definitively failed, unpaid placement can return its automatic transfer to the exact
+         * source slots. If a third-party callback changed those slots or the reserve, retain the
+         * existing persisted stock instead; never overwrite another item's state or mint a refund.
+         */
+        boolean rollback(Inventory inventory,CompoundTag data){
+            if(!changed())return true;
+            if(balance(data,item)!=previous+added)return false;
+            for(var debit:debits){
+                var stack=inventory.getItem(debit.slot());
+                if(stack!=debit.stack()||stack.getCount()!=debit.before()-debit.amount()
+                        ||(!stack.isEmpty()&&!matching(stack,item)))return false;
+                for(int i=0;i<inventory.getContainerSize();i++)
+                    if(i!=debit.slot()&&inventory.getItem(i)==stack)return false;
+            }
+            var persisted=data.getCompound(Player.PERSISTED_NBT_TAG);
+            setReserved(persisted,item,previous);data.put(Player.PERSISTED_NBT_TAG,persisted);
+            for(var debit:debits)inventory.setItem(debit.slot(),new ItemStack(item,debit.before()));
+            inventory.setChanged();
+            return true;
+        }
+    }
+
+    /** Call just before a funded, revalidated mutation; the all-or-nothing debit is exact per cell. */
+    static PlacementReservation reserveForPlacement(Inventory inventory,Item item,CompoundTag data,int units){
+        int previous=balance(data,item);
+        if(units<=0||units>CAPACITY||previous<0)return null;
+        int needed=Math.max(0,units-previous);
+        if(needed==0)return new PlacementReservation(item,previous,0,java.util.List.of());
+        var debits=planExact(inventory,item,needed);
+        if(debits==null)return null;
+        var persisted=data.getCompound(Player.PERSISTED_NBT_TAG);
+        setReserved(persisted,item,previous+needed);data.put(Player.PERSISTED_NBT_TAG,persisted);
+        for(var debit:debits)debit.stack().shrink(debit.amount());
+        inventory.setChanged();
+        return new PlacementReservation(item,previous,needed,debits);
+    }
+
     enum PlacementReceipt { NONE, EXACT, AMBIGUOUS }
 
     static PlacementReceipt receiptState(CompoundTag forge, UUID order, int step, Item expectedItem, int expectedUnits) {

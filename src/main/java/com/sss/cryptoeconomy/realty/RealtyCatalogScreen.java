@@ -284,7 +284,8 @@ public final class RealtyCatalogScreen extends Screen {
         var priced=cardPrice(card.entry);
         if(priced!=null&&(line==null||!line.hasAmount()))
             line=describeEstimate(new RealtyQuote.MaterialEstimate(priced.materials(),priced.complete()));
-        RealtyTooltip.drawCatalogue(g,font,card.hint.get(0),card.hint.get(1),meta,preview,line,priced,
+        var author=card.entry.summary==null?null:RealtyTooltip.catalogueAuthor(card.entry.summary.author());
+        RealtyTooltip.drawCatalogue(g,font,card.hint.get(0),card.hint.get(1),meta,author,preview,line,priced,
                 priceInk(priced,EconomyStyle.theme()),x,y,width,height);
     }
 
@@ -1189,7 +1190,7 @@ public final class RealtyCatalogScreen extends Screen {
         }
     }
 
-    private record Summary(String name, String dimensions, int blocks, Thumbnail thumb,
+    private record Summary(String name, String author, String dimensions, int blocks, Thumbnail thumb,
                            FileVersion version, RealtyLimits limits, RealtyQuote.MaterialBill materials) {
         static Summary read(Path path, Summary cached) throws IOException {
             return read(path, cached, RealtyLimits.DEFAULT);
@@ -1204,7 +1205,7 @@ public final class RealtyCatalogScreen extends Screen {
         }
 
         private static Summary of(LitematicReader.Blueprint blueprint, FileVersion version, RealtyLimits limits, RealtyQuote.MaterialBill materials) {
-            if (blueprint.cells().isEmpty()) return new Summary(clean(blueprint.name(), "litematic"), "0", 0,
+            if (blueprint.cells().isEmpty()) return new Summary(clean(blueprint.name(), "litematic"), blueprint.author(), "0", 0,
                     Thumbnail.EMPTY, version, limits, materials);
             int hi = Integer.MAX_VALUE, lo = Integer.MIN_VALUE;
             int[] bounds = {hi, hi, hi, lo, lo, lo};
@@ -1217,7 +1218,7 @@ public final class RealtyCatalogScreen extends Screen {
             int sy = Math.addExact(Math.subtractExact(bounds[4], ly), 1);
             int sz = Math.addExact(Math.subtractExact(bounds[5], lz), 1);
             var thumb = Thumbnail.of(blueprint, lx, ly, lz, sx, sy, sz);
-            return new Summary(clean(blueprint.name(), "litematic"), sx + " × " + sy + " × " + sz, blueprint.cells().size(), thumb, version, limits, materials);
+            return new Summary(clean(blueprint.name(), "litematic"), blueprint.author(), sx + " × " + sy + " × " + sz, blueprint.cells().size(), thumb, version, limits, materials);
         }
     }
 

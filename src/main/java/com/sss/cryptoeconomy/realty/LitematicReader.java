@@ -95,13 +95,16 @@ public final class LitematicReader {
     }
 
     /** cells is still the solid/material grid; airPositions is opt-in destructive coverage only. */
-    public record Blueprint(String name, List<Cell> cells, List<BlockPos> airPositions) {
+    public record Blueprint(String name, List<Cell> cells, List<BlockPos> airPositions,String author) {
         public Blueprint {
+            author=SchematicAuthor.sanitize(author);
             cells = cells instanceof PackedCells ? cells : List.copyOf(cells);
             airPositions = airPositions instanceof PackedPositions ? airPositions
                     : airPositions.stream().map(BlockPos::immutable).toList();
         }
-        public Blueprint(String name, List<Cell> cells) { this(name, cells, List.of()); }
+        public Blueprint(String name, List<Cell> cells, List<BlockPos> airPositions) { this(name,cells,airPositions,""); }
+        public Blueprint(String name, List<Cell> cells) { this(name, cells, List.of(),""); }
+        Blueprint withAuthor(String value){return value.isEmpty()?this:new Blueprint(name,cells,airPositions,value); }
 
         /** A filter never invents air. Work is linear in packed words, not heap objects. */
         Blueprint visibleSolids(java.util.Set<ResourceLocation> hidden, java.util.function.BooleanSupplier current) {
@@ -114,7 +117,7 @@ public final class LitematicReader {
                     var c=cells.get(i);
                     if (!hidden.contains(registry.getKey(c.state().getBlock()))) out.add(c);
                 }
-                return new Blueprint(name,out);
+                return new Blueprint(name,out,List.of(),author);
             }
             var src=packed.source;
             var counts=src.counts.clone();
@@ -123,7 +126,7 @@ public final class LitematicReader {
                 if (hidden.contains(registry.getKey(src.states.get(i).getBlock()))) counts[i]=0;
                 retained+=counts[i];
             }
-            if (retained==0) return new Blueprint(name,List.of());
+            if (retained==0) return new Blueprint(name,List.of(),List.of(),author);
             if (retained==cells.size()) return this;
             var words=new PackedWords(retained);
             for (int i=0;i<src.size();i++) {
@@ -131,7 +134,7 @@ public final class LitematicReader {
                 long word=src.words.get(i);
                 if (counts[(int)(word & STATE_MASK)]!=0) words.add(word);
             }
-            return new Blueprint(name,new PackedCells(new PackedGridCells<>(words,src.states,counts)));
+            return new Blueprint(name,new PackedCells(new PackedGridCells<>(words,src.states,counts)),List.of(),author);
         }
 
         void visitSolids(SolidVisitor visit) {
@@ -293,7 +296,7 @@ public final class LitematicReader {
                 state -> state.isAir() || RealtyTechnicalBlocks.unsupportedOutput(state),
                 includeAir ? state -> state.is(Blocks.AIR) || state.is(Blocks.CAVE_AIR) || state.is(Blocks.VOID_AIR) : null, limits.schemeCells(), centered);
         // All decoded grids are the compact immutable implementation.
-        return new Blueprint(grid.name(), new PackedCells((PackedGridCells<BlockState>) grid.cells()), grid.airPositions());
+        return new Blueprint(grid.name(), new PackedCells((PackedGridCells<BlockState>) grid.cells()), grid.airPositions(),SchematicAuthor.metadata(root));
     }
 
     static <S> GridBlueprint<S> readGrid(Path file, StateReader<S> reader, Predicate<S> skip) throws IOException {

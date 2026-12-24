@@ -9,7 +9,7 @@
   <img src="https://img.shields.io/badge/Minecraft-1.20.1-4D7C36?style=flat-square" alt="Minecraft 1.20.1">
   <img src="https://img.shields.io/badge/Forge-47.4.28%2B-E09542?style=flat-square" alt="Forge 47.4.28+">
   <img src="https://img.shields.io/badge/Java-17-C55530?style=flat-square" alt="Java 17">
-  <img src="https://img.shields.io/badge/Version-1.0.0-8652C7?style=flat-square" alt="1.0.0">
+  <img src="https://img.shields.io/badge/Version-1.1.0-8652C7?style=flat-square" alt="1.1.0">
 </p>
 
 > [!IMPORTANT]
@@ -46,7 +46,7 @@ With fresh client settings, the balance HUD and prices outside the shop are enab
 To produce a JAR from this checkout, see [Build from source](#build-from-source).
 
 1. Use **Minecraft Java Edition 1.20.1**, **Java 17** and **Forge 47.4.28 or later in the 47.x series**.
-2. Put `crypto-economy-1.0.0.jar` in the profile’s `mods/` directory.
+2. Put `crypto-economy-1.1.0.jar` in the profile’s `mods/` directory.
 3. For multiplayer, install the **same JAR** on the server and every client. Two development builds can show the same version but use different network protocols.
 
 ### Configuration files
@@ -128,7 +128,7 @@ This is the in-game roster, not a promise that a quote or a futures market is av
 
 **Where it works:** choose **Realty** in the laptop launcher in singleplayer, a LAN world or a dedicated Forge server with matching Crypto Economy client/server JARs. The client imports a local schematic; in shared worlds it sends bounded canonical block geometry rather than the file itself or stored block entities. The server verifies the laptop, owner, site and actual price before starting. The server keeps the existing one-active-construction-per-world limit; each player sees only their own orders.
 
-1. **Import.** Choose **Folder**, copy an unpacked `.litematic`, `.schem` (Sponge), legacy `.schematic` or Java structure `.nbt` into `schematics/crypto_economy/`, then **Refresh**. A ZIP is not a schematic. The catalogue shows dimensions, format and a miniature.
+1. **Import.** Choose **Folder**, copy an unpacked `.litematic`, `.schem` (Sponge), legacy `.schematic` or Java structure `.nbt` into `schematics/crypto_economy/`, then **Refresh**. A ZIP is not a schematic. The catalogue shows dimensions, format and a miniature. Three starter houses by Reysun are included automatically when you first use the mod. Existing files are never overwritten. The author is displayed when present in the schematic's metadata.
 2. **Preview.** **Buy** opens placement without charging you. The bottom centre of the imported area is anchored above the laptop, rather than at distant coordinates saved by the exporter. Regions of one `.litematic` keep their spacing. Move, rotate or mirror the preview before confirming. A placement arrow moves the schematic by one block; **Shift + click** moves it ten in the same direction. Both use the same placement limits. Hold the middle mouse button to look around and use your movement keys. Beyond 500 blocks from the laptop or menu-opening point, the preview closes; after moving, **Back** closes it instead of reopening the laptop remotely.
 3. **Read the estimate.** Closing the material list opened from placement returns to the same placement preview, not to the laptop launcher. The catalogue uses Normal labour; placement uses the chosen speed and actual site. Materials and labour are separate. **Green** means the estimate is complete and affordable, **orange** means incomplete, and **red** means the known cost already exceeds the available balance. **To place** includes replacements; **To remove** leaves air; **To replace** swaps one block for another. Do not add all three numbers together. The time estimate excludes waits for materials and server delays.
 4. **Build.** Check the final price and replacement mode. **Replace blocks** changes occupied cells only where the schematic needs a new block. **Full replacement** can also clear cells where the schematic explicitly contains air. In full replacement, each existing block removed or swapped adds **0.10 USDT**; matching cells do not count. For orders that place blocks, the **100 USDT order fee** is reserved on confirmation and kept only after the first actual placement. The separate one-time **app access** fee is enabled by default at **5,000 USDT** and is configurable. Both replacement options permit removing a plain, empty single chest or barrel only after the server checks that it has no items, loot table, custom name, lock or other stored data. Unoccupied vanilla beds may be removed when both halves are included in the confirmed plan and permitted by the server. Plain enchanting tables, unconfigured beacons, bells and daylight detectors also qualify if they have no protected data and are not in use. Double chests and other unapproved block entities remain protected. The check is repeated before removal; protected positions remain protected.
@@ -136,7 +136,7 @@ This is the in-game roster, not a promise that a quote or a futures market is av
 
 **Research and obstacles.** An unstudied shop material does not prevent ordering the schematic. Its placements wait while eligible blocks are built. Open **Missing materials** to see which items to study; studying them in the shop releases their placements without purchasing the order again. These entries cannot be supplied from inventory or skipped as reserve shortages. If a new obstacle appears at a confirmed position (for example an unexpected solid block), construction pauses at that position. Restore the confirmed site to resume automatically. The pause does not issue a refund or charge again; cancellation remains a separate action.
 
-In the placement preview, an eligible unpriced row reads **Available** in green if the inventory has enough actual items; otherwise it reads **No price** in orange. A double slab uses two items but one placement (39 cells including 13 doubles need 52 slabs). The preview does not move items into the reserve. Shortage and blocking notices go only to the owner's Minecraft chat; completion uses the existing banner and sound, not chat. An ambiguous saved reserve receipt puts the order in recovery wait, with no automatic refund or further placement. While that order is held, it occupies the world's only active Realty order slot.
+In the placement preview, an eligible unpriced row reads **Available** in green if the inventory has enough actual items; otherwise it reads **No price** in orange. A double slab uses two items but one placement (39 cells including 13 doubles need 52 slabs). The preview does not move items into the reserve. During construction, the server automatically reserves eligible unpriced materials from your inventory when they are needed. Manual deposit remains available. Shortage and blocking notices go only to the owner's Minecraft chat; completion uses the existing banner and sound, not chat. An ambiguous saved reserve receipt puts the order in recovery wait, with no automatic refund or further placement. While that order is held, it occupies the world's only active Realty order slot.
 
 | Placement speed for a new order | Target pace at 20 TPS | Labour, game USDT per block |
 | --- | --- | ---: |
@@ -278,6 +278,8 @@ Start with [Using the laptop](src/main/resources/assets/crypto_economy/guides/cr
 
 The [build metadata](src/main/resources/META-INF/mods.toml) refers to bundled component notices. See [upstream notices](docs/upstream) and the [artwork credits by ticker](src/main/resources/META-INF/third-party/coin-artwork.md). The [Web3 Icons notice](src/main/resources/META-INF/third-party/web3icons.LICENCE) covers the listed SHIB, SUI and PEPE artwork, not every coin icon. A component's license is not a blanket license for the whole mod, its textures or its sounds.
 
+The three starter schematics (Average house, Barn house and Hitech house) were built by **Reysun** and are included with permission for distribution as part of Crypto Economy. They are not licensed for separate redistribution or reuse without the author's permission.
+
 ## Build from source
 
 Use JDK 17 and the checked-in Gradle Wrapper. The first build needs internet access to download Gradle, Forge and their dependencies:
@@ -286,6 +288,6 @@ Use JDK 17 and the checked-in Gradle Wrapper. The first build needs internet acc
 ./gradlew build
 ```
 
-On Windows, run `gradlew.bat build`. The build runs the configured checks and produces `build/libs/crypto-economy-1.0.0.jar`. To run just the checks, use `./gradlew check` (Windows: `gradlew.bat check`).
+On Windows, run `gradlew.bat build`. The build runs the configured checks and produces `build/libs/crypto-economy-1.1.0.jar`. To run just the checks, use `./gradlew check` (Windows: `gradlew.bat check`).
 
 See [Issues](https://github.com/LockDoor3/crypto-economy/issues) to report bugs. Include the mod and Forge versions, the expected result and the shortest steps to reproduce it, but remove any private details from logs.

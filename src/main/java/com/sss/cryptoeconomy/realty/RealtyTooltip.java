@@ -84,8 +84,13 @@ final class RealtyTooltip {
         }
     }
 
+    static Component catalogueAuthor(String author){
+        String safe=SchematicAuthor.sanitize(author);
+        return safe.isEmpty()?null:Component.translatable("crypto_economy.realty.catalog_author",Component.literal(safe));
+    }
+
     static void drawCatalogue(GuiGraphics g, Font font, Component title, Component file, Component metadata,
-                              Component preview, CatalogueEstimate estimate, RealtyCardPrice price, int totalInk, int anchorX, int anchorY,
+                              Component author,Component preview, CatalogueEstimate estimate, RealtyCardPrice price, int totalInk, int anchorX, int anchorY,
                               int screenWidth, int screenHeight) {
         int maxLineWidth = Math.min(MAX_WIDTH + 30, screenWidth - 2 * EDGE) - 2 * PAD_X;
         if (maxLineWidth < 16 || screenHeight < 2 * EDGE + 2 * PAD_Y + font.lineHeight) return;
@@ -94,6 +99,7 @@ final class RealtyTooltip {
         rows.add(new CatalogueRow(title.copy().withStyle(Style.EMPTY.withBold(true)), palette.text(), 0, false));
         rows.add(new CatalogueRow(file, palette.muted(), 4, false));
         rows.add(new CatalogueRow(metadata, palette.muted(), 0, false));
+        if(author!=null)rows.add(new CatalogueRow(author,palette.muted(),0,false));
         rows.add(new CatalogueRow(preview, palette.accent(), 1, false));
         if (estimate != null) {
             Component value = estimate.value();

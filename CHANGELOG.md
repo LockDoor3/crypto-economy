@@ -1,5 +1,33 @@
 # Changelog / История изменений
 
+## 1.1.0
+
+### English
+
+- Three starter houses by Reysun are included in Realty: Average house, Barn house and Hitech house. Existing schematic files are kept intact.
+- The catalogue shows a schematic's author when the file contains valid author metadata.
+- Eligible unpriced building materials are now taken from your inventory as construction needs them, with exact material counts (including double slabs). Previews do not consume items.
+- Construction speed is selected from animated, theme-colored cards with estimated time and cost. Changing speed on a paused build shows the remaining work and applicable payment or refund.
+- Improved construction feedback, material accounting, safe block replacement and cached schematic previews. Increased configurable limits for large schematics.
+- Refined laptop spacing, centered close icons, button press animations, and a separate balance-position editor that does not open the inventory or JEI.
+- Improved standard shop quick transfers and inventory-sale validation; fixed several pricing and catalogue issues.
+- Optimized mining farms and their sound handling to reduce server tick work and client freezes when many farms are running.
+- Completed Plinko summaries can be dismissed by clicking another available control. Smoothed portfolio rendering and removed animation-duration labels.
+- Organized configuration files and added editable shop price overrides.
+
+### Русский
+
+- В недвижимости появились три стартовых дома от Reysun: Average house, Barn house и Hitech house. Существующие схемы пользователя сохраняются.
+- В каталоге отображается автор схемы, если в файле указано корректное имя.
+- Доступные материалы без цены автоматически берутся из инвентаря по мере строительства с точным учётом количества, включая двойные плиты. Предпросмотр не расходует предметы.
+- Скорость строительства выбирается на анимированных карточках цвета темы с подсказками о времени и цене. Для приостановленной стройки учитываются оставшиеся работы и доплата или возврат.
+- Улучшены сообщения об ошибках стройки, учёт материалов, безопасная замена блоков и кэширование схем. Повышены настраиваемые лимиты больших построек.
+- Выровнены отступы ноутбука и крестики закрытия, добавлена анимация нажатия кнопок и отдельный редактор положения баланса без инвентаря и JEI.
+- Улучшены стандартный быстрый перенос предметов и проверка продаж из инвентаря, исправлены некоторые цены и отображение каталога.
+- Оптимизированы майнинг-фермы и их звуковое сопровождение, уменьшена нагрузка на сервер и клиент при большом числе ферм.
+- Итоги Plinko закрываются при нажатии другой доступной кнопки. Сглажена диаграмма портфеля, убраны подписи длительности анимаций.
+- Конфигурации объединены в папку, добавлен файл для редактирования цен магазина.
+
 ## 1.0.0
 
 ### English
