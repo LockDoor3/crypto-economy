@@ -11,7 +11,7 @@ import net.minecraft.world.phys.Vec3;
 final class RealtyRemoteClient{
     record Handle(UUID id,RealtyBuild.Offer view,BlockPos target){}
     record Begun(UUID token,RealtyLimits limits){}
-    record Survey(UUID ticket,RealtyQuote.Quote quote,boolean afford,boolean blocked,RealtyBuild.Blocker blocker,int replacementCount){}
+    record Survey(UUID ticket,RealtyQuote.Quote quote,boolean afford,boolean blocked,RealtyBuild.Blocker blocker,int replacementCount,RealtySpeedSnapshot speedSnapshot){}
     static RealtyLimits limits=RealtyLimits.DEFAULT;
     static boolean multiplayer(){var c=Minecraft.getInstance();var s=c.getSingleplayerServer();return c.getConnection()!=null&&(s==null||s.isPublished());}
     private record Pending(net.minecraft.client.multiplayer.ClientPacketListener connection,long until,CompletableFuture<byte[]> result){}
@@ -50,7 +50,8 @@ final class RealtyRemoteClient{
     }
     static CompletableFuture<Survey> quote(UUID id,RealtyMultiplayer.Placement pose){return request(RealtyMultiplayer.Op.QUOTE,
         b->{b.writeUUID(id);pose.write(b);},b->{var t=b.readUUID();boolean afford=b.readBoolean(),blocked=b.readBoolean();
-            var q=RealtyWireView.quote(b);int count=b.readInt();return new Survey(t,q,afford,blocked,RealtyWireView.blocker(b),count);});}
+            var q=RealtyWireView.quote(b);int count=b.readInt();var result=new Survey(t,q,afford,blocked,RealtyWireView.blocker(b),count,RealtySpeedSnapshot.read(b));
+            if(b.isReadable())throw new IllegalArgumentException("Trailing realty speed snapshot");return result;});}
     static CompletableFuture<RealtyBuild.Result> start(UUID id,UUID ticket){return request(RealtyMultiplayer.Op.START,b->{b.writeUUID(id);b.writeUUID(ticket);},
         b->new RealtyBuild.Result(b.readBoolean(),b.readUtf(64),b.readVarInt(),b.readVarInt()));}
     static void end(UUID id){request(RealtyMultiplayer.Op.END,b->b.writeUUID(id),b->true);}

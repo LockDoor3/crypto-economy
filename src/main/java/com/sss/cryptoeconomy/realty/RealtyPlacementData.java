@@ -140,17 +140,25 @@ final class RealtyPlacementData {
             java.util.Set<net.minecraft.resources.ResourceLocation> hidden){
         java.util.Map<net.minecraft.resources.ResourceLocation,List<LitematicReader.Cell>> groups=new java.util.TreeMap<>(
                 java.util.Comparator.comparing(net.minecraft.resources.ResourceLocation::toString));
-        for(var cell:all)if(!RealtyQuote.flowingLooseFluid(cell.state()))groups.computeIfAbsent(materialId(cell),ignored->new ArrayList<>()).add(cell);
-        var rows=new ArrayList<MaterialRow>(groups.size());
         var level=player.serverLevel();
+        var chunks=new RealtyChunkReadiness.SurveyChunks<>(pos->RealtyChunkReadiness.loadedChunk(level,pos));
         var studyCache=new java.util.HashMap<net.minecraft.world.item.Item,Integer>();
         var stockIdsByMaterial=new java.util.HashMap<RealtyBlockMaterial,java.util.Set<String>>();
+        // Group positions and derive stock candidates together; registry/material mapping is invariant per state.
+        record Kind(net.minecraft.resources.ResourceLocation id,RealtyBlockMaterial material,boolean flowing){}
+        var kinds=new java.util.IdentityHashMap<net.minecraft.world.level.block.state.BlockState,Kind>();
         for(var cell:all){
-            var id=materialId(cell);
-            var material=RealtyBlockMaterial.of(cell.state());
-            if(material!=null&&!hidden.contains(id))
-                stockIdsByMaterial.computeIfAbsent(material,key->new java.util.HashSet<>()).add(id.toString());
+            var state=cell.state();
+            var kind=kinds.computeIfAbsent(state,ignored->{
+                var id=materialId(cell);
+                var material=RealtyBlockMaterial.of(state);
+                if(material!=null&&!hidden.contains(id))
+                    stockIdsByMaterial.computeIfAbsent(material,key->new java.util.HashSet<>()).add(id.toString());
+                return new Kind(id,material,RealtyQuote.flowingLooseFluid(state));
+            });
+            if(!kind.flowing())groups.computeIfAbsent(kind.id(),ignored->new ArrayList<>()).add(cell);
         }
+        var rows=new ArrayList<MaterialRow>(groups.size());
         for(var entry:groups.entrySet()){
             var cells=entry.getValue();
             var state=cells.get(0).state();
@@ -163,7 +171,7 @@ final class RealtyPlacementData {
                 units=Math.addExact(units,cellUnits);
                 var pos=cell.pos();
                 var chunk=offer.range.contains(pos)&&level.isInWorldBounds(pos)&&level.getWorldBorder().isWithinBounds(pos)
-                        ?RealtyChunkReadiness.loadedChunk(level,pos):null;
+                        ?chunks.read(pos):null;
                 if(chunk==null){unknown=true;continue;}
                 if(!RealtyBuild.placementMatches(cell.state(),chunk.getBlockState(pos))){missing++;missingUnits=Math.addExact(missingUnits,cellUnits);}
             }

@@ -1,5 +1,9 @@
 package com.sss.cryptoeconomy.realty;
 
+import com.sss.cryptoeconomy.DiagnosticProbe;
+
+import com.sss.cryptoeconomy.LaptopLayoutGrid;
+
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.sss.cryptoeconomy.LaptopOrigin;
 import com.sss.cryptoeconomy.ShopMaterialPrice;
@@ -48,6 +52,8 @@ import org.lwjgl.glfw.GLFW;
 
 /** The local file catalogue never sends a purchase request or changes the world. */
 public final class RealtyCatalogScreen extends Screen {
+    private final com.sss.cryptoeconomy.client.MenuNavigationPress menuNavigation = new com.sss.cryptoeconomy.client.MenuNavigationPress(
+            () -> minecraft != null && minecraft.screen == this && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this));
     private static final String SCHEMATICS = "schematics/crypto_economy";
     private static final int MAX_FILES = 512;
     private static final long PRICE_DWELL_MS = 140, FILE_RECHECK_MS = 1250;
@@ -130,6 +136,7 @@ public final class RealtyCatalogScreen extends Screen {
     }
 
     @Override protected void init() {
+        menuNavigation.cancel();
         if(catalogCenter==null&&minecraft!=null&&minecraft.player!=null)catalogCenter=minecraft.player.position();
         russian = minecraft.getLanguageManager().getSelected().startsWith("ru");
         refreshImportPolicy();
@@ -144,21 +151,23 @@ public final class RealtyCatalogScreen extends Screen {
         Component closeTip = words("Назад", "Back");
         var close = new Button(x + w - EconomyStyle.HEADER_RIGHT - EconomyStyle.HEADER_CLOSE_WIDTH,
                 y + EconomyStyle.HEADER_TOP, EconomyStyle.HEADER_CLOSE_WIDTH, EconomyStyle.HEADER_HEIGHT,
-                closeTip, button -> onClose(), text -> text.get()) {
+                closeTip, button -> queueClose(), text -> text.get()) {
             private final EconomyStyle.Motion motion = new EconomyStyle.Motion();
             @Override public void onPress() { motion.press(); super.onPress(); }
             @Override protected void renderWidget(GuiGraphics g, int mx, int my, float partial) {
+        try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
                 motion.update(active && isHoveredOrFocused());
-                EconomyStyle.headerClose(g, getX(), getY(), getWidth(), getHeight(), active, motion.hover(), motion.depression());
-            }
+                EconomyStyle.headerClose(g, getX(), getY(), getWidth(), getHeight(), active, motion.hover(), menuNavigation.pressed("close")?1f:motion.depression());
+            
+        }}
         };
         controlTips.put(close, closeTip);
         addRenderableWidget(close);
         int searchY = y + 31, controlH = 18;
         int reloadW = Math.min(82, Math.max(46, font.width(words("Обновить", "Refresh")) + 13));
         int folderW = Math.min(70, Math.max(38, font.width(words("Папка", "Folder")) + 13));
-        int folderX = end - reloadW - 5 - folderW;
-        int searchW = folderX - 5 - x - INSET;
+        int folderX = end - reloadW - LaptopLayoutGrid.GAP - folderW;
+        int searchW = folderX - LaptopLayoutGrid.GAP - x - INSET;
         if (searchW >= 34) {
             search = new EconomyEditBox(font, x + INSET, searchY, searchW, controlH, words("Поиск по файлам", "Search files"));
             search.setMaxLength(120);
@@ -173,7 +182,7 @@ public final class RealtyCatalogScreen extends Screen {
                 words("Найти добавленные файлы", "Find newly added files"), this::reload);
 
         control(layout.footerX(), layout.footerY(), RealtyBrowserLayout.FOOTER_BUTTON_WIDTH, RealtyBrowserLayout.FOOTER_BUTTON_HEIGHT, words("Мои постройки", "My builds"),
-                words("История строительства", "Build history"), () -> minecraft.setScreen(new RealtyOrdersScreen(this)));
+                words("История строительства", "Build history"), () -> minecraft.setScreen(new RealtyOrdersScreen(this)),"orders");
         gridTop = layout.bodyTop();
         gridHeight = layout.bodyBottom() - gridTop;
         columns = w >= 410 ? 3 : w >= 206 ? 2 : 1;
@@ -187,7 +196,7 @@ public final class RealtyCatalogScreen extends Screen {
         EconomyStyle.worldBackdrop(g, width, height);
         if (w < 148 || h < 128) {
             hoverEstimate = null;
-            g.drawCenteredString(font, words("Уменьши масштаб интерфейса", "Reduce GUI scale"), width / 2, height / 2, 0xffeeeeee);
+            com.sss.cryptoeconomy.client.UiEditBridge.drawCenteredString(g,font, words("Уменьши масштаб интерфейса", "Reduce GUI scale"), width / 2, height / 2, 0xffeeeeee);
             return;
         }
         var palette = EconomyStyle.theme();
@@ -230,6 +239,7 @@ public final class RealtyCatalogScreen extends Screen {
         drawClipped(g, footer, layout.centerX(), layout.counterY(), w - 28, palette.muted(), true);
         super.render(g, mx, my, partial);
         drawCatalogTooltip(g, mx, my);
+        menuNavigation.rendered();
     }
 
     private void drawCatalogTooltip(GuiGraphics g, int mx, int my) {
@@ -308,7 +318,7 @@ public final class RealtyCatalogScreen extends Screen {
             hover.priced = null;
             hover.nextProbeAt = 0;
         }
-        if (!estimating && entry.summary != null && now >= hover.readyAt && now >= hover.nextProbeAt)
+        if (!estimating && !selecting && entry.summary != null && now >= hover.readyAt && now >= hover.nextProbeAt)
             probeEstimate(hover, revision);
         return hover.line == null ? estimateStatus("loading") : hover.line;
     }
@@ -340,6 +350,7 @@ public final class RealtyCatalogScreen extends Screen {
                 var limit = LitematicReader.reportedLimit(fileError);
                 String problem = SchemeImports.visibleProblem(fileError);
                 if (limit != null || problem != null) {
+                    DiagnosticProbe.reject("realty","preview_import",SchemeImports.diagnosticReason(fileError,"invalid_or_unreadable_schematic"));
                     hover.entry.error = "import";
                     hover.entry.sizeLimit = limit;
                     hover.entry.importProblem = problem;
@@ -512,9 +523,17 @@ public final class RealtyCatalogScreen extends Screen {
 
     @Override public boolean isPauseScreen() { return false; }
 
-    @Override public void onClose() { returnHome(); }
+    @Override public void onClose() {
+        menuNavigation.cancel(); returnHome(); }
+
+    private void queueClose(){
+        if(menuNavigation.request("close",this::returnHome)){
+            ++selectionVersion;selecting=false; // cancel only a still-loading schematic preview
+        }
+    }
 
     void returnHome() {
+        menuNavigation.cancel();
         selectionVersion++;
         selecting = false;
         var detached=detachedLaptop;
@@ -567,6 +586,7 @@ public final class RealtyCatalogScreen extends Screen {
     }
 
     @Override public void removed() {
+        menuNavigation.cancel();
         hoverEstimate = null;
         draggingScroll = false;
         ++viewportVersion;
@@ -751,6 +771,8 @@ public final class RealtyCatalogScreen extends Screen {
     }
 
     @Override public void tick() {
+        menuNavigation.tick();
+        if (minecraft == null || minecraft.screen != this) return;
         super.tick();
         if (++limitPollTicks >= 20) {
             limitPollTicks = 0;
@@ -786,9 +808,9 @@ public final class RealtyCatalogScreen extends Screen {
     }
 
     private void inspectVisible() {
-        if (inspecting || listing || inspectRetryTicks != 0 || minecraft.screen != this) return;
+        if (inspecting || selecting || listing || inspectRetryTicks != 0 || minecraft.screen != this) return;
         var visible = cards.stream().map(card -> card.entry)
-                .filter(entry -> entry.summary == null && entry.error == null).toList();
+                .filter(entry -> entry.summary == null && entry.error == null).limit(1).toList();
         if (visible.isEmpty()) return;
         inspecting = true;
         long epoch = viewportVersion;
@@ -807,6 +829,7 @@ public final class RealtyCatalogScreen extends Screen {
                 } catch (IOException | RuntimeException e) {
                     client.execute(() -> {
                         if (epoch != viewportVersion || !limits.sameImportAs(catalogueLimits)) return;
+                        DiagnosticProbe.reject("realty","catalog_import",SchemeImports.diagnosticReason(e,"invalid_or_unreadable_schematic"));
                         entry.error = "import";
                         entry.sizeLimit = LitematicReader.reportedLimit(e);
                         entry.importProblem = SchemeImports.visibleProblem(e);
@@ -841,12 +864,15 @@ public final class RealtyCatalogScreen extends Screen {
         record Grid(LitematicReader.Blueprint source,byte[] content){}
         record Selected(LitematicReader.Blueprint bp,RealtyRemoteClient.Handle handle){}
         java.util.function.BooleanSupplier live=()->version==selectionVersion&&c.screen==this&&c.player==local&&c.level==world;
-        loadSchematic(()->{try{var bp=SchemeImports.readAnchored(entry.path,limits,true);return new Grid(bp,RealtyGridTransfer.encode(bp,limits));}
+        loadSchematic(()->{try{var bp=RealtyImportCache.read(entry.path,limits,true).blueprint();return new Grid(bp,RealtyGridTransfer.encode(bp,limits));}
             catch(java.io.IOException err){throw new java.util.concurrent.CompletionException(err);}})
         .thenCompose(g->c.submit(()->RealtyRemoteClient.select(g.source(),g.content(),live).thenApply(h->new Selected(g.source(),h))).thenCompose(v->v))
         .whenComplete((r,error)->c.execute(()->{
             if(!live.getAsBoolean())return;selecting=false;refreshCardActions();
-            if(error!=null||r==null){status=Component.translatable("crypto_economy.realty.unavailable");return;}
+            if(error!=null||r==null){
+                DiagnosticProbe.reject("realty","remote_import",SchemeImports.diagnosticReason(error,"read_encode_or_transfer_failed"));
+                status=Component.translatable("crypto_economy.realty.unavailable");return;
+            }
             var h=r.handle();var initial=h.view().range.contains(h.target())?h.target():target;
             if(!remoteDetached){remoteDetached=true;local.closeContainer();}
             var screen=new RealtyPlacementScreen(this,r.bp(),h.view(),initial,facing);screen.remoteHandle=h;c.setScreen(screen);
@@ -894,7 +920,7 @@ public final class RealtyCatalogScreen extends Screen {
             if (pending == null) return CompletableFuture.completedFuture(new Selection(null, null, null));
             return loadSchematic(() -> {
                 try {
-                    return SchemeImports.readAnchored(entry.path, pending.offer().limits, true);
+                    return RealtyImportCache.read(entry.path, pending.offer().limits, true).blueprint();
                 } catch (IOException | RuntimeException e) {
                     throw new IllegalStateException(e);
                 }
@@ -907,6 +933,7 @@ public final class RealtyCatalogScreen extends Screen {
             refreshCardActions();
             if (client.screen != this) return;
             if (error != null) {
+                DiagnosticProbe.reject("realty","select_import",SchemeImports.diagnosticReason(error,"invalid_or_unreadable_schematic"));
                 if (error instanceof RejectedExecutionException || error.getCause() instanceof RejectedExecutionException) {
                     status = Component.translatable("crypto_economy.realty.import_busy");
                     return;
@@ -928,6 +955,7 @@ public final class RealtyCatalogScreen extends Screen {
             }
             if (selection.offer() == null || client.player == null || !owner.equals(client.player.getUUID())
                     || !dimension.equals(client.player.level().dimension())) {
+                DiagnosticProbe.reject("realty","select_import","selection_expired");
                 status = Component.translatable("crypto_economy.realty.selection_expired");
                 return;
             }
@@ -968,17 +996,27 @@ public final class RealtyCatalogScreen extends Screen {
     }
 
     private Button control(int bx, int by, int bw, int bh, Component label, Component tip, Runnable action) {
-        var control = new Button(bx, by, bw, bh, label, button -> action.run(), text -> text.get()) {
+        return control(bx,by,bw,bh,label,tip,action,null);
+    }
+    private Button control(int bx,int by,int bw,int bh,Component label,Component tip,Runnable action,String navigationKey){
+        var control = new Button(bx, by, bw, bh, label, button -> {
+            if(navigationKey==null)action.run();else if(menuNavigation.request(navigationKey,action)){
+                ++selectionVersion;selecting=false;
+            }
+        }, text -> text.get()) {
             final EconomyStyle.Motion motion = new EconomyStyle.Motion();
             @Override public void onPress() { motion.press(); super.onPress(); }
             @Override protected void renderWidget(GuiGraphics g, int mx, int my, float partial) {
+        try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
+                if(navigationKey!=null&&menuNavigation.pressed(navigationKey))motion.press();
                 motion.update(active && isHoveredOrFocused());
                 int ink = EconomyStyle.button(g, getX(), getY(), width, height, false, active, motion);
                 int depth = EconomyStyle.buttonDepth(width, height);
                 drawClipped(g, getMessage().getString(), getX() + width / 2,
                         getY() + (height - depth - 8) / 2 + Math.round(com.sss.gambling.GamblingTheme.economyButtonOffset(width,height,active,motion.depression())),
                         width - 6, ink, true);
-            }
+            
+        }}
         };
         controlTips.put(control, tip);
         return addRenderableWidget(control);
@@ -995,7 +1033,7 @@ public final class RealtyCatalogScreen extends Screen {
             if (room < 1) return;
             shown = font.plainSubstrByWidth(value, room) + "…";
         }
-        g.drawString(font, shown, centered ? sx - font.width(shown) / 2 : sx, sy, color, false);
+        com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font, shown, centered ? sx - font.width(shown) / 2 : sx, sy, color, false);
     }
 
     private void drawCardPrice(GuiGraphics g,RealtyCardPrice price,int center,int y,int room,int color){
@@ -1008,7 +1046,7 @@ public final class RealtyCatalogScreen extends Screen {
             pixels=font.width(line);
         }
         if(pixels<=room){
-            g.drawString(font,line,center-pixels/2,y,color,false);
+            com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,line,center-pixels/2,y,color,false);
             return;
         }
         float scale=room/(float)pixels;
@@ -1016,7 +1054,7 @@ public final class RealtyCatalogScreen extends Screen {
         try{
             g.pose().translate(center,y+(font.lineHeight-font.lineHeight*scale)/2,0);
             g.pose().scale(scale,scale,1);
-            g.drawString(font,line,-pixels/2,0,color,false);
+            com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,line,-pixels/2,0,color,false);
         }finally{g.pose().popPose();}
     }
 
@@ -1027,7 +1065,7 @@ public final class RealtyCatalogScreen extends Screen {
 
         Card(Entry entry, int bx, int by, int cardWidth) {
             super(bx, by, cardWidth, cardHeight, Component.literal(entry.title()),
-                    b -> choose(entry), text -> text.get());
+                    b -> menuNavigation.request("schematic/"+entry.filename(),()->!listing&&!selecting&&entry.error==null&&filtered.contains(entry),()->choose(entry)), text -> text.get());
             this.entry = entry;
             describe();
         }
@@ -1079,7 +1117,9 @@ public final class RealtyCatalogScreen extends Screen {
         @Override public void onPress() { motion.press(); super.onPress(); }
 
         @Override protected void renderWidget(GuiGraphics g, int mx, int my, float partial) {
+        try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
             var p = EconomyStyle.theme();
+            if(menuNavigation.pressed("schematic/"+entry.filename()))motion.press();
             motion.update(active && isHoveredOrFocused());
             int cardX = getX(), cardY = getY();
             int offset = Math.round(com.sss.gambling.GamblingTheme.economyButtonOffset(width,height,active,motion.depression()));
@@ -1106,7 +1146,8 @@ public final class RealtyCatalogScreen extends Screen {
             if(active&&geometry.buyY()>=0)
                 drawClipped(g,word("\u041a\u0443\u043f\u0438\u0442\u044c","Buy"),center,top+geometry.buyY(),room,p.accent(),true);
 
-        }
+        
+        }}
     }
 
     private static final class Entry {
@@ -1157,13 +1198,12 @@ public final class RealtyCatalogScreen extends Screen {
         static Summary read(Path path, Summary cached, RealtyLimits limits) throws IOException {
             var version = FileVersion.of(path);
             if (cached != null && cached.version().equals(version) && limits.sameImportAs(cached.limits())) return cached;
-            var blueprint = SchemeImports.readAnchored(path, limits, false);
+            var parsed = RealtyImportCache.read(path, limits, false);
             if (!FileVersion.of(path).equals(version)) throw new IOException("Schematic changed during import");
-            return of(blueprint, version, limits);
+            return of(parsed.blueprint(), version, limits, parsed.materials());
         }
 
-        private static Summary of(LitematicReader.Blueprint blueprint, FileVersion version, RealtyLimits limits) {
-            var materials = RealtyQuote.catalogMaterials(blueprint);
+        private static Summary of(LitematicReader.Blueprint blueprint, FileVersion version, RealtyLimits limits, RealtyQuote.MaterialBill materials) {
             if (blueprint.cells().isEmpty()) return new Summary(clean(blueprint.name(), "litematic"), "0", 0,
                     Thumbnail.EMPTY, version, limits, materials);
             int hi = Integer.MAX_VALUE, lo = Integer.MIN_VALUE;

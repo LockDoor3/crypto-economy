@@ -1,5 +1,7 @@
 package com.sss.cryptoeconomy;
 
+import static com.sss.cryptoeconomy.DiagnosticProbe.reject;
+
 import com.sss.gambling.GamblingApp;
 import com.sss.cryptoexchange.economy.GameWallet;
 import com.sss.cryptoexchange.economy.ShopWallet;
@@ -65,6 +67,13 @@ final class LaptopMenu extends AbstractContainerMenu {
     private static final long QUICK_SWEEP_CLICK_NS=850_000_000L, QUICK_SWEEP_MAX_NS=5_000_000_000L;
     private int clientQuickSaleSlot=-1,clientQuickSaleSequence;
     private QuickSaleAnchor quickSaleAnchor;
+    private final ShopQuickMoves quickInventorySales=new ShopQuickMoves();
+    private CursorSaleWitness cursorWitness;
+    private ItemStack publishedCursorOriginal=ItemStack.EMPTY,publishedCursorExpected=ItemStack.EMPTY;
+    private ItemStack heldQueueOriginal=ItemStack.EMPTY,heldQueueExpected=ItemStack.EMPTY;
+    private int heldQueueTick=-1;
+    private UUID heldSaleOrigin;
+    private boolean quickUpdatesSuppressed;
     private UUID quickSaleOrigin;
     private int lastBoughtOffer=-1,lastBoughtQuantity;
     private long quickReceiptAt;
@@ -198,6 +207,7 @@ final class LaptopMenu extends AbstractContainerMenu {
         // A Forge server config hot-reload can leave the open session's immutable offer untouched.
         var live=LaptopCatalog.saleOffer(seller.server,stack);
         if(live!=null&&ShopSaleQuote.unchanged(expected,live.cents(),live.stack().getCount()))return true;
+        reject("shop","sale","price_changed");
         notify(seller,"sale_price_changed");
         return false;
     }
@@ -327,13 +337,15 @@ final class LaptopMenu extends AbstractContainerMenu {
         return id>=0&&isStudied(id)&&unitPrice(id).signum()>0?id:-1;
     }
     boolean requestQuickInventorySale(int index){
-        if(viewer!=null||!shop||index<0||index>=INVENTORY_END||!getCarried().isEmpty())return false;
-        ItemStack stack=slots.get(index).getItem();
+        if(viewer!=null||!shop||index<0||index>=INVENTORY_END)return false;
+        ItemStack stack=slots.get(index).getItem(),carried=getCarried();
         int id=bulkOffer(stack);
-        if(id<0)return false;
-        clientQuickSaleSlot=index;
+        if(id<0||!carried.isEmpty()&&!ItemStack.isSameItemSameTags(stack,carried))return false;
+        // The native occupied-cursor double-click emits actual slotClicked QUICK_MOVE callbacks.
+        // Never run the empty-cursor custom sweep for that gesture.
+        clientQuickSaleSlot=carried.isEmpty()?index:-1;
         clientQuickSaleSequence=++nextActionSequence;
-        ShopWire.quickInventorySale(containerId,session,clientQuickSaleSequence,index,id,stack.getCount(),getStateId());
+        ShopWire.quickInventorySale(containerId,session,clientQuickSaleSequence,index,id,stack.getCount(),getStateId(),carried.getCount());
         return true;
     }
 
@@ -345,25 +357,115 @@ final class LaptopMenu extends AbstractContainerMenu {
     }
 
     void acceptQuickInventorySale(ServerPlayer buyer,UUID token,int sequence,int index,int id,int observed,int stateId){
-        if(index<0||index>=INVENTORY_END||!acceptShopAction(buyer,token,sequence,id)||!getCarried().isEmpty())return;
-        if(stateId!=getStateId()){
-            // A rejected custom click must still re-sync the vanilla menu ID
-            // and cursor so the next observation can be accepted.
+        acceptQuickInventorySale(buyer,token,sequence,index,id,observed,stateId,0);
+    }
+    void acceptQuickInventorySale(ServerPlayer buyer,UUID token,int sequence,int index,int id,int observed,int stateId,int heldCount){
+        if(!ShopQuickMoves.inventorySlot(index)||id<0||id>=catalogue.size()){
+            reject("shop","quick_sale","invalid_slot_or_offer");return;
+        }
+        if(!activeShopAction(buyer,token,sequence)){
+            reject("shop","quick_sale","stale_session_or_sequence");return;
+        }
+        lastActionSequence=sequence; // also consume invalid/repeated requests; they cannot be replayed later
+        boolean held=heldCount>0;
+        if(heldCount<0||heldCount>127){reject("shop","held_sale","invalid_cursor_count");return;}
+        if(!held&&!transactionCursorClear(buyer))return;
+        if(held&&!publishedCursorMatches(heldCount)){
+            reject("shop","held_sale","stale_cursor");broadcastFullState();notify(buyer,"sell_failed");return;
+        }
+        if(refuseDisabled(buyer,id))return;
+        if(ShopDeposit.hasPending(buyer)&&(held?heldSaleOrigin==null:quickSaleOrigin==null)||quickSaleAnchor!=null&&quickSaleAnchor.sweep){
+            reject("shop","quick_sale","another_sale_pending");
+            notify(buyer,"sell_pending");
+            return;
+        }
+        long now=System.nanoTime();
+        Slot slot=slots.get(index);
+        ItemStack chosen=slot.getItem();
+        if((stateId==getStateId()&&!quickInventorySales.publishedMatches(stateId,index,chosen))||
+                !quickInventorySales.observe(stateId,getStateId(),now,this::inventoryAt,this::quickSaleEligible)){
+            reject("shop","quick_sale","stale_published_state");
             broadcastFullState();
             notify(buyer,"sell_failed");
             return;
         }
+        if(observed<=0||observed>ShopDeposit.MAX_BULK_COUNT||chosen.getCount()!=observed){
+            reject("shop","quick_sale","quantity_mismatch");return;
+        }
+        if(matchingOfferId(chosen)!=id){reject("shop","quick_sale","offer_mismatch");return;}
+        if(!slot.mayPickup(buyer)){reject("shop","quick_sale","pickup_denied");return;}
+        if(!ShopResearch.knows(buyer,catalogue.get(id).stack())){reject("shop","quick_sale","not_studied");return;}
+        BigInteger unit=unitPrice(id);
+        if(unit.signum()<=0){reject("shop","quick_sale","unpriced");return;}
+        if(!confirmSalePrice(buyer,chosen,unit))return;
+        if(held&&(!ItemStack.isSameItemSameTags(chosen,getCarried())||
+                quickInventorySales.hasRequests()&&(heldQueueExpected.isEmpty()||!heldQueueMatches()))){
+            reject("shop","held_sale","matching_cursor_required");notify(buyer,"sell_failed");return;
+        }
+        if(!held&&!heldQueueExpected.isEmpty()){reject("shop","quick_sale","gesture_changed");return;}
+        if(!quickInventorySales.enqueue(index,sequence,id,observed,unit,chosen,now))return;
+        if(held&&heldQueueExpected.isEmpty()){
+            heldQueueOriginal=getCarried();heldQueueExpected=getCarried().copy();heldQueueTick=buyer.tickCount;
+        }
+        // An exact, session-bound intent only; no item or wallet mutation until the durable reservation.
+        // The first normal quick move settles immediately; subsequent moves wait for its receipt.
+        broadcastChanges();
+    }
+
+    private ItemStack inventoryAt(int index){return slots.get(index).getItem();}
+    private void publishCursor(){
+        ItemStack current=getCarried();
+        if(current!=publishedCursorOriginal||!ItemStack.matches(current,publishedCursorExpected)){
+            publishedCursorOriginal=current;publishedCursorExpected=current.copy();
+        }
+    }
+    private boolean publishedCursorMatches(int count){
+        ItemStack held=getCarried();
+        return !held.isEmpty()&&held.getCount()==count&&held==publishedCursorOriginal&&ItemStack.matches(held,publishedCursorExpected);
+    }
+    private boolean heldQueueMatches(){
+        ItemStack held=getCarried();
+        return !heldQueueExpected.isEmpty()&&held==heldQueueOriginal&&ItemStack.matches(held,heldQueueExpected);
+    }
+    private void resetHeldQueue(){heldQueueOriginal=heldQueueExpected=ItemStack.EMPTY;heldQueueTick=-1;}
+    private void clearQuickSales(){quickInventorySales.clear();resetHeldQueue();}
+
+    private boolean quickSaleEligible(ItemStack stack){
+        int id=matchingOfferId(stack);
+        return id>=0&&unitPrice(id).signum()>0&&ShopResearch.knows(viewer,catalogue.get(id).stack());
+    }
+
+    private boolean runQuickInventoryQueue(){
+        if(viewer==null||!shop)return false;
+        if(viewer.containerMenu!=this||!stillValid(viewer)){
+            if(quickInventorySales.hasRequests())reject("shop","quick_sale","session_or_cursor_changed");
+            clearQuickSales();return false;
+        }
+        long now=System.nanoTime();
+        if(!heldQueueExpected.isEmpty())return runHeldInventoryQueue(now);
+        if(!getCarried().isEmpty()){
+            if(quickInventorySales.hasRequests())reject("shop","quick_sale","session_or_cursor_changed");
+            clearQuickSales();return false;
+        }
+        quickInventorySales.prune(now,this::inventoryAt);
+        if(quickInventorySales.takeDiscarded())notify(viewer,"sell_failed");
+        if(!quickInventorySales.hasRequests()||ShopDeposit.hasPending(viewer)||lastAcceptedTick==viewer.tickCount
+                ||quickSaleAnchor!=null&&quickSaleAnchor.sweep)return false;
+        var request=quickInventorySales.take(now,this::inventoryAt);
+        if(request==null)return false;
+        ServerPlayer buyer=viewer;
+        int index=request.index(),sequence=request.sequence(),id=request.offer(),observed=request.expected().getCount();
         Slot slot=slots.get(index);
         ItemStack chosen=slot.getItem();
-        if(observed<=0||observed>ShopDeposit.MAX_BULK_COUNT||chosen.getCount()!=observed||
-                matchingOfferId(chosen)!=id||!slot.mayPickup(buyer)||!ShopResearch.knows(buyer,catalogue.get(id).stack()))return;
-        BigInteger unit=unitPrice(id);
-        if(unit.signum()<=0)return;
-        if(ShopDeposit.hasPending(buyer)||quickSaleAnchor!=null&&quickSaleAnchor.sweep){
-            notify(buyer,"sell_pending");
-            return;
+        BigInteger unit=request.unit();
+        if(!request.unchanged(chosen)||!slot.mayPickup(buyer)||matchingOfferId(chosen)!=id||
+                !ShopResearch.knows(buyer,catalogue.get(id).stack())||!unitPrice(id).equals(unit)){
+            reject("shop","quick_sale","reserved_terms_changed");
+            notify(buyer,"sell_failed");
+            return false;
         }
-        if(!confirmSalePrice(buyer,chosen,unit))return;
+        if(!confirmSalePrice(buyer,chosen,unit))return false;
+        lastAcceptedTick=buyer.tickCount;
 
         // Capture the other stacks before reserving the clicked stack. A later
         // double-click cannot opt in items that arrived after the first click.
@@ -385,18 +487,71 @@ final class LaptopMenu extends AbstractContainerMenu {
         if(sold!=ShopDeposit.Sale.ACCEPTED){
             quickSaleAnchor=null;
             quickSaleOrigin=null;
+            clearQuickSales();
             notify(buyer,sold==ShopDeposit.Sale.PENDING?"sell_pending":"sell_failed");
         }
-        broadcastChanges();
+        return sold==ShopDeposit.Sale.ACCEPTED;
+    }
+
+    /** One tick of batching for the actual native slot callbacks, never an inferred sweep. */
+    private boolean runHeldInventoryQueue(long now){
+        if(!heldQueueMatches()){
+            if(quickInventorySales.hasRequests())notify(viewer,"sell_failed");
+            reject("shop","held_sale","cursor_changed");clearQuickSales();return false;
+        }
+        quickInventorySales.prune(now,this::inventoryAt);
+        if(quickInventorySales.takeDiscarded())notify(viewer,"sell_failed");
+        if(!quickInventorySales.hasRequests()){resetHeldQueue();return false;}
+        if(heldQueueTick==viewer.tickCount||lastAcceptedTick==viewer.tickCount||ShopDeposit.hasPending(viewer))return false;
+        ItemStack carried=getCarried(),sample=ItemStack.EMPTY;
+        BigInteger unit=null;
+        int total=0;
+        var selected=new LinkedHashMap<Slot,ItemStack>();
+        ShopQuickMoves.Request request;
+        while((request=quickInventorySales.take(now,this::inventoryAt))!=null){
+            Slot slot=slots.get(request.index());ItemStack held=slot.getItem();int id=request.offer();
+            if(!request.unchanged(held)||held==carried||held.getCount()>127||!ItemStack.isSameItemSameTags(held,carried)
+                    ||!slot.mayPickup(viewer)||matchingOfferId(held)!=id||
+                    !ShopResearch.knows(viewer,catalogue.get(id).stack())||!unitPrice(id).equals(request.unit())){
+                reject("shop","held_sale","selected_terms_changed");notify(viewer,"sell_failed");continue;
+            }
+            if(unit==null){unit=request.unit();sample=held.copyWithCount(1);}
+            if(!unit.equals(request.unit())){reject("shop","held_sale","price_conflict");continue;}
+            total+=held.getCount();
+            if(total>ShopDeposit.MAX_BULK_COUNT){resetHeldQueue();notify(viewer,"sell_failed");return false;}
+            selected.put(slot,request.expected());
+        }
+        resetHeldQueue();
+        if(total<1||unit==null||!confirmSalePrice(viewer,sample,unit))return false;
+        BigInteger cents=unit.multiply(BigInteger.valueOf(total));UUID origin=UUID.randomUUID();
+        if(!deposit.readyForHeldSale(cents,origin)){
+            reject("shop","held_sale","monetary_checkpoint_not_ready");notify(viewer,"sell_pending");return false;
+        }
+        var witness=CursorSaleWitness.arm(viewer,this,cursorWitness);
+        if(witness==null){reject("shop","held_sale","cursor_evidence_refused");notify(viewer,"sell_held");return false;}
+        cursorWitness=witness;
+        lastAcceptedTick=viewer.tickCount;
+        heldSaleOrigin=origin;
+        var sold=deposit.sellInventoryHeld(sample.copyWithCount(total),cents,heldSaleOrigin,selected,witness);
+        if(sold!=ShopDeposit.Sale.ACCEPTED){
+            if(!ShopDeposit.hasPending(viewer)&&selected.entrySet().stream().allMatch(row->ItemStack.matches(row.getKey().getItem(),row.getValue()))
+                    &&witness.retireUntouched())cursorWitness=null;
+            heldSaleOrigin=null;clearQuickSales();
+            notify(viewer,sold==ShopDeposit.Sale.PENDING?"sell_pending":"sell_failed");
+        }
+        return sold==ShopDeposit.Sale.ACCEPTED;
     }
 
     void acceptQuickInventorySweep(ServerPlayer buyer,UUID token,int sequence,int index,int firstSequence){
-        if(!activeShopAction(buyer,token,sequence))return;
+        if(!activeShopAction(buyer,token,sequence)){reject("shop","quick_sweep","stale_session_or_sequence");return;}
         var anchor=quickSaleAnchor;
-        if(anchor==null||anchor.sweep||anchor.index!=index||anchor.sequence!=firstSequence
+        if(quickInventorySales.hasRequests()||anchor==null||anchor.sweep||anchor.index!=index||anchor.sequence!=firstSequence
                 ||System.nanoTime()-anchor.started>QUICK_SWEEP_CLICK_NS||!getCarried().isEmpty()
-                ||!slots.get(index).getItem().isEmpty())return;
+                ||!slots.get(index).getItem().isEmpty()){
+            reject("shop","quick_sweep","stale_or_busy_gesture");return;
+        }
         lastActionSequence=sequence; // Capture only intent; reservation remains rate limited.
+        clearQuickSales();
         anchor.sweep=true;
         broadcastChanges();
     }
@@ -647,14 +802,15 @@ final class LaptopMenu extends AbstractContainerMenu {
     }
 
     void confirmedSale(UUID origin,UUID receipt,BigInteger cents){
-        boolean quick=origin!=null&&origin.equals(quickSaleOrigin);
-        if(viewer==null||!shop||(!session.equals(origin)&&!quick)||viewer.containerMenu!=this||!stillValid(viewer)
+        boolean quick=origin!=null&&origin.equals(quickSaleOrigin),held=origin!=null&&origin.equals(heldSaleOrigin);
+        if(viewer==null||!shop||(!session.equals(origin)&&!quick&&!held)||viewer.containerMenu!=this||!stillValid(viewer)
                 ||receipt==null||cents.signum()<=0||!rememberSale(receipt))return;
         if(quick){
             quickSaleOrigin=null;
             var anchor=quickSaleAnchor;
             if(anchor!=null&&anchor.origin.equals(origin))anchor.credited=true;
         }
+        if(held)heldSaleOrigin=null;
         refreshBalanceAsync(viewer);
         ShopWire.creditedSale(viewer,containerId,session,receipt,cents);
     }
@@ -753,11 +909,31 @@ final class LaptopMenu extends AbstractContainerMenu {
 
     @Override public void clicked(int index,int button,ClickType type,Player player){
         boolean observe=shop&&viewer!=null&&player==viewer&&stillValid(viewer);
+        CursorSaleWitness releasing=player==viewer?cursorWitness:null;
+        int localBefore=0;
+        boolean internal=type!=ClickType.THROW&&(type!=ClickType.PICKUP||index>=0);
+        if(releasing!=null){
+            if(!releasing.exact(viewer,getCarried())){
+                releasing.invalidate();cursorWitness=null;releasing=null;
+            }else{
+                if(!releasing.beforeRelease()){notify(viewer,"sell_held");return;}
+                localBefore=releasing.localMatchingCount();
+            }
+        }
         // A separate vanilla inventory operation ends the gesture even if the
         // player restores identical items before the next broadcast.
-        if(observe)quickSaleAnchor=null;
+        boolean noOpQuick=observe&&type==ClickType.QUICK_MOVE&&ShopQuickMoves.inventorySlot(index)
+                &&getCarried().isEmpty()&&!canQuickDeposit(inventoryAt(index));
+        if(observe&&!noOpQuick){
+            quickSaleAnchor=null;
+            if(quickInventorySales.hasRequests())notify(viewer,"sell_failed");
+            clearQuickSales();
+        }
         ItemStack before=observe?deposited().copy():ItemStack.EMPTY;
-        super.clicked(index,button,type,player);
+        try{super.clicked(index,button,type,player);}
+        finally{
+            if(releasing!=null&&!releasing.finishRelease(localBefore,internal))cursorWitness=null;
+        }
         if(!observe||viewer.containerMenu!=this)return;
         ItemStack after=deposited();
         boolean same=ItemStack.isSameItemSameTags(before,after);
@@ -771,6 +947,14 @@ final class LaptopMenu extends AbstractContainerMenu {
     }
 
     @Override public void removed(Player player){
+        CursorSaleWitness releasing=player==viewer?cursorWitness:null;
+        int localBefore=0;
+        if(releasing!=null){
+            if(releasing.beforeRelease())localBefore=releasing.localMatchingCount();
+            else {releasing.mandatoryHold();releasing=null;}
+        }
+        cursorWitness=null;
+        clearQuickSales();
         quickSaleAnchor=null;
         quickSaleOrigin=null;
         clientQuickSaleSlot=-1;
@@ -780,6 +964,21 @@ final class LaptopMenu extends AbstractContainerMenu {
             clearContainer(player,deposit);
             deposit.setChanged();
         }
+        if(releasing!=null)releasing.finishRelease(localBefore,player.isAlive()&&
+                player instanceof ServerPlayer server&&!server.hasDisconnected());
+    }
+
+    void cursorLogout(){
+        clearQuickSales();
+        if(cursorWitness!=null){cursorWitness.reserveLogout();cursorWitness=null;}
+    }
+    void cursorDeath(){
+        clearQuickSales();
+        if(cursorWitness==null)return;
+        if(!cursorWitness.beforeRelease()){cursorWitness.mandatoryHold();cursorWitness=null;}
+        // Death and the respawn packet may replace this player before the usual invalid-menu tick.
+        // Perform the same native close while the old actual carried object is still reachable.
+        if(viewer!=null&&viewer.containerMenu==this)viewer.closeContainer();
     }
 
     @Override public boolean clickMenuButton(Player player,int index){
@@ -817,7 +1016,11 @@ final class LaptopMenu extends AbstractContainerMenu {
     }
 
     private boolean acceptShopAction(ServerPlayer buyer,UUID token,int sequence){
-        if(!activeShopAction(buyer,token,sequence)||lastAcceptedTick==buyer.tickCount)return false;
+        if(!activeShopAction(buyer,token,sequence)){
+            reject("shop","action","stale_session_or_sequence");return false;
+        }
+        if(lastAcceptedTick==buyer.tickCount){reject("shop","action","same_tick_limit");return false;}
+        clearQuickSales();
         lastActionSequence=sequence;
         lastAcceptedTick=buyer.tickCount;
         return true;
@@ -961,6 +1164,7 @@ final class LaptopMenu extends AbstractContainerMenu {
 
     private boolean transactionCursorClear(ServerPlayer buyer){
         if(ShopRecovery.cursorClear(buyer.containerMenu.getCarried()))return true;
+        reject("shop","transaction","cursor_not_empty");
         notify(buyer,"empty_cursor");
         return false;
     }
@@ -1127,10 +1331,28 @@ final class LaptopMenu extends AbstractContainerMenu {
         return count==0?slots:null;
     }
 
+    @Override public void suppressRemoteUpdates(){
+        quickUpdatesSuppressed=true;
+        super.suppressRemoteUpdates();
+    }
+    @Override public void resumeRemoteUpdates(){
+        super.resumeRemoteUpdates();
+        quickUpdatesSuppressed=false;
+    }
+    @Override public void sendAllDataToRemote(){
+        super.sendAllDataToRemote();
+        if(shop&&viewer!=null){quickInventorySales.publish(getStateId(),this::inventoryAt);publishCursor();}
+    }
     @Override public void broadcastChanges(){
         updateGamblingApp();
         runQuickInventorySweep();
+        boolean quickReserved=!quickUpdatesSuppressed&&runQuickInventoryQueue();
         super.broadcastChanges();
+        if(shop&&viewer!=null&&!quickUpdatesSuppressed){
+            quickInventorySales.publish(getStateId(),this::inventoryAt);
+            publishCursor();
+            if(quickReserved)quickInventorySales.ownReservationBroadcast(getStateId());
+        }
         if(shop&&viewer!=null&&viewer.containerMenu==this&&lastSentDepositGeneration!=depositGeneration){
             lastSentDepositGeneration=depositGeneration;
             ShopWire.depositGeneration(viewer,containerId,session,depositGeneration);

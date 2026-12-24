@@ -18,7 +18,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
 final class ShopWire {
     static final int CHUNK=64;
     // The HUD request now toggles an owner-scoped balance subscription.
-    private static final String VERSION="17";
+    private static final String VERSION="18";
     private static final SimpleChannel NET=NetworkRegistry.newSimpleChannel(
             new ResourceLocation(CryptoEconomy.ID,"shop"),()->VERSION,VERSION::equals,VERSION::equals);
     private record Offers(int menu,UUID session,int start,List<LaptopCatalog.Offer> entries,long learnedMask){}
@@ -38,7 +38,7 @@ final class ShopWire {
     private record AutoState(int menu,UUID session,boolean enabled){}
     private record DepositGeneration(int menu,UUID session,int generation){}
     private record StudyPrompt(int menu,UUID session,LaptopMenu.StudyQuote quote){}
-    private record QuickInventorySale(int menu,UUID session,int sequence,int slot,int offer,int count,int stateId){}
+    private record QuickInventorySale(int menu,UUID session,int sequence,int slot,int offer,int count,int stateId,int heldCount){}
     private record QuickInventorySweep(int menu,UUID session,int sequence,int slot,int firstSequence){}
     private record QuickBuy(int menu,UUID session,int sequence,int offer,boolean intoInventory){}
 
@@ -169,13 +169,13 @@ final class ShopWire {
                 .consumerMainThread((r,c)->Receive.marketTrade(r)).add();
         NET.messageBuilder(QuickInventorySale.class,17,NetworkDirection.PLAY_TO_SERVER)
                 .encoder((r,b)->{b.writeVarInt(r.menu());b.writeUUID(r.session());b.writeVarInt(r.sequence());
-                    b.writeVarInt(r.slot());b.writeVarInt(r.offer());b.writeVarInt(r.count());b.writeVarInt(r.stateId());})
+                    b.writeVarInt(r.slot());b.writeVarInt(r.offer());b.writeVarInt(r.count());b.writeVarInt(r.stateId());b.writeVarInt(r.heldCount());})
                 .decoder(b->new QuickInventorySale(b.readVarInt(),b.readUUID(),b.readVarInt(),b.readVarInt(),
-                    b.readVarInt(),b.readVarInt(),b.readVarInt()))
+                    b.readVarInt(),b.readVarInt(),b.readVarInt(),b.readVarInt()))
                 .consumerMainThread((r,c)->{
                     var player=c.get().getSender();
                     if(player!=null&&player.containerMenu instanceof LaptopMenu menu&&menu.containerId==r.menu())
-                        menu.acceptQuickInventorySale(player,r.session(),r.sequence(),r.slot(),r.offer(),r.count(),r.stateId());
+                        menu.acceptQuickInventorySale(player,r.session(),r.sequence(),r.slot(),r.offer(),r.count(),r.stateId(),r.heldCount());
                 }).add();
         NET.messageBuilder(QuickInventorySweep.class,18,NetworkDirection.PLAY_TO_SERVER)
                 .encoder((r,b)->{b.writeVarInt(r.menu());b.writeUUID(r.session());b.writeVarInt(r.sequence());
@@ -234,8 +234,8 @@ final class ShopWire {
                 }).add();
     }
 
-    static void quickInventorySale(int menu,UUID session,int sequence,int slot,int offer,int count,int stateId){
-        NET.sendToServer(new QuickInventorySale(menu,session,sequence,slot,offer,count,stateId));
+    static void quickInventorySale(int menu,UUID session,int sequence,int slot,int offer,int count,int stateId,int heldCount){
+        NET.sendToServer(new QuickInventorySale(menu,session,sequence,slot,offer,count,stateId,heldCount));
     }
 
     static void quickInventorySweep(int menu,UUID session,int sequence,int slot,int firstSequence){

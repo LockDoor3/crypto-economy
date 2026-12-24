@@ -1,5 +1,7 @@
 package com.sss.cryptoeconomy.realty;
 
+import com.sss.cryptoeconomy.DiagnosticProbe;
+
 import com.sss.cryptoeconomy.client.EconomyStyle;
 import static com.sss.cryptoeconomy.realty.RealtyPlacementData.*;
 import com.sss.gambling.GamblingTheme;
@@ -23,7 +25,9 @@ import java.util.function.Function;
 
 @net.minecraftforge.fml.common.Mod.EventBusSubscriber(modid=com.sss.cryptoeconomy.CryptoEconomy.ID,
         value=net.minecraftforge.api.distmarker.Dist.CLIENT)
-public final class RealtyPlacementScreen extends Screen {
+public final class RealtyPlacementScreen extends Screen implements com.sss.cryptoeconomy.client.UiEditBridge.Page {
+    private final com.sss.cryptoeconomy.client.MenuNavigationPress menuNavigation = new com.sss.cryptoeconomy.client.MenuNavigationPress(
+            () -> minecraft != null && minecraft.screen == this && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this));
     private static final String[] PREVIEW_KEYS={"free","match","occupied"};
     private static final int[] PREVIEW_INKS={0xff87d1ff,0xff8fcfab,0xffff6352};
     private final Screen catalog;
@@ -45,7 +49,7 @@ public final class RealtyPlacementScreen extends Screen {
             if(left||expected!=revision||client.screen!=this||client.player!=local||client.level!=world)return;
             remotePending=false;sitePending=false;if(periodic&&(reviewing||processing))return;
             if(e!=null||v==null){remoteTicket=null;applyQuote(null);siteTicks=0;return;}
-            remoteTicket=v.ticket();applyQuote(new Quoted(v.quote(),new Site(v.afford(),v.blocked(),v.blocker())));
+            remoteTicket=v.ticket();applyQuote(new Quoted(v.quote(),new Site(v.afford(),v.blocked(),v.blocker(),v.speedSnapshot())));
             quotedReplacements=v.replacementCount();
         });
     }
@@ -56,6 +60,7 @@ public final class RealtyPlacementScreen extends Screen {
     private final java.util.EnumMap<RealtySpeed,PlacementButton> speedButtons=new java.util.EnumMap<>(RealtySpeed.class);
     private PlacementButton speedBack;
     private boolean selectingSpeed;
+    private long speedPreviewStart,speedPreviewElapsed;
     private record HoverHint(List<Component> lines,int x,int y){}
     private HoverHint hoverHint;
     private RealtyMaterialsScreen materialScreen;
@@ -73,7 +78,10 @@ public final class RealtyPlacementScreen extends Screen {
     private boolean materialsLoading;
     private record MaterialsView(List<MaterialRow> rows,Long labor,Long orderFee,Long siteMaterials) {}
     private RealtyQuote.Quote quote;
-    private record Site(boolean affordable,boolean blocked,RealtyBuild.Blocker blocker){}
+    private record Site(boolean affordable,boolean blocked,RealtyBuild.Blocker blocker,RealtySpeedSnapshot speedSnapshot){
+        Site(boolean affordable,boolean blocked,RealtyBuild.Blocker blocker){this(affordable,blocked,blocker,null);}
+    }
+    private long speedSnapshotReceived;
     private record Quoted(RealtyQuote.Quote quote,Site site){}
     private Site site;
     private List<LitematicReader.Cell> quotedCells=List.of();
@@ -83,8 +91,6 @@ public final class RealtyPlacementScreen extends Screen {
     private java.util.UUID requestId;
     private Component status=Component.empty();
     private final RealtyPlacementFeedback feedback=new RealtyPlacementFeedback();
-    private static final org.apache.logging.log4j.Logger DIAGNOSTICS=
-            org.apache.logging.log4j.LogManager.getLogger("com.sss.cryptoeconomy.diagnostics");
     private int x,y,w,h,turn,diagnosticY,quoteDelayTicks;
     private volatile int revision; // stale heavy previews can be discarded on the server before inspecting
     private boolean mirror,replaceBlocks,fullReplace,reviewing,processing;
@@ -117,6 +123,7 @@ public final class RealtyPlacementScreen extends Screen {
     @Override public boolean isPauseScreen(){return false;}
 
     @Override protected void init(){
+        menuNavigation.cancel();
         if(minecraft==null||minecraft.player==null)return;
         if(!insideWorld(origin))origin=offer.range.center();
         // Keep the preview visible: controls live in one compact panel, clear of the world center.
@@ -143,32 +150,34 @@ public final class RealtyPlacementScreen extends Screen {
         boolean compact=layout.compact();
         int split=(usable-4)/2, right=compact?x+12+split:x+8;
         int leftWidth=compact?split:usable, rightWidth=compact?usable-4-split:usable;
-        mode=control(x+8,y+layout.row(0),leftWidth,bh,t("speed_setup"),null,this::openSpeed);
+        mode=navigationControl(x+8,y+layout.row(0),leftWidth,bh,t("speed_setup"),null,"speed",this::openSpeed);
         replace=control(x+8,y+layout.row(1),leftWidth,bh,replaceLabel(),replaceHint(),()->{replaceBlocks=!replaceBlocks;changed();});
         full=control(right,y+layout.row(2),rightWidth,bh,fullLabel(),t("full_hint"),
                 ()->{fullReplace=!fullReplace;replace.setHint(replaceHint());changed();});
-        back=control(x+8,y+layout.row(3),40,bh,t("back"),null,this::backToCatalog);
+        back=navigationControl(x+8,y+layout.row(3),40,bh,t("back"),null,"back",this::backToCatalog);
         submit=control(x+52,y+layout.row(3),usable-44,bh,t("build"),null,this::requestBuild);
-        materials=control(right,y+layout.row(4),rightWidth,bh,t("materials"),null,this::openMaterials);
+        materials=navigationControl(right,y+layout.row(4),rightWidth,bh,t("materials"),null,"materials",this::openMaterials);
         int rx=reviewX()+8, rw=reviewW()-16, half=(rw-4)/2, ry=reviewY()+reviewHeight()-25;
-        reviewBack=control(rx,ry,half,17,t("back"),null,this::leaveReview);
+        reviewBack=navigationControl(rx,ry,half,17,t("back"),null,"review-back",this::leaveReview);
         reviewBuild=control(rx+half+4,ry,rw-half-4,17,t("full_confirm"),null,this::submitBuild);
         var speedBox = RealtySpeedLayout.of(width,height);
         speedButtons.clear();
         for(var choice:RealtySpeed.values()){
-            var button=control(speedBox.innerX(),speedBox.optionY(choice.ordinal()),speedBox.innerWidth(),
-                    speedBox.optionHeight(),modeLabel(choice),null,()->chooseSpeed(choice));
+            var card=speedBox.option(choice.ordinal());
+            var button=control(card.x(),card.y(),card.width(),card.height(),modeLabel(choice),null,()->chooseSpeed(choice));
             button.speedChoice=choice;
             if(choice==RealtySpeed.INSTANT)button.setHint(t("speed_instant_safety"));
             speedButtons.put(choice,button);
         }
-        speedBack=control(speedBox.innerX(),speedBox.backY(),speedBox.innerWidth(),RealtySpeedLayout.BACK_HEIGHT,
-                t("back"),null,()->chooseSpeed(speed));
+        speedBack=navigationControl(speedBox.innerX(),speedBox.backY(),speedBox.innerWidth(),RealtySpeedLayout.BACK_HEIGHT,
+                t("back"),null,"speed-back",()->chooseSpeed(speed));
         showAndQuote();
         if(selectingSpeed)setFocused(speedButtons.get(speed));
     }
 
     private static final int REVIEW_HEIGHT=172;
+    public String layoutPreviewPage(){return reviewing?"review":selectingSpeed?"speed":"placement";}
+    public boolean canPreviewLayout(){return lookWindow==0&&!processing;}
     private boolean fits(){return width>=200&&height>=RealtyPanelLayout.MIN_GUI_HEIGHT;}
     private int reviewW(){return Math.min(300,width-16);}
     private int reviewX(){return (width-reviewW())/2;}
@@ -209,7 +218,17 @@ public final class RealtyPlacementScreen extends Screen {
         return addRenderableWidget(button);
     }
 
+    private PlacementButton navigationControl(int bx,int by,int bw,int bh,Component text,Component tooltip,String key,Runnable action){
+        var button=control(bx,by,bw,bh,text,tooltip,()->{
+            boolean priorSpeed=selectingSpeed,priorReview=reviewing;
+            menuNavigation.request(key,()->!processing&&lookWindow==0&&selectingSpeed==priorSpeed&&reviewing==priorReview&&insidePreviewTravel(),action);
+        });
+        button.navigationKey=key;
+        return button;
+    }
+
     private final class PlacementButton extends Button {
+        private String navigationKey;
         private final EconomyStyle.Motion motion=new EconomyStyle.Motion();
         private List<Component> hint=List.of();
         private RealtySpeed speedChoice;
@@ -230,14 +249,17 @@ public final class RealtyPlacementScreen extends Screen {
         }
 
         @Override protected void renderWidget(GuiGraphics g,int mx,int my,float partial){
+        try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
+            if(navigationKey!=null&&menuNavigation.pressed(navigationKey))motion.press();
             motion.update(active&&isHoveredOrFocused());
             if(speedChoice!=null||this==speedBack){
                 renderSpeedButton(g,font,this,speedChoice,speedChoice==speed,active,motion,
-                        minecraft!=null&&minecraft.getLanguageManager().getSelected().startsWith("ru"));
+                        minecraft!=null&&minecraft.getLanguageManager().getSelected().startsWith("ru"),speedPreviewElapsed);
                 if(speedChoice==null) return;
-                if(lookWindow==0&&!hint.isEmpty()&&isHovered())hoverHint=new HoverHint(hint,mx,my);
-                else if(lookWindow==0&&!hint.isEmpty()&&hoverHint==null&&isFocused()&&minecraft.getLastInputType().isKeyboard())
-                    hoverHint=new HoverHint(hint,getX()+getWidth()/2,getY());
+                if(lookWindow==0&&(isHovered()||hoverHint==null&&isFocused()&&minecraft.getLastInputType().isKeyboard())){
+                    var lines=RealtySpeedHint.lines(speedChoice,site==null?null:site.speedSnapshot(),speedSnapshotReceived,false);
+                    hoverHint=new HoverHint(lines,isHovered()?mx:getX()+getWidth()/2,isHovered()?my:getY());
+                }
                 return;
             }
             boolean selected=this==submit||this==reviewBuild||this==full&&fullReplace;
@@ -255,13 +277,14 @@ public final class RealtyPlacementScreen extends Screen {
                         getY()+Math.round(offset),getHeight()-depth,ink,1f);
             }else{
                 String text=font.plainSubstrByWidth(label.getString(),getWidth()-6);
-                g.drawString(font,text,getX()+getWidth()/2-font.width(text)/2,baseline+Math.round(offset),ink,true);
+                com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,text,getX()+getWidth()/2-font.width(text)/2,baseline+Math.round(offset),ink,true);
             }
             if(lookWindow!=0||hint.isEmpty())return;
             if(isHovered())hoverHint=new HoverHint(hint,mx,my); // supports disabled Build and Replace
             else if(hoverHint==null&&isFocused()&&minecraft.getLastInputType().isKeyboard())
                 hoverHint=new HoverHint(hint,getX()+getWidth()/2,getY());
-        }
+        
+        }}
     }
 
     static Component modeLabel(RealtySpeed choice){
@@ -286,6 +309,7 @@ public final class RealtyPlacementScreen extends Screen {
     private void openSpeed(){
         if(processing||reviewing||selectingSpeed)return;
         selectingSpeed=true;
+        speedPreviewStart=System.nanoTime();speedPreviewElapsed=0;
         refreshControls();
         setFocused(speedButtons.get(speed));
     }
@@ -373,7 +397,7 @@ public final class RealtyPlacementScreen extends Screen {
                                  boolean replace,boolean full,List<BlockPos> air){
         var assessment=RealtyBuild.preflight(player,offer,anchor,cells,selectedSpeed,replace,full,air);
         var q=assessment.quote();
-        return new Quoted(q,new Site(q!=null&&affordable(player,q.total()),assessment.blocked(),assessment.blocker()));
+        return new Quoted(q,snapshotSite(player,q,assessment.blocked(),assessment.blocker()));
     }
 
     private java.util.concurrent.CompletableFuture<Quoted> assessAsync(ServerPlayer player,BlockPos anchor,List<LitematicReader.Cell> cells,
@@ -382,13 +406,14 @@ public final class RealtyPlacementScreen extends Screen {
         if(!RealtyLargePreflight.large(cells.size(),air.size(),full))
             return java.util.concurrent.CompletableFuture.completedFuture(assess(player,anchor,cells,selectedSpeed,replace,full,air));
         return RealtyLargePreflight.quote(player,offer,anchor,cells,selectedSpeed,replace,full,air,()->!left&&request==revision)
-                .thenApply(check->{var q=check.quote();return new Quoted(q,new Site(q!=null&&affordable(player,q.total()),check.blocked(),check.blocker()));});
+                .thenApply(check->{var q=check.quote();return new Quoted(q,snapshotSite(player,q,check.blocked(),check.blocker()));});
     }
 
     private void applyQuote(Quoted result){
         quote=result==null?null:result.quote();
         quotedReplacements=quote==null?0:quote.replacedSolids();
         site=result==null?null:result.site();
+        speedSnapshotReceived=System.nanoTime();
         status=quote==null?t("unavailable"):!quote.unavailable().isEmpty()?t("unpriced",quote.unavailable().size())
                 :hasEstimate()?Component.empty():t("unavailable");
         refreshControls();
@@ -399,9 +424,9 @@ public final class RealtyPlacementScreen extends Screen {
         return quote!=null&&quote.blocks()>0;
     }
 
-    private static boolean affordable(ServerPlayer player,long total){
-        return com.sss.cryptoexchange.economy.GameWallet.balance(player.serverLevel().getServer(),player.getUUID())
-                .compareTo(java.math.BigInteger.valueOf(total))>=0;
+    private static Site snapshotSite(ServerPlayer player,RealtyQuote.Quote quote,boolean blocked,RealtyBuild.Blocker blocker){
+        var funds=quote==null?null:RealtySpeedSnapshot.balance(player);
+        return new Site(quote!=null&&RealtySpeedSnapshot.affordability(funds,quote.total())==RealtySpeedSnapshot.ENOUGH,blocked,blocker,RealtySpeedSnapshot.placement(quote,funds));
     }
 
     private Component siteIssue(boolean detailed){
@@ -461,10 +486,12 @@ public final class RealtyPlacementScreen extends Screen {
 
     private void rejected(String reason){
         feedback.reject(reason);
-        DIAGNOSTICS.debug("realty placement rejected: reason={}",feedback.rejection());
+        DiagnosticProbe.reject("realty","placement",RealtyPlacementFeedback.diagnosticCode(feedback.rejection()));
     }
 
     @Override public void tick(){
+        menuNavigation.tick();
+        if (minecraft == null || minecraft.screen != this) return;
         rememberLookMovement();
         if(!insidePreviewTravel()){
             exitPlacement(false);
@@ -500,7 +527,7 @@ public final class RealtyPlacementScreen extends Screen {
                 return assessAsync(player,anchor,cells,selectedSpeed,replace,fullMode,air,request);
             var blocker=RealtyBuild.siteBlocker(player,offer,anchor,cells,replace,false,air);
             return java.util.concurrent.CompletableFuture.completedFuture(
-                    new Quoted(previous,new Site(affordable(player,previous.total()),blocker!=null,blocker)));
+                    new Quoted(previous,snapshotSite(player,previous,blocker!=null,blocker)));
         },result->{
             if(request!=revision)return;
             sitePending=false;
@@ -833,7 +860,7 @@ public final class RealtyPlacementScreen extends Screen {
             int y=top+7+i*12;
             g.renderOutline(left+7,y,7,7,PREVIEW_INKS[i]);
             var label=font.plainSubstrByWidth(t("preview_"+PREVIEW_KEYS[i]).getString(),wide-24);
-            g.drawString(font,label,left+18,y,p.text(),false);
+            com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,label,left+18,y,p.text(),false);
         }
     }
 
@@ -860,7 +887,7 @@ public final class RealtyPlacementScreen extends Screen {
                 String reason=disabledReason();
                 if(reason!=null){
                     feedback.clickedDisabled();
-                    DIAGNOSTICS.debug("realty placement disabled click: reason={}",RealtyPlacementFeedback.safeCode(reason));
+                    DiagnosticProbe.reject("realty","placement_disabled_click",RealtyPlacementFeedback.diagnosticCode(reason));
                     refreshControls();
                 }
             }
@@ -978,11 +1005,14 @@ public final class RealtyPlacementScreen extends Screen {
         hoverHint=null;
         updateLook();
         if(lookWindow!=0){mx=Integer.MIN_VALUE/2;my=Integer.MIN_VALUE/2;}
-        if(!fits()){g.drawCenteredString(font,t("reduce_scale"),width/2,height/2,0xffeeeeee);return;}
+        if(!fits()){com.sss.cryptoeconomy.client.UiEditBridge.drawCenteredString(g,font,t("reduce_scale"),width/2,height/2,0xffeeeeee);return;}
         if(selectingSpeed){
+            if(speedPreviewStart==0)speedPreviewStart=System.nanoTime();
+            speedPreviewElapsed=Math.max(0,System.nanoTime()-speedPreviewStart);
             drawSpeed(g);
             super.render(g,mx,my,partial);
             if(hoverHint!=null)RealtyTooltip.draw(g,font,hoverHint.lines(),hoverHint.x(),hoverHint.y(),width,height);
+            menuNavigation.rendered();
             return;
         }
         if(reviewing){
@@ -993,6 +1023,7 @@ public final class RealtyPlacementScreen extends Screen {
                     &&my>=feeY-2&&my<feeY+11+font.lineHeight)
                 hoverHint=new HoverHint(List.of(t("order_fee_value",money(quote.orderFee())),t("order_fee_when")),mx,my);
             if(hoverHint!=null)RealtyTooltip.draw(g,font,hoverHint.lines(),hoverHint.x(),hoverHint.y(),width,height);
+            menuNavigation.rendered();
             return;
         }
         checkTranslationShift();
@@ -1000,7 +1031,7 @@ public final class RealtyPlacementScreen extends Screen {
         drawPreviewKey(g);
         var p=EconomyStyle.theme();
         EconomyStyle.panel(g,x,y,w,h,p.panel(),p.border());
-        g.drawCenteredString(font,font.plainSubstrByWidth(title.getString(),w-36),x+w/2,y+RealtyPanelLayout.TITLE_Y,p.text());
+        com.sss.cryptoeconomy.client.UiEditBridge.drawCenteredString(g,font,font.plainSubstrByWidth(title.getString(),w-36),x+w/2,y+RealtyPanelLayout.TITLE_Y,p.text());
         var issue=diagnosticMessage(false);
         var strip=issue==null?null:RealtyPlacementFeedback.below(x,y,w,h,height,font.lineHeight+2);
         drawPlacementCards(g,p,mx,my,strip==null&&diagnosticY<0?issue:null);
@@ -1011,6 +1042,7 @@ public final class RealtyPlacementScreen extends Screen {
                 &&my>=y+diagnosticY-2&&my<y+diagnosticY+font.lineHeight+2)
             hoverHint=new HoverHint(submit.hint,mx,my);
         if(hoverHint!=null)RealtyTooltip.draw(g,font,hoverHint.lines(),hoverHint.x(),hoverHint.y(),width,height);
+        menuNavigation.rendered();
     }
 
     private void drawDiagnostic(GuiGraphics g,EconomyStyle.Palette p,RealtyPlacementFeedback.Strip strip,
@@ -1022,7 +1054,7 @@ public final class RealtyPlacementScreen extends Screen {
         for(int i=0;i<shown;i++){
             var line=lines.get(i);
             if(i==shown-1&&shown<lines.size())line=RealtyTooltip.placementContinuation(font,line,strip.textWidth());
-            g.drawString(font,line,strip.x()+(strip.width()-font.width(line))/2,strip.textY()+i*strip.pitch(),p.negative(),false);
+            com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,line,strip.x()+(strip.width()-font.width(line))/2,strip.textY()+i*strip.pitch(),p.negative(),false);
         }
         if(strip.contains(mx,my,shown))hoverHint=new HoverHint(submit.hint,mx,my);
     }
@@ -1057,7 +1089,9 @@ public final class RealtyPlacementScreen extends Screen {
         drawPlacementCard(g,p,workBox,work,knownCounts?p.text():p.muted(),false);
         drawPlacementCard(g,p,clearBox,cleared,knownCounts?p.text():p.muted(),false);
         drawPlacementCard(g,p,replaceBox,replaced,knownCounts?p.text():p.muted(),false);
-        if(nameBox.contains(mx,my))hoverHint=new HoverHint(List.of(name),mx,my);
+        if(nameBox.contains(mx,my))hoverHint=new HoverHint(List.of(name,
+                t("source_cells",blueprint.cells().size()),
+                t("source_air_cells",blueprint.airPositions().size())),mx,my);
         else if(priceBox.contains(mx,my)){
             var hint=new ArrayList<Component>();
             if(compactIssue!=null){
@@ -1097,7 +1131,7 @@ public final class RealtyPlacementScreen extends Screen {
         try{
             g.pose().translate(card.x()+(card.width()-measure*scale)/2f,top+(height-font.lineHeight*scale)/2f,0);
             g.pose().scale(scale,scale,1f);
-            g.drawString(font,text,0,0,ink,false);
+            com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,text,0,0,ink,false);
         }finally{g.pose().popPose();}
     }
 
@@ -1105,7 +1139,7 @@ public final class RealtyPlacementScreen extends Screen {
         var hint=t("camera_hint");
         int available=width-12, textWidth=font.width(hint);
         if(textWidth<=available){
-            g.drawCenteredString(font,hint,width/2,RealtyPanelLayout.CAMERA_HINT_TOP,0xffaaaaaa);
+            com.sss.cryptoeconomy.client.UiEditBridge.drawCenteredString(g,font,hint,width/2,RealtyPanelLayout.CAMERA_HINT_TOP,0xffaaaaaa);
             return;
         }
         float scale=available/(float)textWidth;
@@ -1113,7 +1147,7 @@ public final class RealtyPlacementScreen extends Screen {
         try{
             g.pose().translate(width/2f,RealtyPanelLayout.CAMERA_HINT_TOP,0);
             g.pose().scale(scale,scale,1f);
-            g.drawCenteredString(font,hint,0,0,0xffaaaaaa);
+            com.sss.cryptoeconomy.client.UiEditBridge.drawCenteredString(g,font,hint,0,0,0xffaaaaaa);
         }finally{
             g.pose().popPose();
         }
@@ -1126,36 +1160,73 @@ public final class RealtyPlacementScreen extends Screen {
 
     static void renderSpeedWindow(GuiGraphics g,net.minecraft.client.gui.Font font,RealtySpeedLayout box){
         EconomyStyle.window(g,box.x(),box.y(),box.width(),box.height());
-        drawSpeedText(g,font,t("speed_setup"),box.x()+box.width()/2,box.y()+7,box.innerWidth(),
+        drawSpeedText(g,font,t("speed_picker_title"),box.x()+box.width()/2,box.y()+RealtySpeedLayout.PADDING,box.innerWidth(),
                 EconomyStyle.theme().text(),false,1f);
     }
 
+    private static final Component[] SPEED_CARD_TITLES=java.util.Arrays.stream(RealtySpeed.values())
+            .map(choice->t("speed_card_"+choice.name().toLowerCase(java.util.Locale.ROOT))).toArray(Component[]::new);
+    private static final Component[] SPEED_CARD_RATES=java.util.Arrays.stream(RealtySpeed.values())
+            .map(choice->choice.blocksPerSecond()==0?t("speed_card_immediate"):t("speed_card_rate",choice.blocksPerSecond())).toArray(Component[]::new);
+    private static final Component[] SPEED_CARD_PRICES=java.util.Arrays.stream(RealtySpeed.values())
+            .map(choice->t("speed_card_price",java.math.BigDecimal.valueOf(choice.cents(),2).stripTrailingZeros().toPlainString())).toArray(Component[]::new);
+
     static void renderSpeedButton(GuiGraphics g,net.minecraft.client.gui.Font font,Button button,RealtySpeed choice,
-                                  boolean selected,boolean enabled,EconomyStyle.Motion motion,boolean russian){
+                                  boolean selected,boolean enabled,EconomyStyle.Motion motion,boolean russian,long elapsed){
         int x=button.getX(), y=button.getY(), w=button.getWidth(), h=button.getHeight();
         var theme=EconomyStyle.currentTheme();
+        var palette=EconomyStyle.theme();
         int ink=enabled&&!selected&&theme==EconomyStyle.Theme.BLUE
                 ?GamblingTheme.economySidebarButton(g,x,y,w,h,false,motion.hover(),motion.depression())
                 :EconomyStyle.button(g,x,y,w,h,selected,enabled,motion);
-        int height=h-EconomyStyle.buttonDepth(w,h);
-        int rows=choice==null?1:2;
-        float maxScale=Math.min(1f,(height-2)/(float)(rows*font.lineHeight));
-        int stride=Math.round(font.lineHeight*maxScale);
-        int first=y+RealtySpeedLayout.labelTop(h,rows,stride,Math.round((font.lineHeight-2)*maxScale))
-                +Math.round(GamblingTheme.economyButtonOffset(w,h,enabled,motion.depression()));
-        drawSpeedText(g,font,button.getMessage(),x+w/2,first,w-8,ink,true,maxScale);
-        if(choice!=null)drawSpeedText(g,font,speedPrice(choice,russian),x+w/2,first+stride,w-8,ink,true,maxScale);
+        int depth=EconomyStyle.buttonDepth(w,h),face=h-depth;
+        int offset=Math.round(GamblingTheme.economyButtonOffset(w,h,enabled,motion.depression()));
+        if(choice==null){
+            float scale=Math.min(1f,(face-2)/(float)font.lineHeight);
+            int first=y+RealtySpeedLayout.labelTop(h,1,font.lineHeight,Math.round((font.lineHeight-2)*scale))+offset;
+            drawSpeedText(g,font,button.getMessage(),x+w/2,first,w-8,ink,true,scale);
+            return;
+        }
+        var preview=RealtySpeedLayout.preview(new RealtySpeedLayout.Card(x,y+offset,w,h),depth);
+        float hover=enabled?motion.hover():0;
+        if(preview.width()>4&&preview.height()>4){
+            int fill=EconomyStyle.mix(palette.inset(),palette.accent(),hover*.10f);
+            int edge=EconomyStyle.mix(palette.border(),palette.accent(),selected?.36f:hover*.46f);
+            EconomyStyle.panel(g,preview.x(),preview.y(),preview.width(),preview.height(),fill,edge);
+            RealtySpeedPreviewRenderer.draw(g,preview,choice.blocksPerSecond(),elapsed);
+            // Subtle theme-dependent glow inside the preview border; no shader blur/postprocess.
+            if(hover>.02f&&preview.width()>10&&preview.height()>10){
+                int rgb=palette.accent()&0xffffff;
+                g.renderOutline(preview.x()+1,preview.y()+1,preview.width()-2,preview.height()-2,rgb|Math.round(52*hover)<<24);
+                g.renderOutline(preview.x()+2,preview.y()+2,preview.width()-4,preview.height()-4,rgb|Math.round(20*hover)<<24);
+            }
+        }
+        if(h<70){
+            // Extremely small GUIs retain all five actions and a miniature preview, never overlap text.
+            int left=preview.right()+4,room=Math.max(1,x+w-4-left);
+            float scale=Math.min(1f,(face-2)/(2f*font.lineHeight));
+            int stride=Math.max(1,Math.round(font.lineHeight*scale));
+            int first=y+RealtySpeedLayout.labelTop(h,2,stride,Math.round((font.lineHeight-2)*scale))+offset;
+            drawSpeedText(g,font,button.getMessage(),left+room/2,first,room,ink,true,scale);
+            drawSpeedText(g,font,SPEED_CARD_PRICES[choice.ordinal()],left+room/2,first+stride,room,ink,true,scale);
+            return;
+        }
+        int center=x+w/2,textWidth=w-10;
+        drawSpeedText(g,font,SPEED_CARD_TITLES[choice.ordinal()],center,y+4+offset,textWidth,ink,true,1f);
+        drawSpeedText(g,font,SPEED_CARD_RATES[choice.ordinal()],center,y+face-22+offset,textWidth,ink,true,.95f);
+        drawSpeedText(g,font,SPEED_CARD_PRICES[choice.ordinal()],center,y+face-11+offset,textWidth,ink,true,.9f);
     }
 
     private static void drawSpeedText(GuiGraphics g,net.minecraft.client.gui.Font font,Component label,
                                       int center,int y,int width,int ink,boolean shadow,float maxScale){
         String text=label.getString();
-        float scale=Math.min(maxScale,width/(float)Math.max(1,font.width(text)));
+        int textWidth=font.width(text);
+        float scale=Math.min(maxScale,Math.max(1,width-2)/(float)Math.max(1,textWidth+(shadow?1:0)));
         g.pose().pushPose();
         try{
-            g.pose().translate(center,y,0);
+            g.pose().translate(center-textWidth*scale/2f,y,0);
             g.pose().scale(scale,scale,1f);
-            g.drawString(font,text,-font.width(text)/2,0,ink,shadow);
+            com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,text,0,0,ink,shadow);
         }finally{g.pose().popPose();}
     }
 
@@ -1166,11 +1237,11 @@ public final class RealtyPlacementScreen extends Screen {
         int extra=reviewWarningExtra();
         EconomyStyle.window(g,rx,ry,rw,REVIEW_HEIGHT+extra);
         var heading=t("full_review");
-        g.drawString(font,heading,rx+rw/2-font.width(heading)/2,ry+9,p.text(),
+        com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,heading,rx+rw/2-font.width(heading)/2,ry+9,p.text(),
                 true);
         var lines=reviewWarningLines();
         for(int i=0;i<Math.min(lines.size(),3+extra/10);i++)
-            g.drawString(font,lines.get(i),rx+12,ry+25+i*10,p.muted(),false);
+            com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,lines.get(i),rx+12,ry+25+i*10,p.muted(),false);
         if(quote==null)return;
         reviewLine(g,rx,ry+57+extra,rw,t("material_value",money(quote.materials())),p.text());
         reviewLine(g,rx,ry+70+extra,rw,t("labor_value",money(quote.labor())),p.text());
@@ -1184,16 +1255,17 @@ public final class RealtyPlacementScreen extends Screen {
     }
 
     private void reviewLine(GuiGraphics g,int rx,int yy,int rw,Component label,int color){
-        g.drawString(font,font.plainSubstrByWidth(label.getString(),rw-24),rx+12,yy,color,false);
+        com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,font.plainSubstrByWidth(label.getString(),rw-24),rx+12,yy,color,false);
     }
 
     private void center(GuiGraphics g,String value,int y,int ink){
         int limit=w-16;
         if(font.width(value)>limit)value=font.plainSubstrByWidth(value,Math.max(1,limit-font.width("…")))+"…";
-        g.drawString(font,value,x+(w-font.width(value))/2,y,ink,false);
+        com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,value,x+(w-font.width(value))/2,y,ink,false);
     }
 
     @Override public void onClose(){
+        menuNavigation.cancel();
         finishLook();
         if(processing)return;
         if(selectingSpeed){chooseSpeed(speed);return;}
@@ -1230,5 +1302,6 @@ public final class RealtyPlacementScreen extends Screen {
         if(minecraft!=null)minecraft.setScreen(backToCatalog?catalog:null);
     }
 
-    @Override public void removed(){finishLook();RealtyPreview.close();super.removed();}
+    @Override public void removed(){
+        menuNavigation.cancel();finishLook();RealtyPreview.close();super.removed();}
 }

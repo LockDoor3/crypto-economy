@@ -4,6 +4,7 @@
 
 ### English
 
+- Refined laptop spacing and navigation, added a standalone balance-position editor, improved shop quick transfers and construction estimates, and made completed Plinko summaries dismissible with a click on another visible control. Construction speed cards use themed terracotta and show estimated time and cost.
 - Standalone Minecraft 1.20.1 / Forge 47.4.28+ mod with a laptop launcher for Crypto Exchange, Gambling, Mining Payouts, Shop and Realty.
 - Simple and advanced exchange views share the same virtual wallet; coin information, trading controls, history and portfolio statistics; settings persist. Click the selected coin in the simple chart header to open its existing information window.
 - Mining rigs, ASIC and server miners; component automation with slot restrictions and safe extraction, research progression, global mining switch and payout multiplier.
@@ -14,6 +15,7 @@
 
 ### Русский
 
+- Выровнены отступы и навигация ноутбука, добавлен отдельный редактор положения баланса, улучшены быстрые переносы в магазине и расчёт строительства. Карточки скорости используют терракоту под тему и показывают время и стоимость. Итог Plinko закрывается при нажатии другой видимой кнопки.
 - Самостоятельный мод для Minecraft 1.20.1 / Forge 47.4.28+ с ноутбуком и пятью приложениями: биржа, игры, выплаты майнинга, магазин и недвижимость.
 - Упрощённая и продвинутая биржа используют общий виртуальный кошелёк; информация о монетах, торговые операции, история и статистика портфеля; сохранение настроек. Нажатие на выбранную монету в заголовке графика открывает окно информации.
 - Майнинг-фермы, ASIC и серверные майнеры; автоматизация компонентов с ограничениями слотов и безопасным извлечением, изучение оборудования, выключатель майнинга и множитель выплаты сервера.

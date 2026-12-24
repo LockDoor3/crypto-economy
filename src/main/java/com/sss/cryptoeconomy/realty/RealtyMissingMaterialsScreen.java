@@ -14,6 +14,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
 final class RealtyMissingMaterialsScreen extends Screen {
+    private final com.sss.cryptoeconomy.client.MenuNavigationPress menuNavigation = new com.sss.cryptoeconomy.client.MenuNavigationPress(
+            () -> minecraft != null && minecraft.screen == this && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this));
     private static final int PAD=7, INSET=4, SCROLL_GAP=3, ROW=23, BUTTON=18;
     private static final String KEY="crypto_economy.realty.order_detail.";
     private final Screen parent;
@@ -62,6 +64,7 @@ final class RealtyMissingMaterialsScreen extends Screen {
     @Override public boolean isPauseScreen(){return false;}
 
     @Override protected void init(){
+        menuNavigation.cancel();
         layout=ModalLayout.fit(width,height);
         draggingThumb=false;
         int x=layout.listLeft(),w=layout.listRight()-x,y=layout.footer();
@@ -84,11 +87,16 @@ final class RealtyMissingMaterialsScreen extends Screen {
     }
 
     private Button footerButton(int index,int columns,int y,String key,Button.OnPress action){
+        if (key.equals("skip_cancel")||key.equals("skip_back"))
+            return addRenderableWidget(EconomyStyle.navigationWidget(layout.actionX(index,columns),y,
+                    layout.actionWidth(index,columns),BUTTON,t(key),b->menuNavigation.request("back",()->!applying,()->action.onPress(b)),()->menuNavigation.pressed("back")));
         return addRenderableWidget(EconomyStyle.widget(layout.actionX(index,columns),y,
                 layout.actionWidth(index,columns),BUTTON,t(key),action));
     }
 
     @Override public void tick(){
+        menuNavigation.tick();
+        if (minecraft == null || minecraft.screen != this) return;
         if(++refreshTicks>=24){refreshTicks=0;if(!applying)refresh();}
     }
 
@@ -165,6 +173,7 @@ final class RealtyMissingMaterialsScreen extends Screen {
     }
 
     @Override public void onClose(){
+        menuNavigation.cancel();
         if(!applying&&minecraft!=null){++generation;loading=false;minecraft.setScreen(parent);}
     }
 
@@ -215,7 +224,7 @@ final class RealtyMissingMaterialsScreen extends Screen {
         int x=layout.x(),y=layout.y(),w=layout.width(),h=layout.height(),inner=Math.max(0,w-2*PAD);
         if(w<52||h<65)return;
         EconomyStyle.window(g,x,y,w,h,1f);
-        g.drawCenteredString(font,font.plainSubstrByWidth(title.getString(),inner),x+w/2,y+9,p.text());
+        com.sss.cryptoeconomy.client.UiEditBridge.drawCenteredString(g,font,font.plainSubstrByWidth(title.getString(),inner),x+w/2,y+9,p.text());
         var data=rows;
         int orange=p.light()?0xff923a00:0xffffb454;
         int listTop=layout.listTop(),listBottom=layout.listBottom(),rowLeft=layout.listLeft()+INSET;
@@ -226,15 +235,15 @@ final class RealtyMissingMaterialsScreen extends Screen {
             if(layout.columnHeader()){
                 String amount=t("missing_column_count").getString();
                 int start=rowLeft+5;
-                g.drawString(font,font.plainSubstrByWidth(t("missing_column_item").getString(),
+                com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,font.plainSubstrByWidth(t("missing_column_item").getString(),
                         Math.max(0,countRight-font.width(amount)-9-start)),start,listTop-14,p.text(),false);
-                g.drawString(font,amount,countRight-font.width(amount),listTop-14,p.text(),false);
+                com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,amount,countRight-font.width(amount),listTop-14,p.text(),false);
                 g.fill(rowLeft,listTop-1,layout.listRight()-INSET,listTop,p.border());
             }
             scroll=wheel.sample(System.nanoTime(),maxScroll());
             g.enableScissor(rowLeft,listTop,rowRight,listBottom);
             try{
-                if(data.isEmpty())g.drawCenteredString(font,font.plainSubstrByWidth(t(loaded?"skip_none":"skip_pending").getString(),
+                if(data.isEmpty())com.sss.cryptoeconomy.client.UiEditBridge.drawCenteredString(g,font,font.plainSubstrByWidth(t(loaded?"skip_none":"skip_pending").getString(),
                         Math.max(0,rowRight-rowLeft-8)),(rowLeft+rowRight)/2,listTop+6,p.muted());
                 int first=scroll/ROW,last=Math.min(data.size(),first+visibleHeight()/ROW+2);
                 for(int i=first;i<last;i++){
@@ -244,8 +253,8 @@ final class RealtyMissingMaterialsScreen extends Screen {
                     if(rowRight-rowLeft>38)g.renderItem(new ItemStack(row.item()),rowLeft+4,top+3);
                     int base=top+(ROW-font.lineHeight)/2,start=rowLeft+23;
                     String count=row.needsStudy()?t("study_row",row.count()).getString():row.reserved()+"/"+row.required();
-                    g.drawString(font,count,countRight-font.width(count),base,orange,false);
-                    g.drawString(font,font.plainSubstrByWidth(row.item().getDescription().getString(),
+                    com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,count,countRight-font.width(count),base,orange,false);
+                    com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,font.plainSubstrByWidth(row.item().getDescription().getString(),
                             Math.max(0,countRight-font.width(count)-6-start)),start,base,p.text(),false);
                     g.fill(rowLeft+2,top+ROW-1,rowRight-2,top+ROW,p.border());
                 }
@@ -266,7 +275,7 @@ final class RealtyMissingMaterialsScreen extends Screen {
             var lines=font.split(note,Math.max(1,inner-12));
             int count=Math.min(lines.size(),Math.max(1,(layout.noteHeight()-4)/font.lineHeight));
             int lineY=noteY+(layout.noteHeight()-count*font.lineHeight)/2;
-            for(int i=0;i<count;i++)g.drawString(font,lines.get(i),x+PAD+6,lineY+i*font.lineHeight,changed||waitingForCapacity?orange:p.muted(),false);
+            for(int i=0;i<count;i++)com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,lines.get(i),x+PAD+6,lineY+i*font.lineHeight,changed||waitingForCapacity?orange:p.muted(),false);
         }
         super.render(g,mx,my,partial);
         if(deposit!=null&&over(deposit,mx,my)){
@@ -280,9 +289,11 @@ final class RealtyMissingMaterialsScreen extends Screen {
             RealtyTooltip.draw(g,font,status==null?List.of(hint):List.of(hint,status),mx,my,width,height);
         }else if((skip!=null&&over(skip,mx,my))||(layout.noteHeight()>0&&mx>=x+PAD&&mx<x+w-PAD&&my>=noteY&&my<noteY+layout.noteHeight()))
             RealtyTooltip.draw(g,font,List.of(note),mx,my,width,height);
+        menuNavigation.rendered();
     }
 
     private static boolean over(Button button,int x,int y){
         return x>=button.getX()&&x<button.getX()+button.getWidth()&&y>=button.getY()&&y<button.getY()+button.getHeight();
     }
+    @Override public void removed(){menuNavigation.cancel();super.removed();}
 }

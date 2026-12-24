@@ -48,6 +48,25 @@ final class RealtyChunkReadiness {
                 SectionPos.blockToSectionCoord(pos.getZ()));
     }
 
+    /**
+     * Positive chunk handles may be reused within one uninterrupted server-thread survey slice.
+     * Never keep this across ticks, never cache a missing chunk and never acquire tickets.
+     * The block state, world bounds, permissions and obstruction are still checked per cell.
+     */
+    static final class SurveyChunks<T> {
+        private final java.util.function.Function<BlockPos,T> source;
+        private final it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<T> loaded =
+                new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>(16);
+        SurveyChunks(java.util.function.Function<BlockPos,T> source){this.source=source;}
+        T read(BlockPos pos){
+            long key=ChunkPos.asLong(SectionPos.blockToSectionCoord(pos.getX()),SectionPos.blockToSectionCoord(pos.getZ()));
+            var found=loaded.get(key);if(found!=null)return found;
+            found=source.apply(pos);
+            if(found!=null&&loaded.size()<64)loaded.put(key,found);
+            return found;
+        }
+    }
+
     /** Called only after loadedChunk returned null, and before any query for block contents. */
     static String missingReason(ServerLevel level, BlockPos pos) {
         var chunk = new ChunkPos(pos);

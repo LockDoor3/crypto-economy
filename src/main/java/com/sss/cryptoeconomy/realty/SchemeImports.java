@@ -44,7 +44,8 @@ final class SchemeImports {
     }
 
     static final class ImportIssue extends IOException {
-        ImportIssue(String message) { super(message); }
+        final String diagnosticCode;
+        ImportIssue(String diagnosticCode,String message) { super(message); this.diagnosticCode=diagnosticCode; }
     }
 
     /** Do not expose arbitrary parser errors, file paths or third-party metadata to a user-facing overlay. */
@@ -52,6 +53,59 @@ final class SchemeImports {
         for (int i = 0; i < 12 && error != null; i++, error = error.getCause())
             if (error instanceof ImportIssue issue) return issue.getMessage();
         return null;
+    }
+
+    /** Never emit a filename, block id, invalid property value, exception message or size. */
+    static String diagnosticReason(Throwable error,String fallback){
+        var limit=LitematicReader.reportedLimit(error);
+        if(limit!=null)return switch(limit.kind()){
+            case COMPRESSED -> "compressed_limit"; case NBT -> "nbt_limit"; case CELLS -> "cell_limit";
+            case REGIONS -> "region_limit"; case PALETTE -> "palette_limit"; case AXIS -> "axis_limit";
+        };
+        for(int i=0;i<12&&error!=null;i++,error=error.getCause()){
+            if(error instanceof ImportIssue issue)return issue.diagnosticCode;
+            if(error instanceof java.util.concurrent.RejectedExecutionException)return "import_busy";
+        }
+        return fallback;
+    }
+
+    /** Decode full (including explicit air) only when the declared volume is small enough to retain.
+     * Large catalogues keep the existing solids-only memory behaviour. The proper parser still validates every field. */
+    static RealtyImportCache.Parsed readCacheableSummary(Path file,RealtyLimits limits)throws IOException {
+        String filename=file.getFileName().toString();int dot=filename.lastIndexOf('.');
+        if(dot<1)throw new IOException("Missing schematic file extension");
+        String ext=filename.substring(dot).toLowerCase(Locale.ROOT),fallback=filename.substring(0,dot);
+        if(!java.util.Set.of(".litematic",".nbt",".schem",".schematic").contains(ext))
+            throw new IOException("Unsupported schematic file extension");
+        var root=LitematicReader.readNbt(file,limits,ext.equals(".nbt"));
+        boolean full=false;
+        try {
+            if(ext.equals(".litematic")){
+                long total=0;var regions=compound(root,"Regions");
+                for(String id:regions.getAllKeys()){
+                    var size=compound(compound(regions,id),"Size");
+                    total=Math.addExact(total,volume(new int[]{integer(size,"x"),integer(size,"y"),integer(size,"z")}));
+                    if(total>RealtyImportCache.ENTRY_CELLS)break;
+                }
+                full=total>0&&total<=RealtyImportCache.ENTRY_CELLS;
+            }else{
+                var inner=root.contains("Schematic")?compound(root,"Schematic"):root;
+                full=volume(ext.equals(".nbt")?listPoint(root,"size"):dimensions(inner))<=RealtyImportCache.ENTRY_CELLS;
+            }
+        }catch(IOException|ArithmeticException invalid){/* validation below owns the actual error */}
+        var bp=switch(ext){
+            case ".litematic" -> LitematicReader.readBlueprint(root,fallback,full,limits,true);
+            case ".nbt" -> vanilla(root,fallback,full,limits,true);
+            case ".schem" -> sponge(root,fallback,full,limits,true);
+            default -> classic(root,fallback,full,limits,true);
+        };
+        return new RealtyImportCache.Parsed(bp,RealtyQuote.catalogMaterials(bp),full);
+    }
+    private static long volume(int[] dims){
+        long n=1;
+        for(int x:dims){long a=Math.abs((long)x);if(a==0||a>RealtyImportCache.ENTRY_CELLS)return Long.MAX_VALUE;
+            n=Math.multiplyExact(n,a);if(n>RealtyImportCache.ENTRY_CELLS)return Long.MAX_VALUE;}
+        return n;
     }
 
     private static LitematicReader.Blueprint read(Path file, RealtyLimits limits, boolean clear, boolean centered) throws IOException {
@@ -72,7 +126,7 @@ final class SchemeImports {
         int version = integer(root, "DataVersion");
         if (version <= 0) throw new IOException("Invalid schematic data version");
         if (version > Math.max(SharedConstants.WORLD_VERSION, TESTED_NEIGHBOR_VERSION))
-            throw new ImportIssue("Schematic uses newer Minecraft data: " + version + ".");
+            throw new ImportIssue("newer_data_version","Schematic uses newer Minecraft data: " + version + ".");
     }
 
     private static Grid importGrid(int[] offset, int[] size, RealtyLimits limits, boolean centered) throws IOException {
@@ -163,7 +217,7 @@ final class SchemeImports {
         if (nested && container.contains("Version")) throw new IOException("Ambiguous Sponge schematic root");
         var root = nested ? compound(container, "Schematic") : container;
         int version = integer(root, "Version");
-        if (version != 2 && version != 3) throw new ImportIssue("Unsupported Sponge schematic version: " + version + ".");
+        if (version != 2 && version != 3) throw new ImportIssue("unsupported_sponge_version","Unsupported Sponge schematic version: " + version + ".");
         dataVersion(root);
         int[] offset = root.contains("Offset") ? intArrayPoint(root, "Offset") : new int[3];
         var grid = importGrid(offset, dimensions(root), limits, centered);
@@ -238,11 +292,11 @@ final class SchemeImports {
             throw new IOException("Ambiguous MCEdit schematic root");
         var root = nested ? compound(container, "Schematic") : container;
         if (!"Alpha".equals(root.getString("Materials")))
-            throw new ImportIssue("Only Java MCEdit Alpha schematic files are supported.");
+            throw new ImportIssue("unsupported_mcedit_format","Only Java MCEdit Alpha schematic files are supported.");
         if (root.contains("DataVersion")) dataVersion(root);
         // A modded numeric remap has no portable semantics; never interpret its indexes as vanilla.
         if (root.contains("SchematicaMapping") || root.contains("BlockIDs") || root.contains("BlockIDsMap")
-                || root.contains("Add")) throw new ImportIssue("This MCEdit schematic uses an unsupported custom block mapping.");
+                || root.contains("Add")) throw new ImportIssue("unsupported_mcedit_mapping","This MCEdit schematic uses an unsupported custom block mapping.");
         int[] offset = new int[3];
         if (root.contains("WEOffsetX") || root.contains("WEOffsetY") || root.contains("WEOffsetZ"))
             offset = new int[] { integer(root, "WEOffsetX"), integer(root, "WEOffsetY"), integer(root, "WEOffsetZ") };
@@ -273,7 +327,7 @@ final class SchemeImports {
             if (states[key] == null) {
                 var old = BlockStateData.getTag(key).convert(NbtOps.INSTANCE);
                 if (id != 0 && "minecraft:air".equals(old.get("Name").asString("")))
-                    throw new ImportIssue("Unknown MCEdit block ID " + id + " with data " + data + ".");
+                    throw new ImportIssue("unknown_mcedit_block","Unknown MCEdit block ID " + id + " with data " + data + ".");
                 var updated = DataFixers.getDataFixer().update(References.BLOCK_STATE, old,
                         FLATTENED_BLOCK_STATE_VERSION, SharedConstants.WORLD_VERSION).getValue();
                 if (!(updated instanceof CompoundTag tag)) throw new IOException("Invalid legacy block state");

@@ -1,5 +1,7 @@
 package com.sss.cryptoeconomy.realty;
 
+import com.sss.cryptoeconomy.DiagnosticProbe;
+
 import com.mojang.logging.LogUtils;
 import com.sss.cryptoeconomy.CryptoEconomy;
 import com.sss.cryptoeconomy.RealtyAccessSettings;
@@ -134,8 +136,6 @@ public final class RealtyBuild {
     private static final int PACKED_SAVE_INTERVAL = 2_400; // 2 min at 20 TPS; no flush when there was no progress
     private static final int SAVE_FAILURE_RETRY = 100;
     private static final Logger LOG = LogUtils.getLogger();
-    private static final org.apache.logging.log4j.Logger DIAGNOSTICS=
-            org.apache.logging.log4j.LogManager.getLogger("com.sss.cryptoeconomy.diagnostics");
     private static final WeakHashMap<MinecraftServer, Store> STORES = new WeakHashMap<>();
     private static final String DEFAULT_NAME = "Постройка";
 
@@ -552,6 +552,7 @@ public final class RealtyBuild {
     }
 
     static Result rejectResearch(Blocker blocker) {
+        DiagnosticProbe.reject("realty","server_action",RealtyPlacementFeedback.diagnosticCode(blocker.reason()));
         return new Result(false, blocker.reason(), 0, 0, null, blocker);
     }
 
@@ -1115,6 +1116,12 @@ public final class RealtyBuild {
 
     static RealtySpeed pausedSpeed(ServerPlayer player,UUID request){
         var job=speedOrder(player,request);return job==null?null:job.currentMode();
+    }
+
+    static RealtySpeedSnapshot speedPickerSnapshot(ServerPlayer player,UUID request){
+        var job=speedOrder(player,request);if(job==null)return null;
+        try {var paused=job.order("paused_by_player");return RealtySpeedSnapshot.order(job.steps.size()-job.cursor,job.remainingSolids(),job.currentMode(),job.currentRate(),paused.refund(),paused.orderFee()-paused.orderFeeSpent(),paused.charged(),RealtySpeedSnapshot.balance(player));}
+        catch(RuntimeException unavailable){return null;}
     }
 
     static SpeedChangeQuote speedChangeQuote(ServerPlayer player,UUID request,RealtySpeed target){
@@ -2034,7 +2041,7 @@ public final class RealtyBuild {
     }
 
     static Result reject(String code) {
-        DIAGNOSTICS.debug("realty server action rejected: reason={}",RealtyPlacementFeedback.safeCode(code));
+        DiagnosticProbe.reject("realty","server_action",RealtyPlacementFeedback.diagnosticCode(code));
         return new Result(false, code, 0, 0);
     }
     private static Result result(Job job, String code) { return new Result(true, code, job.cursor-job.skippedCount, job.steps.size()); }

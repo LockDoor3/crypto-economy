@@ -75,21 +75,23 @@ final class ExchangeTheme {
     }
 
     static void rounded(GuiGraphics graphics, Area box, int radius, int color) {
-        color = themed(color);
-        if (box.width() <= 0 || box.height() <= 0) return;
-        int r = Math.min(radius, Math.min(box.width(), box.height()) / 2);
-        if (r == 0) {
-            graphics.fill(box.x(), box.y(), box.right(), box.bottom(), color);
-            return;
-        }
-        graphics.fill(box.x(), box.y() + r, box.right(), box.bottom() - r, color);
-        for (int row = 0; row < r; row++) {
-            double edge = CUTS[r][row];
-            int cut = (int) Math.ceil(edge);
-            int opacity = (int) ((color >>> 24) * (cut - edge));
-            scan(graphics, box, cut, box.y() + row, color, opacity);
-            scan(graphics, box, cut, box.bottom() - row - 1, color, opacity);
-        }
+        if(com.sss.cryptoeconomy.client.UiEditBridge.observing())com.sss.cryptoeconomy.client.UiEditBridge.paintBox(graphics,"panel",box.x(),box.y(),box.width(),box.height(),()->drawLayoutRounded(graphics,box,radius,color));else drawLayoutRounded(graphics,box,radius,color);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     }
 
     private static void scan(GuiGraphics graphics, Area box, int cut, int y, int color, int opacity) {
@@ -115,4 +117,23 @@ final class ExchangeTheme {
         int blue = (int) ((from & 255) * (1 - weight) + (to & 255) * weight);
         return 0xff000000 | red << 16 | green << 8 | blue;
     }
+
+    private static void drawLayoutRounded(GuiGraphics graphics,Area box,int radius,int color) {
+        color = themed(color);
+        if (box.width() <= 0 || box.height() <= 0) return;
+        int r = Math.min(radius, Math.min(box.width(), box.height()) / 2);
+        if (r == 0) {
+            graphics.fill(box.x(), box.y(), box.right(), box.bottom(), color);
+            return;
+        }
+        graphics.fill(box.x(), box.y() + r, box.right(), box.bottom() - r, color);
+        for (int row = 0; row < r; row++) {
+            double edge = CUTS[r][row];
+            int cut = (int) Math.ceil(edge);
+            int opacity = (int) ((color >>> 24) * (cut - edge));
+            scan(graphics, box, cut, box.y() + row, color, opacity);
+            scan(graphics, box, cut, box.bottom() - row - 1, color, opacity);
+        }
+    
+            }
 }

@@ -77,7 +77,7 @@ public final class EconomyStyle {
     }
 
     public static void label(GuiGraphics g, Font font, Component message, int x, int y, int color) {
-        g.drawString(font, message.getVisualOrderText(), x, y, color, !theme().light());
+        com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font, message.getVisualOrderText(), x, y, color, !theme().light());
     }
 
     /** Generic themed widget with the same eased hover and short press as Gambling. */
@@ -95,8 +95,18 @@ public final class EconomyStyle {
         return rowLabelWidget(x, y, w, h, trailingSpace, message, false, action);
     }
 
+    public static Button navigationWidget(int x,int y,int w,int h,Component message,Button.OnPress action,
+            java.util.function.BooleanSupplier forcedPressed){
+        return rowLabelWidget(x,y,w,h,0,message,false,action,forcedPressed);
+    }
+
+    private static Button rowLabelWidget(int x,int y,int w,int h,int trailingSpace,
+            Component message,boolean selected,Button.OnPress action){
+        return rowLabelWidget(x,y,w,h,trailingSpace,message,selected,action,null);
+    }
+
     private static Button rowLabelWidget(int x, int y, int w, int h, int trailingSpace,
-            Component message, boolean selected, Button.OnPress action) {
+            Component message, boolean selected, Button.OnPress action,java.util.function.BooleanSupplier forcedPressed) {
         return new Button(x, y, w, h, message, action, narration -> narration.get()) {
             private final Motion motion = new Motion();
             @Override public void onPress() {
@@ -104,19 +114,22 @@ public final class EconomyStyle {
                 super.onPress();
             }
             @Override protected void renderWidget(GuiGraphics g, int mx, int my, float partialTick) {
+        try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
                 motion.update(active && isHoveredOrFocused());
                 var font = Minecraft.getInstance().font;
+                float depression=forcedPressed!=null&&forcedPressed.getAsBoolean()?1f:motion.depression();
                 int color = GamblingTheme.economyButton(g, getX(), getY(), width, height,
-                        active, selected, motion.hover(), motion.depression(), 0);
+                        active, selected, motion.hover(), depression, 0);
                 String label = font.plainSubstrByWidth(getMessage().getString(), Math.max(0, width - 6));
                 int textY = getY() + (height - buttonDepth(width, height) - 8) / 2
-                        + Math.round(motion.depression() * Math.max(0, buttonDepth(width, height) - (theme().light() ? 0 : 1)));
+                        + Math.round(depression * Math.max(0, buttonDepth(width, height) - (theme().light() ? 0 : 1)));
                 int labelWidth = font.width(label);
                 int labelX = (width + trailingSpace - labelWidth) / 2;
                 // Prefer a complete readable label over exact alignment on very narrow screens.
                 if (trailingSpace > 0) labelX = Math.min(labelX, Math.max(3, width - 3 - labelWidth));
-                g.drawString(font, label, getX() + labelX, textY, color, !theme().light());
-            }
+                com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font, label, getX() + labelX, textY, color, !theme().light());
+            
+        }}
         };
     }
 
@@ -126,18 +139,13 @@ public final class EconomyStyle {
 
     public static void headerClose(GuiGraphics g, int x, int y, int w, int h, boolean active,
             float hover, float depression) {
-        int ink = GamblingTheme.economyButton(g, x, y, w, h, active, false, hover, depression, 0);
-        headerCloseGlyph(g, x, y, w, h, ink, active ? depression : 0F);
+        try(var layoutPreview=UiEditBridge.widget(g,x,y,w,h,true)){int ink = GamblingTheme.economyButton(g, x, y, w, h, active, false, hover, depression, 0);
+        headerCloseGlyph(g, x, y, w, h, ink, active ? depression : 0F);}
     }
 
     public static void headerCloseGlyph(GuiGraphics g, int x, int y, int w, int h, int ink, float depression) {
-        Font font = Minecraft.getInstance().font;
-        int depth = buttonDepth(w, h);
-        int base = y + (h - depth - 8) / 2;
-        int travel = Math.round(depression * Math.max(0, depth - (theme().light() ? 0 : 1)));
-        String cross = "\u00d7";
-        int left = x + w / 2 + 1 - font.width(cross) / 2;
-        g.drawString(font, cross, left, base + travel, ink, !theme().light());
+        GamblingTheme.closeGlyph(g,x,y,w,h,buttonDepth(w,h),
+                GamblingTheme.economyButtonOffset(w,h,true,depression),ink);
     }
 
     public static int buttonDepth(int w, int h) {

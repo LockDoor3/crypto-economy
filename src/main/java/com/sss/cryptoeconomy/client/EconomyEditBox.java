@@ -31,6 +31,7 @@ public class EconomyEditBox extends EditBox {
     @Override public int getScreenX(int index) { return super.getScreenX(index) + inset(); }
 
     @Override public void renderWidget(GuiGraphics g, int mx, int my, float partial) {
+        try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
         if (!isVisible()) return;
         EconomyInputStyle.frame(g, getX(), getY(), getWidth(), getHeight(), isFocused(), editable, false);
         setTextColor(EconomyInputStyle.textColor());
@@ -42,5 +43,6 @@ public class EconomyEditBox extends EditBox {
         } finally {
             g.pose().popPose();
         }
-    }
+    
+        }}
 }

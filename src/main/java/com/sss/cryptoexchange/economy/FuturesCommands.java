@@ -1,5 +1,7 @@
 package com.sss.cryptoexchange.economy;
 
+import static com.sss.cryptoeconomy.DiagnosticProbe.reject;
+
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -163,6 +165,7 @@ final class FuturesCommands {
         Session session = session(context);
         var draft = session.economy().futuresDrafts.get(session.owner());
         if (draft == null || !draft.token().equals(id(context, "token")) || System.nanoTime() - draft.expiresAt() >= 0) {
+            reject("exchange","futures_confirm","stale_or_invalid_draft");
             throw INVALID.create();
         }
         session.economy().futuresDrafts.remove(session.owner());
@@ -385,13 +388,14 @@ final class FuturesCommands {
         var source = context.getSource();
         var economy = EconomyLifecycle.get(source.getServer());
         if (economy == null) {
-            throw INVALID.create();
+            reject("exchange","futures","storage_unavailable");throw INVALID.create();
         }
-        if (economy.markets.fixedPriceMode()) throw FUTURES_OFFLINE.create();
+        if (economy.markets.fixedPriceMode()) {reject("exchange","futures","market_disabled");throw FUTURES_OFFLINE.create();}
         return new Session(source, source.getPlayerOrException(), economy);
     }
 
     private static void failure(Session session) {
+        reject("exchange","futures","operation_failed");
         session.source().sendFailure(Component.translatable(PREFIX + "invalid"));
     }
 

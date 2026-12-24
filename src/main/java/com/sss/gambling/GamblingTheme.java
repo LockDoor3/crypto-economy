@@ -96,17 +96,21 @@ public final class GamblingTheme {
     }
 
     static void panel(GuiGraphics g, int x, int y, int w, int h, int color) {
-        GamblingShapes.rect(g, x, y, w, h, Math.min(w, h) >= 30 ? GamblingShapes.PANEL : GamblingShapes.BUTTON, color);
+        if(com.sss.cryptoeconomy.client.UiEditBridge.observing())com.sss.cryptoeconomy.client.UiEditBridge.paintBox(g,"panel",x,y,w,h,()->drawLayoutPanel(g,x,y,w,h,color));else drawLayoutPanel(g,x,y,w,h,color);
+
+
     }
 
     static void insetPanel(GuiGraphics g, int x, int y, int w, int h, int color) {
-        var theme = palette();
-        if (theme.flat()) {
-            float radius = Math.min(w, h) >= 30 ? GamblingShapes.PANEL : GamblingShapes.BUTTON;
-            GamblingShapes.outline(g, x, y, w, h, radius, theme.border, theme.inset());
-        } else {
-            panel(g, x, y, w, h, color);
-        }
+        if(com.sss.cryptoeconomy.client.UiEditBridge.observing())com.sss.cryptoeconomy.client.UiEditBridge.paintBox(g,"panel",x,y,w,h,()->drawLayoutInsetPanel(g,x,y,w,h,color));else drawLayoutInsetPanel(g,x,y,w,h,color);
+
+
+
+
+
+
+
+
     }
 
     public static int mix(int from, int to, float t) {
@@ -114,7 +118,7 @@ public final class GamblingTheme {
     }
 
     static void drawText(GuiGraphics g, Font font, String text, int x, int y, int color) {
-        g.drawString(font, text, x, y, color, true);
+        com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font, text, x, y, color, true);
     }
 
     static void drawText(GuiGraphics g, Font font, Component text, int x, int y, int color) {
@@ -122,15 +126,15 @@ public final class GamblingTheme {
     }
 
     static void drawText(GuiGraphics g, Font font, FormattedCharSequence text, int x, int y, int color) {
-        g.drawString(font, text, x, y, color, true);
+        com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font, text, x, y, color, true);
     }
 
     static void drawCentered(GuiGraphics g, Font font, String text, int x, int y, int color) {
-        drawText(g, font, text, x - font.width(text) / 2, y, color);
+        com.sss.cryptoeconomy.client.UiEditBridge.drawCenteredString(g,font,text,x,y,color);
     }
 
     static void drawCentered(GuiGraphics g, Font font, Component text, int x, int y, int color) {
-        drawText(g, font, text, x - font.width(text) / 2, y, color);
+        com.sss.cryptoeconomy.client.UiEditBridge.drawCenteredString(g,font,text,x,y,color);
     }
 
 
@@ -161,19 +165,21 @@ public final class GamblingTheme {
     }
 
     public static void economyWindow(GuiGraphics g, int x, int y, int w, int h, float opacity) {
-        if (w <= 0 || h <= 0 || opacity <= 0) return;
-        float windowAlpha = Math.min(1, opacity);
-        float radius = Math.min(GamblingShapes.WINDOW, Math.min(w, h) / 2f);
-        int shadowAlpha = Math.round(WINDOW_SHADOW_OPACITY * windowAlpha);
-        if (shadowAlpha > 0) {
-            float sx = x + WINDOW_SHADOW_X, sy = y + WINDOW_SHADOW_Y;
-            // Deliberately palette-independent. The filled contact shadow feathers into the outer falloff.
-            GamblingShapes.rect(g, sx, sy, w, h, radius, GamblingMesh.alpha(WINDOW_SHADOW, shadowAlpha));
-            GamblingShapes.softGlow(g, sx, sy, w, h, radius, WINDOW_SHADOW,
-                    WINDOW_SHADOW_FALLOFF, 5, shadowAlpha / 37f);
-        }
-        GamblingShapes.rect(g, x, y, w, h, radius,
-                GamblingMesh.alpha(palette().background, Math.round(255 * windowAlpha)));
+        if(com.sss.cryptoeconomy.client.UiEditBridge.observing())com.sss.cryptoeconomy.client.UiEditBridge.paintBox(g,"window",x,y,w,h,()->drawLayoutEconomyWindow(g,x,y,w,h,opacity));else drawLayoutEconomyWindow(g,x,y,w,h,opacity);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     }
 
     public static void economyBolt(GuiGraphics g, int x, int y, int color, int surface, boolean active) {
@@ -181,7 +187,9 @@ public final class GamblingTheme {
     }
 
     public static void economyRoundedBar(GuiGraphics g, float x, float y, float w, float h, int color) {
-        GamblingShapes.rect(g, x, y, w, h, Math.min(w, h) / 2f, color);
+        if(com.sss.cryptoeconomy.client.UiEditBridge.observing())com.sss.cryptoeconomy.client.UiEditBridge.paintBox(g,"bar",Math.round(x),Math.round(y),Math.round(w),Math.round(h),()->drawLayoutEconomyRoundedBar(g,x,y,w,h,color));else drawLayoutEconomyRoundedBar(g,x,y,w,h,color);
+
+
     }
 
     /** Same glow and marker geometry as the Gambling sidebar. */
@@ -191,21 +199,44 @@ public final class GamblingTheme {
     }
 
     public static void economyNoticePanel(GuiGraphics g,int x,int y,int w,int h){
-        var p=palette();
-        GamblingShapes.outline(g,x,y,w,h,5,p.border,p.inset());
+        if(com.sss.cryptoeconomy.client.UiEditBridge.observing())com.sss.cryptoeconomy.client.UiEditBridge.paintBox(g,"panel",x,y,w,h,()->drawLayoutEconomyNoticePanel(g,x,y,w,h));else drawLayoutEconomyNoticePanel(g,x,y,w,h);
+
+
+
     }
 
     public static void economyPanel(GuiGraphics g, int x, int y, int w, int h, int fill, int edge) {
-        if (w <= 0 || h <= 0) return;
-        float radius = Math.min(w, h) >= 30 ? GamblingShapes.PANEL : GamblingShapes.BUTTON;
-        if ((edge >>> 24) == 0 || w < 3 || h < 3) GamblingShapes.rect(g, x, y, w, h, radius, fill);
-        else GamblingShapes.outline(g, x, y, w, h, radius, edge, fill);
+        if(com.sss.cryptoeconomy.client.UiEditBridge.observing())com.sss.cryptoeconomy.client.UiEditBridge.paintBox(g,"panel",x,y,w,h,()->drawLayoutEconomyPanel(g,x,y,w,h,fill,edge));else drawLayoutEconomyPanel(g,x,y,w,h,fill,edge);
+
+
+
+
+
     }
 
     public static float economyButtonOffset(int w,int h,boolean enabled,float depression) {
         if(!enabled)return 0;
         int depth=EconomyStyle.buttonDepth(w,h);
         return palette().flat()?Math.round(depression*depth):depression*Math.max(0,depth-.5f);
+    }
+
+    /** Identical vector X for every laptop close control, using the face's actual vertical travel. */
+    public static void closeGlyph(GuiGraphics g,int x,int y,int w,int h,float depth,float faceOffset,int ink) {
+        var glyph=com.sss.cryptoeconomy.client.CloseGlyphGeometry.at(x,y,w,h,depth,faceOffset);
+        if(!glyph.visible())return;
+        int clear=GamblingMesh.alpha(ink,0);
+        GamblingMesh.draw(g,mesh->{
+            var center=new GamblingMesh.Point(glyph.centerX(),glyph.centerY());
+            for(int i=0;i<12;i++) {
+                int j=(i+1)%12;
+                var a=glyph.vertex(i,false);var b=glyph.vertex(j,false);
+                var c=glyph.vertex(j,true);var d=glyph.vertex(i,true);
+                var ai=new GamblingMesh.Point(a.x(),a.y());var bi=new GamblingMesh.Point(b.x(),b.y());
+                mesh.triangle(center,ai,bi,ink);
+                mesh.quad(ai,ink,bi,ink,new GamblingMesh.Point(c.x(),c.y()),clear,
+                        new GamblingMesh.Point(d.x(),d.y()),clear);
+            }
+        });
     }
 
     public static int economyButton(GuiGraphics g, int x, int y, int w, int h,
@@ -228,6 +259,7 @@ public final class GamblingTheme {
 
     private static int economyButton(GuiGraphics g,int x,int y,int w,int h,boolean enabled,boolean selected,
                                      float hover,float depression,int accentOverride,boolean onPanel) {
+        try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"button",x,y,w,h)) {
         var p = palette();
         if (w <= 0 || h <= 0) return p.text;
         selected &= enabled;
@@ -255,7 +287,8 @@ public final class GamblingTheme {
         GamblingShapes.raised(g, x, y, w, h, 5, depth,
                 economyButtonOffset(w,h,enabled,depression), shadow, face, gleam);
         return !enabled ? p.secondaryText() : selected ? p.primaryText() : p.text;
-    }
+    
+        }}
 
     public static double minesSliderFraction(double cursorX,int x,int width){
         return Math.max(0,Math.min(1,(cursorX-x-MINES_SLIDER_INSET)/Math.max(1,width-2*MINES_SLIDER_INSET)));
@@ -367,7 +400,7 @@ public final class GamblingTheme {
         boolean reducedGlow = GamblingConfig.CASES_QUALITY.get() == GamblingConfig.CasesQuality.LOW;
         GamblingPlots.balanceHalo(g, labelX + labelWidth / 2.0, baseline + (font.lineHeight - 1) / 2.0,
                 labelWidth, p.accent, p.balanceGlowOpacity(reducedGlow), reducedGlow);
-        g.drawString(font, "USDT", labelX, baseline, p.balanceLabel(), false);
+        com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font, "USDT", labelX, baseline, p.balanceLabel(), false);
         GamblingShapes.outline(g, left, top, right - left, BalanceDisplay.HEIGHT,
                 GamblingShapes.INPUT, p.border, p.balanceSurface());
         int digits = font.width(number);
@@ -413,6 +446,58 @@ public final class GamblingTheme {
     }
 
     private GamblingTheme() {}
+
+    private static void drawLayoutPanel(GuiGraphics g,int x,int y,int w,int h,int color) {
+        GamblingShapes.rect(g, x, y, w, h, Math.min(w, h) >= 30 ? GamblingShapes.PANEL : GamblingShapes.BUTTON, color);
+    
+            }
+
+    private static void drawLayoutInsetPanel(GuiGraphics g,int x,int y,int w,int h,int color) {
+        var theme = palette();
+        if (theme.flat()) {
+            float radius = Math.min(w, h) >= 30 ? GamblingShapes.PANEL : GamblingShapes.BUTTON;
+            GamblingShapes.outline(g, x, y, w, h, radius, theme.border, theme.inset());
+        } else {
+            panel(g, x, y, w, h, color);
+        }
+    
+            }
+
+    private static void drawLayoutEconomyWindow(GuiGraphics g,int x,int y,int w,int h,float opacity) {
+        if (w <= 0 || h <= 0 || opacity <= 0) return;
+        float windowAlpha = Math.min(1, opacity);
+        float radius = Math.min(GamblingShapes.WINDOW, Math.min(w, h) / 2f);
+        int shadowAlpha = Math.round(WINDOW_SHADOW_OPACITY * windowAlpha);
+        if (shadowAlpha > 0) {
+            float sx = x + WINDOW_SHADOW_X, sy = y + WINDOW_SHADOW_Y;
+            // Deliberately palette-independent. The filled contact shadow feathers into the outer falloff.
+            GamblingShapes.rect(g, sx, sy, w, h, radius, GamblingMesh.alpha(WINDOW_SHADOW, shadowAlpha));
+            GamblingShapes.softGlow(g, sx, sy, w, h, radius, WINDOW_SHADOW,
+                    WINDOW_SHADOW_FALLOFF, 5, shadowAlpha / 37f);
+        }
+        GamblingShapes.rect(g, x, y, w, h, radius,
+                GamblingMesh.alpha(palette().background, Math.round(255 * windowAlpha)));
+    
+            }
+
+    private static void drawLayoutEconomyPanel(GuiGraphics g,int x,int y,int w,int h,int fill,int edge) {
+        if (w <= 0 || h <= 0) return;
+        float radius = Math.min(w, h) >= 30 ? GamblingShapes.PANEL : GamblingShapes.BUTTON;
+        if ((edge >>> 24) == 0 || w < 3 || h < 3) GamblingShapes.rect(g, x, y, w, h, radius, fill);
+        else GamblingShapes.outline(g, x, y, w, h, radius, edge, fill);
+    
+            }
+
+    private static void drawLayoutEconomyNoticePanel(GuiGraphics g,int x,int y,int w,int h) {
+        var p=palette();
+        GamblingShapes.outline(g,x,y,w,h,5,p.border,p.inset());
+    
+            }
+
+    private static void drawLayoutEconomyRoundedBar(GuiGraphics g,float x,float y,float w,float h,int color) {
+        GamblingShapes.rect(g, x, y, w, h, Math.min(w, h) / 2f, color);
+    
+            }
 }
 
 

@@ -43,9 +43,13 @@ final class GamblingCards {
         int ink = economyPanelButton(g, box.x(), box.y(), box.w(), box.h(), enabled, primary,
                 hover ? 1 : 0, down ? 1 : 0, 0);
         int depth = com.sss.cryptoeconomy.client.EconomyStyle.buttonDepth(box.w(), box.h());
-        int offset = Math.round(economyButtonOffset(box.w(), box.h(), enabled, down ? 1 : 0));
-        text(g, font, label, box.center() + (close ? 1 : 0), box.y() + (box.h() - depth - 8) / 2 + offset,
-                box.w() - 6, 1, ink);
+        float offset = economyButtonOffset(box.w(), box.h(), enabled, down ? 1 : 0);
+        if(close) {
+            closeGlyph(g,box.x(),box.y(),box.w(),box.h(),depth,offset,ink);
+        } else {
+            text(g, font, label, box.center(), box.y() + (box.h() - depth - 8) / 2 + Math.round(offset),
+                    box.w() - 6, 1, ink);
+        }
     }
 
     static Box homeCell(Box grid, int count, int index) {
@@ -58,6 +62,7 @@ final class GamblingCards {
     }
 
     static void homeFrame(GuiGraphics g, Box box, int color, float hover, float press) {
+        try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"panel",box.x(),box.y(),box.w(),box.h())) {
         var p = palette();
         if (p.flat()) {
             int fill = mix(p.panel, p.hover, .32f * hover + .26f * press);
@@ -72,7 +77,8 @@ final class GamblingCards {
                 mix(p.raisedDepth(), color, p.flat() ? .10f : .15f));
         GamblingShapes.outline(g, box.x(), box.y() + (p.flat() ? 1 : 2) * press, box.w(),
                 box.h() - depth, CORNER, p.border, fill);
-    }
+    
+        }}
 
     static int gameColor(int game) { return GAMES[game - GamblingNetwork.CRASH]; }
 
@@ -159,6 +165,15 @@ final class GamblingCards {
     }
 
     static void buttonFace(GuiGraphics g, Font font, Box box, Component title, int color, boolean enabled, float hover) {
+        buttonFace(g,font,box,title,color,enabled,hover,false);
+    }
+
+    static void closeFace(GuiGraphics g, Font font, Box box, int color, boolean enabled, float hover) {
+        buttonFace(g,font,box,Component.empty(),color,enabled,hover,true);
+    }
+
+    private static void buttonFace(GuiGraphics g, Font font, Box box, Component title, int color, boolean enabled, float hover,boolean close) {
+        try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",box.x(),box.y(),box.w(),box.h())) {
         var p = palette();
         if (p.flat()) {
             int fill = enabled ? mix(mix(p.raised(), p.hover, .51f * hover), color, .08f + .10f * hover) : p.disabled();
@@ -166,17 +181,22 @@ final class GamblingCards {
             int depth = Math.min(1, box.h() / 4);
             GamblingShapes.rect(g, box.x(), box.y() + depth, box.w(), box.h() - depth, 5, p.raisedDepth());
             GamblingShapes.outline(g, box.x(), box.y(), box.w(), box.h() - depth, 5, edge, fill);
-            text(g, font, title, box.center(), box.y() + Math.max(1, (box.h() - depth - 8) / 2),
-                    box.w() - 6, .95f, enabled ? p.text : p.secondaryText());
+            int ink=enabled?p.text:p.secondaryText();
+            if(close)closeGlyph(g,box.x(),box.y(),box.w(),box.h(),depth,0,ink);
+            else text(g, font, title, box.center(), box.y() + Math.max(1, (box.h() - depth - 8) / 2),
+                    box.w() - 6, .95f, ink);
             return;
         }
         int fill = enabled ? mix(p.raised(), color, .18f + hover * .12f) : p.disabled();
         int depth = Math.min(3, box.h() / 4);
         GamblingShapes.raised(g, box.x(), box.y(), box.w(), box.h(), 5, depth, 0,
                 enabled ? p.navDepth() : p.raisedDepth(), fill, mix(fill, color, enabled ? .22f : .08f));
-        text(g, font, title, box.center(), box.y() + Math.max(1, (box.h() - depth - 8) / 2),
-                box.w() - 6, .95f, enabled ? p.text : p.secondaryText());
-    }
+        int ink=enabled?p.text:p.secondaryText();
+        if(close)closeGlyph(g,box.x(),box.y(),box.w(),box.h(),depth,0,ink);
+        else text(g, font, title, box.center(), box.y() + Math.max(1, (box.h() - depth - 8) / 2),
+                box.w() - 6, .95f, ink);
+    
+        }}
 
     private GamblingCards() {}
 }

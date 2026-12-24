@@ -80,10 +80,18 @@ public final class LaptopClientSettings {
             this.parent = parent;
         }
 
+        // It is intentional that this is a plain Screen: inventory overlays such as JEI
+        // should not register a sidebar, search box or their hotkeys on this canvas.
+        private boolean parentAvailable() {
+            if (!(parent instanceof LaptopScreen laptop)) return true;
+            return minecraft.player != null && minecraft.level != null && minecraft.player.isAlive()
+                    && minecraft.player.containerMenu == laptop.getMenu();
+        }
+
         @Override protected void init() {
             int x = position == null ? HudBalanceOverlay.savedX() : position.x();
             int y = position == null ? HudBalanceOverlay.savedY() : position.y();
-            position = new LaptopBalancePosition(font, width, height, this::save, this::onClose);
+            position = new LaptopBalancePosition(font, width, height, this::save, this::onClose, parent instanceof LaptopScreen);
             position.open(x, y);
             for (var widget : position.widgets()) addRenderableWidget(widget);
             position.show(true);
@@ -95,11 +103,12 @@ public final class LaptopClientSettings {
         }
 
         @Override public void tick() {
+            if (!parentAvailable()) { onClose(); return; }
             for (var widget : position.widgets()) if (widget instanceof EditBox box) box.tick();
         }
 
         @Override public void render(GuiGraphics g, int x, int y, float partial) {
-            renderBackground(g);
+            g.fill(0, 0, width, height, minecraft.level == null ? 0xff191b20 : 0x88000000);
             position.show(true);
             position.render(g);
             super.render(g, x, y, partial);
@@ -131,7 +140,9 @@ public final class LaptopClientSettings {
             return super.keyPressed(key, scanCode, modifiers);
         }
 
-        @Override public void onClose() { minecraft.setScreen(parent); }
+        @Override public void onClose() {
+            if (minecraft.screen == this) minecraft.setScreen(parentAvailable() ? parent : null);
+        }
         @Override public boolean isPauseScreen() { return false; }
     }
 }

@@ -456,7 +456,7 @@ final class CasesView {
         GamblingShapes.outline(g, b.x(), b.y(), b.w(), b.h(), GamblingShapes.PANEL, theme.dialogBorder(), theme.panel);
         GamblingCards.text(g, font, t("cases.drops"), b.center(), b.y() + 8, b.w() - 51, 1.12f, theme.text);
         var close = dropClose(b);
-        GamblingCards.buttonFace(g, font, close, Component.literal("×"), theme.accent, true, close.contains(mx, my) ? 1 : 0);
+        GamblingCards.closeFace(g, font, close, theme.accent, true, close.contains(mx, my) ? 1 : 0);
         for (int i = 0; i < Difficulty.ALL.size(); i++) {
             Difficulty option = Difficulty.ALL.get(i);
             var button = difficultyTab(b, i);

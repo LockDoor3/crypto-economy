@@ -1,14 +1,16 @@
 package com.sss.cryptoeconomy.realty;
 
+import com.sss.cryptoeconomy.LaptopLayoutGrid;
+
 /** Geometry shared by rendering and click targets. Measured in Minecraft GUI pixels. */
 record RealtyPanelLayout(int height, int moveTop, int moveHeight, int moveGap,
                          int actionsTop, int buttonHeight, int gap, int diagnosticHeight, boolean compact, int cardHeight) {
     static final int MIN_GUI_HEIGHT=190;
     static final int CAMERA_HINT_TOP=5;
     static final int TITLE_Y=5;
-    static final int CONTENT_INSET=8, CARD_GAP=2;
+    static final int CONTENT_INSET=LaptopLayoutGrid.PAD, CARD_GAP=LaptopLayoutGrid.GAP/2; // Information cards are intentionally dense.
     private static final int CARD_TOP=16, FRAME_GAP=2;
-    private static final int MOVE_WIDTH=22, MOVE_X_GAP=4;
+    private static final int MOVE_WIDTH=22, MOVE_X_GAP=LaptopLayoutGrid.GAP;
 
     record Card(int x,int y,int width,int height) {
         boolean contains(int mx,int my){return mx>=x&&mx<x+width&&my>=y&&my<y+height;}
@@ -38,7 +40,7 @@ record RealtyPanelLayout(int height, int moveTop, int moveHeight, int moveGap,
         int h=Math.min(294,screenHeight-PANEL_TOP_INSET-PANEL_BOTTOM_INSET);
         boolean compact=h<250;
         int cards=h<190?14:16;
-        int button=compact?(h<190?13:15):17, gap=compact?2:4;
+        int button=compact?(h<190?13:15):17, gap=compact?LaptopLayoutGrid.GAP/2:LaptopLayoutGrid.GAP;
         int rows=compact?3:5, moveRows=compact?2:3, mg=compact?2:3;
         int actions=h-7-rows*button-(rows-1)*gap, top=CARD_TOP+5*cards+4*CARD_GAP+FRAME_GAP;
         int space=actions-top-(moveRows-1)*mg-3;
