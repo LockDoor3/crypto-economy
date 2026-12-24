@@ -4,6 +4,9 @@
 
 ### 26.3 port / Порт 26.3
 
+- Fixed the mod icon in launchers and the NeoForge 26.3 mod list.
+- Исправлено отображение иконки мода в лаунчерах и списке модов NeoForge 26.3.
+
 - Restored background blur across Realty menus; the in-world placement preview stays sharp. Improved item rendering quality, miner menu dimming and upgrade-window layering.
 - Equalized copper prices across oxidation stages while retaining separate waxed prices; powder snow costs 0.04 USDT per construction block and a filled bucket costs the empty bucket plus 0.04 USDT.
 - Fixed duplicate torch material rows and construction interruptions caused by flowing water. Source fluids remain protected under normal placement rules.
