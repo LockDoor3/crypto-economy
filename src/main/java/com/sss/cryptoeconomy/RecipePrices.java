@@ -207,7 +207,63 @@ final class RecipePrices {
         var paper=prices.get(Items.PAPER); var powder=prices.get(Items.GUNPOWDER);
         if(paper!=null&&powder!=null&&!fixed.contains(Items.FIREWORK_ROCKET))
             prices.put(Items.FIREWORK_ROCKET,new Price(paper.value().add(powder.value()).per(3),Set.of(Items.PAPER,Items.GUNPOWDER)));
-        return cataloguePrices(prices);
+        // The shop trades whole cents, not the solver's internal fractions. Preserve exact
+        // fractions for other prices, but do not overvalue a wood-dependent output relative
+        // to the actual published input offers after rebalancing vanilla wood.
+        var woodDerived=new HashSet<Item>();
+        prices.forEach((item,price)->{
+            if(!fixed.contains(item)&&price.parents().stream().anyMatch(RecipePrices::woodBalanceRoot))
+                woodDerived.add(item);
+        });
+        return capWoodDerivedPrices(cataloguePrices(prices),formulas,woodDerived);
+    }
+
+    private static boolean woodBalanceRoot(Item item){
+        var id=BuiltInRegistries.ITEM.getKey(item);
+        if(!"minecraft".equals(id.getNamespace())||!SEEDS.containsKey(id.toString()))return false;
+        String path=id.getPath();
+        return path.equals("stick")||!path.startsWith("bamboo_")&&!path.equals("stripped_bamboo_block")
+                &&(path.endsWith("_log")||path.endsWith("_wood")||path.endsWith("_stem")
+                ||path.endsWith("_hyphae")||path.endsWith("_planks"));
+    }
+
+    /**
+     * Cap only the affected descendants of the selected wood prices. Whole-cent ordinary
+     * recipes consume the selected input offers, so every fully purchasable recipe must
+     * cost at least its output offer. A sub-cent output remains unavailable.
+     * Fractional tool wear and custom remainders retain the existing exact solver.
+     */
+    static Map<Item,BigInteger> capWoodDerivedPrices(Map<Item,BigInteger> catalogue,List<Formula> formulas,Set<Item> affected){
+        var published=new HashMap<>(catalogue);
+        for(int pass=0;pass<MAX_PASSES;pass++){
+            boolean changed=false;
+            for(var formula:formulas){
+                if(!affected.contains(formula.result()))continue;
+                var current=published.get(formula.result());
+                if(current==null)continue;
+                BigInteger total=BigInteger.ZERO;
+                boolean known=true;
+                for(var alternatives:formula.choices()){
+                    BigInteger best=null;
+                    for(var choice:alternatives){
+                        if(!choice.dependsOnInput()||choice.used()!=choice.total()||choice.returned()!=null)continue;
+                        var cost=published.get(choice.item());
+                        if(cost!=null&&(best==null||cost.compareTo(best)<0))best=cost;
+                    }
+                    if(best==null){known=false;break;}
+                    total=total.add(best);
+                }
+                if(!known)continue;
+                BigInteger cap=total.divide(BigInteger.valueOf(formula.count()))
+                        .add(BigInteger.valueOf(formula.processingCents()));
+                if(cap.compareTo(current)>=0)continue;
+                if(ShopPriceLimits.valid(cap))published.put(formula.result(),cap);
+                else published.remove(formula.result());
+                changed=true;
+            }
+            if(!changed)break;
+        }
+        return Map.copyOf(published);
     }
 
     static Map<Item,BigInteger> cataloguePrices(Map<Item,Price> prices){

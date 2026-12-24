@@ -32,11 +32,11 @@ public class RestoredShopPricesGameTest {
         price(h,Items.WHEAT_SEEDS,16);price(h,Items.BEETROOT_SEEDS,16);
         price(h,Items.GLOWSTONE_DUST,384);price(h,Items.REDSTONE,64);price(h,Items.DIAMOND,8192);
         price(h,Items.EMERALD,512);price(h,Items.QUARTZ,256);price(h,Items.NETHER_STAR,139264);
-        price(h,Items.STICK,4);price(h,Items.INK_SAC,16);price(h,Items.GLOW_INK_SAC,400);
+        price(h,Items.STICK,2);price(h,Items.INK_SAC,16);price(h,Items.GLOW_INK_SAC,400);
         for(var item:List.of(Items.MUSIC_DISC_11,Items.MUSIC_DISC_13,Items.MUSIC_DISC_5,Items.MUSIC_DISC_BLOCKS,Items.MUSIC_DISC_CAT,Items.MUSIC_DISC_CHIRP,Items.MUSIC_DISC_FAR,Items.MUSIC_DISC_MALL,Items.MUSIC_DISC_MELLOHI,Items.MUSIC_DISC_OTHERSIDE,Items.MUSIC_DISC_PIGSTEP,Items.MUSIC_DISC_RELIC,Items.MUSIC_DISC_STAL,Items.MUSIC_DISC_STRAD,Items.MUSIC_DISC_WAIT,Items.MUSIC_DISC_WARD))price(h,item,2048);
         price(h,Items.MUSIC_DISC_CREATOR,40960);price(h,Items.MUSIC_DISC_CREATOR_MUSIC_BOX,8192);price(h,Items.MUSIC_DISC_PRECIPICE,12224);
-        h.assertTrue(LaptopCatalog.shopOffer(h.getLevel().getServer(),new ItemStack(CryptoEconomy.MARKET_ITEM.get())).cents().equals(n(11151)),"restored basic market recipe price");
-        h.assertTrue(LaptopCatalog.shopOffer(h.getLevel().getServer(),new ItemStack(CryptoEconomy.ADVANCED_MARKET_ITEM.get())).cents().equals(n(57916)),"restored advanced market recipe price");
+        h.assertTrue(LaptopCatalog.shopOffer(h.getLevel().getServer(),new ItemStack(CryptoEconomy.MARKET_ITEM.get())).cents().equals(n(11049)),"restored basic market recipe price");
+        h.assertTrue(LaptopCatalog.shopOffer(h.getLevel().getServer(),new ItemStack(CryptoEconomy.ADVANCED_MARKET_ITEM.get())).cents().equals(n(57508)),"restored advanced market recipe price");
         var server=h.getLevel().getServer();
         var rockets=LaptopCatalog.snapshot(server).stream().filter(o->o.stack().is(Items.FIREWORK_ROCKET)).toList();
         h.assertTrue(rockets.size()==3,"three distinct rocket listings");

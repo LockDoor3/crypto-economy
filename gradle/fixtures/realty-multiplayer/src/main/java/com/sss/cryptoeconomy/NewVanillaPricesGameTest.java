@@ -54,7 +54,7 @@ public class NewVanillaPricesGameTest {
         checkPrice(h, "copper_door", 256);
         checkPrice(h, "copper_grate", 288);
         checkPrice(h, "copper_trapdoor", 384);
-        checkPrice(h, "crafter", 1511);
+        checkPrice(h, "crafter", 1495);
         checkPrice(h, "exposed_chiseled_copper", 288);
         checkPrice(h, "exposed_copper_bulb", 1264);
         checkPrice(h, "exposed_copper_door", 256);
