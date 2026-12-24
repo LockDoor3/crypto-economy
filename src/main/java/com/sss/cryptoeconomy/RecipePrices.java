@@ -173,6 +173,7 @@ final class RecipePrices {
                     if(item!=Items.AIR&&!ShopPriceEligibility.unpricedItem(item))
                         prices.put(item,new Price(Fraction.whole(cents),Set.of()));
                 }));
+        ReviewedShopPrices.applyWoodDefaults(prices);
         var formulas=new ArrayList<Formula>();
         server.getRecipeManager().getRecipes().stream().sorted(Comparator.comparing(recipe->recipe.id().identifier().toString())).forEach(holder->{
             var recipe=holder.value();
@@ -296,7 +297,7 @@ final class RecipePrices {
         if(id==null||!id.getNamespace().equals("minecraft"))return false;
         String path=id.getPath();
         // Logs/stems are source wood units; crafted all-bark wood, planks and sticks are NOT anchors.
-        return BASE_COMMODITIES.contains(path)||path.endsWith("_log")||path.endsWith("_stem");
+        return BASE_COMMODITIES.contains(path)||ReviewedShopPrices.woodRoot(item)||path.endsWith("_log")||path.endsWith("_stem");
     }
 
     private static boolean independentlyCraftable(Formula recipe){

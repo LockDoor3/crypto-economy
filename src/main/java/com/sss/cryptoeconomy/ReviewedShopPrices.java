@@ -3,7 +3,6 @@ package com.sss.cryptoeconomy;
 import com.sss.cryptoeconomy.RecipePrices.Fraction;
 import com.sss.cryptoeconomy.RecipePrices.Price;
 import java.math.BigInteger;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -12,11 +11,50 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.WeatheringCopperCollection;
 
-/** Reviewed default price rules for native 26.3. All 15 vanilla weathering families
+/** Reviewed default price rules for native 26.3, including wood. All 15 vanilla weathering families
  * include their ordinary and waxed stages; unrelated previously unpriced items stay untouched. */
 final class ReviewedShopPrices {
     private static final BigInteger SNOW_CONTENT=BigInteger.valueOf(4);
     private ReviewedShopPrices(){}
+
+    // The native 26.3 #logs tag contains these ten overworld and two Nether families.
+    // Keep an explicit vanilla list so datapack/mod tags cannot silently reprice unrelated items.
+    private static final Set<String> OVERWORLD_WOOD=Set.of("oak","spruce","birch","jungle","acacia","dark_oak",
+            "mangrove","cherry","pale_oak","poplar");
+    private static final Set<String> NETHER_WOOD=Set.of("crimson","warped");
+    private static final BigInteger LOG_UNIT=BigInteger.valueOf(16),PLANK_UNIT=BigInteger.valueOf(4);
+
+    static BigInteger woodUnit(String path){
+        if(path==null)return null;
+        for(String family:OVERWORLD_WOOD){
+            if(path.equals(family+"_log")||path.equals("stripped_"+family+"_log")
+                    ||path.equals(family+"_wood")||path.equals("stripped_"+family+"_wood"))return LOG_UNIT;
+            if(path.equals(family+"_planks"))return PLANK_UNIT;
+        }
+        for(String family:NETHER_WOOD){
+            if(path.equals(family+"_stem")||path.equals("stripped_"+family+"_stem")
+                    ||path.equals(family+"_hyphae")||path.equals("stripped_"+family+"_hyphae"))return LOG_UNIT;
+            if(path.equals(family+"_planks"))return PLANK_UNIT;
+        }
+        return null;
+    }
+
+    static boolean woodRoot(Item item){
+        var id=net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item);
+        return id!=null&&id.getNamespace().equals("minecraft")&&LOG_UNIT.equals(woodUnit(id.getPath()));
+    }
+
+    /** Apply current reviewed roots on top of the immutable 1.21.1 comparison data
+     * BEFORE resolving recipes, so every ingredient alternative sees the new price.
+     * Four logs can craft three woods, but free axe stripping cannot raise the price. */
+    static void applyWoodDefaults(Map<Item,Price> prices){
+        for(Item item:net.minecraft.core.registries.BuiltInRegistries.ITEM){
+            var id=net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item);
+            if(id==null||!id.getNamespace().equals("minecraft")||ShopPriceEligibility.unpricedItem(item))continue;
+            BigInteger unit=woodUnit(id.getPath());
+            if(unit!=null)prices.put(item,new Price(Fraction.whole(unit),Set.of()));
+        }
+    }
 
     static List<WeatheringCopperCollection<Item>> copperFamilies(){
         // Match the native WeatheringCopper progression and waxed recipes; no name guessing.

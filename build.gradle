@@ -50,6 +50,7 @@ def portSmokeTests = [
     'com.sss.cryptoeconomy.client.NativeGuiCompatibilityTest',
     'com.sss.cryptoeconomy.ShopResponsiveGridTest',
     'com.sss.cryptoeconomy.LegacyPriceBaselineTest',
+    'com.sss.cryptoeconomy.ReviewedWoodPricePolicyTest',
     'com.sss.cryptoeconomy.realty.RealtyUnknownMaterialWiringTest',
     'com.sss.cryptoeconomy.realty.RealtyBackgroundOrderTest',
     'com.sss.cryptoeconomy.realty.RealtyPowderSnowQuoteTest',
