@@ -28,6 +28,7 @@ public final class GamblingCommands {
     public static boolean publicGuiEnabled(){return GamblingConfig.PUBLIC_GUI.get();}
 
     private static int setLimit(CommandSourceStack source, long amount, boolean maximum) {
+        if(!source.hasPermission(2)){source.sendFailure(Component.translatable("commands.generic.permission"));return 0;}
         long min = maximum ? GamblingConfig.MIN.get() : amount;
         long max = maximum ? amount : GamblingConfig.MAX.get();
         if (!GamblingConfig.validWagerLimits(min, max)) {

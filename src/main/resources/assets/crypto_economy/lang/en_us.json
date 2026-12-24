@@ -129,6 +129,7 @@
   "crypto_economy.shop.page": "%s / %s",
   "crypto_economy.command.root": "Subcommands: crypto, gambling, shop, settings. Use Tab to see the available actions.",
   "crypto_economy.command.settings": "Personal settings are available in the Crypto and Gambling apps. World settings are in its serverconfig folder. Operators can use /crypto_economy gambling set for wager limits.",
+  "crypto_economy.command.settings_public": "Personal settings are available in the Crypto and Gambling apps. Use Tab to see the available actions.",
   "crypto_economy.command.look_at_laptop": "Look directly at a placed laptop within reach to open its shop.",
   "crypto_economy.shop.category_menu": "Categories",
   "crypto_economy.shop.category_all": "All",

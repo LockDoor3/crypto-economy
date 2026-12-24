@@ -264,8 +264,9 @@ public final class ShopRecovery {
         });
     }
 
-    /** Permission is checked by the registered command. Read only; never broadcasts to other players. */
+    /** Operator-only inspection; no recovery action and no broadcast to other players. */
     static int inspect(net.minecraft.commands.CommandSourceStack source,ServerPlayer p){
+        if(!source.hasPermission(2)){source.sendFailure(net.minecraft.network.chat.Component.translatable("commands.generic.permission"));return 0;}
         try{
             var e=journal(p).read();
             UUID marker=loaded(p);

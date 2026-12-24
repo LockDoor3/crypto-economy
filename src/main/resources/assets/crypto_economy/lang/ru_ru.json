@@ -129,6 +129,7 @@
   "crypto_economy.shop.page": "%s / %s",
   "crypto_economy.command.root": "Подкоманды: crypto, gambling, shop, settings. Нажмите Tab, чтобы увидеть доступные действия.",
   "crypto_economy.command.settings": "Личные настройки находятся в приложениях «Криптобиржа» и Gambling. Настройки мира хранятся в его папке serverconfig. Операторы могут менять лимиты ставок через /crypto_economy gambling set.",
+  "crypto_economy.command.settings_public": "Личные настройки находятся в приложениях «Криптобиржа» и Gambling. Нажмите Tab, чтобы увидеть доступные действия.",
   "crypto_economy.command.look_at_laptop": "Посмотрите прямо на установленный ноутбук с близкого расстояния, чтобы открыть его магазин.",
   "crypto_economy.shop.category_menu": "Категории",
   "crypto_economy.shop.category_all": "Все",

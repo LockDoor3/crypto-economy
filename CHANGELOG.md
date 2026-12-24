@@ -4,6 +4,7 @@
 
 ### English
 
+- Administrative commands now require cheats in singleplayer or permission level 2+ on a server, including shop research, price management, wallet changes and administrative reports.
 - Three starter houses by Reysun are included in Realty: Average house, Barn house and Hitech house. Existing schematic files are kept intact.
 - The catalogue shows a schematic's author when the file contains valid author metadata.
 - Eligible unpriced building materials are now taken from your inventory as construction needs them, with exact material counts (including double slabs). Previews do not consume items.
@@ -17,6 +18,7 @@
 
 ### Русский
 
+- Административные команды теперь требуют читы в одиночном мире или права оператора уровня 2 и выше на сервере, включая изучение предметов, изменение цен и баланса, служебные отчёты.
 - В недвижимости появились три стартовых дома от Reysun: Average house, Barn house и Hitech house. Существующие схемы пользователя сохраняются.
 - В каталоге отображается автор схемы, если в файле указано корректное имя.
 - Доступные материалы без цены автоматически берутся из инвентаря по мере строительства с точным учётом количества, включая двойные плиты. Предпросмотр не расходует предметы.

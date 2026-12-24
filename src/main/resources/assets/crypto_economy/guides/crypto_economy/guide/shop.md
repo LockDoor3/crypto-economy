@@ -40,7 +40,7 @@ If a sale would exceed the virtual USDT balance limit, its items stay reserved u
 
 ## Resetting research
 
-The single-player owner or a player with operator permission level 2 can change their own research. `/crypto_economy shop unlearn minecraft:stone` forgets stone; `/crypto_economy shop unlearn *` clears all of **your** shop research. Neither command sells items or issues a refund. Other players keep their research.
+A player with cheats enabled in singleplayer or operator permission level 2 or higher on a server can change their own research. `/crypto_economy shop unlearn minecraft:stone` forgets stone; `/crypto_economy shop unlearn *` clears all of **your** shop research. Neither command sells items or issues a refund. Other players keep their research.
 
 ## Related reading
 

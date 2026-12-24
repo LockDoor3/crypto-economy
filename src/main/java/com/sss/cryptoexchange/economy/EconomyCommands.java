@@ -36,13 +36,13 @@ final class EconomyCommands {
     private EconomyCommands() {}
 
     private static boolean mayAdminister(CommandSourceStack source) {
+        if (!source.hasPermission(2)) return false;
         var server = source.getServer();
         if (source.source == server || source.source instanceof net.minecraft.server.rcon.RconConsoleSource) {
             return source.hasPermission(4);
         }
-        return source.source instanceof ServerPlayer player
-                && server.getPlayerList().isOp(player.getGameProfile())
-                && source.hasPermission(server.isDedicatedServer() ? 1 : 2);
+        return server != null && source.source instanceof ServerPlayer player
+                && server.getPlayerList().isOp(player.getGameProfile());
     }
 
     private static void requireAdministrator(CommandSourceStack source) throws CommandSyntaxException {
@@ -407,6 +407,7 @@ final class EconomyCommands {
 
     private static int inspect(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         CommandSourceStack source = context.getSource();
+        requireAdministrator(source);
         ServerPlayer target = EntityArgument.getPlayer(context, "player");
         WorldEconomy economy = EconomyLifecycle.get(source.getServer());
         if (economy == null) {
