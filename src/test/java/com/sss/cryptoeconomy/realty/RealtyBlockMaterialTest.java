@@ -51,6 +51,7 @@ public final class RealtyBlockMaterialTest {
                 &&RealtyInventoryMaterials.item(doubled)==Items.OAK_SLAB&&RealtyInventoryMaterials.item(single)==Items.OAK_SLAB,
                 "mixed single and double unpriced slabs use the player wallet");
         testStackedMaterials();
+        testAquaticMaterials();
         var head = cell(4, Blocks.PISTON_HEAD);
         var heads = List.of(head);
         var headBlueprint = new LitematicReader.Blueprint("Unpriced technical block", heads);
@@ -77,6 +78,37 @@ public final class RealtyBlockMaterialTest {
                     +" safe="+RealtyBuild.safeOutput(b.defaultBlockState()));
         }
         System.out.println("Special block pricing agrees for quote, frozen cell costs, catalog and palette rows.");
+    }
+    private static void testAquaticMaterials(){
+        var bottom=cell(30,Blocks.KELP_PLANT);
+        var top=cell(31,Blocks.KELP);
+        var cells=List.of(bottom,top);
+        var bp=new LitematicReader.Blueprint("Kelp",cells);
+        check(RealtyBlockMaterial.of(bottom.state()).equals(RealtyBlockMaterial.of(top.state()))
+                &&RealtyBlockMaterial.of(bottom.state()).first()==Items.KELP,"native kelp body maps to its actual drop");
+        var rates=(BiFunction<Item,Integer,BigInteger>)(item,n)->item==Items.KELP?BigInteger.valueOf(n):null;
+        var quote=RealtyQuote.calculateDetailed(cells,100,rates);
+        check(quote.quote().materials()==2&&quote.quote().unavailable().isEmpty()
+                &&quote.cellCents().get(bottom.pos())==101&&quote.cellCents().get(top.pos())==101,
+                "one item per kelp cell, no free body and consistent frozen charges");
+        var id=BuiltInRegistries.BLOCK.getKey(Blocks.KELP);
+        var groups=RealtyPaletteRows.summarize(bp);var row=groups.get(id);
+        check(groups.size()==1&&row!=null&&row.units==2&&row.count==2&&row.price(rates)==2
+                &&row.concreteBlockIds.size()==2,"palette groups kelp top and body without losing physical cells");
+        check(RealtyQuote.catalogMaterials(bp).estimate(rates).complete()
+                &&RealtyQuote.catalogMaterials(bp).estimate(rates).knownCents().equals(BigInteger.TWO),
+                "catalog price agrees with detailed and packed paths");
+        check(bp.visibleSolids(Set.of(id),()->true).cells().isEmpty(),
+                "only display filter aliases grouped kelp, exact cells hide together");
+        var stock=RealtyQuote.calculateInventoryDetailed(cells,100,(item,n)->null).quote();
+        check(stock.stockBlocks().isEmpty()&&stock.unavailable().containsAll(Set.of("minecraft:kelp","minecraft:kelp_plant")),
+                "unpriced plant body does not gain a new inventory placement permission");
+        // Tall seagrass drops two items from a broken half; no priced single-half
+        // placement until the complete pair is validated in every placement path.
+        check(RealtyBlockMaterial.of(Blocks.TALL_SEAGRASS.defaultBlockState())==null
+                &&!RealtyMaterialIdentity.groupId(Blocks.TALL_SEAGRASS.defaultBlockState()).equals(
+                   RealtyMaterialIdentity.groupId(Blocks.SEAGRASS.defaultBlockState())),
+                "single tall-seagrass half is not silently made a sellable one-item material");
     }
     private static void testStackedMaterials(){
         var candles=Blocks.DYED_CANDLE.red().defaultBlockState();

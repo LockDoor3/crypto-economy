@@ -59,7 +59,8 @@ final class RealtyPlacementData {
                 if(status==2)unstudied.add(component);
             }
         }
-        return new MaterialRow(id,state.getBlock().getName(),new net.minecraft.world.item.ItemStack(item),
+        var groupBlock=BuiltInRegistries.BLOCK.getOptional(id).orElse(state.getBlock());
+        return new MaterialRow(id,groupBlock.getName(),new net.minecraft.world.item.ItemStack(item),
                 total,missing,available,cents,hidden,studyRequired,unstudied,fromInventory,MaterialPart.STANDALONE,null,null,placements,missingPlacements);
     }
 

@@ -216,6 +216,7 @@ public final class RealtyBuild {
         final java.util.BitSet satisfiedWater = new java.util.BitSet(); // not an inventory skip or proof of placement
         final java.util.BitSet satisfiedFlow = new java.util.BitSet(); // v16; older frozen flows can carry a material cost
         final java.util.BitSet satisfiedExisting = new java.util.BitSet(); // v17; already finished, no charge
+        final java.util.BitSet skippedUnsupported = new java.util.BitSet(); // v18: no mutation, material or labor
         final java.util.BitSet waivedBreak = new java.util.BitSet(); // v17; approved block disappeared before placement
         boolean restoredManifest; // Never infer an unpaid placement from an ambiguous restored world
         final Map<Block,Integer> skippedUnits = new HashMap<>();
@@ -227,6 +228,20 @@ public final class RealtyBuild {
         private BlockState afterAt(int index){return physicalAfter(research.physicalIndex(index));}
         private BlockState physicalAfter(int index) {
             return steps instanceof RealtyPackedPlan packed ? packed.afterAt(index) : steps.get(index).after();
+        }
+
+        // A planned support is never discarded as a malformed schematic just because its study/run
+        // is not available yet. Also keep a missing or externally removed planned support repairable.
+        boolean eligibleUnsupported(Step step) {
+            return exactAccounting && intoConfirmedAir(step) && RealtyAttachmentSupport.direction(step.after())!=null
+                    && !attachmentSupports.planned(step.pos(),step.after());
+        }
+        boolean skipUnsupported(Step step, BlockState actual, boolean device, boolean supportIsAir,
+                                RealtyInventoryMaterials.PlacementReceipt receipt) {
+            if (restoredManifest || receipt!=RealtyInventoryMaterials.PlacementReceipt.NONE || device || !actual.isAir() || !supportIsAir
+                    || cursor>=steps.size() || !step.equals(stepAt(cursor)) || !eligibleUnsupported(step)) return false;
+            skippedUnsupported.set(cursor);advanceSkipped();waitingSite=null;waitingMaterials=false;
+            return true;
         }
 
         void advanceSkipped() {
@@ -337,6 +352,7 @@ public final class RealtyBuild {
             stockItems = RealtyInventoryMaterials.resolve(ids);
             stockIds = Set.copyOf(ids);
         }
+        final RealtyAttachmentSupport.Index attachmentSupports;
         final UUID request, owner;
         final RealtyPlacementRange range;
         final ResourceKey<Level> dimension;
@@ -390,6 +406,7 @@ public final class RealtyBuild {
             this.total = total;
             this.steps = range!=null && steps.size()>=RealtyPackedPlan.THRESHOLD
                     ? RealtyPackedPlan.fromSorted(steps) : List.copyOf(steps);
+            attachmentSupports=RealtyAttachmentSupport.Index.build(this.steps);
             bedIndices.defaultReturnValue(-1);
             if(this.steps instanceof RealtyPackedPlan packed)packed.indexRemovedBeds(bedIndices);
             else for(int i=0;i<this.steps.size();i++){var s=this.steps.get(i);if(RealtyContainerRemoval.bed(s.before()))bedIndices.put(s.pos().asLong(),i);}
@@ -1383,6 +1400,7 @@ public final class RealtyBuild {
     static int placementStage(BlockState target) {
         if (target.isAir()) return -1;
         if (target.is(Blocks.WATER) || target.is(Blocks.LAVA)) return 2;
+        if (RealtyAttachmentSupport.direction(target)!=null) return 1;
         if (target.is(Blocks.WALL_TORCH) || target.is(Blocks.SOUL_WALL_TORCH)
                 || target.is(Blocks.REDSTONE_WALL_TORCH) || target.is(Blocks.LANTERN)
                 || target.is(Blocks.SOUL_LANTERN)) return 1;
@@ -1746,6 +1764,21 @@ public final class RealtyBuild {
                 job.waitingSite = "waiting_space";
                 return;
             }
+            var attachment = RealtyAttachmentSupport.direction(step.after());
+            if (attachment!=null) {
+                var support=step.pos().relative(attachment);
+                if (RealtyChunkReadiness.loadedChunk(level,support)==null) { job.waitingSite="waiting_terrain"; return; }
+                if (!step.after().canSurvive(level,step.pos())) {
+                    boolean first=job.skippedUnsupported.isEmpty();
+                    if (job.skipUnsupported(step,current,existingDevice!=null,level.getBlockState(support).isAir(),receipt)) {
+                        if(first)player.sendSystemMessage(Component.translatableWithFallback("crypto_economy.realty.unsupported_redstone",
+                                "Attachments without a support are skipped. No materials or payment are used for them."));
+                        continue;
+                    }
+                    pauseMissingSupport(job,player,step,tick);
+                    return;
+                }
+            }
             job.waitingSite=null;
             boolean debitReserve = supplied != null && !charged;
             int supplyUnits=debitReserve ? RealtyBlockMaterial.units(step.after()) : 0;
@@ -1803,6 +1836,12 @@ public final class RealtyBuild {
                     pauseObstruction(job,player,step,level.getBlockState(step.pos()),tick);return;
                 }
                 if(denied){job.abort=true;break;}
+                // Integrations can change the support while the target snapshot itself remains intact.
+                // Recheck before any inventory transfer or setBlock: vanilla onPlace can drop a wire immediately.
+                if (attachment!=null && (RealtyChunkReadiness.loadedChunk(level,step.pos().relative(attachment))==null
+                        || !step.after().canSurvive(level,step.pos()))) {
+                    pauseMissingSupport(job,player,step,tick);return;
+                }
                 // Permission hooks have accepted the exact placement. Transfer only the deficit,
                 // immediately before mutation, and retain the existing authoritative receipt path.
                 if (debitReserve && RealtyInventoryMaterials.reserved(player.getPersistentData(),supplied)<supplyUnits) {
@@ -2067,6 +2106,12 @@ public final class RealtyBuild {
         };
     }
 
+    private static void pauseMissingSupport(Job job,ServerPlayer player,Step step,int tick){
+        if(job.waitForObstacle(tick))player.sendSystemMessage(Component.translatableWithFallback(
+                "crypto_economy.realty.waiting_redstone_support","Construction paused: restore the support next to the block at %s.",
+                step.pos().toShortString()));
+    }
+
     private static void pauseObstruction(Job job,ServerPlayer player,Step step,BlockState actual,int tick){
         // Keep the cursor and all confirmed terms untouched. Retry at most once per second.
         if(job.waitForObstacle(tick)) {
@@ -2193,6 +2238,14 @@ public final class RealtyBuild {
                 var tag = LitematicReader.readNbt(file,MAX_CHECKPOINT_BYTES,MAX_CHECKPOINT_NBT_BYTES,false);
                 var steps = PortNbt.list(tag,"steps", Tag.TAG_COMPOUND);
                 int version = tag.getIntOr("version",0);
+                boolean hasUnsupported=version==18;
+                if(hasUnsupported){
+                    if(!PortNbt.contains(tag,"supportBase",Tag.TAG_INT)||!PortNbt.contains(tag,"skippedUnsupported",Tag.TAG_LONG_ARRAY))
+                        throw new IOException("Incomplete unsupported attachment checkpoint");
+                    version=tag.getIntOr("supportBase",0);
+                    if(version<5||version>17)throw new IOException("Invalid unsupported attachment checkpoint version");
+                }else if(tag.contains("supportBase")||tag.contains("skippedUnsupported"))
+                    throw new IOException("Unversioned unsupported attachment checkpoint");
                 boolean hasTerrain=version==17;
                 if(hasTerrain){
                     if(!PortNbt.contains(tag,"terrainBase",Tag.TAG_INT)||!PortNbt.contains(tag,"satisfiedExisting",Tag.TAG_LONG_ARRAY)
@@ -2359,10 +2412,17 @@ public final class RealtyBuild {
                     loaded.waivedBreak.or(waived);
                     skipBits.or(satisfied);
                 }
+                if(hasUnsupported){
+                    var bits=java.util.BitSet.valueOf(PortNbt.longArray(tag,"skippedUnsupported"));
+                    if(!exact || bits.isEmpty() || bits.length()>progress || skipBits.intersects(bits) || loaded.waivedBreak.intersects(bits))
+                        throw new IOException("Invalid unsupported attachment cursor");
+                    loaded.skippedUnsupported.or(bits);skipBits.or(bits);
+                }
                 if(skipBits.length()>progress||(feeProof>=0&&skipBits.get(feeProof)))throw new IOException("Invalid skipped cursor");
                 for(int i=skipBits.nextSetBit(0);i>=0;i=skipBits.nextSetBit(i+1)){
                     if(loaded.satisfiedWater.get(i) ? !loaded.freeWaterStep(loaded.stepAt(i)) :
                             loaded.satisfiedFlow.get(i) ? !loaded.frozenFlowStep(loaded.stepAt(i)) :
+                            loaded.skippedUnsupported.get(i) ? !loaded.eligibleUnsupported(loaded.stepAt(i)) :
                             loaded.satisfiedExisting.get(i) ? !loaded.eligibleExisting(loaded.stepAt(i)) :
                             !loaded.stockItems.containsKey(loaded.afterAt(i).getBlock()))
                         throw new IOException("Invalid unbilled realty step");
@@ -2485,6 +2545,7 @@ public final class RealtyBuild {
             stockSkips.andNot(job.satisfiedWater);
             stockSkips.andNot(job.satisfiedFlow);
             stockSkips.andNot(job.satisfiedExisting);
+            stockSkips.andNot(job.skippedUnsupported);
             tag.putInt("version", job.multiUnitStock()?12:!job.retunes.isEmpty()?11:!stockSkips.isEmpty()||!job.skipBudget.isEmpty() ? 10 : job.placementSpeed != null ? 9
                     : !job.stockIds.isEmpty() ? 8 : job.upgrade != null ? 7 : packed ? 6 : job.exactAccounting ? 5 : job.range == null ? 3 : 4);
             if (job.holdStep>=0) {
@@ -2512,6 +2573,10 @@ public final class RealtyBuild {
                 tag.putInt("terrainBase",tag.getIntOr("version",0));tag.putInt("version",17);
                 tag.putLongArray("satisfiedExisting",job.satisfiedExisting.toLongArray());
                 tag.putLongArray("waivedBreak",job.waivedBreak.toLongArray());
+            }
+            if(!job.skippedUnsupported.isEmpty()){
+                tag.putInt("supportBase",tag.getIntOr("version",0));tag.putInt("version",18);
+                tag.putLongArray("skippedUnsupported",job.skippedUnsupported.toLongArray());
             }
             if(!job.retunes.isEmpty()){
                 tag.putBoolean("packedPlan",packed);tag.putBoolean("exact",job.exactAccounting);

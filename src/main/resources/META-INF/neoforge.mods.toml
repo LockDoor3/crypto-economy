@@ -2,7 +2,7 @@ license="All Rights Reserved with add-on and modpack permissions; see META-INF/L
 
 [[mods]]
 modId="crypto_economy"
-version="1.1.0"
+version="1.2.0"
 displayName="Crypto Economy"
 logoFile="logo.png"
 iconFile="crypto_economy:textures/gui/mod_logo.png"

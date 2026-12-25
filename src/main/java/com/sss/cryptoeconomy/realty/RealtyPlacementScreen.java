@@ -32,6 +32,7 @@ public final class RealtyPlacementScreen extends Screen implements com.sss.crypt
     private static final String[] PREVIEW_KEYS={"free","match","occupied"};
     private static final int[] PREVIEW_INKS={0xff87d1ff,0xff8fcfab,0xffff6352};
     private final Screen catalog;
+    RealtyHeader materialsHeader(){return catalog instanceof RealtyCatalogScreen c?c.header():new RealtyHeader();}
     private final LitematicReader.Blueprint blueprint;
     private final List<PlacementButton> positioning=new ArrayList<>();
     private record Translation(java.util.function.Supplier<Direction> direction, String hint) {}
@@ -65,7 +66,8 @@ public final class RealtyPlacementScreen extends Screen implements com.sss.crypt
     private record HoverHint(List<Component> lines,int x,int y){}
     private HoverHint hoverHint;
     private RealtyMaterialsScreen materialScreen;
-    private final java.util.Set<net.minecraft.resources.Identifier> hiddenMaterials=new java.util.HashSet<>();
+    private final RealtyMaterialHiding<net.minecraft.resources.Identifier> visibility=new RealtyMaterialHiding<>();
+    private final java.util.Set<net.minecraft.resources.Identifier> hiddenMaterials=visibility.hidden();
     private List<MaterialRow> materialRows=List.of();
     private int materialRevision;
     private static final int EAGER_MATERIAL_CELLS=25_000;
@@ -719,14 +721,27 @@ public final class RealtyPlacementScreen extends Screen implements com.sss.crypt
     Long siteMaterialsCost(){return siteMaterialsCost;}
     boolean materialsLoading(){return materialsLoading;}
 
-    void toggleMaterial(net.minecraft.resources.Identifier id){
+    boolean bulkMaterialsHidden(){return visibility.bulk();}
+    private int hiddenLimit(){return remoteHandle==null?Integer.MAX_VALUE:1024;} // RealtyMultiplayer.Placement wire limit
+
+    boolean toggleMaterial(net.minecraft.resources.Identifier id){
+        if(!visibility.toggle(id,hiddenLimit()))return false;
+        materialVisibilityChanged();
+        return true;
+    }
+
+    boolean toggleBulkMaterials(java.util.Set<net.minecraft.resources.Identifier> ids){
+        if(!visibility.toggleBulk(ids,hiddenLimit()))return false;
+        materialVisibilityChanged();
+        return true;
+    }
+
+    private void materialVisibilityChanged(){
         feedback.reset();
-        if(!hiddenMaterials.add(id))hiddenMaterials.remove(id);
         ++filterRevision;readyFilter=null;
-        materialRows=materialRows.stream().map(row->row.id().equals(id)
-                ?row.withHidden(hiddenMaterials.contains(id)):row).toList();
+        materialRows=materialRows.stream().map(row->row.withHidden(hiddenMaterials.contains(row.id()))).toList();
         quote=null;
-        refreshMaterials();
+        refreshMaterials(); // One revision and one quote, including for a grouped, multi-row change.
     }
 
     private java.util.concurrent.CompletableFuture<List<MaterialRow>> readRemoteMaterialPages(java.util.UUID handle,java.util.UUID page,List<MaterialRow> rows,int n,int revision){

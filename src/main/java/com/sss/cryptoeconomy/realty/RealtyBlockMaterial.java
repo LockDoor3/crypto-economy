@@ -26,6 +26,9 @@ record RealtyBlockMaterial(Item first, Item second, Long fixedCents) {
         if (state.isAir() || state.is(Blocks.WATER) || state.is(Blocks.LAVA)) return null;
         if (state.is(Blocks.BELL)) return BELL;
         if (state.is(Blocks.POWDER_SNOW)) return POWDER_SNOW;
+        // The native body block and the top both drop exactly one kelp item.
+        // Price every cell; inventory fallback remains restricted to exact BlockItems.
+        if (state.is(Blocks.KELP_PLANT)) return new RealtyBlockMaterial(Items.KELP,null,null);
         if (state.getBlock() instanceof FlowerPotBlock pot && !state.is(Blocks.FLOWER_POT)) {
             Item content = pot.getPotted().asItem();
             return content == Items.AIR ? null : new RealtyBlockMaterial(Items.FLOWER_POT, content, null);

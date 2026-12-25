@@ -24,7 +24,29 @@ public final class ShopCraftingRemainderPriceTest {
 
         var lava=RecipePrices.standardCraftingChoice(new ItemStack(Items.LAVA_BUCKET));
         var water=RecipePrices.standardCraftingChoice(new ItemStack(Items.WATER_BUCKET));
-        check(lava.fixedContentCents()==32&&water.fixedContentCents()==1,"vanilla remaining-item hook returns an empty bucket");
+        var milk=RecipePrices.standardCraftingChoice(new ItemStack(Items.MILK_BUCKET));
+        check(lava.fixedContentCents()==32&&water.fixedContentCents()==1&&milk.fixedContentCents()==1,
+                "vanilla remaining-item hook returns an empty bucket");
+        var bucketCents=BigInteger.valueOf(768);
+        check(ReviewedShopPrices.lavaBucketCents(bucketCents,1).equals(BigInteger.valueOf(800))
+                &&ReviewedShopPrices.milkBucketCents(bucketCents,1).equals(BigInteger.valueOf(769))
+                &&ReviewedShopPrices.powderSnowCents(bucketCents,1).equals(BigInteger.valueOf(772)),
+                "reviewed derived full buckets share the authoritative empty bucket");
+        check(ReviewedShopPrices.lavaBucketCents(BigInteger.valueOf(1000),1).equals(BigInteger.valueOf(1032))
+                &&ReviewedShopPrices.milkBucketCents(BigInteger.valueOf(1000),1).equals(BigInteger.valueOf(1001)),
+                "custom empty bucket adjusts the default filled price");
+        check(ReviewedShopPrices.lavaBucketCents(BigInteger.valueOf(1537),2)==null
+                &&ReviewedShopPrices.milkBucketCents(ShopPriceLimits.MAX_CENTS,1)==null,
+                "nondivisible or excessive derived offers fail closed");
+        var sugar=List.of(Choice.consumed(Items.SUGAR));
+        var wheat=List.of(Choice.consumed(Items.WHEAT));
+        var egg=List.of(Choice.consumed(Items.EGG));
+        var onlyMilk=List.of(milk);
+        var cake=new Formula(Items.CAKE,1,List.of(onlyMilk,onlyMilk,onlyMilk,sugar,egg,sugar,wheat,wheat,wheat),0);
+        var cakeResult=resolve(Map.of(Items.SUGAR,15L,Items.WHEAT,24L,Items.EGG,32L),List.of(cake));
+        check(cents(cakeResult,Items.CAKE)==137,"cake uses only the three consumed milk contents, not three returned buckets");
+        check(RecipePrices.craftingChoice(new ItemStack(Items.MILK_BUCKET),ItemStack.EMPTY).dependsOnInput(),
+                "milk with no returned empty bucket does not receive a content-only credit");
         check(RecipePrices.craftingChoice(new ItemStack(Items.LAVA_BUCKET),ItemStack.EMPTY).dependsOnInput(),
                 "a lava bucket with no returned empty bucket is not charged just for lava");
         var coals=Ingredient.of(Items.COAL,Items.CHARCOAL).items().map(h -> new ItemStack(h.value()))

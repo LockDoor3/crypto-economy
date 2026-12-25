@@ -1,5 +1,25 @@
 # Changelog / История изменений
 
+## 1.2.0
+
+### English
+
+- Animated available-balance badge in Realty catalogue, materials and orders, using the existing Gambling badge and shared wallet polling; hover and Ctrl+C copies the exact amount.
+
+- Accept raw and gzip-compressed Litematic NBT, preserving the existing import and memory limits.
+- Build supported redstone and attachments after structural blocks; safely skip unsupported attachments without consuming materials or billing, and preserve exact settlement and checkpoint recovery.
+- Show unpriced materials in Unstudied. Add a reversible bulk Hide action beside Bookmark in JEI, with consistent grid alignment and preservation of manual hiding choices.
+- Restore missing previously reviewed material prices, price lava contents at 0.32 USDT and milk at empty bucket plus 0.01 USDT, and calculate cake from its real consumed ingredients and returned buckets. Group kelp stems with kelp. Intentionally unpriced items remain unavailable for purchase.
+
+### Русский
+
+- Анимированный доступный баланс в каталоге, материалах и заказах Realty, с общей логикой виджета Gambling и запросов кошелька; Ctrl+C при наведении копирует точную сумму.
+
+- Поддержка несжатого и gzip-сжатого NBT в Litematic с прежними лимитами импорта и памяти.
+- Редстоун и закрепляемые элементы размещаются после опорных блоков; неподдержанные элементы безопасно пропускаются без расхода материалов и оплаты. Сохранены точные возвраты и восстановление заказов.
+- В Unstudied показаны материалы без цены. Добавлено обратимое массовое скрытие рядом с Bookmark in JEI, с единой сеткой и сохранением ручных скрытий.
+- Восстановлены ранее согласованные цены. Лава — 0,32 USDT за содержимое, молоко — пустое ведро плюс 0,01 USDT, стоимость торта рассчитана с учётом возврата вёдер. Стебель ламинарии объединён с ламинарией. Намеренно исключённые материалы остаются без цены.
+
 ## 1.1.0
 
 ### 26.3 port / Порт 26.3

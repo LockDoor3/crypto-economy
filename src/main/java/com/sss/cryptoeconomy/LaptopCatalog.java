@@ -94,11 +94,11 @@ final class LaptopCatalog {
         if(quote==null){
             BigInteger cents=ShopPriceOverrides.snapshot(server).get(item);
             if(cents==null){
-                if(item==Items.POWDER_SNOW_BUCKET){
+                if(ReviewedShopPrices.hasDerivedBucketPrice(item)){
                     // Explicit full-bucket prices (world or TOML) always win. Otherwise
                     // derive from the same authoritative empty-bucket offer used for trade.
                     var bucket=baseOffer(server,new ItemStack(Items.BUCKET));
-                    cents=bucket==null?null:ReviewedShopPrices.powderSnowCents(bucket.cents(),bucket.stack().getCount());
+                    cents=bucket==null?null:ReviewedShopPrices.filledBucketCents(item,bucket.cents(),bucket.stack().getCount());
                 }else cents=RecipePrices.unitPrices(server).get(item);
             }
             if(cents==null)return null;
@@ -146,11 +146,13 @@ final class LaptopCatalog {
             if(stack.getCount()>stack.getMaxStackSize())continue;
             offers.put(item,new Offer(stack,offer.price()));
         }
-        // A derived powder-snow row must match live buy/sell quotes when the empty
+        // Derived filled-bucket rows must match live buy/sell quotes when the empty
         // bucket is overridden. baseOffer preserves an explicit full-bucket override.
-        var snow=baseOffer(server,new ItemStack(Items.POWDER_SNOW_BUCKET));
-        if(snow==null)offers.remove(Items.POWDER_SNOW_BUCKET);
-        else offers.put(Items.POWDER_SNOW_BUCKET,snow);
+        for(var filled:ReviewedShopPrices.filledBuckets()){
+            var offer=baseOffer(server,new ItemStack(filled));
+            if(offer==null)offers.remove(filled);
+            else offers.put(filled,offer);
+        }
         var rows=new java.util.ArrayList<Offer>();
         for(var offer:offers.values()){
             if(!offer.stack().is(Items.FIREWORK_ROCKET)){rows.add(offer);continue;}

@@ -10,6 +10,9 @@ final class RealtyMaterialIdentity {
     private RealtyMaterialIdentity(){}
     static Identifier blockId(BlockState state){return BuiltInRegistries.BLOCK.getKey(state.getBlock());}
     static Identifier groupId(BlockState state){
+        // A kelp body is one unit of the same harvested material as the top.
+        if(state.is(net.minecraft.world.level.block.Blocks.KELP_PLANT))
+            return BuiltInRegistries.BLOCK.getKey(net.minecraft.world.level.block.Blocks.KELP);
         var material=RealtyBlockMaterial.of(state);
         // Native standing/wall items are a genuine single material (torches, signs, banners,
         // heads and coral fans). Do not merge unrelated alternative-placement forms, such as

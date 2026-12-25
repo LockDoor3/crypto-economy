@@ -301,7 +301,7 @@ public final class LitematicReader {
 
     static Blueprint readBlueprint(Path file, boolean includeAir, RealtyLimits limits, boolean centered) throws IOException {
         String fallback = litematicName(file);
-        CompoundTag root = readNbt(file, limits, false);
+        CompoundTag root = readNbt(file, limits, true);
         return readBlueprint(root,fallback,includeAir,limits,centered);
     }
 
@@ -325,7 +325,7 @@ public final class LitematicReader {
 
     private static <S> GridBlueprint<S> readGrid(Path file, StateReader<S> reader, Predicate<S> skip,
                                                  Predicate<S> explicitAir, RealtyLimits limits, boolean centered) throws IOException {
-        return decodeGrid(readNbt(file, limits, false), litematicName(file),
+        return decodeGrid(readNbt(file, limits, true), litematicName(file),
                 reader, skip, explicitAir, limits.schemeCells(), centered);
     }
 

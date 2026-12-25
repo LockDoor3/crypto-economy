@@ -48,7 +48,7 @@ final class RecipePrices {
             "netherite_ingot","netherite_scrap","coal","redstone","lapis_lazuli","quartz","wheat","slime_ball",
             "cobblestone","cobbled_deepslate","stone","amethyst_shard","nether_star");
     // Historical SHOP recipe valuations, independent of the current construction material prices.
-    private static final long LAVA_RECIPE_CONTENT=32, WATER_RECIPE_CONTENT=1;
+    private static final long LAVA_RECIPE_CONTENT=ReviewedShopPrices.LAVA_CONTENT_CENTS, WATER_RECIPE_CONTENT=1;
     private RecipePrices(){}
 
     record Fraction(BigInteger num,BigInteger den) implements Comparable<Fraction> {
@@ -174,6 +174,7 @@ final class RecipePrices {
                         prices.put(item,new Price(Fraction.whole(cents),Set.of()));
                 }));
         ReviewedShopPrices.applyWoodDefaults(prices);
+        ReviewedShopPrices.restoreReviewedMaterials(prices);
         var formulas=new ArrayList<Formula>();
         server.getRecipeManager().getRecipes().stream().sorted(Comparator.comparing(recipe->recipe.id().identifier().toString())).forEach(holder->{
             var recipe=holder.value();
@@ -254,8 +255,10 @@ final class RecipePrices {
         nonPublic=new HashSet<>(nonPublic);
         settleReviewedCopper(formulas,prices,fixed,nonPublic);
         var bucket=prices.get(Items.BUCKET);
-        var snow=bucket==null?null:ReviewedShopPrices.powderSnowCents(bucket.value().cents(),1);
-        if(snow!=null)prices.put(Items.POWDER_SNOW_BUCKET,new Price(Fraction.whole(snow),Set.of(Items.BUCKET)));
+        if(bucket!=null)for(var filled:ReviewedShopPrices.filledBuckets()){
+            var cents=ReviewedShopPrices.filledBucketCents(filled,bucket.value().cents(),1);
+            if(cents!=null)prices.put(filled,new Price(Fraction.whole(cents),Set.of(Items.BUCKET)));
+        }
         // Vanilla produces three plain rockets from one paper and one to three gunpowder.
         // It has no ordinary static result; recompute the flight-1 valuation from actual current inputs.
         var paper=prices.get(Items.PAPER); var powder=prices.get(Items.GUNPOWDER);
@@ -539,6 +542,7 @@ final class RecipePrices {
         if(remaining.is(Items.BUCKET)&&remaining.getCount()==1){
             if(input.is(Items.LAVA_BUCKET))return new Choice(item,0,1,null,0,LAVA_RECIPE_CONTENT);
             if(input.is(Items.WATER_BUCKET))return new Choice(item,0,1,null,0,WATER_RECIPE_CONTENT);
+            if(input.is(Items.MILK_BUCKET))return new Choice(item,0,1,null,0,ReviewedShopPrices.MILK_CONTENT_CENTS);
         }
         return new Choice(item,1,1,remaining.getItem(),remaining.getCount(),-1);
     }

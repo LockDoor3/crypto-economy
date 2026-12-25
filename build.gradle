@@ -3,7 +3,7 @@ plugins {
     id 'net.neoforged.moddev' version '2.0.151'
 }
 group = 'com.sss.cryptoeconomy'
-version = '1.1.0'
+version = '1.2.0'
 base { archivesName = 'crypto-economy' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 neoForge {
@@ -52,6 +52,12 @@ def portSmokeTests = [
     'com.sss.cryptoeconomy.LegacyPriceBaselineTest',
     'com.sss.cryptoeconomy.ReviewedWoodPricePolicyTest',
     'com.sss.cryptoeconomy.realty.RealtyUnknownMaterialWiringTest',
+    'com.sss.cryptoeconomy.realty.RealtyRawLitematicImportTest',
+    'com.sss.cryptoeconomy.realty.RealtyBlockMaterialTest',
+    'com.sss.cryptoeconomy.realty.RealtyMaterialHidingTest',
+    'com.sss.cryptoeconomy.realty.RealtyHeaderLayoutTest',
+    'com.sss.cryptoeconomy.realty.RealtyMaterialsFrameTest',
+    'com.sss.cryptoeconomy.realty.RealtyAttachmentSupportTest',
     'com.sss.cryptoeconomy.realty.RealtyBackgroundOrderTest',
     'com.sss.cryptoeconomy.realty.RealtyPowderSnowQuoteTest',
     'com.sss.mining.MiningGeometryPortTest'
