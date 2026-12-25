@@ -331,5 +331,19 @@
   "minecraft:weathered_copper_grate": 288,
   "minecraft:weathered_copper_trapdoor": 384,
   "minecraft:wind_charge": 576,
-  "minecraft:wolf_armor": 288
+  "minecraft:wolf_armor": 288,
+  "minecraft:bell": 14336,
+  "minecraft:chipped_anvil": 5079,
+  "minecraft:crimson_nylium": 2,
+  "minecraft:damaged_anvil": 2222,
+  "minecraft:exposed_copper": 1152,
+  "minecraft:mycelium": 2,
+  "minecraft:oxidized_copper": 1152,
+  "minecraft:sculk": 16,
+  "minecraft:sculk_sensor": 2680,
+  "minecraft:shroomlight": 416,
+  "minecraft:soul_soil": 49,
+  "minecraft:warped_nylium": 2,
+  "minecraft:warped_wart_block": 216,
+  "minecraft:weathered_copper": 1152
 }

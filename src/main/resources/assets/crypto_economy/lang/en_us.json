@@ -672,5 +672,18 @@
   "crypto_economy.realty.speed_hint_extra": "Extra payment: %s",
   "crypto_economy.realty.speed_hint_no_delta": "Extra payment: %s",
   "crypto_economy.realty.speed_hint_unknown": "Estimate unavailable or awaiting refresh.",
-  "crypto_economy.realty.catalog_author": "Author: %s"
+  "crypto_economy.realty.catalog_author": "Author: %s",
+  "crypto_economy.realty.unsupported_redstone": "Attachments without a support are skipped. No materials or payment are used for them.",
+  "crypto_economy.realty.waiting_redstone_support": "Construction paused: restore the support next to the block at %s.",
+  "crypto_economy.realty.materials.bookmark": "Bookmark in JEI",
+  "crypto_economy.realty.materials.bulk_hide": "Hide unavailable",
+  "crypto_economy.realty.materials.bulk_restore": "Undo group hide",
+  "crypto_economy.realty.materials.bulk_hide_short": "Hide group",
+  "crypto_economy.realty.materials.bulk_restore_short": "Undo hide",
+  "crypto_economy.realty.materials.bulk_hide_hint_1": "Skip all unpriced or unstudied blocks.",
+  "crypto_economy.realty.materials.bulk_hide_hint_2": "Click again to undo this group hide.",
+  "crypto_economy.realty.materials.bulk_restore_hint_1": "Restore this group's hidden blocks.",
+  "crypto_economy.realty.materials.bulk_restore_hint_2": "Your individual choices are kept.",
+  "crypto_economy.realty.materials.bulk_limit_1": "Server limit: 1,024 hidden materials.",
+  "crypto_economy.realty.materials.bulk_limit_2": "Nothing changed. Restore some first."
 }

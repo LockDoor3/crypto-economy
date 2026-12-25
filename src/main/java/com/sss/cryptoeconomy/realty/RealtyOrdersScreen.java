@@ -24,6 +24,8 @@ public final class RealtyOrdersScreen extends Screen {
     private static final int DETAIL_CARD_INSET = RealtyOrderDetailLayout.PANEL_INSET;
     private static final String RUNNING = "in_progress";
     private final Screen back;
+    private final RealtyHeader header;
+    RealtyHeader header(){return header;}
     private List<Component> pointerTooltip=List.of();
     private Button closeButton;
     private List<RealtyBuild.Order> orders = List.of();
@@ -61,6 +63,7 @@ public final class RealtyOrdersScreen extends Screen {
     public RealtyOrdersScreen(Screen back) {
         super(Component.literal("My builds"));
         this.back = back;
+        this.header=back instanceof RealtyCatalogScreen catalog?catalog.header():new RealtyHeader();
     }
 
     @Override public Component getTitle() { return label("Мои постройки", "My builds"); }
@@ -644,11 +647,13 @@ public final class RealtyOrdersScreen extends Screen {
         menuNavigation.tick();
         if (minecraft == null || minecraft.screen != this) return;
         super.tick();
+        if(fits()&&!speedDialog&&!deleteDialog)header.refresh(minecraft);
         if (++ticks % 24 == 0) refresh();
         if(speedDialog&&speedTarget==null&&!speedLoading&&!speedApplying&&ticks%400==0)refreshSpeedQuote();
     }
 
     @Override public boolean keyPressed(int key, int scan, int mods) {
+        if(fits()&&!speedDialog&&!deleteDialog&&!confirm&&header.copyHovered(minecraft,this,key))return true;
         if (speedDialog) {
             if (key == GLFW.GLFW_KEY_F5) { if (!speedLoading) refreshSpeedQuote(); return true; }
             return super.keyPressed(key, scan, mods);
@@ -853,8 +858,7 @@ public final class RealtyOrdersScreen extends Screen {
         }
         var p = EconomyStyle.theme();
         EconomyStyle.window(g, x, y, w, h);
-        int titleInset = EconomyStyle.HEADER_RIGHT + EconomyStyle.HEADER_CLOSE_WIDTH + 4;
-        center(g, getTitle().getString(), layout.centerX(), layout.titleY(), w - 2 * titleInset, p.text());
+        var balanceHint=header.draw(g,font,getTitle().getString(),x,y,w,mx,my,minecraft);
         var order = find(selected);
         if (order == null) {
             if(!draggingOrders) orderPosition.update(firstRow, maxOrderScroll(), System.nanoTime());
@@ -884,6 +888,7 @@ public final class RealtyOrdersScreen extends Screen {
         }
         super.render(g, mx, my, partialTick);
         int tx=mx,ty=my;
+        if(pointerTooltip.isEmpty()&&!speedDialog&&!deleteDialog&&!balanceHint.isEmpty())pointerTooltip=balanceHint;
         if(pointerTooltip.isEmpty()&&closeButton!=null&&closeButton.isHovered()){
             pointerTooltip=List.of(closeButton.getMessage());
         }

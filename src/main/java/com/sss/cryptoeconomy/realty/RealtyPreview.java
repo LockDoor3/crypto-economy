@@ -164,6 +164,10 @@ public final class RealtyPreview {
     }
 
     /** Compatibility helper; authoritative code should reference the side-neutral RealtyPose instead. */
+    static boolean marksConflict(BlockState existing,BlockState desired,boolean hasBlockEntity){
+        return !RealtyBuild.quotedPlacementBefore(existing,desired,hasBlockEntity).isAir();
+    }
+
     public static List<Cell> transform(Blueprint blueprint, BlockPos origin, int turns, boolean mirror) {
         return RealtyPose.transform(blueprint, origin, turns, mirror);
     }
@@ -211,7 +215,9 @@ public final class RealtyPreview {
                         continue; // The real block already shows the intended model and materials.
                     }
                     if (remaining<=0){coarse.add(section.bounds);break;}
-                    if(existing!=null&&!existing.isAir()&&conflicts<plan.conflictMarkers.length)plan.conflictMarkers[conflicts++]=pos;
+                    if(existing!=null&&!existing.isAir()&&conflicts<plan.conflictMarkers.length
+                            &&marksConflict(existing,desired,existing.is(Blocks.WATER)&&chunk.getBlockEntity(pos)!=null))
+                        plan.conflictMarkers[conflicts++]=pos;
                     --remaining;
                     BlockState state = desired;
                     if (state.getRenderShape() == RenderShape.MODEL) {

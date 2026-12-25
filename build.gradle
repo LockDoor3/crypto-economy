@@ -3,7 +3,7 @@ plugins {
     id 'net.neoforged.moddev' version '2.0.149'
 }
 group = 'com.sss.cryptoeconomy'
-version = '1.1.0'
+version = '1.2.0'
 base { archivesName = 'crypto-economy' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 neoForge {
@@ -30,4 +30,22 @@ sourceSets.test.runtimeClasspath += sourceSets.main.runtimeClasspath
 
 tasks.register("writePortTestClasspath") {
     doLast { file("build/port-test-classpath.txt").text = sourceSets.test.runtimeClasspath.asPath }
+}
+
+
+// Exercise actual native block states, accounting checkpoints, and import entry points on every check.
+[
+        realtyAttachmentSupportCheck: 'com.sss.cryptoeconomy.realty.RealtyAttachmentSupportTest',
+        realtyRawLitematicCheck: 'com.sss.cryptoeconomy.realty.RealtyRawLitematicImportTest'
+].each { taskName, className ->
+    tasks.register(taskName, JavaExec) {
+        group = 'verification'
+        dependsOn tasks.named('testClasses')
+        classpath = sourceSets.test.runtimeClasspath
+        javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+        mainClass = className
+        maxHeapSize = '2g'
+        jvmArgs '-ea'
+    }
+    tasks.named('check') { dependsOn tasks.named(taskName) }
 }

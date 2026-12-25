@@ -29,7 +29,33 @@ public final class ShopCraftingRemainderPriceTest {
 
         var lava=RecipePrices.standardCraftingChoice(new ItemStack(Items.LAVA_BUCKET));
         var water=RecipePrices.standardCraftingChoice(new ItemStack(Items.WATER_BUCKET));
-        check(lava.fixedContentCents()==32&&water.fixedContentCents()==1,"vanilla remaining-item hook returns an empty bucket");
+        var milk=RecipePrices.standardCraftingChoice(new ItemStack(Items.MILK_BUCKET));
+        check(lava.fixedContentCents()==32&&water.fixedContentCents()==1&&milk.fixedContentCents()==1,
+                "vanilla remaining-item hook returns an empty bucket");
+        var vanilla=new HashMap<Item,BigInteger>();vanilla.put(Items.BUCKET,BigInteger.valueOf(768));
+        check(!ReviewedBucketPrices.addDefaults(vanilla)
+                &&BigInteger.valueOf(800).equals(vanilla.get(Items.LAVA_BUCKET))
+                &&BigInteger.valueOf(769).equals(vanilla.get(Items.MILK_BUCKET))
+                &&BigInteger.valueOf(772).equals(vanilla.get(Items.POWDER_SNOW_BUCKET)),
+                "native unpriced containers get authorized content-only default premiums");
+        var pack=new HashMap<Item,BigInteger>();pack.put(Items.BUCKET,BigInteger.valueOf(768));
+        pack.put(Items.LAVA_BUCKET,BigInteger.valueOf(832));
+        check(ReviewedBucketPrices.addDefaults(pack)&&BigInteger.valueOf(832).equals(pack.get(Items.LAVA_BUCKET)),
+                "established modpack lava conversion stays authoritative");
+        check(ReviewedBucketPrices.filledBucketCents(Items.MILK_BUCKET,BigInteger.valueOf(1000),1).equals(BigInteger.valueOf(1001))
+                &&ReviewedBucketPrices.filledBucketCents(Items.LAVA_BUCKET,BigInteger.valueOf(1000),1).equals(BigInteger.valueOf(1032))
+                &&ReviewedBucketPrices.filledBucketCents(Items.MILK_BUCKET,BigInteger.valueOf(1537),2)==null
+                &&ReviewedBucketPrices.filledBucketCents(Items.LAVA_BUCKET,ShopPriceLimits.MAX_CENTS,1)==null,
+                "authoritative empty bucket, exact bundles and bounds");
+        var sugar=List.of(Choice.consumed(Items.SUGAR));
+        var wheat=List.of(Choice.consumed(Items.WHEAT));
+        var egg=List.of(Choice.consumed(Items.EGG));
+        var onlyMilk=List.of(milk);
+        var cake=new Formula(Items.CAKE,1,List.of(onlyMilk,onlyMilk,onlyMilk,sugar,egg,sugar,wheat,wheat,wheat),0);
+        var cakeResult=resolve(Map.of(Items.SUGAR,15L,Items.WHEAT,24L,Items.EGG,32L),List.of(cake));
+        check(cents(cakeResult,Items.CAKE)==137,"cake charges the milk, not returned buckets");
+        check(RecipePrices.craftingChoice(new ItemStack(Items.MILK_BUCKET),ItemStack.EMPTY).dependsOnInput(),
+                "milk with no returned empty bucket does not receive a content-only credit");
         check(RecipePrices.craftingChoice(new ItemStack(Items.LAVA_BUCKET),ItemStack.EMPTY).dependsOnInput(),
                 "a lava bucket with no returned empty bucket is not charged just for lava");
         var coals=java.util.Arrays.stream(Ingredient.of(Items.COAL,Items.CHARCOAL).getItems())

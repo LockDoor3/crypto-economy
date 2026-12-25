@@ -37,11 +37,12 @@ import net.minecraft.world.item.crafting.ShapelessRecipe;
 /** Own base prices and bundled reference fallbacks. Resolve other prices from the active recipe manager. */
 final class RecipePrices {
     private static final int MAX_PASSES=64;
-    private static final Map<RecipeManager,Map<Item,BigInteger>> CACHE=new WeakHashMap<>();
+    private record ResolvedPrices(Map<Item,BigInteger> cents,boolean hasNativeLava) {}
+    private static final Map<RecipeManager,ResolvedPrices> CACHE=new WeakHashMap<>();
     private static final Map<String,BigInteger> SEEDS=readSeeds();
     private static final ReferenceData REFERENCE=readReference();
     // Historical SHOP recipe valuations, independent of the current construction material prices.
-    private static final long LAVA_RECIPE_CONTENT=32, WATER_RECIPE_CONTENT=1;
+    private static final long LAVA_RECIPE_CONTENT=ReviewedBucketPrices.LAVA_CONTENT_CENTS, WATER_RECIPE_CONTENT=1;
     private RecipePrices(){}
 
     record Fraction(BigInteger num,BigInteger den) implements Comparable<Fraction> {
@@ -83,7 +84,7 @@ final class RecipePrices {
     private record ReferenceData(Map<String,BigInteger> seeds,List<ReferenceRule> recipes) {}
 
     static synchronized Map<Item,BigInteger> unitPrices(MinecraftServer server){
-        return CACHE.computeIfAbsent(server.getRecipeManager(),unused->solve(server));
+        return resolved(server).cents();
     }
 
     /** Rebuild from the fully-applied server recipes and tags, then publish the complete snapshot. */
@@ -91,7 +92,7 @@ final class RecipePrices {
         var prices=solve(server);
         CACHE.put(server.getRecipeManager(),prices);
         ShopMaterialPrice.pricesChanged();
-        return prices;
+        return prices.cents();
     }
 
     /** NeoForge's shared tags use c:, but some compatibility datapacks still publish forge:. */
@@ -105,7 +106,15 @@ final class RecipePrices {
         return result;
     }
 
-    private static Map<Item,BigInteger> solve(MinecraftServer server){
+    private static ResolvedPrices resolved(MinecraftServer server){
+        return CACHE.computeIfAbsent(server.getRecipeManager(),unused->solve(server));
+    }
+
+    static synchronized boolean hasNativeLavaPrice(MinecraftServer server){
+        return resolved(server).hasNativeLava();
+    }
+
+    private static ResolvedPrices solve(MinecraftServer server){
         Map<Item,Price> prices=new HashMap<>();
         SEEDS.forEach((key,value)->{
             if(!key.startsWith("#"))return;
@@ -215,7 +224,9 @@ final class RecipePrices {
             if(!fixed.contains(item)&&price.parents().stream().anyMatch(RecipePrices::woodBalanceRoot))
                 woodDerived.add(item);
         });
-        return capWoodDerivedPrices(cataloguePrices(prices),formulas,woodDerived);
+        var published=new HashMap<>(capWoodDerivedPrices(cataloguePrices(prices),formulas,woodDerived));
+        boolean nativeLava=ReviewedBucketPrices.addDefaults(published);
+        return new ResolvedPrices(Map.copyOf(published),nativeLava);
     }
 
     private static boolean woodBalanceRoot(Item item){
@@ -430,6 +441,7 @@ final class RecipePrices {
         if(remaining.is(Items.BUCKET)&&remaining.getCount()==1){
             if(input.is(Items.LAVA_BUCKET))return new Choice(item,0,1,null,0,LAVA_RECIPE_CONTENT);
             if(input.is(Items.WATER_BUCKET))return new Choice(item,0,1,null,0,WATER_RECIPE_CONTENT);
+            if(input.is(Items.MILK_BUCKET))return new Choice(item,0,1,null,0,ReviewedBucketPrices.MILK_CONTENT_CENTS);
         }
         return new Choice(item,1,1,remaining.getItem(),remaining.getCount(),-1);
     }

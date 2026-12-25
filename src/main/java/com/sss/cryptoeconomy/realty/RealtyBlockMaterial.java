@@ -21,9 +21,14 @@ record RealtyBlockMaterial(Item first, Item second, Long fixedCents) {
     // Historical reference conversion: seven gold ingots at 2,048 EMC, 1 EMC = 1 virtual USDT cent.
     private static final RealtyBlockMaterial BELL = new RealtyBlockMaterial(Items.BELL, null, 14_336L);
 
+    private static final RealtyBlockMaterial POWDER_SNOW=new RealtyBlockMaterial(Items.POWDER_SNOW_BUCKET,null,null);
+
     static RealtyBlockMaterial of(BlockState state) {
         if (state.isAir() || state.is(Blocks.WATER) || state.is(Blocks.LAVA)) return null;
         if (state.is(Blocks.BELL)) return BELL;
+        if (state.is(Blocks.POWDER_SNOW)) return POWDER_SNOW;
+        // The native kelp body and top each drop one kelp item.
+        if (state.is(Blocks.KELP_PLANT)) return new RealtyBlockMaterial(Items.KELP,null,null);
         if (state.getBlock() instanceof FlowerPotBlock pot && !state.is(Blocks.FLOWER_POT)) {
             Item content = pot.getPotted().asItem();
             return content == Items.AIR ? null : new RealtyBlockMaterial(Items.FLOWER_POT, content, null);
@@ -45,9 +50,14 @@ record RealtyBlockMaterial(Item first, Item second, Long fixedCents) {
         return 1;
     }
 
-    boolean special() { return second != null || fixedCents != null; }
+    boolean bucketContents(){return first==Items.POWDER_SNOW_BUCKET;}
+    boolean special() { return second != null || fixedCents != null || bucketContents(); }
 
     BigInteger price(BiFunction<Item, Integer, BigInteger> prices, int count) {
+        if(bucketContents()){
+            var unit=RealtyQuote.bucketContentUnit(prices,first);
+            return unit==null?null:unit.multiply(BigInteger.valueOf(count));
+        }
         var base = prices.apply(first, count);
         if (fixedCents != null)
             return base != null ? base : BigInteger.valueOf(fixedCents).multiply(BigInteger.valueOf(count));
@@ -57,6 +67,8 @@ record RealtyBlockMaterial(Item first, Item second, Long fixedCents) {
     }
 
     void addResearchItems(Set<Item> items) {
+        // Like water and lava, construction buys contents, not a bucket.
+        if(bucketContents())return;
         if (first != null) items.add(first);
         if (second != null) items.add(second);
     }

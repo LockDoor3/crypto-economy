@@ -68,6 +68,8 @@ final class RealtyPackedPlan extends AbstractList<RealtyBuild.Step> implements R
         Objects.checkIndex(i,count);
         return kinds.get(ids[i]).after;
     }
+    long positionAt(int i) { Objects.checkIndex(i,count);return positions[i]; }
+    boolean hasAttachments() { return kinds.stream().anyMatch(k->RealtyAttachmentSupport.direction(k.after)!=null); }
     void indexRemovedBeds(it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap into){
         if(kinds.stream().noneMatch(k->RealtyContainerRemoval.bed(k.before)))return;
         var isBed=new boolean[kinds.size()];for(int i=0;i<isBed.length;i++)isBed[i]=RealtyContainerRemoval.bed(kinds.get(i).before);
