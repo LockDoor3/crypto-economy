@@ -212,6 +212,10 @@ final class Claims extends SavedData {
         setDirty();
     }
     BigDecimal totalMined(UUID user,String asset){return number(new Key(user,asset),"");}
+    boolean hasConfirmedPayout(UUID user){
+        for(String asset:Rules.COINS)if(number(new Key(user,asset),"Paid_").signum()>0)return true;
+        return false;
+    }
     CompoundTag view(UUID user){return view(user,observedTick);}
     CompoundTag view(UUID user,long tick){
         var account=data.getCompoundOrEmpty(user.toString());

@@ -17,9 +17,10 @@ import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 /** Native transactional slots; installed stacks retain the legacy flat Items/Size/Slot encoding. */
 final class RigSlots extends ItemStacksResourceHandler {
     private final Rig rig;
-    private record Row(int slot,ItemStack stack){}
+    private record Row(int slot,ItemStack stack,int overflow){}
     private static final Codec<Row> ROW=RecordCodecBuilder.create(i->i.group(
-            Codec.INT.fieldOf("Slot").forGetter(Row::slot),ItemStack.MAP_CODEC.forGetter(Row::stack)
+            Codec.INT.fieldOf("Slot").forGetter(Row::slot),ItemStack.MAP_CODEC.forGetter(Row::stack),
+            Codec.intRange(0,32).optionalFieldOf("SpeedOverflow",0).forGetter(Row::overflow)
         ).apply(i,Row::new));
     RigSlots(Rig rig){super(9);this.rig=rig;}
     int getSlots(){return size();}
@@ -29,7 +30,7 @@ final class RigSlots extends ItemStacksResourceHandler {
     int getSlotLimit(int i){return rig.upgradeLimit(i);}
     @Override protected int getCapacity(int slot,ItemResource resource){
         if(resource.isEmpty())return getSlotLimit(slot);
-        return slot==UpgradeCard.FIRST&&rig.serverRack()&&UpgradeCard.slotOf(resource.toStack())==slot
+        return slot==UpgradeCard.FIRST&&UpgradeCard.slotOf(resource.toStack())==slot
                 ?getSlotLimit(slot):Math.min(getSlotLimit(slot),super.getCapacity(slot,resource));
     }
     @Override public boolean isValid(int i,ItemResource resource){
@@ -62,7 +63,13 @@ final class RigSlots extends ItemStacksResourceHandler {
     void writeLegacy(ValueOutput out,ListTag dormant){
         out.putInt("Size",size());
         var entries=out.list("Items",ROW);
-        for(int i=0;i<size();i++)if(!stacks.get(i).isEmpty())entries.add(new Row(i,stacks.get(i)));
+        for(int i=0;i<size();i++)if(!stacks.get(i).isEmpty()){
+            var stack=stacks.get(i);
+            // Vanilla ItemStack's storage codec rejects counts >99. Keep only the legal base in the stack;
+            // an explicit, bounded overflow on the machine-owned speed slot holds the remaining cards.
+            int extra=i==UpgradeCard.FIRST&&UpgradeCard.slotOf(stack)==i?Math.max(0,stack.getCount()-96):0;
+            entries.add(new Row(i,extra>0?stack.copyWithCount(96):stack,extra));
+        }
         if(!dormant.isEmpty())out.store(UpgradeInventory.DORMANT,CompoundTag.CODEC.listOf(),dormant.compoundStream().toList());
     }
     void readLegacy(HolderLookup.Provider lookup,CompoundTag inventory){
@@ -71,7 +78,7 @@ final class RigSlots extends ItemStacksResourceHandler {
         for(Tag raw:items){
             CompoundTag row=(CompoundTag)raw;
             int slot=row.getIntOr("Slot",-1);
-            if(slot>=0&&slot<size())stacks.set(slot,MiningStackData.parse(lookup,row));
+            if(slot>=0&&slot<size())stacks.set(slot,MiningStackData.parseInstalled(lookup,row));
         }
     }
 }

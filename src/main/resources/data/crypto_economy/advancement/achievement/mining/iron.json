@@ -1,0 +1,28 @@
+{
+  "parent": "crypto_economy:achievement/mining/copper",
+  "display": {
+    "icon": {
+      "id": "crypto_economy:basic_mining_rig"
+    },
+    "title": {
+      "translate": "crypto_economy.achievement.mining.iron"
+    },
+    "description": {
+      "translate": "crypto_economy.achievement.mining.iron.desc"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": false
+  },
+  "criteria": {
+    "earned": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "earned"
+    ]
+  ]
+}

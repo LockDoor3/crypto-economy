@@ -28,26 +28,28 @@ record RealtySpeedSnapshot(int operations,int solids,List<Option> options) {
     static int affordability(BigInteger funds,long debit){
         return debit<=0?ENOUGH:funds==null?UNKNOWN:funds.compareTo(BigInteger.valueOf(debit))>=0?ENOUGH:INSUFFICIENT;
     }
-    static RealtySpeedSnapshot placement(RealtyQuote.Quote quote,BigInteger funds){
+    static RealtySpeedSnapshot placement(RealtyQuote.Quote quote,BigInteger funds){return placement(quote,funds,false);}
+    static RealtySpeedSnapshot placement(RealtyQuote.Quote quote,BigInteger funds,boolean perk){
         if(quote==null||quote.blocks()<=0)return null;
         int solids=quote.placementCount(); var options=new ArrayList<Option>(5);
         for(var mode:RealtySpeed.values()){
             Option option=UNAVAILABLE;
             if(quote.unavailable().isEmpty())try{
-                long total=Math.addExact(Math.subtractExact(quote.total(),quote.labor()),Math.multiplyExact((long)solids,mode.cents()));
+                long total=Math.addExact(Math.subtractExact(quote.total(),quote.labor()),Math.multiplyExact((long)solids,mode.cents(perk)));
                 option=new Option(total,0,affordability(funds,total));
             }catch(ArithmeticException ignored){}
             options.add(option);
         }
         return new RealtySpeedSnapshot(quote.blocks(),solids,options);
     }
-    static RealtySpeedSnapshot order(int operations,int solids,RealtySpeed current,long currentRate,long remainingRefund,long heldFee,long charged,BigInteger funds){
+    static RealtySpeedSnapshot order(int operations,int solids,RealtySpeed current,long currentRate,long remainingRefund,long heldFee,long charged,BigInteger funds){return order(operations,solids,current,currentRate,remainingRefund,heldFee,charged,funds,false);}
+    static RealtySpeedSnapshot order(int operations,int solids,RealtySpeed current,long currentRate,long remainingRefund,long heldFee,long charged,BigInteger funds,boolean perk){
         if(operations<0||solids<0||solids>operations||current==null||currentRate<0||remainingRefund<0||heldFee<0||charged<0)return null;
         var options=new ArrayList<Option>(5);
         for(var mode:RealtySpeed.values()){
             Option option=UNAVAILABLE;
             try {
-                long delta=mode==current?0:Math.multiplyExact((long)solids,Math.subtractExact(mode.cents(),currentRate));
+                long delta=mode==current?0:Math.multiplyExact((long)solids,Math.subtractExact(mode.cents(perk),currentRate));
                 if(delta>=-remainingRefund){
                     Math.addExact(Math.addExact(charged,delta),heldFee);
                     long total=Math.addExact(Math.addExact(remainingRefund,delta),heldFee);

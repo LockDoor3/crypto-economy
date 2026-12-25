@@ -40,11 +40,12 @@ public final class GamblingConfigScreen extends Screen {
     private static final int ROW = 25, TOP = 45, SECTION_GAP = 12;
     private static final int MASTER_INDEX = 0, FIRST_GAME_INDEX = 1, PUBLIC_INDEX = FIRST_GAME_INDEX + GAMES.length;
     private static final int LIVE_CRYPTO_INDEX = PUBLIC_INDEX + 1, REALTY_FEE_INDEX = LIVE_CRYPTO_INDEX + 1,
-            REALTY_APP_INDEX = REALTY_FEE_INDEX + 1;
+            REALTY_APP_INDEX = REALTY_FEE_INDEX + 1, ACHIEVEMENT_INDEX=REALTY_APP_INDEX+1;
     private static final int ACCESS_ROW = PUBLIC_INDEX + 1, WAGERS_ROW = ACCESS_ROW + 3;
     private static final int REALTY_ROW = WAGERS_ROW + 4;
     private static final int MINING_ROW = REALTY_ROW + 3 + RealtyInput.values().length;
-    private static final int CONTENT_HEIGHT = (MINING_ROW + 3) * ROW + 4 * SECTION_GAP;
+    private static final int ACHIEVEMENT_ROW=MINING_ROW+3;
+    private static final int CONTENT_HEIGHT = (ACHIEVEMENT_ROW + 2) * ROW + 5 * SECTION_GAP;
     private static final int RULE_COLOR = 0xff30363d;
     private final Screen parent;
     private final IntegratedServer server;
@@ -197,6 +198,7 @@ public final class GamblingConfigScreen extends Screen {
         choices.add(com.sss.cryptoexchange.ExchangeConfig.LIVE_CRYPTO);
         choices.add(RealtyAccessSettings.FEE_ENABLED);
         choices.add(RealtyAccessSettings.APP_ENABLED);
+        choices.add(com.sss.cryptoeconomy.AchievementSettings.configValue());
         return List.copyOf(choices);
     }
 
@@ -315,12 +317,14 @@ public final class GamblingConfigScreen extends Screen {
         if (index == MASTER_INDEX) return Component.literal("Gambling");
         if (index == PUBLIC_INDEX) return label("public");
         if (index == LIVE_CRYPTO_INDEX) return label("live_crypto");
+        if(index==ACHIEVEMENT_INDEX)return label("achievements_enabled");
         if (index == REALTY_APP_INDEX) return label("realty_app_enabled");
         if (index == REALTY_FEE_INDEX) return label("realty_access_fee");
         return Component.translatable("gambling." + GAMES[index - FIRST_GAME_INDEX]);
     }
 
     private static Component toggleHint(int index) {
+        if(index==ACHIEVEMENT_INDEX)return label("achievements_hint");
         if (index == REALTY_APP_INDEX) return label("realty_app_enabled_hint");
         if (index == REALTY_FEE_INDEX) return label("realty_access_fee_toggle_hint");
         return label(index == MASTER_INDEX ? "laptop_app_hint" :
@@ -328,6 +332,7 @@ public final class GamblingConfigScreen extends Screen {
     }
 
     private static int toggleRow(int index) {
+        if(index==ACHIEVEMENT_INDEX)return ACHIEVEMENT_ROW+1;
         if (index == REALTY_APP_INDEX) return REALTY_ROW + 1;
         if (index == REALTY_FEE_INDEX) return REALTY_ROW + 2;
         if (index == LIVE_CRYPTO_INDEX) return ACCESS_ROW + 2;
@@ -339,7 +344,7 @@ public final class GamblingConfigScreen extends Screen {
 
     private int rowY(int row) {
         int gaps = (row >= ACCESS_ROW ? SECTION_GAP : 0) + (row >= WAGERS_ROW ? SECTION_GAP : 0)
-                + (row >= REALTY_ROW ? SECTION_GAP : 0) + (row >= MINING_ROW ? SECTION_GAP : 0);
+                + (row >= REALTY_ROW ? SECTION_GAP : 0) + (row >= MINING_ROW ? SECTION_GAP : 0)+(row>=ACHIEVEMENT_ROW?SECTION_GAP:0);
         return TOP + row * ROW + gaps - renderedScroll;
     }
     private boolean rowVisible(int row) { return rowY(row) >= TOP && rowY(row) + 20 <= bottom(); }
@@ -542,6 +547,7 @@ public final class GamblingConfigScreen extends Screen {
             heading(g, WAGERS_ROW, label("wagers"));
             heading(g, REALTY_ROW, label("realty"));
             heading(g, MINING_ROW,label("mining"));
+            heading(g,ACHIEVEMENT_ROW,label("achievements"));
             drawRowLabel(g,MINING_ROW+1,label("mining_enabled"),toggleX()-left-6);
             drawRowLabel(g,MINING_ROW+2,label("mining_multiplier"),contentWidth/2-5);
             for (var field : RealtyInput.values())

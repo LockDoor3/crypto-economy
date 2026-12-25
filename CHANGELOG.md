@@ -1,5 +1,22 @@
 # Changelog / История изменений
 
+## Unreleased (26.3) / В разработке
+
+- 30 permanent personal achievements in six categories, copper, iron, gold, diamond and netherite. The laptop has a centered All overview, detailed progress and tier effects; the vanilla tree starts with crafting the laptop.
+- Netherite rewards: black-purple theme, discounted Realty labor, lower Shop research fees, +32 owner-bound mining speed cards, fee-free transfers and 150x futures, themed Gambling win effects without changed odds.
+- World-owned achievement data, receipt-time mining valuations, bounded progress packets and an administrator-only `/crypto_economy achievement <category> <tier> <player>` command. Disabled achievements keep progress; personal rewards and inaccessible categories are hidden until enabled again.
+- 30 постоянных достижений в шести категориях, медный, железный, золотой, алмазный и незеритовый тиры. В ноутбуке есть All, подробный прогресс и эффекты; ванильная ветка начинается с крафта ноутбука.
+- Бонусы незерита: чёрно-фиолетовая тема, льготная работа Realty, удешевлённое изучение Shop, +32 карты скорости у первого владельца, переводы без комиссии и плечо ×150, тематические эффекты Gambling без изменения RTP.
+- Серверное сохранение прогресса, курс на момент выплаты, административная команда и отключение наград без потери прогресса.
+
+- Achievement UI polish: cursor-anchored tooltips, Choose Apps-style recessed frame and raised cards, larger centered icons with captions below, tier glows and bounded glints, red Shop-style locks on unearned tiers, and a five-milestone overview. Sequential tiers prevent skipped rewards; legacy inconsistent tiers are repaired.
+- Exchange retains the symmetric 4×2 leverage preset grid and adds the personal 150× button alongside the slider. Realty recognizes bubble columns as existing water sources without bypassing source removal consent.
+- Интерфейс достижений: тултипы рядом с курсором, общая рамка и объёмные карточки в стиле Choose Apps, увеличенные центрированные иконки с подписью снизу, мягкое свечение и локальные блики, красный замок Shop у неполученных тиров и пять цветных отметок в All. Тиры открываются последовательно; ошибочные старые разблокировки исправляются.
+- В Exchange сохранена симметричная сетка плеча 4×2, персональные 150× рядом с ползунком. В Realty пузырьковые столбы считаются источниками воды без обхода согласия на удаление источника.
+
+- Build standing source water after the dry structure and before kelp/seagrass. Explicit aquatic vegetation retains naturally formed sources, avoiding scattered isolated streams during long builds; accepted historical job ordering is unchanged.
+- Обычные источники воды строятся после сухой постройки и перед ламинарией/морской травой. Водная растительность сохраняет естественные источники, чтобы не создавать разрозненные потоки во время длинной стройки; уже принятый порядок старых заданий не меняется.
+
 ## 1.2.0
 
 ### English
@@ -19,6 +36,15 @@
 - Редстоун и закрепляемые элементы размещаются после опорных блоков; неподдержанные элементы безопасно пропускаются без расхода материалов и оплаты. Сохранены точные возвраты и восстановление заказов.
 - В Unstudied показаны материалы без цены. Добавлено обратимое массовое скрытие рядом с Bookmark in JEI, с единой сеткой и сохранением ручных скрытий.
 - Восстановлены ранее согласованные цены. Лава — 0,32 USDT за содержимое, молоко — пустое ведро плюс 0,01 USDT, стоимость торта рассчитана с учётом возврата вёдер. Стебель ламинарии объединён с ламинарией. Намеренно исключённые материалы остаются без цены.
+
+### Construction hotfix / Исправления строительства
+
+- Source-only fluid placement for new imports: flowing water and lava are not placed, priced or converted to demolition cells. Existing frozen orders retain their original terms. Ordinary flowing liquids at the site do not block an authorized placement.
+- Preserve the confirmed vanilla rail shape when placing rails, without disabling their later native signal/physics behavior. Preserve uncertain placement receipts instead of issuing an unverified refund.
+- Owner-only construction notices identify obstacles in yellow and actual coordinates in white, distinguish protected blocks, missing supports, waiting and cancellation causes, and avoid repeated messages.
+- Только источники воды и лавы при новом импорте: клетки течения исключены из материалов, оплаты, размещения и сноса. Старые подтверждённые заказы сохраняют условия. Текучие жидкости не препятствуют разрешённому размещению.
+- Рельсы сохраняют подтверждённую форму при установке и последующую обычную физику. Неопределённые размещения не приводят к непроверенному возврату.
+- В сообщениях владельцу название препятствия жёлтое, координаты белые; отдельные причины ожидания, отсутствия опоры, защиты и отмены, без спама.
 
 ## 1.1.0
 

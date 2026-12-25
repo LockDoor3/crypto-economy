@@ -1,0 +1,28 @@
+{
+  "parent": "crypto_economy:achievement/shop/diamond",
+  "display": {
+    "icon": {
+      "id": "minecraft:emerald"
+    },
+    "title": {
+      "translate": "crypto_economy.achievement.shop.netherite"
+    },
+    "description": {
+      "translate": "crypto_economy.achievement.shop.netherite.desc"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": false
+  },
+  "criteria": {
+    "earned": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "earned"
+    ]
+  ]
+}

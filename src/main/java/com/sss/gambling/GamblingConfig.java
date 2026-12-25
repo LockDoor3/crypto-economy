@@ -18,7 +18,7 @@ final class GamblingConfig {
     static final ModConfigSpec.LongValue MIN, MAX;
     static final ModConfigSpec.BooleanValue CRASH, ROULETTE, UPGRADER, MINES, CASES, SLOTS, LOTTERY, PLINKO;
     static final ModConfigSpec.BooleanValue LAPTOP_APP, PUBLIC_GUI;
-    static final ModConfigSpec.BooleanValue RESULT_SOUNDS, CASES_SPIN_SOUND, FULLSCREEN_UI;
+    static final ModConfigSpec.BooleanValue RESULT_SOUNDS, CASES_SPIN_SOUND, FULLSCREEN_UI,NETHERITE_WIN_EFFECTS;
     static final ModConfigSpec.EnumValue<GamblingPalette> GUI_THEME;
     static final ModConfigSpec.EnumValue<CasesSpeed> CASES_SPEED;
     static final ModConfigSpec.EnumValue<CasesQuality> CASES_QUALITY;
@@ -58,6 +58,7 @@ final class GamblingConfig {
         FULLSCREEN_UI = client.comment("Expand the Gambling window inside Minecraft.")
                 .define("fullscreenUi", false);
         RESULT_SOUNDS = client.define("resultSounds", true);
+        NETHERITE_WIN_EFFECTS=client.define("netheriteWinEffects",true);
         CASES_SPIN_SOUND = client.define("casesSpinSound", true);
         RESULT_VOLUME = client.defineInRange("resultVolume", 100, 0, 100);
         ROULETTE_DURATION = client.defineInRange("rouletteTenths", 20, 10, 30);

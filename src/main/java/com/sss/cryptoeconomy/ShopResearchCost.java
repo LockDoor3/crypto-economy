@@ -8,18 +8,23 @@ final class ShopResearchCost {
     static final int NUGGET_REQUIRED=9*64;
     private static final int SINGLE_STACK_SURCHARGE_UNITS=4;
     private ShopResearchCost(){}
-    static int required(ItemStack item){
+    static int required(ItemStack item){return required(item,false);}
+    static int required(ItemStack item,boolean perk){
         var id=net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item.getItem());
         int maximum=id!=null&&CryptoEconomy.ID.equals(id.getNamespace())&&switch(id.getPath()){
             case "laptop","configuration_card"->true;
             default->false;
         }?1:item.getMaxStackSize();
-        return required(maximum,item.typeHolder().tags().anyMatch(tag->isNuggetTag(tag.location().getPath())));
+        boolean nugget=item.typeHolder().tags().anyMatch(tag->isNuggetTag(tag.location().getPath()));
+        return perk&&!nugget&&maximum==64?16:required(maximum,nugget);
     }
     static int required(int maximum,boolean nugget){return nugget?NUGGET_REQUIRED:maximum;}
     /** Additional payment only; the items-only threshold is computed separately. */
     static int surchargeUnits(int actualStackSize,int ordinaryUnits){
-        return actualStackSize==1?SINGLE_STACK_SURCHARGE_UNITS:ordinaryUnits;
+        return surchargeUnits(actualStackSize,ordinaryUnits,false);
+    }
+    static int surchargeUnits(int actualStackSize,int ordinaryUnits,boolean perk){
+        return actualStackSize==1?(perk?1:SINGLE_STACK_SURCHARGE_UNITS):ordinaryUnits;
     }
     static boolean isNuggetTag(String path){
         return path.equals("nugget")||path.equals("nuggets")||path.startsWith("nuggets/")||path.startsWith("nugget/");

@@ -7,7 +7,7 @@ final class MiningSpeedTiers {
 
     static int powerPercent(int installed,int rate,boolean server){
         if(!server)return 100+installed*rate;
-        int n=Math.max(0,Math.min(RED,installed));
+        int n=Math.max(0,Math.min(RED+32,installed));
         return 100+Math.min(n,NORMAL)*rate
                 +Math.max(0,Math.min(n,ORANGE)-NORMAL)*5
                 +Math.max(0,n-ORANGE)*10;

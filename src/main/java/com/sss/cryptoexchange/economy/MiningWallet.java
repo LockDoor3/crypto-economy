@@ -55,7 +55,7 @@ public final class MiningWallet {
                     var asset=MarketAsset.valueOf(entry.getKey());
                     var supply=world.markets.supply(asset);
                     var amount=postIfEnabled(()->ledger.miningCredit(player,asset,entry.getValue().paid(),entry.getValue().due(),
-                            supply==null?null:supply.circulating()));
+                            supply==null?null:supply.circulating(), payoutQuote(world,asset)));
                     results.put(entry.getKey(),new Result(amount,null));
                 }catch(java.io.IOException|RuntimeException failure){
                     results.put(entry.getKey(),new Result(null,failure));
@@ -65,6 +65,11 @@ public final class MiningWallet {
         });
     }
 
+    private static BigDecimal payoutQuote(WorldEconomy world,MarketAsset asset){
+        var quote=world.markets.quote(asset,java.time.Instant.now());
+        return quote==null?null:quote.price();
+    }
+
     public static CompletableFuture<BigDecimal> credit(MinecraftServer server, UUID player,
                                                        String symbol, BigDecimal paid, BigDecimal due) {
         var world = EconomyLifecycle.get(server);
@@ -72,7 +77,7 @@ public final class MiningWallet {
         MarketAsset asset = MarketAsset.valueOf(symbol);
         return world.submit(ledger -> {
             var marketSupply = world.markets.supply(asset);
-            return postIfEnabled(()->ledger.miningCredit(player, asset, paid, due, marketSupply == null ? null : marketSupply.circulating()));
+            return postIfEnabled(()->ledger.miningCredit(player, asset, paid, due, marketSupply == null ? null : marketSupply.circulating(), payoutQuote(world,asset)));
         });
     }
 }

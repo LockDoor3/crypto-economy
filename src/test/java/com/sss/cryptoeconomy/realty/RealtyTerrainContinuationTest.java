@@ -69,6 +69,7 @@ public final class RealtyTerrainContinuationTest {
         var save=m(store,"write",job);var saved=f(store,"job");
         var satisfy=m(job,"trySatisfyExisting",RealtyBuild.Step.class,BlockState.class,boolean.class,RealtyInventoryMaterials.PlacementReceipt.class);
         var waiver=m(job,"eligibleWaivedBreak",RealtyBuild.Step.class);
+        var actualWaiver=m(job,"mayWaiveBreak",RealtyBuild.Step.class,BlockState.class,boolean.class,RealtyInventoryMaterials.PlacementReceipt.class);
         var advance=m(job,"advance",boolean.class);var order=m(job,"order",String.class);
         var prove=m(job,"proveFirstPlacement",int.class,BlockState.class);
         var air=Blocks.AIR.defaultBlockState();var cave=Blocks.CAVE_AIR.defaultBlockState();
@@ -87,7 +88,16 @@ public final class RealtyTerrainContinuationTest {
         for(var receipt:RealtyInventoryMaterials.PlacementReceipt.values())if(receipt!=NONE)
             check(!(boolean)satisfy.invoke(j,steps.get(0),air,false,receipt),"paid or disputed receipt never free");
         check(!(boolean)satisfy.invoke(j,steps.get(0),air,true,NONE),"entity prevents free satisfaction");
-        check((boolean)satisfy.invoke(j,steps.get(0),cave,false,NONE),"already empty clear is unbilled");
+        var clearFlow=(n<100?Blocks.WATER:Blocks.LAVA).defaultBlockState().setValue(LiquidBlock.LEVEL,8);
+        check(!(boolean)satisfy.invoke(j,steps.get(0),Blocks.WATER.defaultBlockState(),false,NONE),"source cannot satisfy clear");
+        check((boolean)satisfy.invoke(j,steps.get(0),clearFlow,false,NONE),"already absent solid is unbilled even with transient flow");
+        check((boolean)actualWaiver.invoke(j,steps.get(1),clearFlow,false,NONE),"moving liquid safely waives absent solid fee");
+        check((boolean)actualWaiver.invoke(j,steps.get(1),cave,false,NONE),"air waiver unchanged");
+        for(var obstacle:List.of(Blocks.WATER.defaultBlockState(),Blocks.LAVA.defaultBlockState(),Blocks.COBBLESTONE.defaultBlockState(),Blocks.OBSIDIAN.defaultBlockState(),dirt))
+            check(!(boolean)actualWaiver.invoke(j,steps.get(1),obstacle,false,NONE),"source or new solid cannot waive");
+        check(!(boolean)actualWaiver.invoke(j,steps.get(1),clearFlow,true,NONE),"entity prevents waiver");
+        for(var receipt:RealtyInventoryMaterials.PlacementReceipt.values())if(receipt!=NONE)
+            check(!(boolean)actualWaiver.invoke(j,steps.get(1),clearFlow,false,receipt),"paid or disputed receipt prevents waiver");
         check((int)m(job,"remainingSolids").invoke(j)==n-1,"skipped clear does not consume solid count");
         check((boolean)waiver.invoke(j,steps.get(1)),"removal waiver eligible");
         advance.invoke(j,true); // represent an actually observed successful target placement, no break
@@ -106,6 +116,7 @@ public final class RealtyTerrainContinuationTest {
         j=saved.get(read.newInstance(file));check(j!=null,"reload actual prefix");
         var restored=(RealtyBuild.Order)order.invoke(j,"cancelled");check(restored.equals(partial),"no double refund or fee on reload");
         check(!(boolean)satisfy.invoke(j,steps.get(4),stone,false,NONE),"restored matching target remains disputed rather than free");
+        check(!(boolean)actualWaiver.invoke(j,steps.get(1),clearFlow,false,NONE),"restored manifest does not infer a new waived break");
         while(f(job,"cursor").getInt(j)<n)advance.invoke(j,false);
         save.invoke(writer,j);
         for(int pass=0;pass<2;pass++){

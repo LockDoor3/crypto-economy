@@ -54,7 +54,7 @@ public final class RealtyLargePreflight {
     }
     static CompletableFuture<RealtyBuild.Preflight> quote(ServerPlayer player,RealtyBuild.Offer offer,BlockPos origin,
             List<LitematicReader.Cell> solids,RealtySpeed speed,boolean replace,boolean full,List<BlockPos> air,BooleanSupplier live) {
-        var scan=new Scan(player,offer,origin,solids,speed.cents(),replace,full,air,live,null);
+        var scan=new Scan(player,offer,origin,solids,speed.cents(player),replace,full,air,live,null);
         scan.enqueue();
         return scan.done;
     }
@@ -63,7 +63,7 @@ public final class RealtyLargePreflight {
             RealtyQuote.Quote expected,String name,BooleanSupplier live) {
         var prior=RealtyBuild.startGate(player,request,expected);
         if(prior!=null)return CompletableFuture.completedFuture(prior);
-        var scan=new Scan(player,offer,origin,solids,speed.cents(),replace,full,air,live,expected);
+        var scan=new Scan(player,offer,origin,solids,speed.cents(player),replace,full,air,live,expected);
         scan.enqueue();
         return scan.done.thenCompose(result->{
             if(result.blocked()||result.quote().blocks()==0)return CompletableFuture.completedFuture(
@@ -243,8 +243,8 @@ public final class RealtyLargePreflight {
                     if(RealtyBuild.skipMatchingCell(replace,full,true))continue;
                     fail("already_matches",pos,before.getBlock());return;
                 }
-                if(placing&&RealtyTechnicalBlocks.unsupportedOutput(target)){fail("unsafe_output",pos,target.getBlock());return;}
-                if(!placing&&RealtyBuild.skipTransientWaterClear(lvl,pos,before))continue;
+                if(placing&&RealtyTechnicalBlocks.omitImportedOutput(target)){fail("unsafe_output",pos,target.getBlock());return;}
+                if(!placing&&RealtyBuild.skipTransientFlowClear(lvl,pos,before))continue;
                 if(placing)before=RealtyBuild.quotedPlacementBefore(lvl,pos,before,target);
                 if(RealtyBuild.intersectsPlayer(p,pos)){fail("player_in_way",pos,before.isAir()?null:before.getBlock());return;}
                 String obstacle=RealtyBuild.existingBlocker(lvl,pos,before,replace||full,full);

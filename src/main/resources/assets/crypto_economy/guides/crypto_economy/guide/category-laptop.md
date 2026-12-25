@@ -21,5 +21,6 @@ The laptop is your way into the economy. Follow its parts from raw silicon to th
 | --- | --- |
 | [Using the laptop](laptop.md) | Open the lid and launch an app |
 | [Silicon & laptop parts](components.md) | From silicon to the motherboard |
+| [Achievements](achievements.md) | Progress through six categories and earn personal rewards |
 
 [Guide index](index.md)

@@ -38,6 +38,16 @@ tasks.register("writePortTestClasspath") {
 // fixture separate (it requires an isolated world and mod-loading context).
 tasks.named('test', Test) { failOnNoDiscoveredTests = false }
 def portSmokeTests = [
+    'com.sss.cryptoeconomy.achievement.AchievementRulesTest',
+    'com.sss.cryptoeconomy.achievement.AchievementLayoutTest',
+    'com.sss.cryptoeconomy.AchievementStateWireTest',
+    'com.sss.cryptoeconomy.ClientAchievementBootstrapTest',
+    'com.sss.cryptoexchange.economy.AchievementTransferTest',
+    'com.sss.gambling.AchievementGamblingLimitsTest',
+    'com.sss.cryptoexchange.economy.AchievementMiningJournalTest',
+    'com.sss.cryptoeconomy.realty.AchievementRealtyTest',
+    'com.sss.cryptoeconomy.AchievementShopPolicyTest',
+    'com.sss.mining.AchievementMiningOverflowTest',
     'com.sss.cryptoeconomy.PortNbtCompatibilityTest',
     'com.sss.cryptoexchange.economy.WorldDataPathsTest',
     'com.sss.gambling.GamblingReceiptRecoveryTest',
@@ -58,6 +68,11 @@ def portSmokeTests = [
     'com.sss.cryptoeconomy.realty.RealtyHeaderLayoutTest',
     'com.sss.cryptoeconomy.realty.RealtyMaterialsFrameTest',
     'com.sss.cryptoeconomy.realty.RealtyAttachmentSupportTest',
+    'com.sss.cryptoeconomy.realty.RealtyRailRecoveryTest',
+    'com.sss.cryptoeconomy.realty.RealtyNaturalFlowImportTest',
+    'com.sss.cryptoeconomy.realty.RealtyPreviewConflictTest',
+    'com.sss.cryptoeconomy.realty.RealtyTerrainContinuationTest',
+    'com.sss.cryptoeconomy.realty.RealtyConstructionNoticeTest',
     'com.sss.cryptoeconomy.realty.RealtyBackgroundOrderTest',
     'com.sss.cryptoeconomy.realty.RealtyPowderSnowQuoteTest',
     'com.sss.mining.MiningGeometryPortTest'

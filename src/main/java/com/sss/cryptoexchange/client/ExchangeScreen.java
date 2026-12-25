@@ -1131,16 +1131,21 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
             syncSpotForm();
         } else if (y + 68 + PANEL_GAP + 17 <= actionY) {
             leverageThumb = y;
-            int[] presets = {1, 2, 5, 25, 50, 75, 100, 125};
+            prefs.leverage=Math.min(prefs.leverage,leverageMax());
+            int[] presets = {1,2,5,25,50,75,100,125};
             int cell = (w - 10) / 4;
+            int start=x+(w-4*cell)/2;
             for (int index = 0; index < presets.length; index++) {
                 int value = presets[index];
-                button(new Area(x + 5 + index % 4 * cell, y + 17 + index / 4 * 15, cell - 1, 14),
+                button(new Area(start+index%4*cell, y + 17 + index/4*15, cell - 1, 14),
                         Component.literal(value + "×"), null, false, VIOLET,
                         () -> { prefs.leverage = value; refreshWidgets(); }, () -> true, () -> prefs.leverage == value);
             }
-            slider(new Area(x + 5, y + 48, w - 10, 15), () -> prefs.leverage + "×", (prefs.leverage - 1) / 124.0,
-                    value -> { prefs.leverage = 1 + (int) Math.round(value * 124); syncProtection(); });
+            boolean extra=exchangeAchievement();
+            if(extra)button(new Area(start+3*cell,y+48,cell-1,14),Component.literal("150×"),null,false,VIOLET,
+                ()->{prefs.leverage=150;refreshWidgets();},()->true,()->prefs.leverage==150);
+            slider(new Area(start, y + 48, extra?3*cell-4:4*cell-1, 15), () -> prefs.leverage + "×", (Math.min(prefs.leverage,leverageMax()) - 1) / (double)(leverageMax()-1),
+                    value -> { prefs.leverage = 1 + (int) Math.round(value * (leverageMax()-1)); syncProtection(); });
             buildOrOpenProtection(x, y + 68 + PANEL_GAP, w, actionY);
         } else if (y + 14 < actionY) {
             button(new Area(x, y, w, 14), Component.literal(prefs.leverage + "×"), "leverage",
@@ -1496,8 +1501,12 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
 
     private void preferencesChanged() { rememberView(); saveAt = tick + 12; }
 
+    private boolean lastExchangeAchievement;
+    private static boolean exchangeAchievement(){return com.sss.cryptoeconomy.AchievementClientState.hasNetherite(com.sss.cryptoeconomy.achievement.AchievementRules.Category.EXCHANGE);}
+    private static int leverageMax(){return exchangeAchievement()?150:125;}
+    private static int[] leveragePresets(){return exchangeAchievement()?new int[]{1,2,5,25,50,75,100,125,150}:new int[]{1,2,5,25,50,75,100,125};}
     private void leverageDialog() {
-        var options = java.util.stream.IntStream.of(1, 2, 5, 25, 50, 75, 100, 125).mapToObj(value ->
+        var options = java.util.Arrays.stream(leveragePresets()).mapToObj(value ->
                 new Choice(Component.literal(value + "×"), () -> {
                     prefs.leverage = value;
                     dismiss();
@@ -1511,8 +1520,8 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
     private void createLeverageSlider() {
         Area area = modalBox();
         modalSlider = makeSlider(new Area(area.x() + 12, area.y() + 24, area.width() - 24, 16),
-                () -> prefs.leverage + "×", (prefs.leverage - 1) / 124.0,
-                value -> prefs.leverage = 1 + (int) Math.round(value * 124));
+                () -> prefs.leverage + "×", (Math.min(prefs.leverage,leverageMax()) - 1) / (double)(leverageMax()-1),
+                value -> prefs.leverage = 1 + (int) Math.round(value * (leverageMax()-1)));
     }
 
     private void rememberForm() {
@@ -1564,6 +1573,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         }
         navigation.tick();
         if (closing) return;
+        boolean perk=exchangeAchievement();if(lastExchangeAchievement!=perk){lastExchangeAchievement=perk;prefs.leverage=Math.min(prefs.leverage,leverageMax());refreshWidgets();}
         if (tick % 20 == 0) { request(Query.QUOTES, 0); if (tab == Tab.SPOT) syncSpotForm(); }
         if (tick % 40 == 0 || accountRefreshQueued) request(Query.ACCOUNT, 0);
         if (!simpleMode() && tab == Tab.PORTFOLIO && portfolioStats && statisticsMarket == PortfolioAnalytics.Market.ALL
@@ -4308,7 +4318,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         top=panel.y();
         pixelFrame(graphics, panel, CARD_FRAME, CHART);
         var entered = cashValue(modalInput.getValue());
-        var terms = positive(entered) ? TransferTerms.of(entered, transferAsset) : null;
+        var terms = positive(entered) ? TransferTerms.of(entered, transferAsset,exchangeAchievement()) : null;
         int perRow=(panel.height()-6)/3;
         int px=simpleMode()?ExchangeSimpleLayout.sectionGap(area.height()):5;
         int py=simpleMode()?(panel.height()-3*perRow)/2:3;

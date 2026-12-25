@@ -36,7 +36,8 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
     private int headerHeight,pad;
     private int imageWidth=PANEL_WIDTH,imageHeight=PANEL_HEIGHT;
     private boolean compact, themesOpen;
-    private Button themeSettings,expandedExchange,realty;
+    private Button themeSettings,achievementButton,expandedExchange,realty;
+    private boolean generalAchievement;
     private int appIconCellHeight,appIconCellWidth;
     private LaptopThemePicker themePicker;
     private boolean returnedFromRealty;
@@ -81,12 +82,27 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
         headerHeight=compact?Math.min(43,Math.max(16,imageHeight/4)):62;
         var grid=LaptopHomeGrid.fit(imageWidth,imageHeight,headerHeight,compact);
         pad=grid.pad();
-        themeSettings=null;
+        themeSettings=null;achievementButton=null;
+        generalAchievement=AchievementClientState.hasNetherite(com.sss.cryptoeconomy.achievement.AchievementRules.Category.GENERAL);
         themePicker=null;
         if(imageWidth>=118&&imageHeight>=110){
             themeSettings=addRenderableWidget(LaptopThemePicker.settingsButton(
                     leftPos+imageWidth-EconomyStyle.HEADER_RIGHT-EconomyStyle.HEADER_CLOSE_WIDTH,
                     topPos+EconomyStyle.HEADER_TOP,()->requestTheme(true),()->navigation.pressed(LaptopThemePicker.OPEN_SETTINGS)));
+            var awardTitle=AchievementScreen.t("title");
+            achievementButton=addRenderableWidget(new Button(themeSettings.getX()-EconomyStyle.HEADER_GAP-EconomyStyle.HEADER_CLOSE_WIDTH,
+                themeSettings.getY(),EconomyStyle.HEADER_CLOSE_WIDTH,EconomyStyle.HEADER_HEIGHT,awardTitle,b->{
+                    if(ready()&&menuAvailable()&&AchievementClientState.enabled()&&!themesOpen)
+                        navigation.request("laptop.achievement",()->menuAvailable()&&AchievementClientState.enabled(),()->minecraft.gui.setScreen(new AchievementScreen(this,menu)));
+                },n->n.get()){
+                    private final EconomyStyle.Motion motion=new EconomyStyle.Motion();
+                    @Override public void onPress(net.minecraft.client.input.InputWithModifiers input){motion.press();super.onPress(input);}
+                    @Override protected void extractContents(GuiGraphicsExtractor g,int mx,int my,float partial){
+                        motion.update(active&&isHoveredOrFocused());int color=EconomyStyle.button(g,getX(),getY(),getWidth(),getHeight(),false,active,motion);
+                        int shift=Math.round(motion.depression()*2f);AchievementScreen.trophy(g,getX()+(getWidth()-9)/2,getY()+(getHeight()-11)/2+shift,9,color);
+                    }
+                });
+            achievementButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(awardTitle));
             themePicker=new LaptopThemePicker(font,leftPos,topPos,imageWidth,imageHeight,()->requestTheme(false),this::requestBalancePosition,navigation);
             for(var control:themePicker.widgets())addRenderableWidget(control);
         }else{
@@ -186,6 +202,7 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
             themeSettings.visible=!themesOpen&&interactive;
             themeSettings.active=themeSettings.visible;
         }
+        if(achievementButton!=null){achievementButton.visible=!themesOpen&&interactive&&AchievementClientState.enabled();achievementButton.active=achievementButton.visible;}
         if(themePicker!=null)themePicker.show(themesOpen,interactive);
     }
 
@@ -389,14 +406,16 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
         boolean subtitle=headerHeight>=32;
         int top=labelTop(subtitle);
         // Keep the original label gutter when switching to the 19 px header control.
-        int reserve=themeSettings==null?0:EconomyStyle.HEADER_CLOSE_WIDTH+4;
+        int reserve=themeSettings==null?0:EconomyStyle.HEADER_CLOSE_WIDTH+4+(AchievementClientState.enabled()?EconomyStyle.HEADER_CLOSE_WIDTH+EconomyStyle.HEADER_GAP:0);
         int width=Math.max(1,imageWidth-2*(pad+reserve));
         var palette=EconomyStyle.theme();
         label(g,Component.translatable("crypto_economy.laptop.title"),imageWidth/2,top,width,palette.text(),true);
         if(subtitle)label(g,Component.translatable("crypto_economy.laptop.subtitle"),imageWidth/2,top+SUBTITLE_OFFSET,width,palette.muted(),true);
     }
 
-    @Override protected void containerTick(){super.containerTick();navigation.tick();}
+    @Override protected void containerTick(){super.containerTick();navigation.tick();
+        if(!navigation.pending()&&generalAchievement!=AchievementClientState.hasNetherite(com.sss.cryptoeconomy.achievement.AchievementRules.Category.GENERAL))rebuildWidgets();
+    }
     @Override public void removed(){navigation.cancel();super.removed();}
 
     @Override public void extractRenderState(GuiGraphicsExtractor g,int x,int y,float partial){

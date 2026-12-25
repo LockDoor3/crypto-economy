@@ -301,7 +301,7 @@ public final class RealtyPlacementScreen extends Screen implements com.sss.crypt
     }
 
     private static Component speedPrice(RealtySpeed choice,boolean russian){
-        String value=java.math.BigDecimal.valueOf(choice.cents(),2).stripTrailingZeros().toPlainString();
+        String value=java.math.BigDecimal.valueOf(choice.clientCents(),2).stripTrailingZeros().toPlainString();
         return t("speed_unit_price",value);
     }
 
@@ -425,7 +425,7 @@ public final class RealtyPlacementScreen extends Screen implements com.sss.crypt
 
     private static Site snapshotSite(ServerPlayer player,RealtyQuote.Quote quote,boolean blocked,RealtyBuild.Blocker blocker){
         var funds=quote==null?null:RealtySpeedSnapshot.balance(player);
-        return new Site(quote!=null&&RealtySpeedSnapshot.affordability(funds,quote.total())==RealtySpeedSnapshot.ENOUGH,blocked,blocker,RealtySpeedSnapshot.placement(quote,funds));
+        return new Site(quote!=null&&RealtySpeedSnapshot.affordability(funds,quote.total())==RealtySpeedSnapshot.ENOUGH,blocked,blocker,RealtySpeedSnapshot.placement(quote,funds,RealtySpeed.perk(player)));
     }
 
     private Component siteIssue(boolean detailed){
@@ -705,7 +705,7 @@ public final class RealtyPlacementScreen extends Screen implements com.sss.crypt
 
     List<MaterialRow> materialRows(){return materialRows;}
 
-    long materialLaborRate(){return speed.cents();}
+    long materialLaborRate(){return speed.clientCents();}
     boolean largeMaterials(){
         return blueprint.cells().size()+(fullReplace?(long)blueprint.airPositions().size():0L)>EAGER_MATERIAL_CELLS;
     }
@@ -1181,6 +1181,11 @@ public final class RealtyPlacementScreen extends Screen implements com.sss.crypt
             .map(choice->choice.blocksPerSecond()==0?t("speed_card_immediate"):t("speed_card_rate",choice.blocksPerSecond())).toArray(Component[]::new);
     private static final Component[] SPEED_CARD_PRICES=java.util.Arrays.stream(RealtySpeed.values())
             .map(choice->t("speed_card_price",java.math.BigDecimal.valueOf(choice.cents(),2).stripTrailingZeros().toPlainString())).toArray(Component[]::new);
+    private static final Component[] SPEED_CARD_PERK_PRICES=java.util.Arrays.stream(RealtySpeed.values())
+            .map(choice->t("speed_card_price",java.math.BigDecimal.valueOf(choice.cents(true),2).stripTrailingZeros().toPlainString())).toArray(Component[]::new);
+    private static Component speedCardPrice(RealtySpeed choice){
+        return (choice.clientCents()==choice.cents(true)?SPEED_CARD_PERK_PRICES:SPEED_CARD_PRICES)[choice.ordinal()];
+    }
 
     static void renderSpeedButton(GuiGraphicsExtractor g,net.minecraft.client.gui.Font font,Button button,RealtySpeed choice,
                                   boolean selected,boolean enabled,EconomyStyle.Motion motion,boolean russian,long elapsed){
@@ -1214,13 +1219,13 @@ public final class RealtyPlacementScreen extends Screen implements com.sss.crypt
             int stride=Math.max(1,Math.round(font.lineHeight*scale));
             int first=y+RealtySpeedLayout.labelTop(h,2,stride,Math.round((font.lineHeight-2)*scale))+offset;
             drawSpeedText(g,font,button.getMessage(),left+room/2,first,room,ink,true,scale);
-            drawSpeedText(g,font,SPEED_CARD_PRICES[choice.ordinal()],left+room/2,first+stride,room,ink,true,scale);
+            drawSpeedText(g,font,speedCardPrice(choice),left+room/2,first+stride,room,ink,true,scale);
             return;
         }
         int center=x+w/2,textWidth=w-10;
         drawSpeedText(g,font,SPEED_CARD_TITLES[choice.ordinal()],center,y+4+offset,textWidth,ink,true,1f);
         drawSpeedText(g,font,SPEED_CARD_RATES[choice.ordinal()],center,y+face-22+offset,textWidth,ink,true,.95f);
-        drawSpeedText(g,font,SPEED_CARD_PRICES[choice.ordinal()],center,y+face-11+offset,textWidth,ink,true,.9f);
+        drawSpeedText(g,font,speedCardPrice(choice),center,y+face-11+offset,textWidth,ink,true,.9f);
     }
 
     private static void drawSpeedText(GuiGraphicsExtractor g,net.minecraft.client.gui.Font font,Component label,

@@ -188,7 +188,7 @@ public final class RealtyMultiplayer {
                     try{
                         var q=v.quote();if(m.op==Op.MATERIALS){RealtyPlacementData.answer(p,s,pose,q,v,b->send(p,m.id,b));return;}
                         var token=UUID.randomUUID();var funds=RealtySpeedSnapshot.balance(p);boolean afford=RealtySpeedSnapshot.affordability(funds,q.total())==RealtySpeedSnapshot.ENOUGH;
-                        var speedSnapshot=RealtySpeedSnapshot.placement(q,funds);
+                        var speedSnapshot=RealtySpeedSnapshot.placement(q,funds,RealtySpeed.perk(p));
                         s.previous=s.prepared!=null&&s.prepared.pose.equals(pose)?s.prepared:null;
                         s.prepared=!v.blocked()&&afford&&q.blocks()>0&&q.unavailable().isEmpty()?new Prepared(pose,cells,air,q,token):null;
                         if(s.prepared==null)s.previous=null;

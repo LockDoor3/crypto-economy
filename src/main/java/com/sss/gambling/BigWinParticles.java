@@ -13,12 +13,15 @@ final class BigWinParticles {
     private final Particle[] particles = new Particle[4 * 36];
     private int perSide, intensity;
     private long started;
-    private boolean active;
+    private boolean active,themed;
 
     void start(long now) { start(now, 1); }
 
-    void start(long now, int intensity) {
-        active = GamblingConfig.CASES_QUALITY.get() != GamblingConfig.CasesQuality.LOW;
+    void start(long now, int intensity) {start(now,intensity,false);}
+    void startThemed(long now){start(now,1,true);}
+    private void start(long now,int intensity,boolean themed){
+        this.themed=themed;
+        active = themed||GamblingConfig.CASES_QUALITY.get() != GamblingConfig.CasesQuality.LOW;
         if (!active) return;
         started = now;
         this.intensity = intensity;
@@ -41,8 +44,8 @@ final class BigWinParticles {
             return;
         }
         var quality = GamblingConfig.CASES_QUALITY.get();
-        if (quality == GamblingConfig.CasesQuality.LOW) return;
-        boolean high = quality == GamblingConfig.CasesQuality.HIGH;
+        if (!themed&&quality == GamblingConfig.CasesQuality.LOW) return;
+        boolean high = themed||quality == GamblingConfig.CasesQuality.HIGH;
         GamblingMesh.draw(g, mesh -> {
             for (int i = 0; i < perSide * 4; i++) {
                 if (!high && i % perSide % 2 != 0) continue;
@@ -67,7 +70,7 @@ final class BigWinParticles {
                 double cy = side == 2 ? y - distance : side == 3 ? y + h + distance
                         : y + h * along + p.drift * distance * .28f;
                 int alpha = (int) (215 * visibility * p.opacity * Math.min(1, phase * 7) * (1 - phase));
-                int color = intensity < 3 ? WHITE : PlinkoView.tone(i % 4, PlinkoRules.MIN_ROWS, 0);
+                int color = themed?GamblingTheme.palette().accent:intensity < 3 ? WHITE : PlinkoView.tone(i % 4, PlinkoRules.MIN_ROWS, 0);
                 if (alpha > 0) CasesEffects.particle(mesh, new GamblingMesh.Point(cx, cy), size, glow, color, alpha);
             }
         });

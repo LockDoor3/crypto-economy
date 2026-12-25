@@ -34,6 +34,7 @@ public final class CryptoEconomyCommands {
                 .then(EconomyLifecycle.commandTree())
                 .then(GamblingCommands.commandTree())
                 .then(shopTree(event.getBuildContext()))
+                .then(achievementTree())
                 .then(Commands.literal("gui")
                         .requires(source->source.getEntity() instanceof ServerPlayer player&&canOpenGui(player))
                         .executes(context->LaptopMenu.openCommandGui(context.getSource().getPlayerOrException())?1:0))
@@ -55,10 +56,37 @@ public final class CryptoEconomyCommands {
                             .then(Commands.literal("reset").executes(ctx->miningMultiplier(ctx.getSource(),"1")))
                             .then(Commands.argument("value",StringArgumentType.word()).executes(ctx->
                                 miningMultiplier(ctx.getSource(),StringArgumentType.getString(ctx,"value"))))))
+                    .then(Commands.literal("achievements").requires(CryptoEconomyCommands::canManagePrices)
+                        .executes(ctx->achievementEnabled(ctx.getSource(),null))
+                        .then(Commands.literal("on").executes(ctx->achievementEnabled(ctx.getSource(),true)))
+                        .then(Commands.literal("off").executes(ctx->achievementEnabled(ctx.getSource(),false))))
                     .then(Commands.literal("realty").requires(source->source.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER))
                         .executes(context->realtyStatus(context.getSource()))
                         .then(Commands.literal("on").executes(context->setRealty(context.getSource(),true)))
                         .then(Commands.literal("off").executes(context->setRealty(context.getSource(),false))))));
+    }
+
+    private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> achievementTree(){
+        var root=Commands.literal("achievement").requires(CryptoEconomyCommands::canManagePrices);
+        for(var category:com.sss.cryptoeconomy.achievement.AchievementRules.Category.values()){
+            var branch=Commands.literal(category.name().toLowerCase(java.util.Locale.ROOT));
+            for(var tier:com.sss.cryptoeconomy.achievement.AchievementRules.Tier.values()){
+                branch.then(Commands.literal(tier.name().toLowerCase(java.util.Locale.ROOT))
+                    .then(Commands.argument("player",net.minecraft.commands.arguments.EntityArgument.player())
+                        .executes(ctx->{
+                            if(!canManagePrices(ctx.getSource()))return 0;
+                            return AchievementProgress.grant(ctx.getSource(),net.minecraft.commands.arguments.EntityArgument.getPlayer(ctx,"player"),category,tier);
+                        })));
+            }
+            root.then(branch);
+        }
+        return root;
+    }
+    private static int achievementEnabled(CommandSourceStack source,Boolean selected){
+        if(!canManagePrices(source))return 0;
+        if(selected!=null)AchievementSettings.setEnabled(selected);
+        source.sendSuccess(()->Component.translatable("crypto_economy.achievement.setting",AchievementSettings.enabled()),true);
+        return 1;
     }
 
     private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> shopTree(CommandBuildContext build){

@@ -31,6 +31,10 @@ final class RealtyOrderHistory {
     private final Path file;
     private final UUID owner;
     private List<RealtyBuild.Order> rows;
+    private long completedCount;
+    private java.math.BigInteger completedSpent;
+    record AchievementTotals(long completed,java.math.BigInteger spent){}
+    AchievementTotals achievementTotals(){return new AchievementTotals(completedCount,completedSpent);}
     private final java.util.Map<UUID, List<RealtyBuild.HistorySpeed>> speeds = new java.util.HashMap<>();
     private static final int MAX_SPEED_RECEIPTS = 129;
     private static final long MAX_DECODED_BYTES = 2L * 1024 * 1024;
@@ -39,6 +43,9 @@ final class RealtyOrderHistory {
         this.file = file;
         this.owner = owner;
         this.rows = List.copyOf(rows);
+        completedCount=rows.stream().filter(row->"completed".equals(row.status())).count();
+        completedSpent=rows.stream().filter(row->"completed".equals(row.status()))
+                .map(row->java.math.BigInteger.valueOf(row.spent())).reduce(java.math.BigInteger.ZERO,java.math.BigInteger::add);
     }
 
     static RealtyOrderHistory open(Path folder, UUID owner) throws IOException {
@@ -75,6 +82,14 @@ final class RealtyOrderHistory {
             }
             var history = new RealtyOrderHistory(file, owner, rows);
             history.speeds.putAll(archivedSpeeds);
+            if(tag.contains("achievementCompleted")||tag.contains("achievementSpent")){
+                long count=tag.getLongOr("achievementCompleted",-1L);
+                String value=tag.getStringOr("achievementSpent","");
+                if(!value.matches("[0-9]{1,80}"))throw new IOException("Invalid realty achievement total");
+                var spent=new java.math.BigInteger(value);
+                if(count<history.completedCount||spent.compareTo(history.completedSpent)<0)throw new IOException("Invalid realty achievement total");
+                history.completedCount=count; history.completedSpent=spent;
+            }
             return history;
         } catch (RuntimeException corrupt) {
             throw new IOException("Cannot decode realty history", corrupt);
@@ -160,7 +175,9 @@ final class RealtyOrderHistory {
         var updated = new ArrayList<RealtyBuild.Order>(Math.min(LIMIT, rows.size() + 1));
         updated.add(order);
         updated.addAll(rows.subList(0, Math.min(LIMIT - 1, rows.size())));
-        persist(updated, order.id(), adjustments);
+        boolean completed="completed".equals(order.status());
+        persist(updated, order.id(), adjustments,completed&&completedCount<Long.MAX_VALUE?completedCount+1:completedCount,
+                completed?completedSpent.add(java.math.BigInteger.valueOf(order.spent())):completedSpent);
         pruneMaterials();
     }
 
@@ -181,6 +198,11 @@ final class RealtyOrderHistory {
 
     private void persist(List<RealtyBuild.Order> updated, UUID withSpeed,
                          List<RealtyBuild.HistorySpeed> adjustments) throws IOException {
+        persist(updated,withSpeed,adjustments,completedCount,completedSpent);
+    }
+
+    private void persist(List<RealtyBuild.Order> updated, UUID withSpeed,
+                         List<RealtyBuild.HistorySpeed> adjustments,long nextCompleted,java.math.BigInteger nextSpent) throws IOException {
         var nextSpeeds = new java.util.HashMap<UUID, List<RealtyBuild.HistorySpeed>>();
         for (var row : updated) {
             var saved = row.id().equals(withSpeed) ? adjustments : speedHistory(row.id());
@@ -188,6 +210,8 @@ final class RealtyOrderHistory {
         }
         CompoundTag tag = new CompoundTag();
         tag.putInt("version", 1);
+        tag.putLong("achievementCompleted",nextCompleted);
+        tag.putString("achievementSpent",nextSpent.toString());
         PortNbt.putUuid(tag,"owner", owner);
         ListTag items = new ListTag();
         for (var row : updated) {
@@ -229,6 +253,7 @@ final class RealtyOrderHistory {
             Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } finally { Files.deleteIfExists(temporary); }
         rows = List.copyOf(updated);
+        completedCount=nextCompleted; completedSpent=nextSpent;
         speeds.clear();
         speeds.putAll(nextSpeeds);
     }

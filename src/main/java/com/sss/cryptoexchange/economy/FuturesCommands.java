@@ -83,7 +83,7 @@ final class FuturesCommands {
     private static LiteralArgumentBuilder<CommandSourceStack> entry(String name, boolean limit) {
         var asset = EconomyCommands.assetArgument();
         for (var side : FuturesPosition.Side.values()) {
-            var leverage = Commands.argument("leverage", IntegerArgumentType.integer(1, 125));
+            var leverage = Commands.argument("leverage", IntegerArgumentType.integer(1, 150));
             var protection = Commands.literal("protection").then(Commands.argument("stop", StringArgumentType.word())
                     .then(Commands.argument("take", StringArgumentType.word())
                             .executes(context -> previewEntry(context, side, limit))));
@@ -102,6 +102,7 @@ final class FuturesCommands {
         var asset = EconomyCommands.asset(context);
         var margin = EconomyCommands.readDecimal(context, "amount");
         var leverage = IntegerArgumentType.getInteger(context, "leverage");
+        if(leverage>125&&!com.sss.cryptoeconomy.AchievementProgress.hasNetherite(context.getSource().getServer(),session.owner(),com.sss.cryptoeconomy.achievement.AchievementRules.Category.EXCHANGE))throw INVALID.create();
         var limit = isLimit ? price(context, false) : null;
         try {
             var quote = quote(session.economy(), asset);
@@ -193,6 +194,8 @@ final class FuturesCommands {
             return Component.translatable(PREFIX + "closed", position.id().toString(), money(entry.amount()),
                     signed(entry.amount().subtract(position.margin())));
         }
+        if(expected.leverage()>125&&!com.sss.cryptoeconomy.AchievementProgress.hasNetherite(session.source().getServer(),session.owner(),com.sss.cryptoeconomy.achievement.AchievementRules.Category.EXCHANGE))
+            throw new IllegalArgumentException("Leverage reward unavailable");
         if (draft.limit() != null) {
             ledger.saveFutureLimit(new FuturesBook.Limit(expected.id(), session.owner(), expected.asset(), expected.side(),
                     expected.leverage(), expected.margin(), draft.limit(), draft.protection()));
@@ -231,6 +234,8 @@ final class FuturesCommands {
             if (!increase) {
                 return ledger.addFutureMargin(session.owner(), id, amount);
             }
+            if(current.leverage()>125&&!com.sss.cryptoeconomy.AchievementProgress.hasNetherite(session.source().getServer(),session.owner(),com.sss.cryptoeconomy.achievement.AchievementRules.Category.EXCHANGE))
+                throw new IllegalArgumentException("Leverage reward unavailable");
             var quote = quote(session.economy(), current.asset());
             if (current.increase(amount, quote.price()).liquidatable(quote.markPrice())) {
                 throw new IllegalArgumentException("Increase would immediately liquidate the position");
@@ -280,6 +285,8 @@ final class FuturesCommands {
         var price = price(context, false);
         return submit(session, ledger -> {
             var previous = ledger.futuresLimit(session.owner(), id);
+            if(previous.leverage()>125&&!com.sss.cryptoeconomy.AchievementProgress.hasNetherite(session.source().getServer(),session.owner(),com.sss.cryptoeconomy.achievement.AchievementRules.Category.EXCHANGE))
+                throw new IllegalArgumentException("Leverage reward unavailable");
             quote(session.economy(), previous.asset());
             ledger.saveFutureLimit(new FuturesBook.Limit(id, session.owner(), previous.asset(), previous.side(),
                     previous.leverage(), amount, price, previous.protection()));

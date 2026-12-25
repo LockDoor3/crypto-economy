@@ -35,8 +35,8 @@ record FuturesPosition(UUID id, UUID owner, MarketAsset asset, Side side, int le
     static FuturesPosition open(UUID id, UUID owner, MarketAsset asset, Side side, int leverage, BigDecimal margin,
                                 BigDecimal price) {
         validateMargin(margin, true);
-        if (leverage < 1 || leverage > 125) {
-            throw new IllegalArgumentException("Leverage must be between 1 and 125");
+        if (leverage < 1 || leverage > 150) {
+            throw new IllegalArgumentException("Leverage must be between 1 and 150");
         }
         var size = margin.multiply(BigDecimal.valueOf(leverage));
         var quantity = units(size, price);

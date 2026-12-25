@@ -70,6 +70,7 @@ public final class Client {
         if(!(mc.player.containerMenu instanceof Panel m)||m.containerId!=msg.menu())return;
         Rig r=m.rig;
         r.io.energy=t.getIntOr("Energy",0);r.status=t.getIntOr("Status",0);r.progress=t.getIntOr("Ticks",0);
+        r.acceptAchievementLimits(t.getIntOr("SpeedLimit",-1),t.getIntOr("Capacity",-1));
         r.enabled=t.getBooleanOr("On",false);r.mode=t.getIntOr("Mode",0);r.coin=t.getIntOr("Coin",0);
         r.name=t.getStringOr("Name","");m.online=t.getIntOr("Online",0);
         r.power=t.getIntOr("Power",0);r.count=t.getIntOr("Count",0);r.hash=t.getLongOr("Hash",0);

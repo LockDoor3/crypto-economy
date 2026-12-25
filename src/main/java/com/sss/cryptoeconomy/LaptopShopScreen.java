@@ -865,11 +865,11 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         studyFilterButton.setTooltip(studyFilterTooltip);
     }
 
-    private static int studyLockInk(boolean light,boolean ready){
+    static int studyLockInk(boolean light,boolean ready){
         return ready?(light?0xff204d37:0xff59de96):(light?0xff79273a:0xffff6377);
     }
 
-    private static void drawShopLock(GuiGraphicsExtractor g,int x,int y,List<ShopLockRaster.Span> spans,int core,boolean light){
+    static void drawShopLock(GuiGraphicsExtractor g,int x,int y,List<ShopLockRaster.Span> spans,int core,boolean light){
         int near=EconomyStyle.alpha(core,light?44:68),far=EconomyStyle.alpha(core,light?13:24);
         for(ShopLockRaster.Span span:spans){
             int color=switch(span.ink()){case 1->near;case 2->far;default->core;};

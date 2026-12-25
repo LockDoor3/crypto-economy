@@ -1,0 +1,28 @@
+{
+  "parent": "crypto_economy:achievement/realty/iron",
+  "display": {
+    "icon": {
+      "id": "minecraft:bricks"
+    },
+    "title": {
+      "translate": "crypto_economy.achievement.realty.gold"
+    },
+    "description": {
+      "translate": "crypto_economy.achievement.realty.gold.desc"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": false
+  },
+  "criteria": {
+    "earned": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "earned"
+    ]
+  ]
+}

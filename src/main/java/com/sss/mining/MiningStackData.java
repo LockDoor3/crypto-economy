@@ -34,6 +34,12 @@ final class MiningStackData {
         return canonical;
     }
     static ItemStack parse(HolderLookup.Provider lookup,CompoundTag row){return ItemStack.OPTIONAL_CODEC.parse(lookup.createSerializationContext(NbtOps.INSTANCE),normalize(row)).result().orElse(ItemStack.EMPTY);}
+    static ItemStack parseInstalled(HolderLookup.Provider lookup,CompoundTag row){
+        var stack=parse(lookup,row);int overflow=row.getIntOr("SpeedOverflow",0);
+        if(overflow>0&&overflow<=32&&row.getIntOr("Slot",-1)==UpgradeCard.FIRST&&stack.getCount()==96&&UpgradeCard.slotOf(stack)==UpgradeCard.FIRST)
+            return stack.copyWithCount(96+overflow);
+        return stack;
+    }
     static CompoundTag inventory(CompoundTag data){
         var copy=data.copy();var list=PortNbt.list(copy,"Items",Tag.TAG_COMPOUND);
         for(int i=0;i<list.size();i++)list.set(i,normalize(list.getCompoundOrEmpty(i)));

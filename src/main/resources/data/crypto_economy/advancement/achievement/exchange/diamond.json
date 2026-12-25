@@ -1,0 +1,28 @@
+{
+  "parent": "crypto_economy:achievement/exchange/gold",
+  "display": {
+    "icon": {
+      "id": "minecraft:gold_ingot"
+    },
+    "title": {
+      "translate": "crypto_economy.achievement.exchange.diamond"
+    },
+    "description": {
+      "translate": "crypto_economy.achievement.exchange.diamond.desc"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": false
+  },
+  "criteria": {
+    "earned": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "earned"
+    ]
+  ]
+}

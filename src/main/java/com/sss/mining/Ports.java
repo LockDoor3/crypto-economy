@@ -20,7 +20,7 @@ final class Ports implements ComputeItemPort.Endpoint {
         ItemStack existing=slots.getStackInSlot(slot);
         if(!existing.isEmpty()&&!ItemStack.isSameItemSameComponents(existing,held))return 0;
         int limit=rig.upgradeLimit(slot);
-        if(!(slot==UpgradeCard.FIRST&&rig.serverRack()))limit=Math.min(limit,held.getMaxStackSize());
+        if(slot!=UpgradeCard.FIRST)limit=Math.min(limit,held.getMaxStackSize());
         int count=UpgradeInventory.handInstallCount(held.getCount(),existing.getCount(),limit);
         if(count>0)slots.setStackInSlot(slot,held.copyWithCount(existing.getCount()+count));
         return count;

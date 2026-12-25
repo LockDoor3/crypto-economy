@@ -53,6 +53,10 @@ public final class WorldEconomy {
             try {
                 ledger = UsdtLedger.openRestored(path, outstandingMining);
                 ledger.attachHudFeed(hudFeed);
+                ledger.attachAchievementObserver((storage,owner)->{
+                    var snapshot=AchievementEconomyStats.snapshot(this,storage,owner);
+                    server.execute(()->com.sss.cryptoeconomy.AchievementProgress.acceptEconomy(server,owner,snapshot));
+                });
                 ready.complete(ledger);
             } catch (IOException | RuntimeException error) {
                 LOG.error("Could not open the Crypto Exchange journal at {}", path, error);
@@ -99,7 +103,7 @@ public final class WorldEconomy {
     void processFutures(UsdtLedger storage, MarketAsset asset) throws IOException {
         if (markets.fixedPriceMode()) return;
         var results = storage.processFutures(asset, () -> markets.futuresMark(asset, Instant.now()),
-                () -> markets.futuresLast(asset, Instant.now()));
+                () -> markets.futuresLast(asset, Instant.now()),limit->limit.leverage()<=125||com.sss.cryptoeconomy.AchievementProgress.hasNetherite(server,limit.owner(),com.sss.cryptoeconomy.achievement.AchievementRules.Category.EXCHANGE));
         for (var result : results) {
             LOG.info("Crypto Exchange {}: player={}, asset={}, position and price={}, payout or margin={}",
                     result.operation(), result.player(), asset, result.details(), result.amount().toPlainString());

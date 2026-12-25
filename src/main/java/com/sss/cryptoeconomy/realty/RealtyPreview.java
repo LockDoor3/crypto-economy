@@ -197,7 +197,7 @@ public final class RealtyPreview {
                 if(existing!=null&&RealtyBuild.placementMatches(desired,existing)){if(matches<plan.matchMarkers.length)plan.matchMarkers[matches++]=pos;continue;}
                 if(remaining<=0){coarse.add(section.bounds);break;}
                 if(existing!=null&&!existing.isAir()&&conflicts<plan.conflictMarkers.length
-                        &&marksConflict(existing,desired,existing.is(Blocks.WATER)&&chunk.getBlockEntity(pos)!=null))
+                        &&marksConflict(existing,desired,RealtyBuild.looseFluid(existing)&&chunk.getBlockEntity(pos)!=null))
                     plan.conflictMarkers[conflicts++]=pos;
                 --remaining;
                 // Subtract camera at extraction before the float cast, retaining precision far from the origin.
@@ -217,7 +217,7 @@ public final class RealtyPreview {
         event.getRenderState().setRenderData(FRAME,frame);
     }
     /** Already-matching cells are handled first. Keep red markers in sync with the quote's
-     * definition of occupied space, including water that is displaced or retained for free. */
+     * definition of occupied space: transient water/lava flow, and retained water sources. */
     static boolean marksConflict(BlockState existing,BlockState desired,boolean hasBlockEntity){
         return !RealtyBuild.quotedPlacementBefore(existing,desired,hasBlockEntity).isAir();
     }

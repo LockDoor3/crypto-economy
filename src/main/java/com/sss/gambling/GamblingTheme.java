@@ -88,7 +88,11 @@ public final class GamblingTheme {
     private static final int MINES_SLIDER_INSET=8;
 
     static GamblingPalette palette() {
-        return GamblingConfig.GUI_THEME.get();
+        var selected=GamblingConfig.GUI_THEME.get();
+        return selected==GamblingPalette.NETHERITE&&!com.sss.cryptoeconomy.AchievementClientState.hasNetherite(com.sss.cryptoeconomy.achievement.AchievementRules.Category.GENERAL)?GamblingPalette.GRAY:selected;
+    }
+    public static void enforceNetheriteAccess(boolean allowed){
+        if(!allowed&&com.sss.cryptoeconomy.UnifiedConfig.clientSpec()!=null&&com.sss.cryptoeconomy.UnifiedConfig.clientSpec().isLoaded()&&GamblingConfig.GUI_THEME.get()==GamblingPalette.NETHERITE){GamblingConfig.GUI_THEME.set(GamblingPalette.GRAY);GamblingConfig.saveClient();}
     }
 
     public static double ease(double progress) {
@@ -168,6 +172,7 @@ public final class GamblingTheme {
 
     public static void setEconomyTheme(String name) {
         var available = GamblingPalette.valueOf(name);
+        if(available==GamblingPalette.NETHERITE&&!com.sss.cryptoeconomy.AchievementClientState.hasNetherite(com.sss.cryptoeconomy.achievement.AchievementRules.Category.GENERAL))return;
         if (palette() == available) return;
         GamblingConfig.GUI_THEME.set(available);
         GamblingConfig.saveClient();
@@ -221,6 +226,14 @@ public final class GamblingTheme {
 
 
 
+    }
+
+    /** Local badge halo: the standard feathered rounded mesh, never an opaque rectangle. */
+    public static void achievementIconGlow(GuiGraphicsExtractor g,int x,int y,int size,int tint,float reach,float strength){
+        if(size<12||reach<1||strength<=0)return;
+        boolean reduced=reducedGlow();
+        GamblingShapes.softGlow(g,x,y,size,size,size*.24f,tint,
+                reduced?Math.min(3f,reach):reach,reduced?2:5,reduced?strength*.72f:strength);
     }
 
     public static float economyButtonOffset(int w,int h,boolean enabled,float depression) {

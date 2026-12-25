@@ -135,7 +135,7 @@ class Rack extends Block implements EntityBlock {
         for(var entry:PortNbt.list(t.getCompoundOrEmpty("Items"),"Items",Tag.TAG_COMPOUND)){
             var itemTag=(CompoundTag)entry;
             int slot=itemTag.getIntOr("Slot",0);
-            ItemStack item=MiningStackData.parse(lookup,itemTag);
+            ItemStack item=MiningStackData.parseInstalled(lookup,itemTag);
             if(slot>=0&&slot<6&&item.getItem() instanceof Gpu gpu){
                 cards++;
                 models.merge(gpu,1,Integer::sum);

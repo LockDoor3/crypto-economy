@@ -21,6 +21,7 @@ final class RealtySpeedPreviewRenderer {
             case GRAY -> GRAY;
             case PURPLE -> PURPLE;
             case GREEN -> GREEN;
+            case NETHERITE -> PURPLE;
         };
     }
     private RealtySpeedPreviewRenderer(){}
@@ -59,6 +60,7 @@ final class RealtySpeedPreviewRenderer {
             case GRAY -> 0x392A24;
             case PURPLE -> 0x774756;
             case GREEN -> 0x4C532A;
+            case NETHERITE -> 0x382346;
         };
         float ox=view.x()+view.width()/2f,oy=view.y()+view.height()/2f+scale;
         var mesh=GuiMesh.colored(g);

@@ -30,6 +30,8 @@ Place the laptop on a block. Opening its lid and launching an app are two differ
 | [Games](games.md) | Play rounds with virtual stakes |
 | [Realty](realty.md) | Preview a schematic and order construction |
 
+The trophy icon beside Settings opens [Achievements](achievements.md), with personal category milestones and Netherite rewards.
+
 ## If Realty is greyed out
 
 Hover over the button. **Disabled on server** means an administrator disabled the app; adding funds to the in-game wallet or changing the client theme will not turn it on. The [Realty troubleshooting guide](realty_errors.md) separates disabled access, missing materials and site limits.

@@ -293,7 +293,7 @@ final class EconomyCommands {
             return;
         }
         UUID request = UUID.randomUUID();
-        var terms = TransferTerms.of(amount, asset);
+        var terms = TransferTerms.of(amount, asset,com.sss.cryptoeconomy.AchievementProgress.hasNetherite(sender,com.sss.cryptoeconomy.achievement.AchievementRules.Category.EXCHANGE));
         economy.transferDrafts.put(sender.getUUID(), new WorldEconomy.TransferDraft(request, recipient, name, asset, terms,
                 System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(30)));
         Component confirm = Component.translatable("chat.crypto_exchange.transfer_confirm_action").withStyle(style ->
@@ -330,8 +330,11 @@ final class EconomyCommands {
                         if (quote == null) return TransferResult.QUOTE_UNAVAILABLE;
                         price = quote.price();
                     }
+                    boolean free=com.sss.cryptoeconomy.AchievementProgress.hasNetherite(source.getServer(),senderId,com.sss.cryptoeconomy.achievement.AchievementRules.Category.EXCHANGE);
+                    if(TransferTerms.of(draft.terms().gross(),draft.asset(),free).fee().compareTo(draft.terms().fee())!=0)
+                        throw new IllegalArgumentException("Transfer quote changed; request a new quote");
                     boolean applied = ledger.transfer(draft.id(), senderId, senderName, draft.recipient(),
-                            draft.recipientName(), draft.asset(), draft.terms().gross(), price);
+                            draft.recipientName(), draft.asset(), draft.terms().gross(), price,free);
                     return applied ? TransferResult.APPLIED : TransferResult.REPEATED;
                 })
                 .whenComplete((result, error) -> source.getServer().execute(() -> {

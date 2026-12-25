@@ -50,10 +50,10 @@ public final class CommandPermissionsTest {
     private static final String ROOT="crypto_economy ";
     private static final List<String> SHOP=List.of("shop setprice","shop recovery","shop cursor_recovery");
     private static final List<String> RESEARCH=List.of("shop learn","shop unlearn");
-    private static final List<String> SETTINGS=List.of("dumpmissingusdt","settings live_crypto","settings mining","settings realty","gambling set");
+    private static final List<String> SETTINGS=List.of("dumpmissingusdt","settings live_crypto","settings mining","settings realty","settings achievements","achievement","gambling set");
     private static final List<String> EXCHANGE=List.of("crypto set","crypto give","crypto take","crypto limit","crypto inspect");
     private static final List<String> PUBLIC=List.of("shop","settings","crypto market","crypto spot buy","crypto spot sell","crypto spot balance","crypto order","crypto transfer","crypto transfer_asset","crypto transfer_confirm","crypto futures");
-    private static final List<String> ACTIONS=List.of("shop learn *","shop unlearn *","shop setprice minecraft:stone 1","shop recovery TestPlayer","shop cursor_recovery TestPlayer archives","dumpmissingusdt","settings live_crypto on","settings mining off","settings mining payout_multiplier reset","settings realty off","gambling set minlimit 1","crypto set TestPlayer 1","crypto give TestPlayer USDT 1","crypto take TestPlayer USDT 1","crypto limit BTC 1","crypto inspect TestPlayer");
+    private static final List<String> ACTIONS=List.of("shop learn *","shop unlearn *","shop setprice minecraft:stone 1","shop recovery TestPlayer","shop cursor_recovery TestPlayer archives","dumpmissingusdt","settings live_crypto on","settings mining off","settings mining payout_multiplier reset","settings realty off","settings achievements off","achievement exchange netherite TestPlayer","gambling set minlimit 1","crypto set TestPlayer 1","crypto give TestPlayer USDT 1","crypto take TestPlayer USDT 1","crypto limit BTC 1","crypto inspect TestPlayer");
     private static void check(boolean yes,String reason){checks++;if(!yes)throw new AssertionError(reason);}
 
     private static <T> T shell(Class<T> type)throws Exception{
@@ -171,7 +171,7 @@ public final class CommandPermissionsTest {
     }
     private static void callbackDenials(CommandDispatcher<CommandSourceStack> dispatcher,CommandSourceStack cheats,CommandSourceStack survival)throws Exception{
         // Execution checks survive invocation of an already parsed callback under a changed source.
-        for(String command:List.of("shop learn *","shop unlearn *","shop setprice minecraft:stone 1","dumpmissingusdt","settings live_crypto off","settings mining off","settings mining payout_multiplier reset","settings realty off","gambling set minlimit 1","crypto inspect TestPlayer","crypto give TestPlayer USDT 1","crypto limit BTC 1")){
+        for(String command:List.of("shop learn *","shop unlearn *","shop setprice minecraft:stone 1","dumpmissingusdt","settings live_crypto off","settings mining off","settings mining payout_multiplier reset","settings realty off","settings achievements off","achievement exchange netherite TestPlayer","gambling set minlimit 1","crypto inspect TestPlayer","crypto give TestPlayer USDT 1","crypto limit BTC 1")){
             var parsed=dispatcher.parse(ROOT+command,cheats);var context=parsed.getContext().build(ROOT+command).copyFor(survival.withSuppressedOutput());
             try{check(context.getCommand().run(context)==0,"callback denies changed permission: "+command);}
             catch(CommandSyntaxException expected){checks++;}

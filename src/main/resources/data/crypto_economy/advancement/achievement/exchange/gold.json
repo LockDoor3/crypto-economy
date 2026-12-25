@@ -1,0 +1,28 @@
+{
+  "parent": "crypto_economy:achievement/exchange/iron",
+  "display": {
+    "icon": {
+      "id": "minecraft:gold_ingot"
+    },
+    "title": {
+      "translate": "crypto_economy.achievement.exchange.gold"
+    },
+    "description": {
+      "translate": "crypto_economy.achievement.exchange.gold.desc"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": false
+  },
+  "criteria": {
+    "earned": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "earned"
+    ]
+  ]
+}

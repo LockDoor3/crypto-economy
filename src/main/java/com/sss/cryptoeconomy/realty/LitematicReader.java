@@ -308,7 +308,7 @@ public final class LitematicReader {
     static Blueprint readBlueprint(CompoundTag root,String fallback,boolean includeAir,RealtyLimits limits,boolean centered)throws IOException {
         int dataVersion = litematicDataVersion(root);
         GridBlueprint<BlockState> grid = decodeGrid(root, fallback, tag -> RealtyTechnicalBlocks.importState(blockState(tag, dataVersion)),
-                state -> state.isAir() || RealtyTechnicalBlocks.unsupportedOutput(state),
+                state -> state.isAir() || RealtyTechnicalBlocks.omitImportedOutput(state),
                 includeAir ? state -> state.is(Blocks.AIR) || state.is(Blocks.CAVE_AIR) || state.is(Blocks.VOID_AIR) : null, limits.schemeCells(), centered);
         // All decoded grids are the compact immutable implementation.
         return new Blueprint(grid.name(), new PackedCells((PackedGridCells<BlockState>) grid.cells()), grid.airPositions(),SchematicAuthor.metadata(root),grid.protectedCells());
@@ -408,7 +408,8 @@ public final class LitematicReader {
             var s=states[i];
             if(missing[i]!=null){paletteIds[i]=unknownCode(unknowns.register(missing[i]));continue;}
             if(s==null||s.isAir()||RealtyTechnicalBlocks.unsupportedOutput(s))throw new IOException("Unsupported schematic block");
-            paletteIds[i]=indices.register(s);
+            // Older/malformed upload clients cannot purchase moving liquid or turn it into a clear.
+            paletteIds[i]=RealtyQuote.flowingLooseFluid(s)?KEEP:indices.register(s);
         }
         long prior=-1;
         for(int i=0;i<cells;i++){
@@ -454,7 +455,7 @@ public final class LitematicReader {
                     else {
                         if (state == null) throw new IOException("Missing schematic palette index: " + id);
                         state = RealtyTechnicalBlocks.importState(state);
-                        code = state.isAir() ? AIR : RealtyTechnicalBlocks.unsupportedOutput(state) ? KEEP : palette.register(state);
+                        code = state.isAir() ? AIR : RealtyTechnicalBlocks.omitImportedOutput(state) ? KEEP : palette.register(state);
                     }
                     codes[id] = code;
                 }

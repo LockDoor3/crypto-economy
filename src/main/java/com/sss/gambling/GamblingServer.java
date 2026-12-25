@@ -610,6 +610,8 @@ public final class GamblingServer {
         ListTag history = com.sss.cryptoeconomy.PortNbt.list(data,"history", Tag.TAG_COMPOUND);
         initTotals(data, history);
         var byGame = initGameTotals(data, history);
+        initAchievementBests(byGame,history);
+        updateAchievementBests(byGame,result.game(),result.wager(),result.payout());
         if (result.game() == CASES) {
             CasesStatistics.add(CasesStatistics.load(byGame, history), result.detail(), result.wager(), result.payout());
         }
@@ -628,6 +630,7 @@ public final class GamblingServer {
         data.putLong("played", data.getLongOr("played", 0L) + 1);
         if (result.payout() > result.wager()) data.putLong("wins", data.getLongOr("wins", 0L) + 1);
         data.putString("net", amount(data, "net").add(BigInteger.valueOf(result.payout() - result.wager())).toString());
+        try{com.sss.cryptoeconomy.AchievementProgress.gamblingSettled(p);}catch(RuntimeException error){LOG.debug("Achievement update failed",error);}
         LOG.info("Gambling settle player={} round={} game={} wager={} payout={}", p.getUUID(), id,
                 result.game(), result.wager(), result.payout());
     }
@@ -683,6 +686,40 @@ public final class GamblingServer {
                 return java.nio.ByteBuffer.wrap(mac.doFinal(input)).getLong();
             }
         };
+    }
+
+    public record AchievementStats(BigInteger bestNetWin,long minGameRounds,BigInteger minGameBestNetWin,
+                                   BigInteger bestWinMultiplierHundredths,BigInteger turnover) {}
+    public static AchievementStats achievementStats(ServerPlayer player){
+        var data=data(player);
+        var history=com.sss.cryptoeconomy.PortNbt.list(data,"history",Tag.TAG_COMPOUND);
+        initTotals(data,history);
+        var games=initGameTotals(data,history);
+        initAchievementBests(games,history);
+        long minRounds=Long.MAX_VALUE, minWin=Long.MAX_VALUE, maxWin=0;
+        BigInteger multiplier=BigInteger.ZERO;
+        for(int game=CRASH;game<=PLINKO;game++){
+            var g=games.getCompoundOrEmpty(Integer.toString(game));
+            minRounds=Math.min(minRounds,Math.max(0,g.getLongOr("rounds",0L)));
+            long best=Math.max(0,g.getLongOr("achievementBestNet",0L));
+            minWin=Math.min(minWin,best);maxWin=Math.max(maxWin,best);
+            multiplier=multiplier.max(amount(g,"achievementBestMultiplier"));
+        }
+        return new AchievementStats(BigInteger.valueOf(maxWin),minRounds,BigInteger.valueOf(minWin),multiplier,amount(data,"turnover"));
+    }
+    private static void initAchievementBests(CompoundTag totals,ListTag history){
+        if(totals.getBooleanOr("achievementBestVersion1",false))return;
+        for(Tag tag:history){var row=(CompoundTag)tag;updateAchievementBests(totals,row.getIntOr("game",0),row.getLongOr("wager",0L),row.getLongOr("payout",0L));}
+        totals.putBoolean("achievementBestVersion1",true);
+    }
+    private static void updateAchievementBests(CompoundTag totals,int game,long wager,long payout){
+        if(game<CRASH||game>PLINKO||wager<=0||payout<=wager)return;
+        var key=Integer.toString(game);var stats=totals.getCompoundOrEmpty(key);
+        stats.putLong("achievementBestNet",Math.max(stats.getLongOr("achievementBestNet",0L),payout-wager));
+        // Game multiplier is the displayed payout / wager; profit amount is independently net of stake.
+        var multiplier=BigInteger.valueOf(payout).multiply(BigInteger.valueOf(100)).divide(BigInteger.valueOf(wager));
+        stats.putString("achievementBestMultiplier",amount(stats,"achievementBestMultiplier").max(multiplier).toString());
+        totals.put(key,stats);
     }
 
     private static CompoundTag initGameTotals(CompoundTag data, ListTag history) {

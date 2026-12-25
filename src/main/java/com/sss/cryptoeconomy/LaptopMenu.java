@@ -147,6 +147,7 @@ final class LaptopMenu extends AbstractContainerMenu {
                 ||!menu.stillValid(player))return null;
         return menu.origin;
     }
+    UUID achievementSession(){return session;}
     boolean gamblingAppEnabled(){return !shop&&gamblingApp.get()==1;}
     boolean realtyAppEnabled(){return !shop&&realtyApp.get()==1;}
     boolean realtyAppDisabledByServer(){return !shop&&realtyApp.get()==2;}
@@ -262,7 +263,7 @@ final class LaptopMenu extends AbstractContainerMenu {
 
     int studyStackSize(StudyQuote quote){
         return quote!=null&&validDisplayOffer(quote.offerId())&&!isCashStudyOffer(quote.offerId())
-                ?ShopResearchCost.required(displayOffers.get(quote.offerId()).stack()):0;
+                ?ShopResearchCost.required(displayOffers.get(quote.offerId()).stack(),studyPerk()):0;
     }
     int studyStackAvailable(StudyQuote quote){
         if(quote==null||!validDisplayOffer(quote.offerId())||isCashStudyOffer(quote.offerId()))return 0;
@@ -682,7 +683,11 @@ final class LaptopMenu extends AbstractContainerMenu {
         return id<0||id>=offers.size()?BigInteger.ZERO:studyPrice(offers.get(id));
     }
 
-    private static BigInteger studyPrice(LaptopCatalog.Offer offer){
+    private boolean studyPerk(){
+        var category=com.sss.cryptoeconomy.achievement.AchievementRules.Category.SHOP;
+        return viewer==null?AchievementClientState.hasNetherite(category):AchievementProgress.hasNetherite(viewer,category);
+    }
+    private BigInteger studyPrice(LaptopCatalog.Offer offer){
         int bundle=offer.stack().getCount();
         if(bundle<=0||offer.cents().signum()<=0)return BigInteger.ZERO;
         if(isBasicRig(offer.stack()))return BASIC_RIG_STUDY_CENTS;
@@ -690,8 +695,9 @@ final class LaptopMenu extends AbstractContainerMenu {
         if(ASIC_ID.equals(BuiltInRegistries.ITEM.getKey(offer.stack().getItem())))return ASIC_STUDY_CENTS;
         var gpuFee=GpuShopPolicy.researchFee(offer.stack(),offer.cents(),bundle);
         if(gpuFee!=null)return gpuFee;
+        boolean perk=studyPerk();
         int units=ShopResearchCost.surchargeUnits(
-                offer.stack().getMaxStackSize(),ShopResearchCost.required(offer.stack()));
+                offer.stack().getMaxStackSize(),ShopResearchCost.required(offer.stack(),perk),perk);
         return ShopResearchCost.price(offer.cents(),bundle,units);
     }
 
@@ -1059,7 +1065,7 @@ final class LaptopMenu extends AbstractContainerMenu {
         Inventory inv=buyer.getInventory();
         if(withStack){
             if(ShopDeposit.hasPending(buyer)||!ShopRecovery.ready(buyer)){notify(buyer,"recovery_pending");return;}
-            int required=ShopResearchCost.required(canonical);
+            int required=ShopResearchCost.required(canonical,studyPerk());
             if(required<=1)return;
             int fromDeposit=0;
             if(quote.deposit()){
@@ -1118,6 +1124,7 @@ final class LaptopMenu extends AbstractContainerMenu {
     }
 
     private void finishStudy(ServerPlayer buyer,int id,ItemStack canonical,boolean fromDeposit){
+        try{AchievementProgress.shopStudied(buyer);}catch(RuntimeException error){com.mojang.logging.LogUtils.getLogger().debug("Achievement update failed",error);}
         if(fromDeposit&&autoDeposit&&!deposited().isEmpty()&&depositOfferId()==id){
             queuedAuto=deposited().copy();
             queuedAutoTick=buyer.tickCount;

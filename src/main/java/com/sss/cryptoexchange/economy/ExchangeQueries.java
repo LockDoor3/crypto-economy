@@ -149,7 +149,7 @@ public final class ExchangeQueries {
                     if (transfer.price() != null) usdtValue = amount.abs().multiply(transfer.price());
                 }
             }
-            case MINING_CREDIT -> currency = entry.details();
+            case MINING_CREDIT -> currency = MiningReceiptValue.parse(entry.details()).asset().name();
             case SPOT_BUY, SPOT_SELL -> {
                 if (entry.details() != null) trade = UsdtLedger.spotAmount(entry);
                 if (entry.operation() == UsdtLedger.Operation.SPOT_BUY) amount = amount.negate();
