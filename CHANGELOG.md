@@ -1,5 +1,27 @@
 # Changelog / История изменений
 
+## 1.2.0
+
+### English
+
+- Flowing water no longer blocks the initial placement estimate or adds an unnecessary replacement fee. Preserve a water source only when the prescribed waterlogged target retains it.
+
+- Accept raw and gzip-compressed Litematic NBT, without extending the supported Minecraft data versions or import limits.
+- Place supported redstone and attachments after structural blocks, and safely skip genuinely unsupported attachments from new orders without consuming materials or billing. Preserve the authoritative wallet and checkpoint recovery.
+- Show unpriced items in Unstudied, add reversible bulk Hide beside Bookmark in JEI, and preserve manual hiding choices.
+- Reuse the animated Gambling balance badge on Realty screens. Hover and Ctrl+C copies the exact available balance.
+- Price milk at the empty bucket plus 0.01 USDT; price cake from consumed ingredients and returned buckets. Restore agreed missing prices and fluid-content costs when absent, preserving the existing recipe and explicit override rules. Group kelp stems with kelp.
+
+### Русский
+
+- Текущая вода больше не блокирует исходную смету и не добавляет лишнюю плату за снос; источник воды сохраняется только при установке соответствующего waterlogged блока.
+
+- Поддержка несжатого и gzip-сжатого NBT в Litematic без расширения поддерживаемых версий Minecraft и лимитов импорта.
+- Редстоун и закрепляемые элементы размещаются после опорных блоков; неподдержанные элементы нового заказа безопасно пропускаются без расхода материалов и оплаты. Сохранены точные расчёты и восстановление заказов.
+- В Unstudied показаны материалы без цены. Добавлено обратимое массовое скрытие рядом с Bookmark in JEI с сохранением ручных скрытий.
+- Виджет баланса Gambling переиспользован в Realty; Ctrl+C при наведении копирует точную доступную сумму.
+- Молоко стоит пустое ведро плюс 0,01 USDT; торт рассчитан с учётом расходуемых ингредиентов и возврата вёдер. Восстановлены согласованные отсутствующие цены и стоимость жидкостей, сохранены рецепты и ручные переопределения. Стебель ламинарии объединён с ламинарией.
+
 ## 1.1.0
 
 ### English

@@ -109,13 +109,12 @@ public final class LitematicReader {
         /** A filter never invents air. Work is linear in packed words, not heap objects. */
         Blueprint visibleSolids(java.util.Set<ResourceLocation> hidden, java.util.function.BooleanSupplier current) {
             if (hidden.isEmpty()) return this;
-            var registry = net.minecraft.core.registries.BuiltInRegistries.BLOCK;
             if (!(cells instanceof PackedCells packed)) {
                 var out = new ArrayList<Cell>();
                 for (int i=0;i<cells.size();i++) {
                     if ((i & 4095)==0 && !current.getAsBoolean()) throw new java.util.concurrent.CancellationException();
                     var c=cells.get(i);
-                    if (!hidden.contains(registry.getKey(c.state().getBlock()))) out.add(c);
+                    if (!hidden.contains(RealtyMaterialIdentity.groupId(c.state()))) out.add(c);
                 }
                 return new Blueprint(name,out,List.of(),author);
             }
@@ -123,7 +122,7 @@ public final class LitematicReader {
             var counts=src.counts.clone();
             int retained=0;
             for (int i=0;i<counts.length;i++) {
-                if (hidden.contains(registry.getKey(src.states.get(i).getBlock()))) counts[i]=0;
+                if (hidden.contains(RealtyMaterialIdentity.groupId(src.states.get(i)))) counts[i]=0;
                 retained+=counts[i];
             }
             if (retained==0) return new Blueprint(name,List.of(),List.of(),author);
@@ -286,9 +285,8 @@ public final class LitematicReader {
     }
 
     static Blueprint readBlueprint(Path file, boolean includeAir, RealtyLimits limits, boolean centered) throws IOException {
-        String filename=file.getFileName().toString();
-        if(!filename.toLowerCase(Locale.ROOT).endsWith(".litematic"))throw new IOException("Expected a regular .litematic file");
-        return readBlueprint(readNbt(file,limits,false),filename.substring(0,filename.length()-".litematic".length()),includeAir,limits,centered);
+        String fallback=litematicName(file);
+        return readBlueprint(readNbt(file,limits,true),fallback,includeAir,limits,centered);
     }
 
     static Blueprint readBlueprint(CompoundTag root,String fallback,boolean includeAir,RealtyLimits limits,boolean centered)throws IOException {
@@ -310,13 +308,18 @@ public final class LitematicReader {
 
     private static <S> GridBlueprint<S> readGrid(Path file, StateReader<S> reader, Predicate<S> skip,
                                                  Predicate<S> explicitAir, RealtyLimits limits, boolean centered) throws IOException {
+        String fallback=litematicName(file);
+        return decodeGrid(readNbt(file, limits, true),fallback,
+                reader, skip, explicitAir, limits.schemeCells(), centered);
+    }
+
+    private static String litematicName(Path file) throws IOException {
         String filename = file.getFileName() == null ? "" : file.getFileName().toString();
         if (!filename.toLowerCase(Locale.ROOT).endsWith(".litematic")
                 || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
             throw new IOException("Expected a regular .litematic file");
         }
-        return decodeGrid(readNbt(file, limits, false), filename.substring(0, filename.length() - ".litematic".length()),
-                reader, skip, explicitAir, limits.schemeCells(), centered);
+        return filename.substring(0, filename.length() - ".litematic".length());
     }
 
     /** File-size and decoded/in-memory NBT bounds apply uniformly to every imported format. */

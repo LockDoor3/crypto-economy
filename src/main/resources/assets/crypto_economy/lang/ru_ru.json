@@ -672,5 +672,18 @@
   "crypto_economy.realty.speed_hint_extra": "Доплата: %s",
   "crypto_economy.realty.speed_hint_no_delta": "Доплата: %s",
   "crypto_economy.realty.speed_hint_unknown": "Оценка недоступна или ожидает обновления.",
-  "crypto_economy.realty.catalog_author": "Автор: %s"
+  "crypto_economy.realty.catalog_author": "Автор: %s",
+  "crypto_economy.realty.unsupported_redstone": "Блоки без необходимой опоры пропускаются. Материалы и плата за них не списываются.",
+  "crypto_economy.realty.waiting_redstone_support": "Стройка на паузе: восстановите опору для блока в точке %s.",
+  "crypto_economy.realty.materials.bookmark": "В закладки JEI",
+  "crypto_economy.realty.materials.bulk_hide": "Скрыть недоступные",
+  "crypto_economy.realty.materials.bulk_restore": "Отменить скрытие",
+  "crypto_economy.realty.materials.bulk_hide_short": "Скрыть гр.",
+  "crypto_economy.realty.materials.bulk_restore_short": "Вернуть",
+  "crypto_economy.realty.materials.bulk_hide_hint_1": "Пропустить блоки без цены или изучения.",
+  "crypto_economy.realty.materials.bulk_hide_hint_2": "Нажми ещё раз, чтобы вернуть их.",
+  "crypto_economy.realty.materials.bulk_restore_hint_1": "Вернуть блоки, скрытые этой кнопкой.",
+  "crypto_economy.realty.materials.bulk_restore_hint_2": "Ручные изменения сохранятся.",
+  "crypto_economy.realty.materials.bulk_limit_1": "Лимит сервера: 1024 скрытых материала.",
+  "crypto_economy.realty.materials.bulk_limit_2": "Ничего не изменено. Верни часть блоков."
 }

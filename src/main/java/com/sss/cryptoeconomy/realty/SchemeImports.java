@@ -77,7 +77,8 @@ final class SchemeImports {
         String ext=filename.substring(dot).toLowerCase(Locale.ROOT),fallback=filename.substring(0,dot);
         if(!java.util.Set.of(".litematic",".nbt",".schem",".schematic").contains(ext))
             throw new IOException("Unsupported schematic file extension");
-        var root=LitematicReader.readNbt(file,limits,ext.equals(".nbt"));
+        // Raw Litematica NBT and gzip exports use the identical file, NBT and cell budgets.
+        var root=LitematicReader.readNbt(file,limits,ext.equals(".nbt")||ext.equals(".litematic"));
         boolean full=false;
         try {
             if(ext.equals(".litematic")){

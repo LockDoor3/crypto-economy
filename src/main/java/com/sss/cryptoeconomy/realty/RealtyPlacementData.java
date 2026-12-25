@@ -51,7 +51,7 @@ final class RealtyPlacementData {
         var material=RealtyBlockMaterial.of(state);
         boolean studyRequired=false;
         var unstudied=new ArrayList<net.minecraft.world.item.Item>(2);
-        if(cents!=null&&material!=null){
+        if(cents!=null&&material!=null&&!material.bucketContents()){
             for(var component:new net.minecraft.world.item.Item[]{material.first(),material.second()}){
                 if(component==null) continue;
                 int status=studyStatus(player,component,studyCache);
@@ -59,7 +59,8 @@ final class RealtyPlacementData {
                 if(status==2)unstudied.add(component);
             }
         }
-        return new MaterialRow(id,state.getBlock().getName(),new net.minecraft.world.item.ItemStack(item),
+        var groupBlock=BuiltInRegistries.BLOCK.getOptional(id).orElse(state.getBlock());
+        return new MaterialRow(id,groupBlock.getName(),new net.minecraft.world.item.ItemStack(item),
                 total,missing,available,cents,hidden,studyRequired,unstudied,fromInventory,MaterialPart.STANDALONE,null,null,placements,missingPlacements);
     }
 
@@ -128,11 +129,15 @@ final class RealtyPlacementData {
     }
 
     static net.minecraft.resources.ResourceLocation materialId(LitematicReader.Cell cell){
-        return net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(cell.state().getBlock());
+        return RealtyMaterialIdentity.groupId(cell.state());
     }
 
     static List<MaterialRow> restrictStockRows(List<MaterialRow> rows,java.util.Set<String> allowed){
-        return rows.stream().map(row->row.fromInventory()&&!row.hidden()&&!allowed.contains(row.id().toString())
+        // Stock permission stays bound to concrete block IDs; map them only for display.
+        var groups=new HashSet<net.minecraft.resources.ResourceLocation>();
+        for(String id:allowed){var key=net.minecraft.resources.ResourceLocation.tryParse(id);if(key!=null)
+            BuiltInRegistries.BLOCK.getOptional(key).ifPresent(block->groups.add(RealtyMaterialIdentity.groupId(block.defaultBlockState())));}
+        return rows.stream().map(row->row.fromInventory()&&!row.hidden()&&!groups.contains(row.id())
                 ?row.withoutInventoryStock():row).toList();
     }
 
@@ -153,7 +158,7 @@ final class RealtyPlacementData {
                 var id=materialId(cell);
                 var material=RealtyBlockMaterial.of(state);
                 if(material!=null&&!hidden.contains(id))
-                    stockIdsByMaterial.computeIfAbsent(material,key->new java.util.HashSet<>()).add(id.toString());
+                    stockIdsByMaterial.computeIfAbsent(material,key->new java.util.HashSet<>()).add(RealtyMaterialIdentity.blockId(state).toString());
                 return new Kind(id,material,RealtyQuote.flowingLooseFluid(state));
             });
             if(!kind.flowing())groups.computeIfAbsent(kind.id(),ignored->new ArrayList<>()).add(cell);
@@ -198,7 +203,7 @@ static List<MaterialRow> palette(ServerPlayer player,LitematicReader.Blueprint b
             counts.forEach((id,group)->{
                 var material=RealtyBlockMaterial.of(group.state);
                 if(material!=null&&!hidden.contains(id))
-                    stockIdsByMaterial.computeIfAbsent(material,key->new java.util.HashSet<>()).add(id.toString());
+                    stockIdsByMaterial.computeIfAbsent(material,key->new java.util.HashSet<>()).addAll(group.concreteBlockIds);
             });
             counts.forEach((id,group)->{
                 if(appendPottedRows(rows,player,id,group.state,group.count,-1,hidden.contains(id),studyCache))return;

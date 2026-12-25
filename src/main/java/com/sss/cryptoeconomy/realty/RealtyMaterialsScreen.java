@@ -41,13 +41,15 @@ final class RealtyMaterialsScreen extends Screen {
     private static final int PADDING = 8, FRAME_INSET = 4;
     private static final int MIN_GUI_WIDTH = 260, MIN_GUI_HEIGHT = 158;
     private static final int FILTER_ROW = 23;
-    private static final int FOOTER_GAP = 6;
+    private static final int FOOTER_GAP = RealtyMaterialHiding.GRID;
 
     private final Screen back;
+    private final RealtyHeader header;
     private final RealtyPlacementScreen placement;
     private final UUID orderId;
     private final String orderName;
-    private Button closeButton, bookmarksButton;
+    private Button closeButton, bookmarksButton, bulkButton;
+    private boolean bulkLimitNotice, hasBulkCandidate;
     private Study study;
     private final Map<Study,Button> studyFilters = new java.util.EnumMap<>(Study.class);
     private Component bookmarkNotice;
@@ -118,6 +120,7 @@ final class RealtyMaterialsScreen extends Screen {
     RealtyMaterialsScreen(RealtyPlacementScreen back) {
         super(Component.literal("Materials"));
         this.back = this.placement = back;
+        this.header=back.materialsHeader();
         orderId = null;
         orderName = "";
         restoreListPreferences();
@@ -126,6 +129,7 @@ final class RealtyMaterialsScreen extends Screen {
     RealtyMaterialsScreen(RealtyOrdersScreen back, UUID orderId, String name) {
         super(detailText("materials"));
         this.back = back;
+        this.header=back.header();
         this.placement = null;
         this.orderId = orderId;
         this.orderName = name;
@@ -154,20 +158,24 @@ final class RealtyMaterialsScreen extends Screen {
         panelX = (width - panelWidth) / 2;
         panelY = (height - panelHeight) / 2;
         studyFilters.clear();
-        bookmarksButton = null;
+        bookmarksButton = bulkButton = null;
         inlineFilters=!orderView()&&panelHeight<174;
         layoutTable();
         boolean actions=!orderView()&&fits();
-        int buttonWidth = Math.min(actions?84:126, Math.max(1, panelWidth - 2 * PADDING));
+        var footer=RealtyMaterialHiding.Footer.of(panelX,panelWidth);
+        int buttonWidth = actions?footer.backWidth():Math.min(126,Math.max(1,panelWidth-2*PADDING));
         int footerY=panelY+panelHeight-28;
-        int backX=actions?panelX+PADDING:panelX+(panelWidth-buttonWidth)/2;
+        int backX=actions?footer.backX():panelX+(panelWidth-buttonWidth)/2;
         addRenderableWidget(EconomyStyle.navigationWidget(backX,footerY,buttonWidth,20,
                 Component.literal(local("Назад", "Back")), b -> menuNavigation.request("back",this::backToMaterialsParent),()->menuNavigation.pressed("back")));
         if(actions) {
-            int bookmarkWidth=Math.min(188,panelWidth-2*PADDING-buttonWidth-FOOTER_GAP);
-            bookmarksButton=addRenderableWidget(EconomyStyle.widget(
-                    panelX+panelWidth-PADDING-bookmarkWidth,footerY,bookmarkWidth,20,
-                    Component.literal(local("В избранное JEI", "Bookmark in JEI")),b->bookmarkUnstudied()));
+            int actionWidth=footer.actionWidth();
+            bulkButton=addRenderableWidget(EconomyStyle.widget(footer.bulkX(),footerY,actionWidth,20,
+                    bulkLabel(actionWidth),b->toggleBulk()));
+            Component bookmarkLabel=materialText("bookmark");
+            if(font.width(bookmarkLabel)>actionWidth-8)bookmarkLabel=Component.literal("JEI");
+            bookmarksButton=addRenderableWidget(EconomyStyle.widget(footer.bookmarkX(),footerY,actionWidth,20,
+                    bookmarkLabel,b->bookmarkUnstudied()));
             int tabsY=inlineFilters?panelY+5:tableY-FILTER_ROW;
             int tabsAvailable=Math.min(270,panelWidth-2*PADDING-(inlineFilters?34:0))-2*FOOTER_GAP;
             int i=0;
@@ -201,6 +209,7 @@ final class RealtyMaterialsScreen extends Screen {
     @Override public void tick() {
         menuNavigation.tick();
         if (minecraft == null || minecraft.screen != this) return;
+        if(fits()&&!inlineFilters&&(waitingItem==null||ListFrame.waitingStrip(panelHeight,true)>0))header.refresh(minecraft);
         if (orderView()) {
             if (++orderTicks % 24 == 0) refreshOrder();
         } else {
@@ -286,7 +295,7 @@ final class RealtyMaterialsScreen extends Screen {
                 var block = BuiltInRegistries.BLOCK.getOptional(entry.id()).orElse(null);
                 Component name = block == null ? Component.literal(entry.id().toString()) : block.getName();
                 ItemStack icon = block == null ? ItemStack.EMPTY : new ItemStack(block == Blocks.WATER ? Items.WATER_BUCKET
-                        : block == Blocks.LAVA ? Items.LAVA_BUCKET : block.asItem());
+                        : block == Blocks.LAVA ? Items.LAVA_BUCKET : block == Blocks.POWDER_SNOW ? Items.POWDER_SNOW_BUCKET : block.asItem());
                 rows.add(new RealtyPlacementData.MaterialRow(entry.id(), name, icon, entry.planned(),
                         entry.placed(), entry.remaining(), entry.spentCents(), false));
                 indexed.put(entry.id(), entry);
@@ -376,7 +385,39 @@ final class RealtyMaterialsScreen extends Screen {
         setScroll(0);
     }
 
+    private static Component materialText(String key){
+        return Component.translatable("crypto_economy.realty.materials."+key);
+    }
+
+    static boolean unavailable(RealtyPlacementData.MaterialRow row){
+        return RealtyMaterialHiding.unavailable(row.cents(),!row.unstudied().isEmpty());
+    }
+
+    private static boolean bulkEligible(RealtyPlacementData.MaterialRow row){
+        return RealtyMaterialHiding.bulkEligible(row.cents(),!row.unstudied().isEmpty(),row.key()!=null,row.hidden());
+    }
+
+    private Component bulkLabel(int width){
+        String key=placement.bulkMaterialsHidden()?"bulk_restore":"bulk_hide";
+        Component full=materialText(key);
+        return font.width(full)<=width-8?full:materialText(key+"_short");
+    }
+
+    private void toggleBulk(){
+        if(placement==null||(!placement.bulkMaterialsHidden()&&placement.materialsLoading()))return;
+        var ids=new java.util.HashSet<ResourceLocation>();
+        if(!placement.bulkMaterialsHidden())for(var row:snapshot)
+            if(bulkEligible(row))ids.add(row.id());
+        bulkLimitNotice=!placement.toggleBulkMaterials(ids);
+        if(!bulkLimitNotice)bulkButton.setMessage(bulkLabel(bulkButton.getWidth()));
+        syncRows();
+        updateStudyControls();
+    }
+
     private void updateStudyControls() {
+        if(bulkButton!=null){
+            bulkButton.active=placement.bulkMaterialsHidden()||(!placement.materialsLoading()&&hasBulkCandidate);
+        }
         for(var entry:studyFilters.entrySet())entry.getValue().active=entry.getKey()!=study;
         if(bookmarksButton!=null)bookmarksButton.active=!bookmarkUnavailable&&RealtyJeiBookmarks.isLoaded()
                 &&snapshot.stream().anyMatch(row->!row.hidden()&&!row.unstudied().isEmpty());
@@ -400,6 +441,7 @@ final class RealtyMaterialsScreen extends Screen {
     private void updateRows(List<RealtyPlacementData.MaterialRow> current) {
         if (current.equals(snapshot)) return;
         snapshot = List.copyOf(current);
+        hasBulkCandidate=!orderView()&&snapshot.stream().anyMatch(RealtyMaterialsScreen::bulkEligible);
         resort();
         if (focusedRow != null && sorted.stream().noneMatch(r -> r.key().equals(focusedRow))) focusedRow = null;
     }
@@ -419,8 +461,8 @@ final class RealtyMaterialsScreen extends Screen {
         if (sort != Sort.PRICE && !ascending) numeric = numeric.reversed();
         var rows = new ArrayList<RealtyPlacementData.MaterialRow>();
         for(var row:snapshot){
-            if(study==Study.LEARNED&&(!row.studyRequired()||!row.unstudied().isEmpty()))continue;
-            if(study==Study.UNLEARNED&&row.unstudied().isEmpty())continue;
+            if(study==Study.LEARNED&&(!row.studyRequired()||unavailable(row)))continue;
+            if(study==Study.UNLEARNED&&!unavailable(row))continue;
             rows.add(row);
         }
         rows.sort(numeric.thenComparing(byName).thenComparing(row -> row.id().toString()));
@@ -482,8 +524,9 @@ final class RealtyMaterialsScreen extends Screen {
         if (orderView() && !orderName.isEmpty()) heading += " \u00b7 " + orderName;
         int reserve = EconomyStyle.HEADER_CLOSE_WIDTH + EconomyStyle.HEADER_RIGHT + 4;
         int waitStrip=ListFrame.waitingStrip(panelHeight,waitingItem!=null);
+        List<Component> balanceHint=List.of();
         if(!inlineFilters && (waitingItem==null||waitStrip>0))
-            fit(g,heading,panelX+reserve,panelWidth-2*reserve,panelY+12,theme.text(),true);
+            balanceHint=header.draw(g,font,heading,panelX,panelY,panelWidth,mx,my,minecraft);
         int summaryY = panelY + 28;
         var columns = columns();
         // Match Exchange's leverage popup: one continuous rounded surface for the header, rows and rail.
@@ -553,6 +596,11 @@ final class RealtyMaterialsScreen extends Screen {
         super.render(g, mx, my, partialTick);
         if (tooltip == null && closeButton != null && closeButton.isHoveredOrFocused())
             tooltip = List.of(closeButton.getMessage());
+        if(tooltip==null&&bulkButton!=null&&mx>=bulkButton.getX()&&mx<bulkButton.getX()+bulkButton.getWidth()
+                &&my>=bulkButton.getY()&&my<bulkButton.getY()+bulkButton.getHeight())
+            tooltip=bulkLimitNotice?List.of(materialText("bulk_limit_1"),materialText("bulk_limit_2"))
+                    :List.of(materialText(placement.bulkMaterialsHidden()?"bulk_restore_hint_1":"bulk_hide_hint_1"),
+                    materialText(placement.bulkMaterialsHidden()?"bulk_restore_hint_2":"bulk_hide_hint_2"));
         if(tooltip==null&&bookmarksButton!=null&&mx>=bookmarksButton.getX()
                 &&mx<bookmarksButton.getX()+bookmarksButton.getWidth()&&my>=bookmarksButton.getY()
                 &&my<bookmarksButton.getY()+bookmarksButton.getHeight()){
@@ -560,6 +608,7 @@ final class RealtyMaterialsScreen extends Screen {
             if(!RealtyJeiBookmarks.isLoaded())tooltip=List.of(hint,Component.literal(local("JEI не установлен", "JEI is not installed")));
             else tooltip=bookmarkNotice==null?List.of(hint):List.of(hint,bookmarkNotice);
         }
+        if(!balanceHint.isEmpty())tooltip=balanceHint;
         if (tooltip != null) RealtyTooltip.draw(g, font, tooltip, mx, my, width, height);
         menuNavigation.rendered();
     }
@@ -895,12 +944,14 @@ final class RealtyMaterialsScreen extends Screen {
     }
 
     private void changeVisibility(RealtyPlacementData.MaterialRowKey key) {
-        placement.toggleMaterial(key.block());
+        bulkLimitNotice=!placement.toggleMaterial(key.block());
         syncRows();
     }
 
     @Override public boolean keyPressed(int key, int scan, int modifiers) {
         if (!fits()) return super.keyPressed(key, scan, modifiers);
+        if(!inlineFilters&&(waitingItem==null||ListFrame.waitingStrip(panelHeight,true)>0)
+                &&header.copyHovered(minecraft,key))return true;
         if (key == GLFW.GLFW_KEY_UP || key == GLFW.GLFW_KEY_DOWN || key == GLFW.GLFW_KEY_PAGE_UP
                 || key == GLFW.GLFW_KEY_PAGE_DOWN || key == GLFW.GLFW_KEY_HOME || key == GLFW.GLFW_KEY_END) {
             if (sorted.isEmpty()) return true;

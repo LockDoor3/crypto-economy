@@ -244,6 +244,8 @@ public final class RealtyLargePreflight {
                     fail("already_matches",pos,before.getBlock());return;
                 }
                 if(placing&&RealtyTechnicalBlocks.unsupportedOutput(target)){fail("unsafe_output",pos,target.getBlock());return;}
+                if(!placing&&RealtyBuild.skipTransientWaterClear(lvl,pos,before))continue;
+                if(placing)before=RealtyBuild.quotedPlacementBefore(lvl,pos,before,target);
                 if(RealtyBuild.intersectsPlayer(p,pos)){fail("player_in_way",pos,before.isAir()?null:before.getBlock());return;}
                 String obstacle=RealtyBuild.existingBlocker(lvl,pos,before,replace||full,full);
                 if(obstacle!=null){fail(obstacle,pos,before.getBlock());return;}

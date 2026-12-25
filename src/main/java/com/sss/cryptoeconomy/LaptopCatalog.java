@@ -90,7 +90,15 @@ final class LaptopCatalog {
         }
         if(quote==null){
             BigInteger cents=ShopPriceOverrides.snapshot(server).get(item);
-            if(cents==null)cents=RecipePrices.unitPrices(server).get(item);
+            if(cents==null){
+                // Explicit custom filled-bucket prices win. Keep established modpack
+                // lava recipes; otherwise derive from the authoritative empty bucket.
+                if(ReviewedBucketPrices.hasDerivedPrice(item)
+                        &&(item!=Items.LAVA_BUCKET||!RecipePrices.hasNativeLavaPrice(server))){
+                    var empty=baseOffer(server,new ItemStack(Items.BUCKET));
+                    cents=empty==null?null:ReviewedBucketPrices.filledBucketCents(item,empty.cents(),empty.stack().getCount());
+                }else cents=RecipePrices.unitPrices(server).get(item);
+            }
             if(cents==null)return null;
             quote=new Offer(new ItemStack(item),cents);
         }
@@ -121,6 +129,12 @@ final class LaptopCatalog {
             var stack=new ItemStack(item,offer.count());
             if(stack.getCount()>stack.getMaxStackSize())continue;
             offers.put(item,new Offer(stack,offer.price()));
+        }
+        // A live quote and its catalogue row must use the same derived bucket price.
+        for(var filled:ReviewedBucketPrices.filledBuckets()){
+            var offer=baseOffer(server,new ItemStack(filled));
+            if(offer==null)offers.remove(filled);
+            else offers.put(filled,offer);
         }
         return List.copyOf(offers.values());
     }

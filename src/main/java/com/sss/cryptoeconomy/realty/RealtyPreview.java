@@ -211,7 +211,9 @@ public final class RealtyPreview {
                         continue; // The real block already shows the intended model and materials.
                     }
                     if (remaining<=0){coarse.add(section.bounds);break;}
-                    if(existing!=null&&!existing.isAir()&&conflicts<plan.conflictMarkers.length)plan.conflictMarkers[conflicts++]=pos;
+                    if(existing!=null&&!existing.isAir()&&conflicts<plan.conflictMarkers.length
+                            &&marksConflict(existing,desired,existing.is(Blocks.WATER)&&chunk.getBlockEntity(pos)!=null))
+                        plan.conflictMarkers[conflicts++]=pos;
                     --remaining;
                     BlockState state = desired;
                     if (state.getRenderShape() == RenderShape.MODEL) {
@@ -262,6 +264,12 @@ public final class RealtyPreview {
         } finally {
             poses.popPose();
         }
+    }
+
+    /** Already matching cells are handled first. Keep red markers in sync with the quote's
+     * definition of occupied space, including water that is displaced or retained for free. */
+    static boolean marksConflict(BlockState existing,BlockState desired,boolean hasBlockEntity){
+        return !RealtyBuild.quotedPlacementBefore(existing,desired,hasBlockEntity).isAir();
     }
 
     private static void drawCoverageBox(PoseStack poses,VertexConsumer lines,AABB box,Vec3 player){

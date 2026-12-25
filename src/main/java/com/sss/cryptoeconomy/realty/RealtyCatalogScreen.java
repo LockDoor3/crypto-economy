@@ -11,10 +11,7 @@ import com.sss.cryptoeconomy.client.EconomyEditBox;
 import com.sss.cryptoeconomy.client.EconomyStyle;
 import com.sss.cryptoexchange.economy.RealtyAccess;
 import java.io.IOException;
-import java.math.BigDecimal;
 import java.math.BigInteger;
-import java.math.RoundingMode;
-import com.sss.cryptoexchange.economy.GameWallet;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -96,9 +93,9 @@ public final class RealtyCatalogScreen extends Screen {
     private HoverEstimate hoverEstimate;
     private boolean estimating; // separate hover file revalidation
     private boolean pricingCards;
-    private long nextCardPriceAt, nextBalanceAt;
-    private boolean readingBalance;
-    private BigInteger availableBalance;
+    private long nextCardPriceAt;
+    private final RealtyHeader header=new RealtyHeader();
+    RealtyHeader header(){return header;}
 
     private record CardPriceRequest(Entry entry, Summary summary) {}
     private record CardPrice(long revision, Summary summary, RealtyCardPrice value) {}
@@ -201,8 +198,7 @@ public final class RealtyCatalogScreen extends Screen {
         }
         var palette = EconomyStyle.theme();
         EconomyStyle.window(g, x, y, w, h);
-        int titleInset = EconomyStyle.HEADER_RIGHT + EconomyStyle.HEADER_CLOSE_WIDTH + 4;
-        drawClipped(g, getTitle().getString(), layout.centerX(), layout.titleY(), w - 2 * titleInset, palette.text(), true);
+        var balanceHint=header.draw(g,font,getTitle().getString(),x,y,w,mx,my,minecraft);
         EconomyStyle.panel(g, x + INSET, gridTop, w - 2 * INSET, gridHeight, palette.inset(), palette.border());
         if (!cards.isEmpty()) {
             g.enableScissor(gridLeft(), viewportTop(), viewportRight(), viewportTop() + viewportHeight());
@@ -238,7 +234,8 @@ public final class RealtyCatalogScreen extends Screen {
                         + (limited ? "+" : "") + " " + word("схем", "schematics");
         drawClipped(g, footer, layout.centerX(), layout.counterY(), w - 28, palette.muted(), true);
         super.render(g, mx, my, partial);
-        drawCatalogTooltip(g, mx, my);
+        if(balanceHint.isEmpty())drawCatalogTooltip(g, mx, my);
+        else RealtyTooltip.draw(g,font,balanceHint,mx,my,width,height);
         menuNavigation.rendered();
     }
 
@@ -421,46 +418,9 @@ public final class RealtyCatalogScreen extends Screen {
         return bill.estimate(price);
     }
 
-    private void refreshBalance() {
-        var client = minecraft;
-        if (client == null || client.screen != this || readingBalance) return;
-        var server = client.getSingleplayerServer();
-        var level = client.level;
-        var player = client.player;
-        if(RealtyRemoteClient.multiplayer()&&level!=null&&player!=null){
-            long now=Util.getMillis();if(now<nextBalanceAt)return;nextBalanceAt=now+1000;readingBalance=true;
-            RealtyRemoteClient.request(RealtyMultiplayer.Op.BALANCE,b->{},b->{var amount=new BigInteger(b.readUtf(64));RealtyRemoteClient.limits=RealtyMultiplayer.limits(b);return amount;}).whenComplete((v,e)->{
-                readingBalance=false;if(client.screen==this&&client.player==player&&client.level==level)availableBalance=e==null?v:null;});return;
-        }
-        if (server == null || level == null || player == null || server.isPublished()) {
-            availableBalance = null;
-            return;
-        }
-        long now = Util.getMillis();
-        if (now < nextBalanceAt) return;
-        nextBalanceAt = now + 1_000;
-        readingBalance = true;
-        var ownerId = player.getUUID();
-        var dimension = level.dimension();
-        server.submit(() -> {
-            var owner = server.getPlayerList().getPlayer(ownerId);
-            return RealtyAccess.supported(owner) && owner.serverLevel().dimension().equals(dimension)
-                    ? GameWallet.availableAsync(server, ownerId) : CompletableFuture.<BigDecimal>completedFuture(null);
-        }).thenCompose(pending -> pending).whenComplete((balance, failure) -> client.execute(() -> {
-            readingBalance = false;
-            if (client.screen != this || client.level != level || client.player != player) {
-                availableBalance = null;
-                nextBalanceAt = 0;
-            } else {
-                availableBalance = failure == null && balance != null
-                        ? balance.movePointRight(2).setScale(0, RoundingMode.DOWN).toBigIntegerExact() : null;
-            }
-        }));
-    }
-
     private int priceInk(RealtyCardPrice price, EconomyStyle.Palette palette) {
         if (price == null) return palette.muted();
-        return switch (price.tone(availableBalance)) {
+        return switch (price.tone(header.available(minecraft))) {
             case NEUTRAL -> palette.muted();
             case ESTIMATE -> palette.light() ? 0xff984200 : 0xffffb35a;
             case SHORTFALL -> palette.negative();
@@ -595,6 +555,7 @@ public final class RealtyCatalogScreen extends Screen {
     }
 
     @Override public boolean keyPressed(int key, int scan, int modifiers) {
+        if(w>=148&&h>=128&&header.copyHovered(minecraft,key))return true;
         if (key == GLFW.GLFW_KEY_F5) { reload(); return true; }
         if (key == GLFW.GLFW_KEY_PAGE_UP || key == GLFW.GLFW_KEY_PAGE_DOWN) {
             if (maxScroll() > 0) {
@@ -783,7 +744,7 @@ public final class RealtyCatalogScreen extends Screen {
             }
         }
         if (inspectRetryTicks > 0 && --inspectRetryTicks == 0) inspectVisible();
-        refreshBalance();
+        header.refresh(minecraft);
         priceVisibleCards();
     }
 
