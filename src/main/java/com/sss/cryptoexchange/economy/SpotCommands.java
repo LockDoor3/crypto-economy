@@ -25,6 +25,10 @@ final class SpotCommands {
     private static final SimpleCommandExceptionType BAD_ORDER = new SimpleCommandExceptionType(
             Component.translatable("command.crypto_exchange.spot_failed"));
 
+    private static final SimpleCommandExceptionType FROZEN_ORDERS = new SimpleCommandExceptionType(
+            Component.translatableWithFallback("command.crypto_exchange.spot_orders_frozen",
+                    "Spot orders are paused until fresh market data returns."));
+
     private static final SimpleCommandExceptionType STATIC_ONLY = new SimpleCommandExceptionType(
             Component.translatableWithFallback("command.crypto_exchange.live_spot_orders_disabled",
                     "Spot orders are unavailable while Live Crypto is off."));
@@ -79,7 +83,7 @@ final class SpotCommands {
         var source = context.getSource();
         var player = source.getPlayerOrException().getUUID();
         var economy = EconomyLifecycle.get(source.getServer());
-        if (economy != null && economy.markets.fixedPriceMode()) {reject("exchange","spot_order","market_disabled");throw STATIC_ONLY.create();}
+        if (economy != null && economy.markets.fixedPriceMode()) {reject("exchange","spot_order","market_disabled");throw (economy.markets.liveCryptoEnabled() ? FROZEN_ORDERS : STATIC_ONLY).create();}
         var asset = EconomyCommands.asset(context);
         var quantity = EconomyCommands.readDecimal(context, "quantity");
         var trigger = readTrigger(context);
@@ -97,7 +101,7 @@ final class SpotCommands {
         var source = context.getSource();
         var owner = source.getPlayerOrException().getUUID();
         var economy = EconomyLifecycle.get(source.getServer());
-        if (economy != null && economy.markets.fixedPriceMode()) {reject("exchange","spot_order","market_disabled");throw STATIC_ONLY.create();}
+        if (economy != null && economy.markets.fixedPriceMode()) {reject("exchange","spot_order","market_disabled");throw (economy.markets.liveCryptoEnabled() ? FROZEN_ORDERS : STATIC_ONLY).create();}
         UUID id = id(context);
         var quantity = EconomyCommands.readDecimal(context, "quantity");
         var trigger = readTrigger(context);
@@ -110,7 +114,7 @@ final class SpotCommands {
     private static Component save(WorldEconomy economy, UsdtLedger ledger, UUID id, UUID owner, MarketAsset asset,
                                   SpotOrder.Kind kind, boolean buy, BigDecimal quantity, BigDecimal trigger)
             throws IOException {
-        var quote = economy.markets.quote(asset, Instant.now());
+        var quote = economy.markets.liveTradeQuote(asset, Instant.now());
         if (quote == null) {
             reject("exchange","spot_order","quote_unavailable");
             throw new IllegalArgumentException("Market quote unavailable");
@@ -134,7 +138,7 @@ final class SpotCommands {
         var source = context.getSource();
         var owner = source.getPlayerOrException().getUUID();
         var economy = EconomyLifecycle.get(source.getServer());
-        if (economy != null && economy.markets.fixedPriceMode()) {reject("exchange","spot_order","market_disabled");throw STATIC_ONLY.create();}
+        if (economy != null && economy.markets.fixedPriceMode()) {reject("exchange","spot_order","market_disabled");throw (economy.markets.liveCryptoEnabled() ? FROZEN_ORDERS : STATIC_ONLY).create();}
         UUID id = id(context);
         return submitOrder(source, economy, ledger -> {
             ledger.cancelSpotOrder(owner, id);

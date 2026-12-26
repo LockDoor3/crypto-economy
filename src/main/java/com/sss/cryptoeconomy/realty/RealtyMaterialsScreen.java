@@ -294,7 +294,8 @@ final class RealtyMaterialsScreen extends Screen implements com.sss.cryptoeconom
                 var block = BuiltInRegistries.BLOCK.getOptional(entry.id()).orElse(null);
                 Component name = block == null ? Component.literal(entry.id().toString()) : block.getName();
                 ItemStack icon = block == null ? ItemStack.EMPTY : new ItemStack(block == Blocks.WATER ? Items.WATER_BUCKET
-                        : block == Blocks.LAVA ? Items.LAVA_BUCKET : block == Blocks.POWDER_SNOW ? Items.POWDER_SNOW_BUCKET : block.asItem());
+                        : block == Blocks.LAVA ? Items.LAVA_BUCKET : block == Blocks.POWDER_SNOW ? Items.POWDER_SNOW_BUCKET
+                        : block == Blocks.FIRE || block == Blocks.SOUL_FIRE ? Items.FLINT_AND_STEEL : block.asItem());
                 rows.add(new RealtyPlacementData.MaterialRow(entry.id(), name, icon, entry.planned(),
                         entry.placed(), entry.remaining(), entry.spentCents(), false));
                 indexed.put(entry.id(), entry);

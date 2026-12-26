@@ -1,6 +1,5 @@
 package com.sss.gambling;
 
-import com.sss.cryptoeconomy.client.HoverPressPulse;
 import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -39,8 +38,8 @@ class GamblingButton extends Button {
     private float navigation;
     private float selection;
     private float press;
-    private HoverPressPulse heldHoverPulse;
-    private long pressedAt;
+    private boolean heldHoverPulse;
+    private final GamblingPressMotion pressMotion=new GamblingPressMotion(Util.getMillis());
     private java.util.function.BooleanSupplier menuPressed;
     private long last = Util.getMillis();
     private long pulseAt;
@@ -96,17 +95,19 @@ class GamblingButton extends Button {
         fitLabel();
     }
 
-    void enableHeldHoverPulse() { heldHoverPulse = new HoverPressPulse(); }
+    void enableHeldHoverPulse() { heldHoverPulse = true; }
 
     void updateHeldHoverPulse(int x, int y, boolean leftHeld, long now) {
-        if (heldHoverPulse != null && heldHoverPulse.update(isMouseOver(x, y), leftHeld)) depress(now);
+        if (heldHoverPulse) pressMotion.held(active&&visible&&isMouseOver(x,y),leftHeld,now);
     }
 
-    void depress(long now) { pressedAt = now; }
+    void inheritPress(GamblingButton previous){
+        if(previous!=null)pressMotion.inherit(previous.pressMotion);
+    }
     GamblingButton menuPress(java.util.function.BooleanSupplier pressed){menuPressed=pressed;return this;}
 
     @Override public void onPress(net.minecraft.client.input.InputWithModifiers ceInput) {
-        depress(Util.getMillis());
+        if(active&&visible)pressMotion.press(Util.getMillis(),ceInput instanceof net.minecraft.client.input.MouseButtonEvent);
         super.onPress(ceInput);
     }
 
@@ -127,8 +128,7 @@ class GamblingButton extends Button {
         hover += ((active && pointed ? 1 : 0) - hover) * dt;
         float selected = preview == null ? selection : preview == theme ? 1 : 0;
         if (raised) navigation += ((active || wrapLabel ? selected : 0) - navigation) * dt;
-        if(menuPressed!=null&&menuPressed.getAsBoolean()) press=1f;
-        else press += ((animated && pressedAt != 0 && now - pressedAt < 70 ? 1 : 0) - press) * dt;
+        press=pressMotion.update(now,menuPressed!=null&&menuPressed.getAsBoolean());
         last = now;
         if (infoOwner != null) {
             var font = Minecraft.getInstance().font;

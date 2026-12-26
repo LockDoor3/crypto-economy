@@ -179,7 +179,7 @@ final class RigScreen extends AbstractContainerScreen<Panel> implements com.sss.
             String multiplier=upgradeEffect(selected);
             if(!multiplier.isEmpty()){
                 var number=Component.literal(multiplier);
-                int color=slot==UpgradeCard.FIRST?MiningSpeedTiers.effectColor(r.upgrades(slot),r.serverRack()):0;
+                int color=slot==UpgradeCard.FIRST?MiningSpeedTiers.effectColor(r.upgrades(slot)):0;
                 if(color!=0)number.withStyle(style->style.withColor(color));
                 fit(g,tr("upgrade.effect",number),75,40,53,0xffb2efcc);
             }

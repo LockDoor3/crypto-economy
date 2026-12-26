@@ -52,7 +52,34 @@ public final class AchievementMiningOverflowTest {
         ok(storage.extractItem(6,64,false).getCount()==64,"first extracted stack");
         ok(storage.extractItem(6,64,false).getCount()==64&&storage.getStackInSlot(6).isEmpty(),"second extracted stack, nothing duplicated");
         // A negotiated NeoForge registry is required for the trusted menu stream; the native fixture tests that path separately.
-        ok(MiningSpeedTiers.powerPercent(128,2,true)>MiningSpeedTiers.powerPercent(96,2,true),"extra server cards increase energy");
+        ok(MiningSpeedTiers.powerPercent(128,2)>MiningSpeedTiers.powerPercent(96,2),"extra server cards increase energy");
+        // The block entity decodes NBT before it has a level or access to the owner's achievements.
+        int ordinary=Rig.capacity(false,true),extended=ordinary;
+        ok(ordinary==150000&&Rig.capacity(false,false)==35000&&Rig.capacity(true,false)==20000,"exact battery defaults");
+        var energyOwner=java.util.UUID.randomUUID();
+        var originalRack=(Rig)rack.newBlockEntity(BlockPos.ZERO,rack.defaultBlockState());
+        originalRack.owner=energyOwner;originalRack.io.energy=extended;
+        var writer=TagValueOutput.createWithContext(ProblemReporter.DISCARDING,lookup);
+        originalRack.saveAdditional(writer);
+        var recovered=(Rig)rack.newBlockEntity(BlockPos.ZERO,rack.defaultBlockState());
+        recovered.loadAdditional(net.minecraft.world.level.storage.TagValueInput.create(ProblemReporter.DISCARDING,lookup,writer.buildResult()));
+        ok(recovered.io.energy==extended,"detached reload lost Netherite rack energy: "+recovered.io.energy+" / "+extended);
+        ok(recovered.visibleStoredEnergy()==ordinary,"detached capability must report full charge");
+        recovered.resolveStoredEnergy(extended);
+        ok(recovered.io.energy==extended,"same capacity keeps the stored charge");
+        recovered.readStoredEnergy(Integer.MAX_VALUE);
+        ok(recovered.io.energy==extended,"input cannot exceed physically possible storage");
+        recovered.owner=java.util.UUID.randomUUID();recovered.resolveStoredEnergy(recovered.capacity());
+        ok(recovered.io.energy==ordinary,"ownership must not affect capacity");
+        recovered.readStoredEnergy(-1);
+        ok(recovered.io.energy==0,"negative stored energy rejected");
+        recovered.readStoredEnergy(1);
+        ok(recovered.io.energy==1,"ordinary stored charge changed");
+        ok(MiningSpeedTiers.powerPercent(65,2)==233&&MiningSpeedTiers.powerPercent(80,2)==308
+                &&MiningSpeedTiers.powerPercent(81,2)==318&&MiningSpeedTiers.powerPercent(96,2)==468
+                &&MiningSpeedTiers.powerPercent(128,2)==788,"stepped energy curve for all three miner kinds");
+        ok(Yield.power(200,MiningSpeedTiers.powerPercent(64,2),0)==456&&Yield.power(200,MiningSpeedTiers.powerPercent(96,2),0)==936,"ASIC FE/t at old and new caps");
+        ok(Yield.power(4520,MiningSpeedTiers.powerPercent(64,2),0)==10306&&Yield.power(4520,MiningSpeedTiers.powerPercent(96,2),0)==21154,"basic rig full load FE/t");
         System.out.println("AchievementMiningOverflowTest passed: 65 native counts, migration and extraction conservation");
     }
 }

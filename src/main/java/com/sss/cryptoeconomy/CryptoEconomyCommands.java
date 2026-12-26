@@ -4,6 +4,10 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.sss.gambling.GamblingCommands;
+import com.sss.cryptoeconomy.achievement.AchievementRules.Category;
+import com.sss.cryptoeconomy.achievement.AchievementRules.Tier;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import net.minecraft.commands.arguments.EntityArgument;
 import com.sss.cryptoexchange.economy.EconomyLifecycle;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.CommandBuildContext;
@@ -66,21 +70,43 @@ public final class CryptoEconomyCommands {
                         .then(Commands.literal("off").executes(context->setRealty(context.getSource(),false))))));
     }
 
-    private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> achievementTree(){
-        var root=Commands.literal("achievement").requires(CryptoEconomyCommands::canManagePrices);
-        for(var category:com.sss.cryptoeconomy.achievement.AchievementRules.Category.values()){
+    private static LiteralArgumentBuilder<CommandSourceStack> achievementTree(){
+        var root=Commands.literal("achievement").requires(CryptoEconomyCommands::canManagePrices)
+            .executes(ctx->{
+                if(!canManagePrices(ctx.getSource()))return 0;
+                ctx.getSource().sendSuccess(()->Component.translatable("crypto_economy.achievement.command.help"),false);
+                return 1;
+            });
+        for(Category category:Category.values()){
             var branch=Commands.literal(category.name().toLowerCase(java.util.Locale.ROOT));
-            for(var tier:com.sss.cryptoeconomy.achievement.AchievementRules.Tier.values()){
-                branch.then(Commands.literal(tier.name().toLowerCase(java.util.Locale.ROOT))
-                    .then(Commands.argument("player",net.minecraft.commands.arguments.EntityArgument.player())
-                        .executes(ctx->{
-                            if(!canManagePrices(ctx.getSource()))return 0;
-                            return AchievementProgress.grant(ctx.getSource(),net.minecraft.commands.arguments.EntityArgument.getPlayer(ctx,"player"),category,tier);
-                        })));
+            for(Tier tier:Tier.values()){
+                branch.then(achievementTarget(Commands.literal(tier.name().toLowerCase(java.util.Locale.ROOT)),category,tier));
             }
             root.then(branch);
         }
-        return root;
+        // Literal tier names take precedence over a direct player argument:
+        // "all iron" is self-tier iron; "all netherite iron" targets a player named iron.
+        var all=achievementTarget(Commands.literal("all"),null,Tier.NETHERITE);
+        for(Tier tier:Tier.values()){
+            all.then(achievementTarget(Commands.literal(tier.name().toLowerCase(java.util.Locale.ROOT)),null,tier));
+        }
+        return root.then(all);
+    }
+    private static LiteralArgumentBuilder<CommandSourceStack> achievementTarget(LiteralArgumentBuilder<CommandSourceStack> node,Category category,Tier tier){
+        return node.executes(ctx->grantAchievement(ctx,category,tier,false))
+            .then(Commands.argument("player",EntityArgument.player()).executes(ctx->grantAchievement(ctx,category,tier,true)));
+    }
+    private static int grantAchievement(CommandContext<CommandSourceStack> ctx,Category category,Tier tier,boolean explicitPlayer)
+            throws CommandSyntaxException{
+        var source=ctx.getSource();
+        // Reject direct/stale execution before any EntityArgument lookups or player resolution.
+        if(!canManagePrices(source))return 0;
+        var target=explicitPlayer?EntityArgument.getPlayer(ctx,"player"):source.getPlayer();
+        if(target==null){
+            source.sendFailure(Component.translatable("crypto_economy.achievement.command.player_required"));
+            return 0;
+        }
+        return category==null?AchievementProgress.grantAll(source,target,tier):AchievementProgress.grant(source,target,category,tier);
     }
     private static int achievementEnabled(CommandSourceStack source,Boolean selected){
         if(!canManagePrices(source))return 0;

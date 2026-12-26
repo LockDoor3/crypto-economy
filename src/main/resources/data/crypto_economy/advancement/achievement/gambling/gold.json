@@ -2,17 +2,38 @@
   "parent": "crypto_economy:achievement/gambling/iron",
   "display": {
     "icon": {
-      "id": "minecraft:diamond"
+      "id": "minecraft:diamond",
+      "components": {
+        "minecraft:item_model": "crypto_economy:achievement/gambling",
+        "minecraft:custom_model_data": {
+          "colors": [
+            16765027
+          ]
+        }
+      }
     },
     "title": {
       "translate": "crypto_economy.achievement.gambling.gold"
     },
     "description": {
-      "translate": "crypto_economy.achievement.gambling.gold.desc"
+      "translate": "crypto_economy.achievement.native.branch",
+      "with": [
+        {
+          "translate": "crypto_economy.achievement.category.gambling",
+          "color": "#ffd063"
+        },
+        {
+          "translate": "crypto_economy.achievement.tier.gold",
+          "color": "#ffd063"
+        },
+        {
+          "translate": "crypto_economy.achievement.gambling.gold.desc"
+        }
+      ]
     },
     "frame": "goal",
     "show_toast": true,
-    "announce_to_chat": false,
+    "announce_to_chat": true,
     "hidden": false
   },
   "criteria": {

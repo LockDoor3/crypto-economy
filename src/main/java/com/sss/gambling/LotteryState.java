@@ -218,7 +218,9 @@ final class LotteryState {
         ListTag history = new ListTag();
         for (Tag item : com.sss.cryptoeconomy.PortNbt.list(data,"history", Tag.TAG_COMPOUND)) history.add(publicTicket((CompoundTag) item));
         view.put("history", history);
-        view.put("stats", data.getCompoundOrEmpty("stats").copy());
+        var publicStats = data.getCompoundOrEmpty("stats").copy();
+        for (var type : LotteryRules.Type.values()) publicStats.getCompoundOrEmpty(Integer.toString(type.ordinal())).remove(GamblingStatCounters.INVALID);
+        view.put("stats", publicStats);
         return view;
     }
 
@@ -265,7 +267,7 @@ final class LotteryState {
     }
 
     static BigInteger amount(CompoundTag tag, String key) {
-        return tag.contains(key) ? new BigInteger(tag.getStringOr(key, "")) : BigInteger.ZERO;
+        return GamblingStatCounters.read(tag, key);
     }
 
     private static void increment(CompoundTag stats, String key, long delta) {

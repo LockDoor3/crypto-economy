@@ -67,7 +67,7 @@ final class RealtyPlacementData {
     static int studyStatus(ServerPlayer player,net.minecraft.world.item.Item component,
             java.util.Map<net.minecraft.world.item.Item,Integer> studyCache){
         return studyCache.computeIfAbsent(component,key->{
-            if(com.sss.cryptoeconomy.ShopMaterialPrice.realtyCents(player.level().getServer(),key,1)==null)return 0;
+            if(key!=net.minecraft.world.item.Items.FLINT_AND_STEEL&&com.sss.cryptoeconomy.ShopMaterialPrice.realtyCents(player.level().getServer(),key,1)==null)return 0;
             return com.sss.cryptoeconomy.ShopResearch.missingMaterials(player,java.util.Set.of(key)).count()==0?1:2;
         });
     }
@@ -177,7 +177,7 @@ final class RealtyPlacementData {
                 var chunk=offer.range.contains(pos)&&level.isInWorldBounds(pos)&&level.getWorldBorder().isWithinBounds(pos)
                         ?chunks.read(pos):null;
                 if(chunk==null){unknown=true;continue;}
-                if(!RealtyBuild.placementMatches(cell.state(),chunk.getBlockState(pos))){missing++;missingUnits=Math.addExact(missingUnits,cellUnits);}
+                if(!RealtyBuild.placementMatches(cell.state(),chunk.getBlockState(pos))&&!RealtyBuild.waterSatisfiedByPlant(cell.state(),chunk.getBlockState(pos),false)){missing++;missingUnits=Math.addExact(missingUnits,cellUnits);}
             }
             if(unknown){missing=-1;missingUnits=-1;}
             if(appendPottedRows(rows,player,entry.getKey(),state,cells.size(),missing,hidden.contains(entry.getKey()),studyCache))continue;
@@ -249,7 +249,7 @@ static List<MaterialRow> palette(ServerPlayer player,LitematicReader.Blueprint b
         nullable(b,r.unitCents());b.writeInt(r.placementCount());b.writeInt(r.missingPlacements());
     }
     static MaterialRow read(FriendlyByteBuf b){var id=b.readIdentifier();var name=net.minecraft.network.chat.ComponentSerialization.TRUSTED_CONTEXT_FREE_STREAM_CODEC.decode(b);
-        var icon=new net.minecraft.world.item.ItemStack(BuiltInRegistries.ITEM.byId(b.readVarInt()));int total=b.readInt(),missing=b.readInt(),available=b.readInt();
+        var item=BuiltInRegistries.ITEM.byId(b.readVarInt());var icon=item==net.minecraft.world.item.Items.AIR?net.minecraft.world.item.ItemStack.EMPTY:new net.minecraft.world.item.ItemStack(item);int total=b.readInt(),missing=b.readInt(),available=b.readInt();
         var cents=nullable(b);boolean hidden=b.readBoolean(),study=b.readBoolean();int n=RealtyMultiplayer.between(b.readVarInt(),0,16);
         var items=new ArrayList<net.minecraft.world.item.Item>();for(int i=0;i<n;i++)items.add(BuiltInRegistries.ITEM.byId(b.readVarInt()));
         boolean stock=b.readBoolean();var part=b.readEnum(MaterialPart.class);var pair=b.readBoolean()?net.minecraft.network.chat.ComponentSerialization.TRUSTED_CONTEXT_FREE_STREAM_CODEC.decode(b):null;

@@ -88,6 +88,16 @@ public final class RealtyConstructionNoticeTest {
         var wire=Blocks.REDSTONE_WIRE.defaultBlockState();
         var support=RealtyConstructionNotice.missingSupport(below,wire);
         key(support,"support");blockName(support,0,wire);checkPos(support,1,below);messages.add(support);
+        var mobName=BuiltInRegistries.ENTITY_TYPE.getValue(net.minecraft.resources.Identifier.parse("minecraft:zombie")).getDescription();
+        var living=RealtyConstructionNotice.livingBlocker(mobName,below,pos,0);
+        key(living,"wait.living_blocker");
+        must(arg(living,0,ChatFormatting.YELLOW).getString().equals(mobName.getString()),"actual localized mob name");
+        checkPos(living,1,below);checkPos(living,2,pos);
+        must(living.getSiblings().isEmpty(),"single blocker has no count suffix");messages.add(living);
+        var several=RealtyConstructionNotice.livingBlocker(Component.literal("TestPlayer"),below,pos,2);
+        key(several,"wait.living_blocker");must(arg(several,0,ChatFormatting.YELLOW).getString().equals("TestPlayer"),"actual player nickname");
+        checkPos(several,1,below);checkPos(several,2,pos);
+        key(several.getSiblings().getFirst(),"wait.living_others");must(contents(several.getSiblings().getFirst()).getArgs().length==1,"additional occupant count");messages.add(several);
         for(var reason:RealtyConstructionNotice.Wait.values()){
             var wait=RealtyConstructionNotice.waiting(reason,pos);
             key(wait,"wait."+reason.key);must(contents(wait).getArgs().length==0,"No invented block in a generic wait");
@@ -108,6 +118,13 @@ public final class RealtyConstructionNoticeTest {
             for(int i=0;i<100;i++)must(!gate.first(4,reason),"same cursor and reason never spams");
         }
         must(gate.first(5,RealtyConstructionNotice.Wait.TERRAIN),"new cursor may notify");
+        var livingGate=new RealtyConstructionNotice.Gate();
+        must(livingGate.space(4,17,100),"first living blocker");
+        for(int i=101;i<160;i++)must(!livingGate.space(4,17,i),"same blocker never spams");
+        must(livingGate.space(4,20,160),"different blocker after cooldown");
+        must(!livingGate.space(4,21,161),"rapid blocker change suppressed");
+        must(livingGate.space(4,21,200),"different blocker after cooldown");
+        must(livingGate.space(5,21,201),"new cursor emits fresh blocker location");
         locales(messages);
         System.out.println("PASS: localized notice routes, yellow real block names, white actual/support coordinates, protected/source/air safeguards, bounded per-cursor wait gate and no premature refund claim.");
     }

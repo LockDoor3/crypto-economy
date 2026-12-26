@@ -1,0 +1,34 @@
+{
+  "sources": [
+    {
+      "type": "minecraft:single",
+      "resource": "crypto_economy:gui/achievement_icons/wallet",
+      "sprite": "crypto_economy:item/achievement/general"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "crypto_economy:gui/achievement_icons/realty",
+      "sprite": "crypto_economy:item/achievement/realty"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "crypto_economy:gui/achievement_icons/shop",
+      "sprite": "crypto_economy:item/achievement/shop"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "crypto_economy:gui/achievement_icons/mining_payouts",
+      "sprite": "crypto_economy:item/achievement/mining"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "crypto_economy:gui/achievement_icons/exchange",
+      "sprite": "crypto_economy:item/achievement/exchange"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "crypto_economy:gui/achievement_icons/gambling",
+      "sprite": "crypto_economy:item/achievement/gambling"
+    }
+  ]
+}

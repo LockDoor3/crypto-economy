@@ -1,6 +1,9 @@
 package com.sss.cryptoeconomy;
 
 import com.sss.cryptoeconomy.client.EconomyStyle;
+import com.sss.cryptoeconomy.client.GuiMesh;
+import com.sss.cryptoeconomy.client.UiEditBridge;
+import net.minecraft.client.Minecraft;
 import static com.sss.cryptoeconomy.MiningPayoutLayout.*;
 import com.sss.cryptoeconomy.client.MiningValueTooltip;
 import com.sss.cryptoexchange.client.CoinAtlas;
@@ -202,7 +205,7 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
                 EconomyStyle.mix(p.border(), warn, .38f));
         }
 
-        int count = historyOpen ? Math.min(ROWS, Math.max(0, shownHistory.size() - offset)) : Math.min(ROWS, snapshot.totals().size());
+        int count = historyOpen ? visibleRows(shownHistory.size(),offset) : visibleRows(snapshot.totals().size(),0);
         for (int i = 0; i < count; i++) {
             int y=topPos+ROW_TOP+i*ROW_STEP;
             int row = (i & 1) == 0 ? p.inset() : EconomyStyle.mix(p.panel(), p.inset(), .48f);
@@ -210,10 +213,10 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
                 int rowRight=historyRight(maxHistoryOffset()>0);
                 boolean hover=rowX(mouseX-leftPos,LEFT_ROW,rowRight)&&mouseY>=y&&mouseY<y+ROW_HEIGHT;
                 int fill=hover?EconomyStyle.mix(row,p.hover(),.45f):row;
-                EconomyStyle.panel(g,leftPos+LEFT_ROW,y,rowRight-LEFT_ROW,ROW_HEIGHT,fill,fill);
+                payoutRow(g,leftPos+LEFT_ROW,y,rowRight-LEFT_ROW,fill,i,count);
             } else {
-                EconomyStyle.panel(g,leftPos+LEFT_ROW,y,ROW_WIDTH,ROW_HEIGHT,row,row);
-                EconomyStyle.panel(g,leftPos+RIGHT_ROW,y,ROW_WIDTH,ROW_HEIGHT,row,row);
+                payoutRow(g,leftPos+LEFT_ROW,y,ROW_WIDTH,row,i,count);
+                payoutRow(g,leftPos+RIGHT_ROW,y,ROW_WIDTH,row,i,count);
             }
         }
         if(historyOpen&&maxHistoryOffset()>0){
@@ -222,6 +225,57 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
             int thumb=draggingHistory||onHistoryTrack(mouseX,mouseY)?p.accent():p.muted();
             EconomyStyle.panel(g,x+1,y+thumbOffset(),SCROLL_WIDTH-2,thumbHeight(),thumb,thumb);
         }
+    }
+
+    /** Both payout columns and the visible history viewport use the same end caps.
+     * Every row is still a separate color/hitbox and diagnostics panel. */
+    private static void payoutRow(GuiGraphicsExtractor g,int x,int y,int w,int color,int row,int count) {
+        int upper=rowCornerRadius(row,count,true),lower=rowCornerRadius(row,count,false);
+        if(UiEditBridge.observing())UiEditBridge.paintBox(g,"panel",x,y,w,ROW_HEIGHT,
+                ()->drawPayoutRow(g,x,y,w,color,upper,lower));
+        else drawPayoutRow(g,x,y,w,color,upper,lower);
+    }
+
+    private static final int ROW_CORNER_STEPS=8,ROW_ARC_POINTS=ROW_CORNER_STEPS+1;
+    private static final int ROW_POINTS=4*ROW_ARC_POINTS;
+    private static final float[] ROW_NX=new float[ROW_POINTS], ROW_NY=new float[ROW_POINTS];
+    static {
+        for(int i=0;i<ROW_POINTS;i++) {
+            double angle=(i/ROW_ARC_POINTS-1+(i%ROW_ARC_POINTS)/(double)ROW_CORNER_STEPS)*Math.PI/2;
+            ROW_NX[i]=(float)Math.cos(angle);
+            ROW_NY[i]=(float)Math.sin(angle);
+        }
+    }
+
+    private static void drawPayoutRow(GuiGraphicsExtractor g,int x,int y,int w,int color,int upper,int lower) {
+        if(w<=0)return;
+        if(upper==0&&lower==0) {
+            g.fill(x,y,x+w,y+ROW_HEIGHT,color);
+            return;
+        }
+        // Render smooth outer four-pixel curves with the same physical-pixel feather
+        // as the shared panel. A zero radius leaves the corresponding corners square.
+        float scale=(float)(Minecraft.getInstance().getWindow().getGuiScale()*Math.abs(g.pose().m00()));
+        float feather=.6f/Math.max(1f,scale);
+        var mesh=GuiMesh.colored(g,ROW_POINTS*8);
+        float mx=x+w/2f,my=y+ROW_HEIGHT/2f;
+        int clear=color&0xffffff;
+        for(int i=0;i<ROW_POINTS;i++) {
+            int j=(i+1)%ROW_POINTS, a=i/ROW_ARC_POINTS,b=j/ROW_ARC_POINTS;
+            float r=Math.min(a==0||a==3?upper:lower,Math.min(w,ROW_HEIGHT)/2f);
+            float s=Math.min(b==0||b==3?upper:lower,Math.min(w,ROW_HEIGHT)/2f);
+            float ax=x+(a<2?w-r:r),ay=y+(a==0||a==3?r:ROW_HEIGHT-r);
+            float bx=x+(b<2?w-s:s),by=y+(b==0||b==3?s:ROW_HEIGHT-s);
+            float inR=Math.max(0,r-feather),outR=r+(r==0?0:feather);
+            float inS=Math.max(0,s-feather),outS=s+(s==0?0:feather);
+            float ix=ax+ROW_NX[i]*inR,iy=ay+ROW_NY[i]*inR;
+            float jx=bx+ROW_NX[j]*inS,jy=by+ROW_NY[j]*inS;
+            mesh.triangle(mx,my,color,jx,jy,color,ix,iy,color);
+            if(r>0||s>0)mesh.quad(ix,iy,color,jx,jy,color,
+                    bx+ROW_NX[j]*outS,by+ROW_NY[j]*outS,clear,
+                    ax+ROW_NX[i]*outR,ay+ROW_NY[i]*outR,clear);
+        }
+        mesh.draw();
     }
 
     @Override protected void extractLabels(GuiGraphicsExtractor g, int mouseX, int mouseY) {

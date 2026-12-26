@@ -218,14 +218,17 @@ public final class RealtyBuild {
         final java.util.BitSet satisfiedExisting = new java.util.BitSet(); // v17; already finished, no charge
         final java.util.BitSet skippedUnsupported = new java.util.BitSet(); // v18: no mutation, material or labor
         final java.util.BitSet waivedBreak = new java.util.BitSet(); // v17; approved block disappeared before placement
+        boolean deferPistons; // only new orders may inhibit their own verified piston placements
         boolean restoredManifest; // Never infer an unpaid placement from an ambiguous restored world
         final Map<Block,Integer> skippedUnits = new HashMap<>();
         Map<Block,Integer> skipBudget = new HashMap<>();
         int skippedCount, skippedSinceUpgrade, skippedClears, skippedClearsSinceUpgrade;
 
         RealtyResearchQueue research=RealtyResearchQueue.EMPTY;
-        private Step stepAt(int index){return steps.get(research.physicalIndex(index));}
-        private BlockState afterAt(int index){return physicalAfter(research.physicalIndex(index));}
+        RealtyDependencyOrder dependencies=new RealtyDependencyOrder();
+        private int physicalIndex(int index){return research.physicalIndex(dependencies.slot(index));}
+        private Step stepAt(int index){return steps.get(physicalIndex(index));}
+        private BlockState afterAt(int index){return physicalAfter(physicalIndex(index));}
         private BlockState physicalAfter(int index) {
             return steps instanceof RealtyPackedPlan packed ? packed.afterAt(index) : steps.get(index).after();
         }
@@ -233,10 +236,15 @@ public final class RealtyBuild {
         // A planned support is never discarded as a malformed schematic just because its study/run
         // is not available yet. Also keep a missing or externally removed planned support repairable.
         boolean eligibleUnsupported(Step step) {
-            return exactAccounting && intoConfirmedAir(step) && RealtyAttachmentSupport.direction(step.after())!=null
+            return exactAccounting && (intoConfirmedAir(step) || wallNoWorkCandidate(step)) && !RealtyFirePlacement.fire(step.after()) && RealtyAttachmentSupport.direction(step.after())!=null
                     && (!attachmentSupports.planned(step.pos(),step.after())
                         || RealtyAttachmentSupport.secondDirection(step.after())!=null
                         && !attachmentSupports.planned(step.pos().relative(RealtyAttachmentSupport.secondDirection(step.after()))));
+        }
+        private boolean wallNoWorkCandidate(Step step){
+            return RealtyAttachmentSupport.wallAttachment(step.after()) && laborRate>0
+                    && (step.before().is(Blocks.CAVE_AIR) || ordinaryDriftBlock(step.before()))
+                    && step.cost()>=laborRate && !RealtyTechnicalBlocks.unsupportedOutput(step.after());
         }
         boolean skipUnsupported(Step step, BlockState actual, boolean device, boolean supportIsAir,
                                 RealtyInventoryMaterials.PlacementReceipt receipt) {
@@ -248,7 +256,9 @@ public final class RealtyBuild {
             var first=RealtyAttachmentSupport.direction(step.after());
             var second=RealtyAttachmentSupport.secondDirection(step.after());
             if(first==null || !(support.equals(step.pos().relative(first))||second!=null&&support.equals(step.pos().relative(second))))return false;
-            if (restoredManifest || receipt!=RealtyInventoryMaterials.PlacementReceipt.NONE || device || !actual.isAir() || !supportIsAir
+            boolean wall=RealtyAttachmentSupport.wallAttachment(step.after());
+            if (restoredManifest || receipt!=RealtyInventoryMaterials.PlacementReceipt.NONE || device
+                    || !(actual.isAir() || wall && actual==step.before()) || (!supportIsAir && !wall)
                     || attachmentSupports.planned(support)||cursor>=steps.size() || !step.equals(stepAt(cursor)) || !eligibleUnsupported(step)) return false;
             skippedUnsupported.set(cursor);advanceSkipped();waitingSite=null;waitingMaterials=false;
             return true;
@@ -266,13 +276,19 @@ public final class RealtyBuild {
         }
 
         boolean eligibleExisting(Step step) {
-            return full && exactAccounting && eligibleSatisfiedExisting(step);
+            return exactAccounting && (RealtyFirePlacement.fire(step.after()) ? freeFireStep(step) : full && eligibleSatisfiedExisting(step));
+        }
+
+        boolean freeFireStep(Step step){
+            return intoConfirmedAir(step) && RealtyFirePlacement.fire(step.after()) && step.cost()-laborRate==1
+                    && !stockItems.containsKey(step.after().getBlock());
         }
 
         boolean trySatisfyExisting(Step step, BlockState observed, boolean hasBlockEntity,
                                    RealtyInventoryMaterials.PlacementReceipt receipt) {
             if (cursor>=steps.size() || !step.equals(stepAt(cursor)) || restoredManifest || receipt != RealtyInventoryMaterials.PlacementReceipt.NONE
                     || !eligibleExisting(step) || hasBlockEntity
+                    || research.unreleased(cursor)
                     || !((observed.isAir() || looseFlow(observed)) && step.after().isAir() || placementMatches(step.after(), observed))) return false;
             satisfiedExisting.set(cursor);
             advanceSkipped();
@@ -300,8 +316,8 @@ public final class RealtyBuild {
                                  RealtyInventoryMaterials.PlacementReceipt receipt) {
             // A flowing vanilla liquid is not a new solid, source or device. Existing stock/research/protection
             // checks still cover the frozen target, including an intended source that must actually be placed.
-            return receipt==RealtyInventoryMaterials.PlacementReceipt.NONE && !hasBlockEntity && intoConfirmedAir(step)
-                    && looseFlow(observed) && observed!=step.after();
+            return receipt==RealtyInventoryMaterials.PlacementReceipt.NONE && !hasBlockEntity && intoConfirmedAir(step,true)
+                    && (looseFlow(observed) || step.before().is(Blocks.CAVE_AIR) && observed.is(Blocks.AIR)) && observed!=step.after();
         }
 
         boolean mayEmbedWaterSource(Step step, BlockState observed, boolean hasBlockEntity,
@@ -314,8 +330,12 @@ public final class RealtyBuild {
                     && retainsWaterSource(observed,step.after());
         }
 
-        boolean intoConfirmedAir(Step step){
-            return exactAccounting && laborRate>0 && step.before().is(Blocks.AIR) && step.breakFee()==0
+        boolean intoConfirmedAir(Step step){return intoConfirmedAir(step,false);}
+
+        // Only the live transient-flow placement gate can accept native cave air. Saved no-work,
+        // support skips, retained sources and all receipt inference still require ordinary AIR.
+        private boolean intoConfirmedAir(Step step,boolean allowCave){
+            return exactAccounting && laborRate>0 && (step.before().is(Blocks.AIR) || allowCave && step.before().is(Blocks.CAVE_AIR)) && step.breakFee()==0
                     && step.cost()>=laborRate && !step.after().isAir() && !RealtyTechnicalBlocks.unsupportedOutput(step.after());
         }
 
@@ -328,7 +348,9 @@ public final class RealtyBuild {
                                 RealtyInventoryMaterials.PlacementReceipt receipt) {
             if (receipt!=RealtyInventoryMaterials.PlacementReceipt.NONE || hasBlockEntity || cursor>=steps.size()) return false;
             Step step=stepAt(cursor);
-            if (step.after()!=observed && !(waterSource(step.after())&&waterSource(observed))) return false;
+            boolean plantWater=waterSatisfiedByPlant(step.after(),observed,hasBlockEntity);
+            if (plantWater && !freeWaterStep(step)) return false;
+            if (step.after()!=observed && !(waterSource(step.after())&&waterSource(observed)) && !plantWater) return false;
             if(freeWaterStep(step))satisfiedWater.set(cursor); // preserve v15 identity, including free water sources
             else if(frozenFlowStep(step))satisfiedFlow.set(cursor);
             else return false; // an exact lava source has value; never claim it as our placement
@@ -383,7 +405,7 @@ public final class RealtyBuild {
         Step mateStep(Step step){
             int index=bedIndices.get(RealtyContainerRemoval.mate(step.pos(),step.before()).asLong());return index<0?null:steps.get(index);
         }
-        int mateIndex(Step mate){return research.logicalIndex(bedIndices.get(mate.pos().asLong()));}
+        int mateIndex(Step mate){return dependencies.logical(research.logicalIndex(bedIndices.get(mate.pos().asLong())));}
         boolean mateDone(Step mate){int i=mateIndex(mate);return i<cursor && !skipped.get(i);}
         RealtyBuildPace pace;
         long spent, spentBreakFee;
@@ -588,7 +610,7 @@ public final class RealtyBuild {
         if(inventory)return List.of();
         var material=RealtyBlockMaterial.of(block.defaultBlockState());
         if(material==null||material.bucketContents())return List.of();
-        if(material.fixedCents()!=null&&com.sss.cryptoeconomy.ShopMaterialPrice.realtyCents(player.level().getServer(),material.first(),1)==null)
+        if(material.fixedCents()!=null&&material.first()==Items.BELL&&com.sss.cryptoeconomy.ShopMaterialPrice.realtyCents(player.level().getServer(),material.first(),1)==null)
             return List.of(); // construction-only fallback (bell)
         var missing=new ArrayList<Item>(2);
         if(!ShopResearch.knowsMaterial(player,material.first()))missing.add(material.first());
@@ -671,7 +693,8 @@ public final class RealtyBuild {
                 .thenComparingInt(step -> placementStage(step.after()))
                 .thenComparingInt(s->lockedCounts.containsKey(s.after().getBlock())?BuiltInRegistries.BLOCK.getId(s.after().getBlock()):-1)
                 .thenComparingInt(step -> step.pos().getY()).thenComparingLong(step -> step.pos().asLong()));
-        return commitPlan(player, offer, request, speed, full, name, actual, plan, lockedCounts);
+        return commitPlan(player, offer, request, speed, full, name, actual,
+                RealtyDependencyOrder.orderNew(plan,RealtyResearchQueue.grouped(plan.size(),lockedCounts)), lockedCounts);
     }
 
     /** Re-check admission after a long survey; never start a second order or fund an abandoned quote. */
@@ -720,8 +743,10 @@ public final class RealtyBuild {
         if(actual.labor()!=Math.multiplyExact((long)actual.placementCount(),frozenRate))return reject("quote_changed");
         var job = new Job(request, player.getUUID(), player.level().dimension(), initialFastFlag(speed), actual.baseTotal(), plan,
                  cleanName(name), System.currentTimeMillis(), frozenRate, full, true, offer.range, actual.orderFee(), true, speed);
+        job.deferPistons=pistonPlan(plan);
         job.useStock(actual.stockBlocks());
         job.research=RealtyResearchQueue.grouped(plan.size(),lockedCounts);
+        if(job.deferPistons&&(store.pistons==null||!store.pistons.beginOrder(request)))return reject("unavailable");
         try {
             // Write the placement plan before the durable wallet operation; an orphan intent never starts.
             store.write(job);
@@ -735,7 +760,9 @@ public final class RealtyBuild {
         if (!RealtyLimits.snapshot().permits(offer.limits)) {
             // No debit has been attempted. On exceptional cleanup failure, the normal unpaid-intent
             // reconciliation will remove this manifest; it cannot start without its wallet receipt.
-            try { store.clear(); }
+            try {
+                if(!job.deferPistons||store.pistons==null||store.pistons.discardUnfunded(job.request))store.clear();
+            }
             catch (IOException cleanup) { LOG.warn("Cannot remove stale unpaid realty intent", cleanup); }
             return reject("settings_changed");
         }
@@ -837,8 +864,16 @@ public final class RealtyBuild {
         return true;
     }
 
+    private static boolean pistonRecoveryBlocked(Store store,Job job){
+        return job.deferPistons&&job.funded&&(store.pistons==null||!store.pistons.canContinue(job.request,job.checkpoint));
+    }
+
     private static boolean recoveryBlocked(Job job, ServerPlayer player) {
         if(job.railHoldStep>=0)return true;
+        if(job.deferPistons&&player!=null){
+            var store=STORES.get(player.level().getServer());
+            if(store!=null&&store.job==job&&pistonRecoveryBlocked(store,job))return true;
+        }
         if (player==null) return job.holdStep>=0 || !job.stockItems.isEmpty();
         var receipt=placementReceipt(job,player);
         return observeRestoredStock(job,player,receipt) || receipt!=RealtyInventoryMaterials.PlacementReceipt.NONE;
@@ -1322,13 +1357,13 @@ public final class RealtyBuild {
     public record Preflight(RealtyQuote.Quote quote, boolean blocked, String error, Blocker blocker) {}
     static Preflight preflight(ServerPlayer player, Offer offer, BlockPos origin, List<LitematicReader.Cell> cells, RealtySpeed speed,
                                       boolean replace, boolean full, List<BlockPos> clearPositions) {
-        Site site = inspect(player, offer, origin, cells, replace, full, clearPositions, replace || full);
+        Site site = inspect(player, offer, origin, cells, replace, full, clearPositions, true);
         boolean invalid = site.error() != null;
-        if ((replace || full) && !invalid) {
+        if (!invalid) {
             var pricing = RealtyQuote.calculateForBuild(player, site.placements(), speed.cents(player));
             var q = RealtyQuote.withOrderFee(full
                     ? RealtyQuote.fullQuote(pricing, site.clears(), site.replaced(), site.changes())
-                    : RealtyQuote.withConfirmedSite(pricing, site.changes()));
+                    : replace ? RealtyQuote.withConfirmedSite(pricing, site.changes()) : pricing);
             return researchAdmission(player, q, researchItems(site.placements()));
         }
         RealtyQuote.Quote q = !full && !(site.blocker() != null && "nothing_to_do".equals(site.blocker().reason()))
@@ -1373,6 +1408,7 @@ public final class RealtyBuild {
             var chunk = RealtyChunkReadiness.loadedChunk(level, pos);
             if (chunk == null) return Site.blocked(RealtyChunkReadiness.missingReason(level, pos), pos, null);
             BlockState before = chunk.getBlockState(pos);
+            if ((waterSatisfiedByPlant(cell.state(),before,false)||RealtyFirePlacement.sameFire(cell.state(),before))&&level.getBlockEntity(pos)==null) continue; // existing source, preserve the plant
             boolean matches = placementMatches(cell.state(), before);
             if (skipMatchingCell(replace, full, matches)) continue; // no work, research or payment
             if (matches) return Site.blocked("already_matches", pos, before.getBlock());
@@ -1381,7 +1417,7 @@ public final class RealtyBuild {
             FullAction action = FullAction.at(before.isAir(), false, false);
             if (intersectsPlayer(player, pos))
                 return Site.blocked("player_in_way", pos, before.isAir() ? null : before.getBlock());
-            String obstacle = existingBlocker(level, pos, before, replace || full, full);
+            String obstacle = existingBlocker(level, pos, before, replace || full);
             if (obstacle != null) return Site.blocked(obstacle, pos, before.getBlock());
             if(!bedFootprint.accept(pos,before))return Site.blocked("bed_pair_required",pos,before.getBlock());
             if (++operations > offer.limits.changes()) return Site.invalid("too_large", "too_large", null, null);
@@ -1402,7 +1438,7 @@ public final class RealtyBuild {
             BlockState before = chunk.getBlockState(pos);
             if (FullAction.at(before.isAir(), true, false) == FullAction.NONE || skipTransientFlowClear(level,pos,before)) continue;
             if (intersectsPlayer(player, pos)) return Site.blocked("player_in_way", pos, before.getBlock());
-            String obstacle = existingBlocker(level, pos, before, true, true);
+            String obstacle = existingBlocker(level, pos, before, true);
             if (obstacle != null) return Site.blocked(obstacle, pos, before.getBlock());
             if(!bedFootprint.accept(pos,before))return Site.blocked("bed_pair_required",pos,before.getBlock());
             if (++operations > offer.limits.changes()) return Site.invalid("too_large", "too_large", null, null);
@@ -1427,10 +1463,61 @@ public final class RealtyBuild {
         return true;
     }
 
+    private static boolean pistonPlan(List<Step> plan){
+        if(plan instanceof RealtyPackedPlan packed)return packed.hasPistons();
+        for(var step:plan)if(RealtyPistonDeferral.code(step.after())!=0)return true;
+        return false;
+    }
+
+    /** The native pre-movement hook runs before any block, drop or piston head changes. */
+    @SubscribeEvent(priority=EventPriority.LOWEST)
+    public static void deferOwnedPiston(net.neoforged.neoforge.event.level.PistonEvent.Pre event){
+        if(!(event.getLevel() instanceof ServerLevel level))return;
+        var store=store(level.getServer());var queue=store.pistons;
+        if(queue==null||!queue.hasTracked())return;
+        if(queue.holds(level,event.getPos(),level.getBlockState(event.getPos()))){
+            var job=store.job;
+            // The compact ownership file can be read before asynchronous plan recovery completes.
+            if(store.recovering!=null||store.healthy&&job!=null&&job.deferPistons&&job.request.equals(queue.activeRequest())){
+                event.setCanceled(true);return;
+            }
+        }
+        // Do not block or seize somebody else's piston. If it moves one of ours, its former
+        // coordinate is no longer ours. Native resolver work is bounded by the piston push limit.
+        try{
+            var structure=event.getStructureHelper();
+            if(structure!=null&&structure.resolve()){
+                for(var pos:structure.getToPush())queue.forget(level,pos);
+                for(var pos:structure.getToDestroy())queue.forget(level,pos);
+            }
+        }catch(RuntimeException failure){LOG.debug("Cannot inspect unrelated piston movement",failure);}
+    }
+
+    @SubscribeEvent(priority=EventPriority.LOWEST)
+    public static void forgetBrokenPiston(net.neoforged.neoforge.event.level.block.BreakBlockEvent event){
+        if(event.getLevel() instanceof ServerLevel level){
+            var store=STORES.get(level.getServer());if(store!=null&&store.pistons!=null)store.pistons.forget(level,event.getPos());
+        }
+    }
+    @SubscribeEvent(priority=EventPriority.LOWEST)
+    public static void forgetReplacedPiston(net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent event){
+        if(event.getLevel() instanceof ServerLevel level){
+            var store=STORES.get(level.getServer());if(store!=null&&store.pistons!=null)store.pistons.forget(level,event.getPos());
+        }
+    }
+
+    @SubscribeEvent(priority=EventPriority.LOWEST)
+    public static void observePistonNeighborChange(net.neoforged.neoforge.event.level.BlockEvent.NeighborNotifyEvent event){
+        if(event.getLevel() instanceof ServerLevel level){
+            var store=STORES.get(level.getServer());if(store!=null&&store.pistons!=null)store.pistons.observe(level,event.getPos());
+        }
+    }
+
     static int placementStage(BlockState target) {
         if (target.isAir()) return -1;
         // Source fluids must establish the basin before plants which themselves contain water.
         // Otherwise greenery in stage zero releases isolated source columns for the entire build.
+        if (RealtyFirePlacement.fire(target)) return 5; // ignite after supports, fluids and vegetation
         if (aquaticPlant(target)) return 4;
         if (target.is(Blocks.WATER) || target.is(Blocks.LAVA)) return 3;
         if (RealtyRailPlacement.vanilla(target)) return 2;
@@ -1479,10 +1566,16 @@ public final class RealtyBuild {
         return replace ? null : "occupied";
     }
 
-    static String existingBlocker(ServerLevel level, BlockPos pos, BlockState before, boolean replace, boolean full) {
+    static String existingBlocker(ServerLevel level, BlockPos pos, BlockState before, boolean replace) {
         if (before.isAir()) return null;
         boolean storage = RealtyContainerRemoval.protectedAt(level,pos,before,replace);
-        boolean protectedBlock = !storage && ((full && RealtyTechnicalBlocks.excluded(before)) || !(before.getDestroySpeed(level, pos) >= 0));
+        return obstacleAfterStorageCheck(level, pos, before, replace, storage);
+    }
+
+    /** Replace and Full use the same demolition protection even for breakable technical blocks. */
+    static String obstacleAfterStorageCheck(net.minecraft.world.level.BlockGetter level, BlockPos pos,
+                                            BlockState before, boolean replace, boolean storage) {
+        boolean protectedBlock = !storage && ((replace && RealtyTechnicalBlocks.excluded(before)) || !(before.getDestroySpeed(level, pos) >= 0));
         return occupiedReason(replace, storage, protectedBlock);
     }
 
@@ -1519,6 +1612,13 @@ public final class RealtyBuild {
         // Vanilla plants carrying an intrinsic water source, not a generic fluid-bearing mod block.
         return target.is(Blocks.KELP)||target.is(Blocks.KELP_PLANT)
                 ||target.is(Blocks.SEAGRASS)||target.is(Blocks.TALL_SEAGRASS);
+    }
+
+    /** A vanilla aquatic plant already contains the intended ordinary source. This is a no-work
+     * destination test ONLY, never a match for frozen removal consent or a paid placement. */
+    static boolean waterSatisfiedByPlant(BlockState target,BlockState observed,boolean hasBlockEntity){
+        return !hasBlockEntity && target.is(Blocks.WATER) && waterSource(target) && aquaticPlant(observed)
+                && observed.getFluidState().isSourceOfType(net.minecraft.world.level.material.Fluids.WATER);
     }
 
     static boolean retainsWaterSource(BlockState observed,BlockState target){
@@ -1563,7 +1663,7 @@ public final class RealtyBuild {
     // consent, no technical, fluid or modded block exception, and no fabricated payment.
     static boolean ordinaryDriftBlock(BlockState state) {
         Block block=state.getBlock();
-        return !state.isAir() && !state.hasBlockEntity() && !RealtyTechnicalBlocks.unsupportedOutput(state)
+        return !state.isAir() && !state.hasBlockEntity() && !RealtyTechnicalBlocks.unsupportedOutput(state) && !RealtyFirePlacement.fire(state)
                 && state.getFluidState().isEmpty()
                 && "minecraft".equals(BuiltInRegistries.BLOCK.getKey(block).getNamespace())
                 && !(block instanceof net.minecraft.world.level.block.piston.PistonBaseBlock)
@@ -1606,6 +1706,7 @@ public final class RealtyBuild {
         // Sugar cane's hidden tick counter is not crop maturity or a selectable growth/shape setting.
         // Keep the schematic's age on import; comparisons never erase it from a world block.
         if(block==Blocks.SUGAR_CANE)return state.setValue(net.minecraft.world.level.block.SugarCaneBlock.AGE,0);
+        if(RealtyFirePlacement.fire(state))return block.defaultBlockState(); // live native age/side flags only
         if((block instanceof net.minecraft.world.level.block.DoorBlock || block instanceof net.minecraft.world.level.block.TrapDoorBlock
                 || block instanceof net.minecraft.world.level.block.FenceGateBlock)
                 &&"minecraft".equals(BuiltInRegistries.BLOCK.getKey(block).getNamespace()))
@@ -1672,8 +1773,16 @@ public final class RealtyBuild {
 
         Store store = store(server);
         Job job = store.job;
+        if(store.pistons!=null)store.pistons.tick(server,job!=null&&job.deferPistons?job.request:null,store.healthy);
         if (!store.healthy || job == null) return;
         int tick = server.getTickCount();
+        if(pistonRecoveryBlocked(store,job)){
+            job.waitingSite="waiting_recovery";
+            notifyWaiting(job,server.getPlayerList().getPlayer(job.owner),RealtyConstructionNotice.Wait.RECOVERY,
+                    job.cursor<job.steps.size()?job.stepAt(job.cursor).pos():job.range.center());
+            return;
+        }
+        if("waiting_recovery".equals(job.waitingSite))job.waitingSite=null;
         if (tick < job.retryTick) return;
         if(job.railHoldStep>=0){
             notifyWaiting(job,server.getPlayerList().getPlayer(job.owner),RealtyConstructionNotice.Wait.RAIL_HOLD,job.stepAt(job.railHoldStep).pos());
@@ -1701,6 +1810,12 @@ public final class RealtyBuild {
         }
         if (job.holdStep>=0) { observeRestoredStock(job,player,headReceipt); return; }
         if (!job.funded && !reconcile(server, store)) return;
+        if(pistonRecoveryBlocked(store,job)){
+            job.waitingSite="waiting_recovery";
+            notifyWaiting(job,player,RealtyConstructionNotice.Wait.RECOVERY,
+                    job.cursor<job.steps.size()?job.stepAt(job.cursor).pos():job.range.center());
+            return;
+        }
         if (observeRestoredStock(job,player,headReceipt)) return;
         if (!exactPending && !reconcileSpeed(server, store, job)) return;
         if (!exactPending && job.verifiedFeeStep >= 0 && !commitVerifiedFee(server, store, job)) return;
@@ -1776,7 +1891,8 @@ public final class RealtyBuild {
             // Recover safely if the chunk saved but the placement cursor did not.
             if (charged && !paidPlacementVisible(step.after(),current,level.getBlockEntity(step.pos())!=null)) return;
             // A neighbor may have filled the exact frozen cell already. No placement receipt or material delivery.
-            if (looseFluid(current) && job.trySatisfyFluid(current,level.getBlockEntity(step.pos())!=null,receipt)) continue;
+            if ((looseFluid(current)||waterSatisfiedByPlant(step.after(),current,existingDevice!=null))
+                    && job.trySatisfyFluid(current,existingDevice!=null,receipt)) continue;
             if (current == step.after() || charged) {
                 // An external edit is not evidence that we placed or removed anything. Retain the unpaid suffix.
                 if ((job.full || job.strictPlacement()) && !charged) {
@@ -1804,11 +1920,22 @@ public final class RealtyBuild {
                     || RealtyContainerRemoval.protectedAt(level,step.pos(),current,approvedRemoval) || !bedMateValid(player,job,step)) {
                 pauseObstruction(job,player,step,current,tick);return;
             }
-            if (!level.getEntitiesOfClass(LivingEntity.class, new AABB(step.pos())).isEmpty()) {
+            var occupants=level.getEntitiesOfClass(LivingEntity.class, new AABB(step.pos()));
+            if (!occupants.isEmpty()) {
                 job.waitingSite = "waiting_space";
-                notifyWaiting(job,player,RealtyConstructionNotice.Wait.SPACE,step.pos());
+                // The exact same collision gate governs placement. Select a stable actual blocker for the owner-facing notice.
+                if(player!=null){
+                    LivingEntity blocker=occupants.getFirst();
+                    for(var candidate:occupants)if(candidate.getId()<blocker.getId())blocker=candidate;
+                    if(job.notices.space(job.cursor,blocker.getId(),tick)){
+                        var displayName=blocker instanceof net.minecraft.world.entity.player.Player
+                                ?blocker.getName():blocker.getType().getDescription();
+                        player.sendSystemMessage(RealtyConstructionNotice.livingBlocker(displayName,blocker.blockPosition(),step.pos(),occupants.size()-1));
+                    }
+                }
                 return;
             }
+            if(RealtyFirePlacement.fire(step.after())&&!fireReady(server,store,job,player,level,step,receipt,tick,true))return;
             var attachment = RealtyAttachmentSupport.direction(step.after());
             if (attachment!=null) {
                 if (!supportsLoaded(level,step)) {
@@ -1817,6 +1944,7 @@ public final class RealtyBuild {
                 }
                 var support=RealtyAttachmentSupport.missing(step.after(),level,step.pos());
                 if (support!=null) {
+                    if(deferToPlannedSupport(server,store,job,player,step,support,receipt,tick))return;
                     boolean first=job.skippedUnsupported.isEmpty();
                     if (job.skipUnsupportedAt(step,current,existingDevice!=null,support,level.getBlockState(support).isAir(),receipt)) {
                         if(first)player.sendSystemMessage(Component.translatableWithFallback("crypto_economy.realty.unsupported_redstone",
@@ -1851,8 +1979,13 @@ public final class RealtyBuild {
             RealtyInventoryMaterials.PlacementReservation automatic=null;
             int cursorBefore = job.cursor;
             try {
+                // Keep old accepted Replace plans from removing excluded terrain, including in an unpublished world.
+                if(RealtyTechnicalBlocks.excluded(current)){
+                    player.sendSystemMessage(RealtyConstructionNotice.aborted(RealtyConstructionNotice.Abort.TECHNICAL,step.pos(),current));
+                    job.abort=true;break;
+                }
                 if ((replacingLiquid || existingDevice!=null || RealtyContainerRemoval.bed(current) || job.full || player.level().getServer().isDedicatedServer() || player.level().getServer().isPublished()) && !current.isAir()){
-                    if(RealtyTechnicalBlocks.excluded(current) || !mayChange(level,step.pos(),current,true)){job.abort=true;break;}
+                    if(!mayChange(level,step.pos(),current,true)){job.abort=true;break;}
                     // Ask protection integrations about the paired half BEFORE disturbing either side.
                     if(RealtyContainerRemoval.bed(current)){
                         var mate=job.mateStep(step);
@@ -1894,6 +2027,7 @@ public final class RealtyBuild {
                     var missing=RealtyAttachmentSupport.missing(step.after(),level,step.pos());
                     if(missing!=null){pauseMissingSupport(job,player,step,missing,tick);return;}
                 }
+                if(RealtyFirePlacement.fire(step.after())&&!fireReady(server,store,job,player,level,step,receipt,tick,false))return;
                 // Permission hooks have accepted the exact placement. Transfer only the deficit,
                 // immediately before mutation, and retain the existing authoritative receipt path.
                 if (debitReserve && RealtyInventoryMaterials.reserved(player.getPersistentData(),supplied)<supplyUnits) {
@@ -1903,8 +2037,13 @@ public final class RealtyBuild {
                     if(automatic.changed())saveInventory=true;
                 }
                 // Place member states together without invalidating incomplete pairs (doors/beds).
+                if(job.deferPistons&&RealtyPistonDeferral.newPiston(current,step.after())
+                        &&!store.pistons.prepare(job.request,level,step.pos(),current,step.after())){
+                    job.waitingSite="waiting_recovery";
+                    notifyWaiting(job,player,RealtyConstructionNotice.Wait.RECOVERY,step.pos());return;
+                }
                 setting = true;
-                boolean placed=level.setBlock(step.pos(), RealtyRailPlacement.initialState(step.after()), RealtyRailPlacement.flags(step.after(),
+                boolean placed=RealtyFirePlacement.setBlock(level,step.pos(), RealtyRailPlacement.initialState(step.after()), RealtyRailPlacement.flags(step.after(),
                         Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | (job.full || replacingLiquid ? Block.UPDATE_SUPPRESS_DROPS : 0)));
                 BlockState observed = job.strictPlacement() || RealtyRailPlacement.vanilla(step.after())
                         ? level.getBlockState(step.pos()) : step.after();
@@ -1939,6 +2078,11 @@ public final class RealtyBuild {
                     saveInventory = true;
                 }
                 job.advance(waiveBreak);
+                if(job.deferPistons&&RealtyPistonDeferral.newPiston(current,step.after())
+                        &&!store.pistons.placed(job.request,level,step.pos(),current,step.after(),level.getBlockState(step.pos()))){
+                    job.waitingSite="waiting_recovery";
+                    notifyWaiting(job,player,RealtyConstructionNotice.Wait.RECOVERY,step.pos());return;
+                }
                 if(RealtyRailPlacement.vanilla(step.after())) {
                     try{RealtyRailPlacement.refreshPower(level,step.pos(),observed);}
                     catch(RuntimeException failure){LOG.warn("Rail signal refresh failed at {}",step.pos(),failure);}
@@ -2009,6 +2153,7 @@ public final class RealtyBuild {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void stopping(ServerStoppingEvent event) {
         Store store = STORES.remove(event.getServer());
+        if(store!=null&&store.pistons!=null)store.pistons.flushPending();
         if (store == null || store.job == null || !store.healthy) return;
         try {
             Job job = store.job;
@@ -2058,6 +2203,8 @@ public final class RealtyBuild {
         if(recoveryBlocked(job,server.getPlayerList().getPlayer(job.owner)))return false;
         try {
             // The ledger authoritatively answered ABSENT above; UNAVAILABLE never discards an intent.
+            // A valid empty piston header belongs to the unpaid admission, not a placed block.
+            if(job.deferPistons&&store.pistons!=null&&!store.pistons.discardUnfunded(job.request))return false;
             store.clear();
         } catch (IOException | RuntimeException unavailable) {
             LOG.debug("Realty purchase intent awaiting ledger recovery", unavailable);
@@ -2123,6 +2270,7 @@ public final class RealtyBuild {
         boolean previous = job.checkpoint;
         job.checkpoint = terminal;
         try {
+            if(job.deferPistons&&store.pistons!=null)store.pistons.checkpoint();
             store.write(job);
         } catch (IOException | RuntimeException failed) {
             job.checkpoint = previous;
@@ -2151,7 +2299,7 @@ public final class RealtyBuild {
     }
 
     private static boolean settle(MinecraftServer server, Store store, Job job) {
-        if(recoveryBlocked(job,server.getPlayerList().getPlayer(job.owner)))return false;
+        if(pistonRecoveryBlocked(store,job)||recoveryBlocked(job,server.getPlayerList().getPlayer(job.owner)))return false;
         try {
             if (job.cursor == job.steps.size()) job.abort = false;
             if (!job.checkpoint) {
@@ -2176,6 +2324,7 @@ public final class RealtyBuild {
             history.record(terminal, job.materials == null ? null : job.materials.snapshot(), speedHistory(job));
             try{var achieved=history.achievementTotals();com.sss.cryptoeconomy.AchievementProgress.realtyCompleted(server,job.owner,achieved.completed(),achieved.spent());}
             catch(RuntimeException error){LOG.debug("Achievement update failed",error);}
+            if(job.deferPistons&&store.pistons!=null)store.pistons.release(job.request);
             store.clear();
             if (notifyCompletion) {
                 var player = server.getPlayerList().getPlayer(job.owner);
@@ -2213,6 +2362,74 @@ public final class RealtyBuild {
 
     private static void notifyWaiting(Job job,ServerPlayer player,RealtyConstructionNotice.Wait reason,BlockPos pos){
         if(player!=null&&job.notices.first(job.cursor,reason))player.sendSystemMessage(RealtyConstructionNotice.waiting(reason,pos));
+    }
+
+    /**
+     * Publish logical order first, while both placements still belong to the unpaid suffix.
+     * The immutable original plan (including all position/cost/reserve terms) is untouched.
+     * The ordinary placement path rechecks consent, chunks, block entities, stock receipts
+     * and native survival for the new head on a subsequent tick.
+     */
+    private static boolean deferToPlannedSupport(MinecraftServer server,Store store,Job job,ServerPlayer player,Step step,
+                                                 BlockPos support,RealtyInventoryMaterials.PlacementReceipt receipt,int tick){
+        int physical=job.attachmentSupports.plannedIndex(support);
+        if(physical<0 || !job.exactAccounting || receipt!=RealtyInventoryMaterials.PlacementReceipt.NONE
+                || job.checkpoint||job.abort||job.holdStep>=0||job.railHoldStep>=0)return false;
+        int target=job.dependencies.logical(job.research.logicalIndex(physical));
+        if(target<=job.cursor)return false; // already-paid or skipped supports remain a real world obstruction
+        if(job.research.unreleased(target)){
+            var previous=job.research;
+            var next=previous.release(b->missingResearch(player,b,false).isEmpty());
+            if(next!=previous){
+                job.research=next;
+                try{persistProgress(server,store,job);}
+                catch(IOException|RuntimeException failure){
+                    job.research=previous;job.retryTick=tick+SAVE_FAILURE_RETRY;
+                    notifyWaiting(job,player,RealtyConstructionNotice.Wait.CHECKPOINT,step.pos());return true;
+                }
+                target=job.dependencies.logical(job.research.logicalIndex(physical));
+            }
+            if(job.research.unreleased(target)){
+                if(job.waitForObstacle(tick))player.sendSystemMessage(RealtyConstructionNotice.dependency("unresearched",support));
+                return true;
+            }
+        }
+        // Confirm no ambiguous stock step or pending fee/retune has escaped the ordinary gate.
+        if(job.speedPending() || !job.funded || placementReceipt(job,player)!=RealtyInventoryMaterials.PlacementReceipt.NONE)return false;
+        var decision=job.dependencies.check(job.cursor,target,job.steps.size(),job.research,job::stepAt);
+        if(decision!=RealtyDependencyOrder.Decision.READY){
+            if(job.waitForObstacle(tick))player.sendSystemMessage(RealtyConstructionNotice.dependency(
+                    decision==RealtyDependencyOrder.Decision.CYCLE?"cycle":decision==RealtyDependencyOrder.Decision.LIMIT?"limit":"invalid",support));
+            return true;
+        }
+        // No changes to any paid cell, wallet, inventory, cursor or actual world happen here.
+        job.dependencies.add(job.cursor,target);
+        try{
+            persistProgress(server,store,job);
+        }catch(IOException|RuntimeException failure){
+            job.dependencies.undoLast();job.retryTick=tick+SAVE_FAILURE_RETRY;
+            notifyWaiting(job,player,RealtyConstructionNotice.Wait.CHECKPOINT,step.pos());return true;
+        }
+        job.waitingSite=null;job.waitingMaterials=false;job.obstructedCursor=-1;job.retryTick=tick+1;
+        return true;
+    }
+
+    private static boolean fireReady(MinecraftServer server,Store store,Job job,ServerPlayer player,ServerLevel level,
+                                     Step step,RealtyInventoryMaterials.PlacementReceipt receipt,int tick,boolean allowDeferral){
+        if(!RealtyFirePlacement.loaded(level,step.pos(),step.after())){
+            job.waitingSite="waiting_terrain";notifyWaiting(job,player,RealtyConstructionNotice.Wait.TERRAIN,step.pos());return false;
+        }
+        if(step.after().canSurvive(level,step.pos()))return true;
+        if(allowDeferral)for(int pass=0;pass<2;pass++)for(var direction:RealtyFirePlacement.supports(step.after())){
+            var pos=step.pos().relative(direction);int physical=job.attachmentSupports.plannedIndex(pos);
+            if(physical<0)continue;int logical=job.dependencies.logical(job.research.logicalIndex(physical));
+            if(logical<=job.cursor||job.research.unreleased(logical)!=(pass==1))continue;
+            if(RealtyFirePlacement.candidate(step.after(),job.physicalAfter(physical),level,pos,direction)
+                    && deferToPlannedSupport(server,store,job,player,step,pos,receipt,tick))return false;
+        }
+        if(job.waitForObstacle(tick))player.sendSystemMessage(step.after().is(Blocks.SOUL_FIRE)
+                ?RealtyConstructionNotice.missingSupport(step.pos().below(),step.after()):RealtyConstructionNotice.fireSupport(step.pos()));
+        return false;
     }
 
     private static void pauseMissingSupport(Job job,ServerPlayer player,Step step,BlockPos support,int tick){
@@ -2303,11 +2520,13 @@ public final class RealtyBuild {
                 // While it runs, all money-changing paths see an unhealthy placeholder and refuse new orders.
                 current.recovering=java.util.concurrent.CompletableFuture.supplyAsync(()->new Store(file),RECOVERY_IO);
             } else current=new Store(file);
+            current.pistons=new RealtyPistonDeferral(file);
             STORES.put(server,current);
         }
         if(current.recovering!=null && current.recovering.isDone()) {
             var pending=current.recovering; current.recovering=null;
-            try {current=pending.join();STORES.put(server,current);}
+            var pistonState=current.pistons;
+            try {current=pending.join();current.pistons=pistonState;STORES.put(server,current);}
             catch(RuntimeException failed){LOG.error("Cannot initialize realty queue",failed);}
         }
         return current;
@@ -2323,6 +2542,7 @@ public final class RealtyBuild {
 
     private static final class Store {
         private final Path file;
+        private RealtyPistonDeferral pistons;
         // Every history edit is durable before it becomes visible. Idle readers can be evicted safely.
         private final Map<UUID, RealtyOrderHistory> histories = new java.util.LinkedHashMap<>(64,.75f,true) {
             @Override protected boolean removeEldestEntry(Map.Entry<UUID, RealtyOrderHistory> eldest) {
@@ -2343,6 +2563,19 @@ public final class RealtyBuild {
                 var tag = LitematicReader.readNbt(file,MAX_CHECKPOINT_BYTES,MAX_CHECKPOINT_NBT_BYTES,false);
                 var steps = PortNbt.list(tag,"steps", Tag.TAG_COMPOUND);
                 int version = tag.getIntOr("version",0);
+                boolean deferPistons=version==21;
+                if(deferPistons){
+                    if(!PortNbt.contains(tag,"pistonBase",Tag.TAG_INT))throw new IOException("Incomplete piston deferral manifest");
+                    version=tag.getIntOr("pistonBase",0);
+                    if(version<5||version>20)throw new IOException("Invalid piston deferral version");
+                }else if(tag.contains("pistonBase"))throw new IOException("Unversioned piston deferral");
+                boolean hasDependencyOrder=version==20;
+                if(hasDependencyOrder){
+                    if(!PortNbt.contains(tag,"dependencyBase",Tag.TAG_INT)||!PortNbt.contains(tag,"dependencySwaps",Tag.TAG_LONG_ARRAY))
+                        throw new IOException("Incomplete dependency order manifest");
+                    version=tag.getIntOr("dependencyBase",0);
+                    if(version<5||version>19)throw new IOException("Invalid dependency order version");
+                }else if(tag.contains("dependencyBase")||tag.contains("dependencySwaps"))throw new IOException("Unversioned dependency order");
                 boolean hasRailHold=version==19;
                 if(hasRailHold){
                     if(!PortNbt.contains(tag,"railHoldBase",Tag.TAG_INT)||!PortNbt.contains(tag,"railHoldStep",Tag.TAG_INT))
@@ -2460,6 +2693,8 @@ public final class RealtyBuild {
                 Job loaded = new Job(PortNbt.uuid(tag,"request"), PortNbt.uuid(tag,"owner"), dimension,
                         tag.getBooleanOr("fast",false), total, plan, cleanName(tag.getStringOr("name","")), time, laborRate, full, breakdown,
                         range, orderFee, exact, placementSpeed);
+                if(deferPistons&&(!exact||!pistonPlan(plan)))throw new IOException("Invalid piston deferral plan");
+                loaded.deferPistons=deferPistons;
                 if (inventory) {
                     var list = PortNbt.list(tag,"stockBlocks",Tag.TAG_STRING);
                     var ids = new HashSet<String>();
@@ -2483,6 +2718,10 @@ public final class RealtyBuild {
                             i->loaded.physicalAfter(i).getBlock());
                     if(loaded.research.physical.stream().anyMatch(r->loaded.stockItems.containsKey(r.block())))
                         throw new IOException("Inventory material cannot be a research run");
+                }
+                if(hasDependencyOrder){
+                    if(!exact||progress<0||progress>plan.size())throw new IOException("Invalid dependency order prefix");
+                    loaded.dependencies=RealtyDependencyOrder.load(PortNbt.longArray(tag,"dependencySwaps"),progress,plan.size(),loaded.research,plan::get);
                 }
                 if (feeProof < -1 || feeProof >= progress || (feeProof >= 0
                         && (feeProof >= plan.size() || orderFee <= 0 || loaded.afterAt(feeProof).isAir())))
@@ -2513,7 +2752,7 @@ public final class RealtyBuild {
                 if(hasTerrain){
                     var satisfied=java.util.BitSet.valueOf(PortNbt.longArray(tag,"satisfiedExisting"));
                     var waived=java.util.BitSet.valueOf(PortNbt.longArray(tag,"waivedBreak"));
-                    if(!exact || !full || (satisfied.isEmpty()&&waived.isEmpty()) || satisfied.length()>progress
+                    if(!exact || (!full&&!waived.isEmpty()) || (satisfied.isEmpty()&&waived.isEmpty()) || satisfied.length()>progress
                             || waived.length()>progress || skipBits.intersects(satisfied) || skipBits.intersects(waived)
                             || satisfied.intersects(waived)) throw new IOException("Invalid terrain checkpoint cursor");
                     for(int i=satisfied.nextSetBit(0);i>=0;i=satisfied.nextSetBit(i+1))
@@ -2540,7 +2779,7 @@ public final class RealtyBuild {
                         throw new IOException("Invalid unbilled realty step");
                 }
                 if (loaded.steps instanceof RealtyPackedPlan p) {
-                    var prefix=p.aggregate(progress,loaded.materials,laborRate,true,loaded.research,skipBits);
+                    var prefix=p.aggregate(progress,loaded.materials,laborRate,true,loaded.research,skipBits,loaded.dependencies);
                     for(int i=skipBits.nextSetBit(0);i>=0;i=skipBits.nextSetBit(i+1)){
                         loaded.cursor=i;loaded.advanceSkipped();
                     }
@@ -2610,7 +2849,7 @@ public final class RealtyBuild {
                 throw new IOException("Invalid realty speed boundary");
             int solids;
             if (instant.at() == job.cursor) solids = job.processedSolids();
-            else if (job.steps instanceof RealtyPackedPlan p) solids = instant.at() - p.aggregate(instant.at(), null, 0, false,job.research).clears();
+            else if (job.steps instanceof RealtyPackedPlan p) solids = instant.at() - p.aggregate(instant.at(), null, 0, false,job.research,null,job.dependencies).clears();
             else solids = (int)java.util.stream.IntStream.range(0,instant.at()).filter(i->!job.afterAt(i).isAir()).count();
             if (solids != instant.solidsBefore()) throw new IOException("Invalid realty speed accounting");
             job.upgrade = instant;
@@ -2699,6 +2938,13 @@ public final class RealtyBuild {
                 if(job.railHoldStep!=job.cursor||job.abort||job.checkpoint||job.cursor>=job.steps.size()
                         ||!RealtyRailPlacement.vanilla(job.afterAt(job.cursor)))throw new IOException("Invalid rail hold step");
                 tag.putInt("railHoldBase",tag.getIntOr("version",0));tag.putInt("railHoldStep",job.railHoldStep);tag.putInt("version",19);
+            }
+            if(!job.dependencies.unchanged()){
+                tag.putInt("dependencyBase",tag.getIntOr("version",0));
+                tag.putLongArray("dependencySwaps",job.dependencies.save());tag.putInt("version",20);
+            }
+            if(job.deferPistons){
+                tag.putInt("pistonBase",tag.getIntOr("version",0));tag.putInt("version",21);
             }
             if(!job.retunes.isEmpty()){
                 tag.putBoolean("packedPlan",packed);tag.putBoolean("exact",job.exactAccounting);

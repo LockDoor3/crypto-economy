@@ -52,11 +52,20 @@ final class RealtyConstructionNotice {
 
     /** Bounded transient gate: one notice per distinct reason at the current queue cursor. */
     static final class Gate {
-        private int cursor=-1;
+        private int cursor=-1,spaceEntityId=Integer.MIN_VALUE;
+        private long spaceNoticeTick;
         private final EnumSet<Wait> seen=EnumSet.noneOf(Wait.class);
         boolean first(int at,Wait reason){
-            if(cursor!=at){cursor=at;seen.clear();}
+            if(cursor!=at){cursor=at;seen.clear();spaceEntityId=Integer.MIN_VALUE;spaceNoticeTick=0;}
             return seen.add(reason);
+        }
+        /** One initial notice, then a different living blocker may be reported at most once per 2 seconds.
+         * Coordinates changing as the same entity moves do not spam chat. Memory remains bounded. */
+        boolean space(int at,int entityId,long tick){
+            if(first(at,Wait.SPACE)||entityId!=spaceEntityId&&tick-spaceNoticeTick>=40){
+                spaceEntityId=entityId;spaceNoticeTick=tick;return true;
+            }
+            return false;
         }
     }
 
@@ -91,8 +100,30 @@ final class RealtyConstructionNotice {
     }
 
     /** supportPos is the ACTUAL required support, not the attachment's own coordinates. */
+    static Component dependency(String cause,BlockPos pos){
+        return switch(cause){
+            case "cycle" -> text("dependency_cycle","Construction paused: cyclic blueprint supports at %s. No further blocks have been charged.",coords(pos));
+            case "unresearched" -> text("dependency_unresearched","Construction paused: study the planned support material at %s before the attachment.",coords(pos));
+            case "limit" -> text("dependency_limit","Construction paused: attachment dependency limit at %s. The order and funds are preserved.",coords(pos));
+            default -> text("dependency_invalid","Construction paused: the planned block at %s cannot support the attachment. No new placement was charged.",coords(pos));
+        };
+    }
+
+    static Component fireSupport(BlockPos target){
+        return text("fire_support","Construction paused: Fire at %s needs a sturdy floor or a flammable neighbour.",coords(target));
+    }
+
     static Component missingSupport(BlockPos supportPos,BlockState attachment){
         return text("support","Construction paused: %s needs a support at %s. Restore a suitable support block.",name(attachment),coords(supportPos));
+    }
+
+    /** The entity's feet and the intended placement may be different cells (e.g. a tall mob). */
+    static Component livingBlocker(Component displayName,BlockPos entityPos,BlockPos targetPos,int others){
+        var message=text("wait.living_blocker",
+                "Construction paused: %s at %s blocks placement at %s. Move the entity aside.",
+                displayName.copy().withStyle(ChatFormatting.YELLOW),coords(entityPos),coords(targetPos));
+        if(others>0)message.append(text("wait.living_others"," Other living entities in the way: %s.",Component.literal(Integer.toString(others))));
+        return message;
     }
 
     static Component waiting(Wait reason,BlockPos pos){

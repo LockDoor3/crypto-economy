@@ -30,7 +30,7 @@ Upgrade cards change an existing machine. They do not replace the GPU or cassett
 | Efficiency | Power draw is the constraint |
 | Muffling | You want quieter operation |
 
-With default server settings, each Speed card adds 2% of base hash rate. Basic rigs and ASICs accept up to 64; the server miner takes up to 96. In the server miner, cards 65–80 add 5% each to the base power multiplier, and cards 81–96 add 10% each, without extra speed per card. Up to 16 Efficiency cards reduce consumption by configured steps (2% by default).
+With default server settings, each Speed card adds 2% of base hash rate. Basic rigs and ASICs accept up to 64; the server miner takes up to 96. On all three machines, cards 65–80 add 5 percentage points each to the base power multiplier (orange), and cards 81 and above add 10 points each (red). Each card still gives the same configured hash-rate gain. Up to 16 Efficiency cards reduce consumption by configured steps (2% by default).
 
 ## Install a stack by hand
 
@@ -45,6 +45,11 @@ Check available FE and module wear first. Compare the machine’s displayed dema
 <RecipesFor id="crypto_economy:upgrade_muffling" fallbackText="" />
 
 <RecipesFor id="crypto_economy:upgrade_speed" fallbackText="" />
+
+
+## Netherite capacity
+
+With default limits, the original owner's earned Netherite Mining increases a basic rig and ASIC from 64 to 96 Speed cards and a server miner from 96 to 128. Ownership is stored when the machine is first placed and survives ordinary removal/reinstallation or transfer. The fixed default batteries are 35,000 / 20,000 / 150,000 FE for Basic / ASIC / Server, independent of the perk. See [Achievements](achievements.md).
 
 ## Related reading
 

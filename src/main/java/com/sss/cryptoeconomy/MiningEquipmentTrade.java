@@ -12,10 +12,16 @@ public final class MiningEquipmentTrade {
     static boolean equipment(Identifier id){
         return id!=null&&MiningIds.ID.equals(id.getNamespace())&&MiningIds.miningItemPath(id.getPath());
     }
+    static boolean blocked(Identifier id,boolean enabled){
+        return !enabled&&equipment(id);
+    }
     public static boolean blocked(Item item){
-        return item!=null&&equipment(BuiltInRegistries.ITEM.getKey(item))&&!MiningPayoutSettings.enabled();
+        return item!=null&&blocked(BuiltInRegistries.ITEM.getKey(item),MiningPayoutSettings.enabled());
     }
     public static boolean blocked(ItemStack stack){
         return stack!=null&&!stack.isEmpty()&&blocked(stack.getItem());
+    }
+    static boolean blocked(ItemStack stack,boolean enabled){
+        return stack!=null&&!stack.isEmpty()&&blocked(BuiltInRegistries.ITEM.getKey(stack.getItem()),enabled);
     }
 }

@@ -53,6 +53,9 @@ item_ids:
 
 <RecipesFor id="crypto_economy:laptop" fallbackText="" />
 
+
+Кубок рядом с настройками открывает [Достижения](achievements.md). Скрафти ноутбук, чтобы открыть стандартную ветку Minecraft.
+
 ## См. также
 
 - [Кремний и детали ноутбука](components.md)

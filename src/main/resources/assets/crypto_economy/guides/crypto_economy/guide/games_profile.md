@@ -33,6 +33,9 @@ Open History or Statistics in Games to see how rounds affected your virtual bala
 
 Statistics has per-game breakdowns: Cases by rarity or difficulty, Slots best wins, and Lottery by ticket. The visible history is not the lifetime total.
 
+
+**Achievement progress** uses confirmed settled rounds, actual net wins and total turnover, not only the recent history list. See [Achievements](achievements.md).
+
 ## Related reading
 
 [How the games work](games.md)

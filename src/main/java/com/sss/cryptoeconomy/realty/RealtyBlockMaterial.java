@@ -20,11 +20,14 @@ import net.minecraft.world.level.block.state.BlockState;
 record RealtyBlockMaterial(Item first, Item second, Long fixedCents) {
     // Historical reference conversion: seven gold ingots at 2,048 EMC, 1 EMC = 1 virtual USDT cent.
     private static final RealtyBlockMaterial BELL = new RealtyBlockMaterial(Items.BELL, null, 14_336L);
+    // Construction ignition costs one cent per flame; the researched tool is not consumed or sold as fire.
+    private static final RealtyBlockMaterial FIRE = new RealtyBlockMaterial(Items.FLINT_AND_STEEL, null, 1L);
     private static final RealtyBlockMaterial POWDER_SNOW = new RealtyBlockMaterial(Items.POWDER_SNOW_BUCKET, null, null);
 
     static RealtyBlockMaterial of(BlockState state) {
         if (state.isAir() || state.is(Blocks.WATER) || state.is(Blocks.LAVA)) return null;
         if (state.is(Blocks.BELL)) return BELL;
+        if (RealtyFirePlacement.fire(state)) return FIRE;
         if (state.is(Blocks.POWDER_SNOW)) return POWDER_SNOW;
         // The native body block and the top both drop exactly one kelp item.
         // Price every cell; inventory fallback remains restricted to exact BlockItems.
@@ -59,6 +62,7 @@ record RealtyBlockMaterial(Item first, Item second, Long fixedCents) {
             var unit = RealtyQuote.bucketContentUnit(prices, first);
             return unit == null ? null : unit.multiply(BigInteger.valueOf(count));
         }
+        if (equals(FIRE)) return BigInteger.valueOf(fixedCents).multiply(BigInteger.valueOf(count));
         var base = prices.apply(first, count);
         if (fixedCents != null)
             return base != null ? base : BigInteger.valueOf(fixedCents).multiply(BigInteger.valueOf(count));

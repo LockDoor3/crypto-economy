@@ -31,14 +31,14 @@ public final class LegacyPriceBaselineTest {
         check(java.util.Collections.disjoint(approved.keySet(),prices.keySet())&&
                 java.util.Collections.disjoint(approved.keySet(),unpriced),"reviewed 26.3 price caps are new-item-only");
         check(approved.values().stream().allMatch(ShopPriceLimits::valid),"all reviewed caps are positive whole cents");
-        for(var expected:Map.ofEntries(Map.entry("minecraft:dried_ghast",12800),Map.entry("minecraft:open_eyeblossom",16),
+        for(var expected:Map.ofEntries(Map.entry("minecraft:open_eyeblossom",16),
                 Map.entry("minecraft:closed_eyeblossom",16),Map.entry("minecraft:leaf_litter",1),
                 Map.entry("minecraft:pale_oak_sapling",32),Map.entry("minecraft:poplar_sapling",32),
                 Map.entry("minecraft:shelf_mushroom",8),Map.entry("minecraft:wildflowers",1),
                 Map.entry("minecraft:golden_dandelion",512),Map.entry("minecraft:sulfur",4),
                 Map.entry("minecraft:resin_clump",32)).entrySet())
             check(BigInteger.valueOf(expected.getValue()).equals(approved.get(expected.getKey())),"reviewed 26.3 cap "+expected.getKey());
-        for(var id:java.util.List.of("minecraft:copper_nugget","minecraft:sulfur_cube_bucket","minecraft:netherite_horse_armor","minecraft:raw_iron"))
+        for(var id:java.util.List.of("minecraft:dried_ghast","minecraft:copper_nugget","minecraft:sulfur_cube_bucket","minecraft:netherite_horse_armor","minecraft:raw_iron"))
             check(!approved.containsKey(id),"no reviewed price for "+id);
         System.out.println("1,125 priced and 231 unpriced defaults verified; official iron-chain alias, all baseline bytes unchanged.");
     }

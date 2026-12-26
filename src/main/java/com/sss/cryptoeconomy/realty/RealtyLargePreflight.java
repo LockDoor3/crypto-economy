@@ -238,6 +238,7 @@ public final class RealtyLargePreflight {
                 var chunk=chunks==null?RealtyChunkReadiness.loadedChunk(lvl,pos):chunks.read(pos);
                 if(chunk==null){fail(RealtyChunkReadiness.missingReason(lvl,pos),pos,null);return;}
                 var before=chunk.getBlockState(pos);
+                if(placing&&(RealtyBuild.waterSatisfiedByPlant(target,before,false)||RealtyFirePlacement.sameFire(target,before))&&chunk.getBlockEntity(pos)==null)continue;
                 boolean matches=RealtyBuild.placementMatches(target,before)||(!placing&&before.isAir());
                 if(matches){
                     if(RealtyBuild.skipMatchingCell(replace,full,true))continue;
@@ -247,7 +248,7 @@ public final class RealtyLargePreflight {
                 if(!placing&&RealtyBuild.skipTransientFlowClear(lvl,pos,before))continue;
                 if(placing)before=RealtyBuild.quotedPlacementBefore(lvl,pos,before,target);
                 if(RealtyBuild.intersectsPlayer(p,pos)){fail("player_in_way",pos,before.isAir()?null:before.getBlock());return;}
-                String obstacle=RealtyBuild.existingBlocker(lvl,pos,before,replace||full,full);
+                String obstacle=RealtyBuild.existingBlocker(lvl,pos,before,replace||full);
                 if(obstacle!=null){fail(obstacle,pos,before.getBlock());return;}
                 if(!bedFootprint.accept(pos,before)){fail("bed_pair_required",pos,before.getBlock());return;}
                 if(operations>=offer.limits.changes()){fail("too_large",null,null);return;}
@@ -370,7 +371,7 @@ public final class RealtyLargePreflight {
                 sum=Math.addExact(sum,cost);out.setStep(j,cells.pos(cells.key(i)),before,after,cost,fee);
             }
             if(sum!=q.baseTotal())throw new IllegalStateException("Mismatch in frozen large quote");
-            return out;
+            return (RealtyPackedPlan)RealtyDependencyOrder.orderNew(out.freeze(),RealtyResearchQueue.grouped(n,lockedCounts));
         }
     }
 }

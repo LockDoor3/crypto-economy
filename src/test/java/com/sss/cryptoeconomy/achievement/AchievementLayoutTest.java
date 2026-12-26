@@ -1,38 +1,99 @@
 package com.sss.cryptoeconomy.achievement;
 import java.util.BitSet;
 public final class AchievementLayoutTest {
-    public static void main(String[] args){
-        long checks=0;
-        for(int w=176;w<=440;w+=3)for(int h=122;h<=312;h+=3)for(int categories=3;categories<=6;categories++)for(int count:new int[]{categories,5}){
-            var first=AchievementLayout.fit(w,h,categories,count,0);
+    private static void require(boolean ok,String message){if(!ok)throw new AssertionError(message);}
+    private static boolean inside(AchievementLayout.Rect a,AchievementLayout.Rect b){
+        return b.x()>=a.x()&&b.y()>=a.y()&&b.right()<=a.right()&&b.bottom()<=a.bottom();
+    }
+    private static void verifyFace(AchievementLayout.Card c,boolean tier){
+        var f=AchievementLayout.face(c.width(),c.height(),tier);
+        int end=0;
+        if(f.lockSize()>0){
+            int halo=f.lockSize()==7?2:1;
+            require(f.lockY()-halo>=1,"bad centered status slot");
+            end=f.lockY()+f.lockSize()+halo;
+        }
+        if(f.iconSize()>0){
+            require(f.iconSize()<=c.width()-4&&f.iconY()>=end+2,"icon width/lock");
+            end=f.iconY()+f.iconSize();
+        }
+        int[] lines={f.tierY(),f.titleY(),f.footerY(),f.barY()};
+        for(int i=0;i<lines.length;i++)if(lines[i]>=0){
+            require(lines[i]>=end,"face overlaps ["+c+", "+f+"]");
+            end=lines[i]+(i==3?4:9);
+        }
+        require(end<=c.height()-2,"face clipped by raised edge");
+        if(c.height()>=100&&c.width()>=52)require(f.iconSize()>=26,"no readable icon");
+        if(c.height()>=116&&tier){
+            var wrapped=AchievementLayout.face(c.width(),c.height(),true,true);
+            require(wrapped.titleY()+19<=wrapped.footerY()&&wrapped.tierY()+9<=wrapped.titleY(),"two-line caption has no clearance");
+            require(wrapped.iconY()+wrapped.iconSize()<=wrapped.tierY()&&wrapped.iconSize()>=26,"wrapped title crowds the tier icon");
+            require(wrapped.lockY()==f.lockY()&&wrapped.barY()==f.barY(),"wrapping shifted status or progress");
+        }
+        if(c.height()>=110&&tier)require(f.tierY()>=0&&f.footerY()>=0&&f.barY()>=0,"missing tier detail");
+    }
+    private static long modalChecks(){
+        long count=0;
+        int[] widths={176,191,216,239,254,272,287,296,303,312,319,320,321,344,360,384,420,439,440,441,456,488,508,523,524,525,576,640,854,1024,1920,3840};
+        int[] heights={122,128,136,144,157,175,180,187,190,199,200,201,216,224,239,240,241,266,280,292,304,308,319,320,321,360,392,480,1080,2160};
+        for(int w:widths)for(int h:heights)for(int mode=-1;mode<=6;mode++){
+            boolean tier=mode<0;
+            int n=tier?5:mode;
+            var bounds=new AchievementLayout.Rect(0,0,w,h);
+            var zero=tier?AchievementLayout.category(w,h,-3):AchievementLayout.overview(w,h,n,-3);
+            var last=tier?AchievementLayout.category(w,h,Integer.MAX_VALUE):AchievementLayout.overview(w,h,n,Integer.MAX_VALUE);
+            require(zero.first()==0&&last.first()==zero.maxFirst(),"scroll clamp");
+            require(inside(bounds,zero.panel())&&inside(zero.panel(),zero.body()),"out-of-window modal or grid");
+            require(Math.abs(zero.panel().x()*2+zero.panel().width()-w)<=1&&Math.abs(zero.panel().y()*2+zero.panel().height()-h)<=1,"modal not centered");
+            require(zero.body().y()-zero.panel().y()==32,"unexpected tabs or unsafe header");
+            if(tier){
+                require(inside(zero.panel(),zero.details())&&zero.details().height()>0,"detail clips panel");
+                require(zero.body().bottom()<=zero.details().y()-4,"pointer clips cards frame");
+                require(Math.abs(2*zero.details().x()+zero.details().width()-2*zero.panel().x()-zero.panel().width())<=1,"detail not center anchored");
+                require(zero.panel().width()>AchievementLayout.overview(w,h,6,0).panel().width(),"category must open a wider window at every GUI scale");
+                if(w>=320)require(zero.columns()==5&&zero.maxFirst()==0,"vanilla GUI should show all five");
+            }else require(zero.details().height()==0,"unexpected overview detail");
             var seen=new BitSet();
-            for(int scroll=0;scroll<=first.maxScrollRow();scroll++){
-                var l=AchievementLayout.fit(w,h,categories,count,scroll);
-                for(var a:l.cards()){
-                    int xInset=l.frameInset()+l.cardInset();
-                    if(a.x()<xInset||a.x()+a.width()>w-xInset||a.y()<l.bodyTop()+l.verticalInset()||a.y()+a.height()>l.bodyBottom()-l.verticalInset()||a.height()<22)throw new AssertionError("card clips inside Apps frame "+w+"x"+h);
-                    var content=AchievementLayout.content(a.width(),a.height());
-                    int lockEnd=content.lockY()+content.lockSize()+(content.lockSize()==7?2:1);
-                    if(content.lockY()-(content.lockSize()==7?2:1)<2||lockEnd+2>content.titleY())throw new AssertionError("lock clips title");
-                    if(content.iconSize()>0&&(content.iconY()<lockEnd+3||content.iconY()+content.iconSize()+3>content.titleY()))throw new AssertionError("icon clips lock/caption");
-                    if(content.full()&&(content.titleY()+10>content.footerY()||content.footerY()+12>a.height()-2))throw new AssertionError("caption/progress overlaps raised face");
-                    if(a.height()>=100&&a.width()>=100&&content.iconSize()<42)throw new AssertionError("full-size icon too small");
-                    for(int mx:new int[]{0,w/2,w-1})for(int my:new int[]{0,h/2,h-1}){
-                        var t=AchievementLayout.tooltip(w,h,mx,my,200,95);
-                        if(t.x()<4||t.y()<4||t.x()+t.width()>w-4||t.y()+t.height()>h-4)throw new AssertionError("tooltip out of screen");
+            for(int i=0;i<=zero.maxFirst();i++){
+                var m=tier?AchievementLayout.category(w,h,i):AchievementLayout.overview(w,h,n,i);
+                require(m.panel().equals(zero.panel())&&m.body().equals(zero.body())&&m.details().equals(zero.details()),"overlay moved on selection");
+                for(int j=0;j<m.cards().size();j++){
+                    var a=m.cards().get(j);seen.set(a.index());count++;
+                    var cr=new AchievementLayout.Rect(a.x(),a.y(),a.width(),a.height());
+                    require(inside(m.body(),cr)&&cr.x()>=m.body().x()+4&&cr.right()<=m.body().right()-4&&cr.y()>=m.body().y()+4&&cr.bottom()<=m.body().bottom()-4,"bad grid inset");
+                    require(a.width()>0&&a.height()>=22,"unreadable card");
+                    verifyFace(a,tier);
+                    if(tier){
+                        int center=a.x()+a.width()/2;
+                        require(center>=m.details().x()+15&&center<=m.details().right()-15,"pointer collides with inspector corner");
+                        require(a.index()==i+j&&a.y()==m.cards().get(0).y(),"tier order / wrapped tier");
+                        if(h>=180)require(a.height()>a.width(),"tier card not portrait");
                     }
-                    seen.set(a.index());checks++;
-                    for(var b:l.cards())if(a.index()!=b.index()&&a.x()<b.x()+b.width()&&a.x()+a.width()>b.x()&&a.y()<b.y()+b.height()&&a.y()+a.height()>b.y())throw new AssertionError("cards overlap");
+                    if(j>0){
+                        var prev=m.cards().get(j-1);
+                        if(prev.y()==a.y())require(a.x()==prev.x()+prev.width()+4,"uneven column gap");
+                        else require(!tier&&a.y()==prev.y()+prev.height()+4,"uneven row gap");
+                    }
+                    if(j==0||m.cards().get(j-1).y()!=a.y()){
+                        int end=j;while(end+1<m.cards().size()&&m.cards().get(end+1).y()==a.y())end++;
+                        var edge=m.cards().get(end);
+                        require(Math.abs((a.x()-m.body().x())-(m.body().right()-edge.x()-edge.width()))<=1,"row not centered");
+                    }
                 }
             }
-            if(seen.cardinality()!=count)throw new AssertionError("not all cards reachable");
+            require(seen.cardinality()==n,"unreachable card in compact GUI");
         }
-        for(int count:new int[]{5,6}){
-            var wide=AchievementLayout.fit(440,312,6,count,0);
-            if(wide.frameInset()!=8||wide.cardInset()!=8||wide.cards().size()!=count||wide.maxScrollRow()!=0)throw new AssertionError("full-size Apps frame");
-            var first=wide.cards().get(0);var last=wide.cards().get(wide.cards().size()-1);
-            if(first.y()+first.height()>=last.y()||Math.abs(wide.cards().get(3).x()+last.x()+last.width()-440)>1)throw new AssertionError("centered bottom row");
-        }
-        System.out.println("AchievementLayoutTest passed "+checks+" framed card, icon, caption and tooltip bounds");
+        var a=AchievementLayout.overview(854,480,6,0);var b=AchievementLayout.category(854,480,0);
+        require(a.cards().size()==6&&a.columns()==3&&a.maxFirst()==0,"desktop overview not a 3x2 launcher");
+        require(b.panel().width()>a.panel().width()&&b.panel().width()-a.panel().width()<=96,"desktop category should be slightly wider");
+        int c0=b.cards().get(0).x()+b.cards().get(0).width()/2, c4=b.cards().get(4).x()+b.cards().get(4).width()/2;
+        require(b.details().height()>=80&&b.details().width()==c4-c0+32,"detail follows actual tier centers");
+        require(Math.abs(c0-b.details().x()-16)<=1&&Math.abs(b.details().right()-c4-16)<=1,"symmetric end shoulders");
+        require(a.cards().get(0).y()-a.body().y()>=8&&b.cards().get(0).y()-b.body().y()>=8,"Apps inner frame padding");
+        return count;
+    }
+
+    public static void main(String[] args){
+        System.out.println("AchievementLayoutTest passed "+modalChecks()+" modal card placements");
     }
 }

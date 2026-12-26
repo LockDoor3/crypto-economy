@@ -15,6 +15,10 @@ public final class MiningServerSuspensionTest {
         var ctor=Claims.class.getDeclaredConstructor(CompoundTag.class);ctor.setAccessible(true);return ctor.newInstance(t);
     }
     public static void main(String[] args)throws Exception{
+        com.sss.cryptoeconomy.realty.PortRealtyBootstrap.prepare();
+        net.minecraft.SharedConstants.tryDetectVersion();
+        var boot=net.minecraft.server.Bootstrap.class.getDeclaredField("isBootstrapped");boot.setAccessible(true);boot.setBoolean(null,true);
+        net.minecraft.core.registries.BuiltInRegistries.bootStrap();
         Rules.contribute();MiningPayoutSettings.enabled();
         var spec=UnifiedConfig.serverBuilder().build();var field=UnifiedConfig.class.getDeclaredField("serverSpec");
         field.setAccessible(true);field.set(null,spec);var config=CommentedConfig.inMemory();MiningTestConfig.load(spec,config);

@@ -2,17 +2,38 @@
   "parent": "crypto_economy:achievement/mining/gold",
   "display": {
     "icon": {
-      "id": "crypto_economy:basic_mining_rig"
+      "id": "crypto_economy:basic_mining_rig",
+      "components": {
+        "minecraft:item_model": "crypto_economy:achievement/mining",
+        "minecraft:custom_model_data": {
+          "colors": [
+            6675431
+          ]
+        }
+      }
     },
     "title": {
       "translate": "crypto_economy.achievement.mining.diamond"
     },
     "description": {
-      "translate": "crypto_economy.achievement.mining.diamond.desc"
+      "translate": "crypto_economy.achievement.native.branch",
+      "with": [
+        {
+          "translate": "crypto_economy.achievement.category.mining",
+          "color": "#65dbe7"
+        },
+        {
+          "translate": "crypto_economy.achievement.tier.diamond",
+          "color": "#65dbe7"
+        },
+        {
+          "translate": "crypto_economy.achievement.mining.diamond.desc"
+        }
+      ]
     },
     "frame": "goal",
     "show_toast": true,
-    "announce_to_chat": false,
+    "announce_to_chat": true,
     "hidden": false
   },
   "criteria": {

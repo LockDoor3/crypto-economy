@@ -39,6 +39,7 @@ public final class LotteryWalletRecoveryTest {
     }
 
     public static void main(String[] args) {
+        GamblingStatisticRepairTest.verify();
         var lottery = new CompoundTag();
         var ticket = LotteryState.newTicket(OWNER, ROUND, LotteryRules.Type.TREASURE, PRICE, new SplittableRandom(21));
         LotteryState.prepare(lottery, ticket, BEFORE, false);

@@ -6,6 +6,10 @@
 <p align="center">Build a mining setup, automate your item shop, and manage an in-game economy from a laptop.</p>
 
 <p align="center">
+  <a href="https://www.curseforge.com/minecraft/mc-mods/crypto-economy"><img src="https://img.shields.io/badge/CurseForge-Download-F16436?style=for-the-badge&amp;logo=curseforge&amp;logoColor=white" alt="Download on CurseForge"></a>
+</p>
+
+<p align="center">
   <img src="https://img.shields.io/badge/Minecraft-26.3-4D7C36?style=flat-square" alt="Minecraft 26.3">
   <img src="https://img.shields.io/badge/NeoForge-26.3.0.119-E09542?style=flat-square" alt="NeoForge 26.3.0.119">
   <img src="https://img.shields.io/badge/Java-25-C55530?style=flat-square" alt="Java 25">
@@ -45,6 +49,8 @@
 
 With fresh client settings, the balance HUD and prices outside the shop are enabled. Existing saved preferences are preserved. The four default appearance themes are Blue, Gray, Purple and Green; the Netherite theme is earned through General achievements. A previously saved White selection falls back to Gray. The separate white glow effect remains available.
 
+Download the matching Minecraft version from [CurseForge](https://www.curseforge.com/minecraft/mc-mods/crypto-economy).
+
 To produce a JAR from this checkout, see [Build from source](#build-from-source).
 
 1. Use **Minecraft Java Edition 26.3**, **Java 25** and **NeoForge 26.3.0.119**.
@@ -76,7 +82,7 @@ The launcher divider cycles through theme, RGB, white and red-orange by clicking
 
 ## Achievements
 
-Craft the laptop to start the vanilla advancements tree. The trophy beside the laptop settings opens **Achievements**, with six categories and five sequential tiers (Copper, Iron, Gold, Diamond, Netherite). Hover over a card to see all requirements. A previously earned tier remains earned; a later tier cannot unlock before the preceding one.
+Craft the laptop to start the vanilla advancements tree: six branches of five sequential tiers, with the same category icons and tier colours. Existing worlds with a recorded laptop craft restore their original root; owning a laptop from Creative or a command does not count as a craft. The trophy beside the laptop settings opens **Achievements**, with six categories and five sequential tiers (Copper, Iron, Gold, Diamond, Netherite). Select a category card to open its wider five-tier window. Hover over a tier to see every requirement in the detail panel beneath the cards. The close button returns to the category overview. A previously earned tier remains earned; a later tier cannot unlock before the preceding one.
 
 Each category has a personal reward only at Netherite:
 
@@ -85,11 +91,11 @@ Each category has a personal reward only at Netherite:
 | General | Exclusive black-purple laptop theme |
 | Realty | Per-block labour: 2 / 5 / 25 / 65 / 140 USDT (slow to instant); materials and already confirmed orders are unchanged |
 | Shop | Standard research consumes 16 items instead of 64; single-stack research uses 1 instead of 4; special research is unchanged |
-| Mining | +32 speed cards for eligible basic/server rigs placed by the original owner; ASIC unchanged |
+| Mining | +32 speed cards in eligible Basic, Server and ASIC miners bound to the original owner |
 | Exchange | No personal transfer fee, up to 150× futures leverage |
 | Gambling | Themed effects on net wins, independently toggleable; odds and payouts unchanged |
 
-Administrators with cheats may grant a tier and its prerequisites using `/crypto_economy achievement <category> <tier> <player>`, or toggle achievements with `/crypto_economy settings achievements on/off`. Disabling the system suspends rewards, not progress.
+Administrators with cheats may grant a tier and its prerequisites using `/crypto_economy achievement <category> <tier> [player]`, or all six categories using `/crypto_economy achievement all [tier] [player]`. In-game, omitting the player targets yourself; bare `all` defaults to Netherite. Console commands require an explicit player. Toggle achievements with `/crypto_economy settings achievements on/off`. Disabling the system suspends rewards, not progress.
 
 [Achievements guide](src/main/resources/assets/crypto_economy/guides/crypto_economy/guide/achievements.md)
 
@@ -224,10 +230,10 @@ The table shows machines with **default settings and no upgrades**. MH/s measure
 
 | Machine | Installed hardware | MH/s | FE/t | Buffer (FE) |
 | --- | --- | ---: | ---: | ---: |
-| Basic mining rig | 1 × RTX 2060 Super | 32 | 120 | 25,000 |
-| Basic mining rig, full | 6 × CMP 170HX | 1,458 | 4,520 | 25,000 |
-| Server miner, full | 6 × 170HX Compute Cassette | 4,374 | 13,520 | 100,000 |
-| ASIC ROCK | Built-in chip; no graphics cards needed | 96 | 200 | 15,000 |
+| Basic mining rig | 1 × RTX 2060 Super | 32 | 120 | 35,000 |
+| Basic mining rig, full | 6 × CMP 170HX | 1,458 | 4,520 | 35,000 |
+| Server miner, full | 6 × 170HX Compute Cassette | 4,374 | 13,520 | 150,000 |
+| ASIC ROCK | Built-in chip; no graphics cards needed | 96 | 200 | 20,000 |
 
 An empty basic rig has **0 MH/s**. Each server cassette supplies **729 MH/s** and draws **2,250 FE/t**, equivalent to three CMP 170HX cards. The basic and server totals above already include **20 FE/t** for the chassis.
 

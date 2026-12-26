@@ -41,6 +41,10 @@ final class FuturesCommands {
         boolean online() { return source.getServer().getPlayerList().getPlayer(owner()) == player; }
     }
 
+    private static final SimpleCommandExceptionType FUTURES_FROZEN = new SimpleCommandExceptionType(
+            Component.translatableWithFallback("command.crypto_exchange.futures_frozen",
+                    "Futures are paused until fresh market data returns."));
+
     private static final SimpleCommandExceptionType FUTURES_OFFLINE = new SimpleCommandExceptionType(
             Component.translatableWithFallback("command.crypto_exchange.live_futures_disabled",
                     "Futures are unavailable while Live Crypto is off."));
@@ -397,7 +401,7 @@ final class FuturesCommands {
         if (economy == null) {
             reject("exchange","futures","storage_unavailable");throw INVALID.create();
         }
-        if (economy.markets.fixedPriceMode()) {reject("exchange","futures","market_disabled");throw FUTURES_OFFLINE.create();}
+        if (economy.markets.fixedPriceMode()) {reject("exchange","futures","market_disabled");throw (economy.markets.liveCryptoEnabled() ? FUTURES_FROZEN : FUTURES_OFFLINE).create();}
         return new Session(source, source.getPlayerOrException(), economy);
     }
 

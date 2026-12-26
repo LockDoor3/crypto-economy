@@ -79,23 +79,19 @@ final class Rig extends BlockEntity implements MenuProvider {
     }
     private int remoteSpeedLimit=-1,remoteCapacity=-1;
     void acceptAchievementLimits(int limit,int capacity){remoteSpeedLimit=limit;remoteCapacity=capacity;}
-    private boolean speedPerk(){return !asic()&&owner!=null&&level!=null&&!level.isClientSide()&&com.sss.cryptoeconomy.AchievementProgress.hasNetherite(level.getServer(),owner,com.sss.cryptoeconomy.achievement.AchievementRules.Category.MINING);}
-    int capacity(){return level!=null&&level.isClientSide()&&remoteCapacity>=0?remoteCapacity:capacity(asic(),serverRack(),speedPerk());}
-    static int capacity(boolean asic,boolean serverRack){return capacity(asic,serverRack,false);}
-    static int capacity(boolean asic,boolean serverRack,boolean perk){
-        int baseBuffer=asic?Rules.asicBuffer.get():serverRack?Rules.serverBufferBase.get():Rules.buffer.get();
-        if(!asic&&!serverRack)return baseBuffer;
-        int peakPower=MiningSpeedTiers.powerPercent(Rules.speedLimit(serverRack)+(perk&&!asic?32:0),Rules.speed.get(),serverRack);
-        if(asic)return Math.max(baseBuffer,Yield.power(Rules.ASIC_FE,peakPower,0));
-        return (int)Math.min(Integer.MAX_VALUE,Math.max(Math.max(100_000L,3L*baseBuffer),
-                Yield.power(Rules.base.get()+18*Rules.fe[5].get(),peakPower,0)));
+    private boolean speedPerk(){return owner!=null&&level!=null&&!level.isClientSide()&&com.sss.cryptoeconomy.AchievementProgress.hasNetherite(level.getServer(),owner,com.sss.cryptoeconomy.achievement.AchievementRules.Category.MINING);}
+    int capacity(){return level!=null&&level.isClientSide()&&remoteCapacity>=0?remoteCapacity:capacity(asic(),serverRack());}
+    static int capacity(boolean asic,boolean serverRack){
+        // Battery size is explicit in the server config; neither the owner nor the speed
+        // or power configuration changes it. Client menus receive the server's real limit.
+        return asic?Rules.asicBuffer.get():serverRack?Rules.serverBufferBase.get():Rules.buffer.get();
     }
     boolean serverRack(){return getBlockState().is(Mining.SERVER_RACK.get());}
     boolean accepts(ItemStack stack){return !asic()&&stack.getItem() instanceof Gpu gpu&&gpu.module==serverRack();}
     ItemStack slot(int i){return io.slots.getStackInSlot(i);}
     int upgradeLimit(int slot){
         int base=Rules.limit(slot,serverRack());
-        if(slot!=UpgradeCard.FIRST||asic())return base;
+        if(slot!=UpgradeCard.FIRST)return base;
         if(level!=null&&level.isClientSide())return remoteSpeedLimit>=0?remoteSpeedLimit:base;
         return base+(speedPerk()?32:0);
     }
@@ -108,7 +104,7 @@ final class Rig extends BlockEntity implements MenuProvider {
         if(asic()){
             speed=speedPercent();
             count=1;hash=(long)speed*Rules.asicHash();
-            power=Yield.power(Rules.ASIC_FE,speed,upgrades(7)*Rules.saving.get());
+            power=Yield.power(Rules.ASIC_FE,MiningSpeedTiers.powerPercent(upgrades(UpgradeCard.FIRST),Rules.speed.get()),upgrades(7)*Rules.saving.get());
             dirty=false;return;
         }
         count=0; hash=0;
@@ -122,7 +118,7 @@ final class Rig extends BlockEntity implements MenuProvider {
                 hash+=(long)g.hashRate()*speed;
             }
         }
-        int powerPercent=MiningSpeedTiers.powerPercent(upgrades(UpgradeCard.FIRST),Rules.speed.get(),serverRack());
+        int powerPercent=MiningSpeedTiers.powerPercent(upgrades(UpgradeCard.FIRST),Rules.speed.get());
         power=count==0?0:Yield.power(watts,powerPercent,upgrades(7)*Rules.saving.get());
         dirty=false;
     }
@@ -181,10 +177,20 @@ final class Rig extends BlockEntity implements MenuProvider {
             Claims.get(level.getServer()).releaseIdentity(serial,identitySite(),pendingIdentity());
         identityVerified=false;
     }
+    // Detached NBT loading is safe now: the same configured capacity applies before and
+    // after ownership/achievement resolution. Preserve all valid charge and clamp only
+    // if an administrator explicitly lowered the battery's configured capacity.
+    void readStoredEnergy(int saved){io.energy=Math.max(0,Math.min(capacity(),saved));}
+    int visibleStoredEnergy(){return Math.min(io.energy,capacity());}
+    void resolveStoredEnergy(int actualCapacity){
+        if(io.energy>actualCapacity){io.energy=actualCapacity;setChanged();}
+    }
     void tick(){
+        int cap=capacity();
+        if(io.energy>cap)resolveStoredEnergy(cap);
         if(!identityVerified)bindIdentity(false);
         installTick();
-        if(dirty||(level.getGameTime()+worldPosition.asLong())%20==0||(!asic()&&slot(UpgradeCard.FIRST).getCount()>Rules.speedLimit(serverRack())&&speed!=speedPercent()))calculate();
+        if(dirty||(level.getGameTime()+worldPosition.asLong())%20==0||(slot(UpgradeCard.FIRST).getCount()>Rules.speedLimit(serverRack())&&speed!=speedPercent()))calculate();
         int next=idleState(enabled,com.sss.cryptoeconomy.MiningPayoutSettings.enabled());
         if(next<0)next=recipient==null?1:count==0?2:
             mode!=0&&level.hasNeighborSignal(worldPosition)!=(mode==1)?3:io.energy<power?4:5;
@@ -294,7 +300,7 @@ final class Rig extends BlockEntity implements MenuProvider {
             io.slots.readLegacy(lookup,MiningStackData.inventory(load.installed()));
             if(asic())for(int i=0;i<6;i++)io.slots.setStackInSlot(i,ItemStack.EMPTY);
         }
-        io.energy=Math.max(0,Math.min(capacity(),t.getIntOr("Energy",0)));
+        readStoredEnergy(t.getIntOr("Energy",0));
         coin=Math.floorMod(t.getIntOr("Coin",0),9);mode=Math.floorMod(t.getIntOr("Mode",0),3);enabled=t.getBooleanOr("On",false);
         progress=Math.max(0,Math.min(72000,t.getIntOr("Ticks",0)));work=decimal(t.getStringOr("Work",""));
         for(String key:List.copyOf(paused.keySet()))paused.remove(key);paused.merge(t.getCompoundOrEmpty("Paused"));

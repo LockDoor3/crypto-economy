@@ -29,6 +29,10 @@ public final class MiningEquipmentTradeTest {
         for(String path:List.of("basic_mining_rig","server_mining_rig","asic_rock","rtx_2060_super","rtx_3060_ti","rtx_3090_ti",
                 "rtx_4090","rtx_5090","cmp_170hx","gpu_module_170hx","configuration_card","upgrade_energy","upgrade_speed","upgrade_muffling"))
             owned.add(item("crypto_economy:"+path,reg));
+        // Cover every actual mining-module registration, not just a hard-coded sample.
+        var registeredMining=new HashSet<Item>();
+        com.sss.mining.Mining.appendCreativeItems((stack,visibility)->registeredMining.add(stack.getItem()));
+        check(registeredMining.equals(new HashSet<>(owned)),"every registered mining-only item is classified");
         var unrelated=new ArrayList<Item>();
         for(String key:List.of("crypto_economy:laptop_processor","crypto_economy:processed_silicon","minecraft:iron_ingot",
                 "minecraft:dirt"))unrelated.add(item(key,reg));
@@ -58,6 +62,9 @@ public final class MiningEquipmentTradeTest {
             for(Item i:all){
                 var stack=new ItemStack(i,1);boolean allowed=enabled||unrelated.contains(i);
                 check(MiningEquipmentTrade.blocked(stack)!=allowed,"unexpected equipment classification "+reg.getKey(i));
+                check(MiningEquipmentTrade.blocked(stack,enabled)!=allowed,"server-synchronized shop visibility");
+                check(MiningEquipmentTrade.blocked(stack,true)==false,"enabled client visibility does not inherit stale local spec");
+                check(MiningEquipmentTrade.blocked(stack,false)==owned.contains(i),"disabled client visibility does not inherit stale local spec");
                 var buy=LaptopCatalog.shopOffer(null,stack);var sale=LaptopCatalog.saleOffer(null,stack);
                 check(allowed==(buy!=null)&&allowed==(sale!=null),"direct shop buy/sale at current switch");
                 check(allowed==LaptopCatalog.samePurchasedOffer(offers.get(i),buy),"authorization for a stale open offer");

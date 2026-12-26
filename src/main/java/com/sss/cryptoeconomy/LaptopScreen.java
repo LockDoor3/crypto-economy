@@ -30,6 +30,8 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
     // Match the accent family of the Gambling home cards.
     private static final int[] APP_COLORS={0xff469cdb,0xff8a70ce,0xff43a484,0xffba8550,0xffdfbd57};
     private final List<Button> apps=new ArrayList<>(4);
+    private final LaptopAppGlyphGlow[] appGlows={new LaptopAppGlyphGlow(),new LaptopAppGlyphGlow(),
+            new LaptopAppGlyphGlow(),new LaptopAppGlyphGlow(),new LaptopAppGlyphGlow()};
     private final MenuNavigationPress navigation=new MenuNavigationPress(()->minecraft!=null&&minecraft.gui.screen()==this
             &&!com.sss.cryptoeconomy.client.UiEditBridge.previewing(this));
     private long nextActionAt;
@@ -76,6 +78,7 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
         super.init();
         leftPos=(width-imageWidth)/2;topPos=(height-imageHeight)/2;
         apps.clear();
+        for(var glow:appGlows)glow.reset();
         expandedExchange=null;
         realty=null;
         compact=imageWidth<338||imageHeight<191;
@@ -185,6 +188,8 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
     private void syncControls(){
         boolean interactive=ready()||navigation.pending();
         boolean showGambling=menu.gamblingAppEnabled();
+        if(themesOpen){for(var glow:appGlows)glow.reset();}
+        else if(!showGambling)appGlows[1].reset();
         for(int i=0;i<apps.size();i++){
             var button=apps.get(i);
             button.visible=!themesOpen&&(showGambling||i>=2);
@@ -237,6 +242,7 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
 
             @Override public void onPress(net.minecraft.client.input.InputWithModifiers ceInput) {
                 motion.press();
+                appGlows[icon].press(Util.getMillis());
                 super.onPress(ceInput);
             }
             @Override public void extractContents(GuiGraphicsExtractor g,int mx,int my,float partial){
@@ -247,6 +253,8 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
                 float depression=navigation.pressed(appKey(icon))?1f:motion.depression();
                 int bx=getX(),baseY=getY(),by=baseY+Math.round(depression*2f);
                 boolean disabledRealty=icon==4&&!menu.realtyAppEnabled();
+                long now=Util.getMillis();
+                boolean glowEnabled=active&&!disabledRealty;
                 int tint=disabledRealty?palette.muted():EconomyStyle.mix(accent,palette.accent(),.16f);
                 int caption=disabledRealty?palette.muted():palette.text();
                 int edge=EconomyStyle.mix(palette.border(),tint,.34f+.40f*hover);
@@ -263,14 +271,16 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
                         label(g,label,bx+w/2,ty,w-8,caption,true);
                     }else{
                         int ix=bx+5;
-                        drawIcon(g,ix,by+(h-size)/2,size,icon);
+                        boolean sampled=drawIcon(g,ix,by+(h-size)/2,size,icon);
+                        appGlows[icon].draw(g,ix,by+(h-size)/2,size,icon,accent,hover,glowEnabled,sampled,now);
                         boolean arrow=w>=86;
                         label(g,label,ix+size+5,ty,w-size-(arrow?24:14),caption,false);
                         if(arrow)chevron(g,bx+w-9,by+h/2,EconomyStyle.mix(palette.muted(),palette.text(),hover));
                     }
                 }else{
                     var placed=LaptopAppIconLayout.vertical(w,h,iconWidth,iconHeight,font.lineHeight);
-                    drawIcon(g,bx+placed.x(),by+placed.y(),placed.size(),icon);
+                    boolean sampled=drawIcon(g,bx+placed.x(),by+placed.y(),placed.size(),icon);
+                    appGlows[icon].draw(g,bx+placed.x(),by+placed.y(),placed.size(),icon,accent,hover,glowEnabled,sampled,now);
                     label(g,label,bx+w/2,by+placed.labelY(),Math.max(1,w-14),caption,true);
                 }
             
@@ -286,11 +296,11 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
         g.fill(x+2,y,x+3,y+1,color);
     }
 
-    private static void drawIcon(GuiGraphicsExtractor g,int x,int y,int size,int kind){
+    private static boolean drawIcon(GuiGraphicsExtractor g,int x,int y,int size,int kind){
         var icon = APP_ICONS[kind];
-        if (!com.sss.cryptoexchange.client.CoinAtlas.drawMenuIcon(g, icon, x, y, size)) {
-            g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED,icon,x,y,0F,0F,size,size,64,64,64,64);
-        }
+        if(com.sss.cryptoexchange.client.CoinAtlas.drawMenuIcon(g,icon,x,y,size))return true;
+        g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED,icon,x,y,0F,0F,size,size,64,64,64,64);
+        return false;
     }
 
     private void label(GuiGraphicsExtractor g,Component text,int x,int y,int room,int color,boolean center){

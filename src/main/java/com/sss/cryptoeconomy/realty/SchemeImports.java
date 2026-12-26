@@ -231,12 +231,22 @@ final class SchemeImports {
         var palette = compound(blockData, "Palette");
         int paletteSize = palette.keySet().size();
         paletteSize(paletteSize);
-        if (version == 2 && root.contains("PaletteMax") && integer(root, "PaletteMax") != paletteSize)
-            throw new IOException("Invalid Sponge PaletteMax");
-        String[] ids = new String[paletteSize];
+        // A dense zero-based palette is recommended by Sponge, not required. Keep our
+        // existing index ceiling; never allocate using a file-supplied PaletteMax alone.
+        int limit = version == 2 && root.contains("PaletteMax")
+                ? integer(root, "PaletteMax") : LitematicReader.MAX_PALETTE;
+        if (limit <= 0) throw new IOException("Invalid Sponge PaletteMax");
+        int span = 0;
         for (String key : palette.keySet()) {
             int id = PortNbt.contains(palette,key, Tag.TAG_INT) ? palette.getIntOr(key,0) : -1;
-            if (id < 0 || id >= ids.length || ids[id] != null) throw new IOException("Invalid Sponge schematic palette");
+            if (id < 0 || id >= limit || id >= LitematicReader.MAX_PALETTE)
+                throw new IOException("Invalid Sponge schematic palette index");
+            span = Math.max(span, id + 1);
+        }
+        String[] ids = new String[span];
+        for (String key : palette.keySet()) {
+            int id = palette.getIntOr(key,0);
+            if (ids[id] != null) throw new IOException("Invalid Sponge schematic palette");
             ids[id] = key;
         }
         var encoded = bytes(blockData, version == 3 ? "Data" : "BlockData");
@@ -245,7 +255,7 @@ final class SchemeImports {
         var missing=new net.minecraft.resources.Identifier[states.length];
         var blueprint = grid.pack(name(root, fallback), clear, limits, states,missing, i -> {
             int index = varint(encoded, offsetInData);
-            if (index >= ids.length) throw new IOException("Invalid Sponge schematic palette index");
+            if (index >= ids.length || ids[index] == null) throw new IOException("Invalid Sponge schematic palette index");
             if (states[index] == null&&missing[index]==null) try{states[index] = LitematicReader.blockState(stateTag(ids[index]), sourceDataVersion);}catch(LitematicReader.UnknownBlock unavailable){missing[index]=unavailable.id;}
             return index;
         });
@@ -279,6 +289,7 @@ final class SchemeImports {
         }
         if (open == 0 || !descriptor.endsWith("]")) throw new IOException("Invalid Sponge block state");
         tag.putString("Name", descriptor.substring(0, open));
+        if (open + 2 == descriptor.length()) return tag; // Empty property list: use default state.
         var properties = new CompoundTag();
         for (String pair : descriptor.substring(open + 1, descriptor.length() - 1).split(",", -1)) {
             int equals = pair.indexOf('=');

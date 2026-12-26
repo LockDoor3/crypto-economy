@@ -127,7 +127,7 @@ public final class RealtyMultiplayer {
                         b.readBytes(s.compressed,offset,n);s.received+=n;send(p,m.id,o->{});}
                     case SEAL->{if(s.loading||s.compressed==null||s.received!=s.compressed.length)throw new IllegalStateException();s.loading=true;
                         var raw=s.compressed;s.compressed=null;var limits=s.offer.limits;
-                        CompletableFuture.supplyAsync(()->{try{return RealtyGridTransfer.decode(raw,s.title,limits);}catch(IOException e){throw new CompletionException(e);}},IMPORT)
+                        RealtyImportTasks.submit(()->{try{return RealtyGridTransfer.decode(raw,s.title,limits);}catch(IOException e){throw new CompletionException(e);}},IMPORT)
                             .whenComplete((bp,f)->p.level().getServer().execute(()->{
                                 if(ACTIVE.get(p)!=s||!s.live)return;
                                 s.loading=false;var offer=f==null&&s.laptop.valid(p)?RealtyBuild.bindOriginal(p,s.offer,bp):null;

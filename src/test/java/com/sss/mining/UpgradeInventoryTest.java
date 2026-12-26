@@ -72,11 +72,11 @@ public final class UpgradeInventoryTest {
         int[] cards={0,64,65,80,81,96};
         int[] expected={100,228,233,308,318,468};
         for(int i=0;i<cards.length;i++)
-            check(MiningSpeedTiers.powerPercent(cards[i],2,true)==expected[i],"Incorrect server power tier at "+cards[i]);
-        check(MiningSpeedTiers.powerPercent(64,2,false)==228,"Other rigs must keep their power behavior");
-        check(MiningSpeedTiers.effectColor(64,true)==0&&MiningSpeedTiers.effectColor(65,true)==0xffa34d
-                &&MiningSpeedTiers.effectColor(80,true)==0xffa34d&&MiningSpeedTiers.effectColor(81,true)==0xff5961
-                &&MiningSpeedTiers.effectColor(96,true)==0xff5961&&MiningSpeedTiers.effectColor(65,false)==0,
+            check(MiningSpeedTiers.powerPercent(cards[i],2)==expected[i],"Incorrect server power tier at "+cards[i]);
+        check(MiningSpeedTiers.powerPercent(64,2)==228,"All rigs keep their power behavior up to 64");
+        check(MiningSpeedTiers.effectColor(64)==0&&MiningSpeedTiers.effectColor(65)==0xffa34d
+                &&MiningSpeedTiers.effectColor(80)==0xffa34d&&MiningSpeedTiers.effectColor(81)==0xff5961
+                &&MiningSpeedTiers.effectColor(96)==0xff5961&&MiningSpeedTiers.effectColor(128)==0xff5961,
                 "Incorrect thresholds for the server speed tint");
         var rig=new CompoundTag();
         var inventory=new CompoundTag();

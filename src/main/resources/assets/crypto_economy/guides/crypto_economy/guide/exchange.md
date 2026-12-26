@@ -34,6 +34,13 @@ Choose **Settings → Advanced view** for limit orders and futures. Both views u
 
 The interface remembers navigation, chart periods and order controls. Entered amounts and unsubmitted transactions are not resumed automatically.
 
+
+## Exchange achievement reward
+
+Earned Netherite Exchange removes the fee on the owner’s player-to-player transfers and raises the personal futures cap from 125× to 150×. Normal transfers use the 2% fee (rounded down at that asset’s precision); the reward does not change trade prices or other players’ fees. See [Achievements](achievements.md).
+
+Live Crypto is enabled by default on the server. If live quotes are unavailable, the last accepted or bundled reference prices remain display-only: spot and futures trading pause. A new world without a network uses bundled reference prices until it receives live quotes. After two fresh confirmations of the spot feed, pending live orders are checked even when the price is unchanged. Older responses cannot overwrite newer accepted prices. An administrator can explicitly disable Live Crypto for fixed-price ordinary spot purchases/sales; advanced spot orders and futures remain unavailable.
+
 ## Related reading
 
 - [Spot: trade coins at market or limit](exchange_spot.md)

@@ -19,8 +19,7 @@ final class RealtyTechnicalBlocks {
     }
 
     static boolean unsupportedOutput(BlockState state) {
-        return excluded(state) || state.is(Blocks.FIRE) || state.is(Blocks.SOUL_FIRE)
-                || state.is(Blocks.BUBBLE_COLUMN) || state.is(Blocks.FROSTED_ICE)
+        return excluded(state) || state.is(Blocks.BUBBLE_COLUMN) || state.is(Blocks.FROSTED_ICE)
                 || state.is(Blocks.SUSPICIOUS_SAND) || state.is(Blocks.SUSPICIOUS_GRAVEL)
                 || state.getBlock() instanceof net.minecraft.world.level.block.InfestedBlock;
     }

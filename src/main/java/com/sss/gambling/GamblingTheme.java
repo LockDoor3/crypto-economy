@@ -228,14 +228,6 @@ public final class GamblingTheme {
 
     }
 
-    /** Local badge halo: the standard feathered rounded mesh, never an opaque rectangle. */
-    public static void achievementIconGlow(GuiGraphicsExtractor g,int x,int y,int size,int tint,float reach,float strength){
-        if(size<12||reach<1||strength<=0)return;
-        boolean reduced=reducedGlow();
-        GamblingShapes.softGlow(g,x,y,size,size,size*.24f,tint,
-                reduced?Math.min(3f,reach):reach,reduced?2:5,reduced?strength*.72f:strength);
-    }
-
     public static float economyButtonOffset(int w,int h,boolean enabled,float depression) {
         if(!enabled)return 0;
         int depth=EconomyStyle.buttonDepth(w,h);

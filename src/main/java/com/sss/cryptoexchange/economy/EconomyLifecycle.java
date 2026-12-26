@@ -38,6 +38,7 @@ public final class EconomyLifecycle {
 
     @SubscribeEvent
     public static void stop(ServerStoppingEvent event) {
+        com.sss.gambling.GamblingServer.beforeEconomyStop(event.getServer());
         WorldEconomy economy = WORLDS.remove(event.getServer());
         if (economy != null) {
             economy.close();

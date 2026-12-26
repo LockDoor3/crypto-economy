@@ -74,12 +74,13 @@ final class RealtyGridTransfer {
             int n=in.readInt(),count=in.readInt();if(n<1||n>cellLimit(limits)||count<1||count>Math.min(n,65535))throw new IOException("Invalid grid dimensions");
             var states=new BlockState[count];var missing=new net.minecraft.resources.Identifier[count];
             for(int i=0;i<count;i++){
-                if(in.readBoolean()){var id=net.minecraft.resources.Identifier.tryParse(text(in));if(id==null)throw new IOException("Invalid protected block ID");missing[i]=id;continue;}
+                if(in.readBoolean()){var id=net.minecraft.resources.Identifier.tryParse(text(in));if(id==null||id.getPath().isEmpty())throw new IOException("Invalid protected block ID");missing[i]=id;continue;}
                 var tag=new CompoundTag();tag.putString("id",text(in));int keys=in.readUnsignedByte();if(keys>32)throw new IOException("State properties");
                 var props=new CompoundTag();
                 for(int j=0;j<keys;j++){String k=text(in);if(props.contains(k))throw new IOException("Duplicate state property");props.putString(k,text(in));}
                 if(keys>0)tag.put("properties",props);
-                states[i]=LitematicReader.blockState(tag);
+                try { states[i]=LitematicReader.blockState(tag); }
+                catch(LitematicReader.UnknownBlock unavailable){missing[i]=unavailable.id;continue;}
                 // Only stable, sanitized placement states survive, never container contents or active redstone.
                 states[i]=LitematicReader.emptyContainerState(LitematicReader.inactiveRedstoneState(states[i]));
             }

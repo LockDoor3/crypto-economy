@@ -1,4 +1,8 @@
 {
+  "command.crypto_exchange.live_spot_orders_disabled": "Spot orders are unavailable while Live Crypto is off.",
+  "command.crypto_exchange.live_futures_disabled": "Futures are unavailable while Live Crypto is off.",
+  "command.crypto_exchange.spot_orders_frozen": "Spot orders are paused until fresh market data returns.",
+  "command.crypto_exchange.futures_frozen": "Futures are paused until fresh market data returns.",
   "gui.crypto_exchange.action_cooldown": "Action not processed. Please try again.",
   "gui.crypto_exchange.history_sender": "Sender",
   "gui.crypto_exchange.history_recipient": "Recipient",

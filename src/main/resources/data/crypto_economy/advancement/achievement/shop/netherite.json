@@ -2,17 +2,38 @@
   "parent": "crypto_economy:achievement/shop/diamond",
   "display": {
     "icon": {
-      "id": "minecraft:emerald"
+      "id": "minecraft:emerald",
+      "components": {
+        "minecraft:item_model": "crypto_economy:achievement/shop",
+        "minecraft:custom_model_data": {
+          "colors": [
+            12028134
+          ]
+        }
+      }
     },
     "title": {
       "translate": "crypto_economy.achievement.shop.netherite"
     },
     "description": {
-      "translate": "crypto_economy.achievement.shop.netherite.desc"
+      "translate": "crypto_economy.achievement.native.branch",
+      "with": [
+        {
+          "translate": "crypto_economy.achievement.category.shop",
+          "color": "#b788e6"
+        },
+        {
+          "translate": "crypto_economy.achievement.tier.netherite",
+          "color": "#b788e6"
+        },
+        {
+          "translate": "crypto_economy.achievement.shop.netherite.desc"
+        }
+      ]
     },
     "frame": "challenge",
     "show_toast": true,
-    "announce_to_chat": false,
+    "announce_to_chat": true,
     "hidden": false
   },
   "criteria": {

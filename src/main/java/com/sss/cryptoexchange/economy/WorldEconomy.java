@@ -121,8 +121,7 @@ public final class WorldEconomy {
         if (markets.fixedPriceMode()) return;
         var supply = markets.supply(asset);
         var events = storage.processSpotOrders(asset, () -> {
-            if (markets.fixedPriceMode()) return null;
-            var quote = markets.quote(asset, Instant.now());
+            var quote = markets.liveTradeQuote(asset, Instant.now());
             return quote == null ? null : quote.price();
         }, supply == null ? null : supply.circulating());
         for (var event : events) notify(event.player(), asset, "filled", Component.literal(asset.name()));

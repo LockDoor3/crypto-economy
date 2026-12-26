@@ -46,7 +46,7 @@ final class Ports implements ComputeItemPort.Endpoint {
             return accept;
         }
         public int extract(int n,TransactionContext tx){if(n<0)throw new IllegalArgumentException("Negative energy extraction");return 0;}
-        public long getAmountAsLong(){return Math.max(0,energy);}
+        public long getAmountAsLong(){return Math.max(0,rig.visibleStoredEnergy());}
         public long getCapacityAsLong(){return rig.capacity();}
     };
     void invalidate(){valid=false;}

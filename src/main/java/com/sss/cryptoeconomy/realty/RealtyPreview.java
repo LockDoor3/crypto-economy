@@ -194,7 +194,7 @@ public final class RealtyPreview {
             for(Cell cell:section.cells){
                 BlockPos pos=cell.pos();if((!sectionInsideHeight&&plan.level.isOutsideBuildHeight(pos))||(!sectionInsideRadius&&!RealtyPose.insideHorizontalPreview(pos.getX()+.5,pos.getZ()+.5,player.x,player.z)))continue;
                 BlockState desired=cell.state(),existing=chunk==null?null:chunk.getBlockState(pos);
-                if(existing!=null&&RealtyBuild.placementMatches(desired,existing)){if(matches<plan.matchMarkers.length)plan.matchMarkers[matches++]=pos;continue;}
+                if(existing!=null&&(RealtyBuild.placementMatches(desired,existing)||RealtyBuild.waterSatisfiedByPlant(desired,existing,false))){if(matches<plan.matchMarkers.length)plan.matchMarkers[matches++]=pos;continue;}
                 if(remaining<=0){coarse.add(section.bounds);break;}
                 if(existing!=null&&!existing.isAir()&&conflicts<plan.conflictMarkers.length
                         &&marksConflict(existing,desired,RealtyBuild.looseFluid(existing)&&chunk.getBlockEntity(pos)!=null))

@@ -20,17 +20,22 @@ public final class AchievementEconomyStats {
         return world.submit(ledger->snapshot(world,ledger,owner));
     }
     static Snapshot snapshot(WorldEconomy world,UsdtLedger ledger,UUID owner){
-            var now=Instant.now(); BigDecimal coins=BigDecimal.ZERO; boolean whole=false;
+        var now=Instant.now();
+        return snapshot(ledger,owner,asset->{var q=world.markets.quote(asset,now);return q==null?null:q.price();},
+                asset->{var s=world.markets.supply(asset);return s==null?null:s.circulating();});
+    }
+    static Snapshot snapshot(UsdtLedger ledger,UUID owner,java.util.function.Function<MarketAsset,BigDecimal> price,
+                             java.util.function.Function<MarketAsset,BigDecimal> circulating){
+            BigDecimal coins=BigDecimal.ZERO; boolean whole=false;
             for(var asset:MarketAsset.values()){
                 var held=ledger.spotBalance(owner,asset);
                 if(held.signum()==0)continue;
-                var quote=world.markets.quote(asset,now);
-                if(quote!=null)coins=coins.add(held.multiply(quote.price()));
-                var supply=world.markets.supply(asset);
-                whole|=ledger.ownsEntireSupply(owner,asset,supply==null?null:supply.circulating());
+                var quote=price.apply(asset);
+                if(quote!=null && quote.signum()>0)coins=coins.add(held.multiply(quote));
+                whole|=ledger.ownsEntireSupply(owner,asset,circulating.apply(asset));
             }
             var trading=ledger.stats(owner);var mining=ledger.miningAchievementTotals(owner);
-            return new Snapshot(cents(ledger.balance(owner).available().add(coins)),cents(coins),trading.trades(),cents(trading.realized()),
+            return new Snapshot(cents(ledger.balance(owner).available().add(coins)),cents(coins),trading.trades(),cents(ledger.achievementTradingProfit(owner)),
                     whole,mining.receipts(),cents(mining.valuedUsdt()),mining.partial());
     }
 }

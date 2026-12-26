@@ -45,6 +45,8 @@ final class LaptopMenu extends AbstractContainerMenu {
     private final ServerPlayer viewer;
     private final LaptopOrigin origin;
     private final DataSlot gamblingApp=DataSlot.standalone(), realtyApp=DataSlot.standalone();
+    // Keep the offer IDs fixed; hide mining-only offers on clients until the server confirms the setting.
+    private final DataSlot miningEquipment=DataSlot.standalone();
     private final List<LaptopCatalog.Offer> catalogue;
     private final int expectedOffers;
     private final List<LaptopCatalog.Offer> receiving=new ArrayList<>();
@@ -123,6 +125,9 @@ final class LaptopMenu extends AbstractContainerMenu {
             addDataSlot(gamblingApp);
             addDataSlot(realtyApp);
             updateGamblingApp();
+        }else{
+            addDataSlot(miningEquipment);
+            updateMiningEquipment();
         }
         if(viewer!=null)indexOffers(catalogue);
         if(shop&&viewer!=null)autoDeposit=autoDepositPreference(viewer.getPersistentData().getCompoundOrEmpty(Player.PERSISTED_NBT_TAG));
@@ -161,6 +166,12 @@ final class LaptopMenu extends AbstractContainerMenu {
                     (com.sss.cryptoexchange.economy.RealtyAccess.supported(viewer)?1:0));
         }
     }
+    boolean miningEquipmentEnabled(){
+        return shop&&(viewer==null?miningEquipment.get()==1:MiningPayoutSettings.enabled());
+    }
+    private void updateMiningEquipment(){
+        if(shop&&viewer!=null)miningEquipment.set(MiningPayoutSettings.enabled()?1:0);
+    }
     BigInteger balance(){return balance;}
     List<LaptopCatalog.Offer> offers(){return displayOffers;}
 
@@ -175,7 +186,7 @@ final class LaptopMenu extends AbstractContainerMenu {
     private int matchingOfferId(ItemStack stack){return matchingOfferId(stack,true);}
     private int depositStudyId(){return matchingOfferId(deposited(),false);}
     private int matchingOfferId(ItemStack stack,boolean sale){
-        if(stack.isEmpty()||MiningEquipmentTrade.blocked(stack))return -1;
+        if(stack.isEmpty()||MiningEquipmentTrade.blocked(stack,miningEquipmentEnabled()))return -1;
         int id=offerIndex.getOrDefault(FireworkPrices.key(stack),-1);
         if(id<0)return -1;
         var rows=viewer==null?displayOffers:catalogue;
@@ -232,7 +243,7 @@ final class LaptopMenu extends AbstractContainerMenu {
 
     boolean offerBlocked(int id){
         var offers=viewer==null?displayOffers:catalogue;
-        return id>=0&&id<offers.size()&&MiningEquipmentTrade.blocked(offers.get(id).stack());
+        return id>=0&&id<offers.size()&&MiningEquipmentTrade.blocked(offers.get(id).stack(),miningEquipmentEnabled());
     }
     private boolean refuseDisabled(ServerPlayer player,int id){
         if(!offerBlocked(id))return false;
@@ -1353,6 +1364,7 @@ final class LaptopMenu extends AbstractContainerMenu {
     }
     @Override public void broadcastChanges(){
         updateGamblingApp();
+        updateMiningEquipment();
         runQuickInventorySweep();
         boolean quickReserved=!quickUpdatesSuppressed&&runQuickInventoryQueue();
         super.broadcastChanges();

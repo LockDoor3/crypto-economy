@@ -53,8 +53,9 @@ public final class EcoGuideContent {
                 .sorted(Comparator.comparing(Identifier::getPath)).toList();
         static final List<Page> PAGES = List.of(
                 page("home","start",Items.BOOK,2),
-                page("laptop","laptop",Items.BOOK,5,"components","shop","exchange","payouts","games","realty"),
+                page("laptop","laptop",Items.BOOK,5,"components","shop","exchange","payouts","games","realty","achievements"),
                 page("components","laptop",Items.QUARTZ,3,"laptop"),
+                page("achievements","laptop",Items.NETHERITE_INGOT,2,"laptop","realty","shop","payouts","exchange","games"),
                 page("gpu","hardware",Items.REDSTONE,3,"basic_miner"),
                 page("cassette","hardware",Items.IRON_INGOT,4,"server_miner"),
                 page("upgrades","hardware",Items.REDSTONE_TORCH,3,"asic"),

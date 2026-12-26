@@ -423,6 +423,9 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
             nav.setIcon(i);
             nav.enableHeldHoverPulse();
             nav.visible = i == 0 || i >= HISTORY || homeGameVisible(i);
+            // The navigation frame gate already painted the press. Retain its release and
+            // held-hover latch through the rebuild instead of starting another pulse.
+            nav.inheritPress(navigation[i]);
             navigation[i] = nav;
             nav.setTooltip(Tooltip.create(t(SECTIONS[i])));
         }
@@ -1763,7 +1766,6 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         scroll = 0; historyMotion.snap(0);
         changed = Util.getMillis();
         rebuild();
-        navigation[section].depress(changed);
     }
 
     private static long number(ValidatedEditBox box) {
