@@ -195,6 +195,8 @@ final class MarketInterfaceEntity extends BlockEntity {
             setChanged();
         }
     }
+    BlockOwnerTooltip.Identity ownerForTooltip(){return new BlockOwnerTooltip.Identity(owner,ownerName);}
+    void rememberDroppedOwner(ItemStack stack){MarketItemOwner.remember(stack,owner,ownerName);}
     boolean isOwner(ServerPlayer player){return player.getUUID().equals(owner);}
     boolean canBreak(net.minecraft.world.entity.player.Player player){
         return MarketBlockAccess.mayBreak(owner,player.getUUID());
@@ -261,12 +263,13 @@ final class MarketInterfaceEntity extends BlockEntity {
             buy=false;target=1;buyStatus=0;
         }else{
             if(!(level instanceof ServerLevel server)||owner==null)return MarketSampleSelection.BLOCKED;
-            var quote=LaptopCatalog.marketOffer(server.getServer(),sample);
-            var selection=MarketSampleSelection.forItem(quote!=null,()->ShopResearch.knowsMarket(server,owner,sample));
+            var offered=MarketItemOwner.without(sample);
+            var quote=LaptopCatalog.marketOffer(server.getServer(),offered);
+            var selection=MarketSampleSelection.forItem(quote!=null,()->ShopResearch.knowsMarket(server,owner,offered));
             if(selection!=MarketSampleSelection.ACCEPTED)return selection;
             var old=items.getStackInSlot(TEMPLATE);
-            if(ItemStack.isSameItemSameComponents(old,sample))return selection;
-            items.setStackInSlot(TEMPLATE,sample.copyWithCount(1));
+            if(ItemStack.isSameItemSameComponents(old,offered))return selection;
+            items.setStackInSlot(TEMPLATE,offered.copyWithCount(1));
             // Selecting a sample is not spending authorization.
             buy=false;target=quote.stack().getCount();buyStatus=0;
         }

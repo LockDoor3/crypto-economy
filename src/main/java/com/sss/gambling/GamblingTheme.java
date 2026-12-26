@@ -378,6 +378,12 @@ public final class GamblingTheme {
     public static final class UsdtBadge {
         public record Bounds(int x, int y, int w, int h) {}
         private final BalanceDisplay display = new BalanceDisplay();
+        private final boolean shopGambling;
+        public UsdtBadge(){ this(false); }
+        private UsdtBadge(boolean shopGambling){ this.shopGambling=shopGambling; }
+
+        /** Explicit opt-in; Realty and named Wallet badges keep their own existing threshold. */
+        public static UsdtBadge shopGambling(){ return new UsdtBadge(true); }
         private final com.sss.cryptoeconomy.client.BalanceMotion namedMotion =
                 new com.sss.cryptoeconomy.client.BalanceMotion();
         private BigInteger from,to;
@@ -387,7 +393,7 @@ public final class GamblingTheme {
             return render(g,font,cents,cents,right,top,totalWidth,Util.getMillis());
         }
 
-        /** Opt-in full denominations for Exchange; other apps retain the existing balance chip. */
+        /** Standard USDT presentation, shared by every laptop app. */
         public Bounds renderNamed(GuiGraphicsExtractor g, Font font, java.math.BigDecimal amount, String languageTag,
                                   int right, int top, int totalWidth) {
             return renderNamed(g,font,amount,languageTag,right,top,totalWidth,null);
@@ -428,14 +434,17 @@ public final class GamblingTheme {
         private Bounds render(GuiGraphicsExtractor g,Font font,BigInteger actual,BigInteger animated,
                               int right,int top,int totalWidth,long now){
             int budget=Math.max(0,totalWidth-font.width("USDT")-BalanceDisplay.LABEL_GAP);
-                var badge=display.frame(actual,animated,font::width,right,budget,now);
+                String languageTag=net.minecraft.client.Minecraft.getInstance().getLanguageManager().getSelected();
+            var badge=shopGambling?display.shopGamblingFrame(actual,animated,languageTag,font::width,right,budget,now):
+                    display.frame(actual,animated,languageTag,font::width,right,budget,now);
             if(right-badge.left()<BalanceDisplay.PAD*2)return null;
             return paintBalance(g,font,badge.number(),badge.left(),top,right);
         }
     }
 
     static UsdtBadge.Bounds paintBalance(GuiGraphicsExtractor g, Font font, String number, float left, int top, int right) {
-        return paintBalance(g, font, number, left, top, right, 1F);
+        return paintBalance(g, font, number, left, top, right,
+                Math.max(0F, Math.min(1F,(right-left-BalanceDisplay.PAD*2)/Math.max(1,font.width(number)))));
     }
 
     private static UsdtBadge.Bounds paintBalance(GuiGraphicsExtractor g, Font font, String number, float left, int top,

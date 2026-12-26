@@ -72,6 +72,19 @@ public final class CryptoEconomy {
     static final DeferredHolder<Item,Item> ADVANCED_MARKET_ITEM=ITEMS.register("advanced_market_interface",id->new BlockItem(ADVANCED_MARKET_BLOCK.get(),new Item.Properties().setId(net.minecraft.resources.ResourceKey.create(Registries.ITEM,id)).useBlockDescriptionPrefix()));
     static final DeferredHolder<BlockEntityType<?>,BlockEntityType<MarketInterfaceEntity>> MARKET_ENTITY=BLOCK_ENTITIES.register("market_interface",
             ()->new BlockEntityType<>(MarketInterfaceEntity::new,MARKET_BLOCK.get(),ADVANCED_MARKET_BLOCK.get()));
+    static final DeferredHolder<Block,MeMarketInterfaceBlock> ME_MARKET_BLOCK=BLOCKS.register("me_market_interface",
+            id->new MeMarketInterfaceBlock(BlockBehaviour.Properties.of().setId(net.minecraft.resources.ResourceKey.create(Registries.BLOCK,id))));
+    static final DeferredHolder<Item,Item> ME_MARKET_ITEM=ITEMS.register("me_market_interface",
+            id->new BlockItem(ME_MARKET_BLOCK.get(),new Item.Properties().setId(net.minecraft.resources.ResourceKey.create(Registries.ITEM,id)).useBlockDescriptionPrefix()){
+                @Override public void appendHoverText(ItemStack stack, Item.TooltipContext context, net.minecraft.world.item.component.TooltipDisplay display,
+                                                      java.util.function.Consumer<Component> lines, net.minecraft.world.item.TooltipFlag flag){
+                    super.appendHoverText(stack,context,display,lines,flag);
+                    lines.accept(Component.translatable("crypto_economy.me_market.hint").withStyle(net.minecraft.ChatFormatting.GRAY));
+                    MarketItemOwner.append(stack,lines);
+                }
+            });
+    static final DeferredHolder<BlockEntityType<?>,BlockEntityType<MeMarketInterfaceEntity>> ME_MARKET_ENTITY=BLOCK_ENTITIES.register("me_market_interface",
+            ()->new BlockEntityType<>(MeMarketInterfaceEntity::new,true,ME_MARKET_BLOCK.get()));
     static final DeferredHolder<MenuType<?>,MenuType<MarketInterfaceMenu>> MARKET_MENU=MENUS.register("market_interface",
             ()->IMenuTypeExtension.create(MarketInterfaceMenu::fromNetwork));
     static final DeferredHolder<MenuType<?>,MenuType<MarketInterfaceMenu>> ADVANCED_MARKET_MENU=MENUS.register("advanced_market_interface",
@@ -88,6 +101,7 @@ public final class CryptoEconomy {
                 out.accept(LAPTOP_MOTHERBOARD.get());
                 out.accept(MARKET_ITEM.get());
                 out.accept(ADVANCED_MARKET_ITEM.get());
+                out.accept(ME_MARKET_ITEM.get());
                 com.sss.mining.Mining.appendCreativeItems(out);
             }).build());
 
@@ -114,5 +128,6 @@ public final class CryptoEconomy {
         com.sss.gambling.GamblingApp.register(bus);
         UnifiedConfig.register(container);
         bus.addListener(MarketInterfaceEntity::registerCapabilities);
+        bus.addListener(MeMarketInterfaceEntity::registerCapabilities);
     }
 }

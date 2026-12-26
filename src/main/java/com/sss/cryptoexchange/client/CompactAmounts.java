@@ -12,7 +12,6 @@ import java.util.Locale;
 
 public final class CompactAmounts {
     private static final BigDecimal MILLION = BigDecimal.valueOf(1_000_000);
-    private static final BigDecimal PORTFOLIO_COMPACT_AT = new BigDecimal("1000000000000000");
     private static final ThreadLocal<DecimalFormat> MONEY = ThreadLocal.withInitial(() -> {
         var format = new DecimalFormat("#,##0.00", DecimalFormatSymbols.getInstance(Locale.US));
         format.setRoundingMode(RoundingMode.HALF_UP);
@@ -40,17 +39,12 @@ public final class CompactAmounts {
         return abbreviated(value, value.precision() - value.scale() - 1, 2, RoundingMode.HALF_UP);
     }
 
-    static boolean portfolioCompact(BigDecimal amount) {
-        return amount != null && amount.abs().compareTo(PORTFOLIO_COMPACT_AT) >= 0;
-    }
-
     static String portfolioMoney(BigDecimal amount) {
-        return portfolioCompact(amount) ? money(amount) : moneyFull(amount);
+        return moneyFull(amount);
     }
 
     public static String moneyFull(BigDecimal amount) {
-        if (amount == null) return "—";
-        return MONEY.get().format(amount);
+        return amount == null ? "—" : com.sss.cryptoeconomy.BalanceAmounts.exact(amount);
     }
 
     /** History tooltips show the full journal precision while ordinary amounts keep cents padding.

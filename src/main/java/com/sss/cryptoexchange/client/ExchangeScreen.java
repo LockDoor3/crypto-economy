@@ -333,23 +333,21 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         addHeaderClose(close);
         int badgeRight = close.x() - HEADER_CLOSE_GAP;
         if(simpleMode()){
-            int reserve=Math.min(151,Math.max(54,window.width()/3));
-            if(!trading()){
-                int titleWidth=font.width(simpleTabLabel(tab));
-                int spare=badgeRight-(window.x()+window.width()/2+(titleWidth+1)/2+6);
-                reserve=Math.min(reserve,Math.max(47,spare));
-            }
+            int titleWidth=font.width(simpleTabLabel(tab));
+            // Reserve the measured free header area, not an arbitrary 151-pixel balance cap.
+            int titleRight=trading()?window.x()+32+titleWidth:window.x()+window.width()/2+(titleWidth+1)/2;
+            int reserve=Math.min(Math.max(54,window.width()*2/3),Math.max(47,badgeRight-titleRight-6));
             usdtBadge=new Area(Math.max(window.x()+20,badgeRight-reserve),close.y(),
                     Math.max(0,Math.min(reserve,badgeRight-window.x()-20)),close.height());
             buildSimpleWidgets();
             return;
         }
-        int tabStart = x + (window.width() < 480 ? 41 : 129);
+        int tabStart = x + (window.width() < 480 ? 41 : Math.max(80,40+font.width(label("open"))+8));
         int tabCount = Tab.values().length, tabGap = 4;
         int tabGaps = (tabCount - 1) * tabGap;
         int remaining = Math.max(0, badgeRight - tabStart - HEADER_GAP - tabGaps);
-        int desiredWallet = Math.min(150, Math.max(94, window.width() * 3 / 8));
-        int walletReserve = Math.min(desiredWallet, Math.max(0, remaining - 13 * tabCount));
+        int desiredWallet = Math.min(274, Math.max(94, window.width() * 3 / 8));
+        int walletReserve = Math.min(desiredWallet, Math.max(0, remaining - (window.width()>=480?24:13) * tabCount));
         int tabWidth = Math.min(110, (remaining - walletReserve) / tabCount);
         int badgeLeft = tabStart + tabCount * tabWidth + tabGaps + HEADER_GAP;
         usdtBadge = new Area(badgeLeft, close.y(), Math.max(0, badgeRight - badgeLeft), close.height());
@@ -2428,7 +2426,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
             graphics.blit(LOGO, x, y, x + 28, y + 28, 0F, 1F, 0F, 1F);
         }
         if (window.width() >= 480) {
-            text(graphics, Component.literal("Crypto Exchange"), x + 32, y + 10, 87, TEXT, true);
+            text(graphics, label("open"), x + 32, y + 10, Math.max(0,40+font.width(label("open"))+8-43), TEXT, true);
         }
         graphics.horizontalLine(window.x() + 2, window.right() - 3, window.y() + HEADER_DIVIDER_Y, themed(LINE));
     }
@@ -2437,8 +2435,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         if (usdtBadge == null) return;
         BigDecimal free = account == null ? null : account.free();
         var drawn = balanceDisplay.renderNamed(graphics, font, free, minecraft.getLanguageManager().getSelected(),
-                usdtBadge.right(), usdtBadge.y(), usdtBadge.width(),
-                simpleMode()&&free!=null?CompactAmounts.format(free,4):null);
+                usdtBadge.right(), usdtBadge.y(), usdtBadge.width());
         if (drawn != null) hoverMoney(new Area(drawn.x(), drawn.y(), drawn.w(), drawn.h()), free, USDT_SUFFIX);
     }
 
@@ -3079,7 +3076,11 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         String[] labels = {"equity_total", "free", "spot_value", "futures_value", "unrealized", "reserved", "pending", "realized"};
         for (int index = 0; index < labels.length; index++) {
             Area card = gridCard(grid, index, 4, portfolioCardHeight());
-            metric(graphics, card, label(labels[index]), values[index], index == 4 || index == 7 ? signColor(values[index]) : TEXT);
+            if(index==0 || index==1){
+                String full=index==0?CompactAmounts.portfolioMoney(values[index]):values[index]==null?CompactAmounts.moneyFull(null):
+                        com.sss.cryptoeconomy.BalanceAmounts.badge(values[index],minecraft.getLanguageManager().getSelected());
+                metricValue(graphics,card,label(labels[index]),values[index],TEXT,USDT_SUFFIX,full);
+            } else metric(graphics, card, label(labels[index]), values[index], index == 4 || index == 7 ? signColor(values[index]) : TEXT);
         }
         Area graph = portfolioGraph();
         Area distribution = distributionArea(graph);
@@ -3288,10 +3289,13 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
     }
 
     private void metric(GuiGraphicsExtractor graphics, Area area, Component title, BigDecimal value, int color, String unit) {
+        metricValue(graphics,area,title,value,color,unit.isEmpty()?USDT_SUFFIX:unit,CompactAmounts.money(value));
+    }
+
+    private void metricValue(GuiGraphicsExtractor graphics, Area area, Component title, BigDecimal value, int color, String suffix, String shown) {
         pixelFrame(graphics, area, CARD_FRAME, 0xff20223b);
         fitText(graphics, title.getString(), area.x() + 6, area.y() + 3, area.width() - 12, MUTED);
-        String suffix = unit.isEmpty() ? USDT_SUFFIX : unit;
-        fitText(graphics, CompactAmounts.withUnit(CompactAmounts.money(value), suffix),
+        fitText(graphics, CompactAmounts.withUnit(shown, suffix),
                 area.x() + 6, area.y() + 12, area.width() - 12, color);
         hoverMoney(area, value, suffix);
     }
@@ -3388,7 +3392,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
     }
 
     private void renderRingTotal(GuiGraphicsExtractor graphics, int x, int y, int radius, int maxWidth) {
-        String amount = CompactAmounts.money(portfolioRing.total()), unit = "USDT";
+        String amount = CompactAmounts.portfolioMoney(portfolioRing.total()), unit = "USDT";
         var amountBounds = ringTextBounds(amount, true);
         var unitBounds = ringTextBounds(unit, false);
         float amountScale = Math.min(Math.min(1.8F, radius / 14F), maxWidth / (float) Math.max(1, textWidth(amount, true)));

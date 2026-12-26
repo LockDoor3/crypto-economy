@@ -12,7 +12,7 @@ navigation:
 
 ## What can I spend?
 
-Open **Portfolio → Assets**. Total portfolio value estimates the whole account in USDT. **Free** is the in-game USDT you can spend now; it is not the same as the value of your coins.
+Open **Portfolio → Assets**. Total portfolio value estimates the whole account in USDT and is always shown in full, without abbreviations. **Free** is the in-game USDT you can spend now; it is not the same as the value of your coins.
 
 Find the coin in the Spot asset list. The total includes coins reserved for outstanding orders. Hover over the row to compare the total and the free quantity. To sell a portion, select the coin → **Sell** and enter the quantity.
 

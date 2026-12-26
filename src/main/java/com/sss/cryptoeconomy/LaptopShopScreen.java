@@ -49,7 +49,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     private final Inventory inventory;
     private final MenuNavigationPress menuNavigation=new MenuNavigationPress(this::currentBackContext);
     private long nextBackAt;
-    private final GamblingTheme.UsdtBadge balanceBadge=new GamblingTheme.UsdtBadge();
+    private final GamblingTheme.UsdtBadge balanceBadge=GamblingTheme.UsdtBadge.shopGambling();
     private final HashMap<String,EconomyStyle.Motion> motionByControl=new HashMap<>();
     private final HashMap<String,HoverPressPulse> heldControls=new HashMap<>();
     private EditBox search;

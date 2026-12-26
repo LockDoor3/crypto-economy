@@ -39,6 +39,7 @@ public final class CryptoEconomyCommands {
                 .then(GamblingCommands.commandTree())
                 .then(shopTree(event.getBuildContext()))
                 .then(achievementTree())
+                .then(MeMarketCommands.tree())
                 .then(Commands.literal("gui")
                         .requires(source->source.getEntity() instanceof ServerPlayer player&&canOpenGui(player))
                         .executes(context->LaptopMenu.openCommandGui(context.getSource().getPlayerOrException())?1:0))

@@ -1,6 +1,63 @@
 # Changelog / История изменений
 
-## Unreleased (26.3) / В разработке
+## 1.2.0
+
+### Balance formatting refinement / Уточнение формата баланса (26.12.2026)
+- Balance formatting: Shop and Gambling abbreviate amounts strictly above 1 trillion USDT (10^12); exact equality remains fully printed. Wallet keeps the 10 septillion threshold (10^25); total portfolio remains unabridged. Realty/HUD, finances and payout rules are unchanged. Boundary and guide tests passed on all three versions.
+- Формат баланса: магазин и мини-игры сокращают сумму строго больше 1 триллиона USDT (10^12); ровно триллион отображается полностью. Кошелёк сохраняет порог 10 септиллионов (10^25); общая стоимость портфеля никогда не сокращается. Realty/HUD, финансы и выплаты не изменились. Граничные тесты и проверка гайдов прошли на всех трёх версиях.
+
+
+### Final three-version parity update (2026-12-26)
+- Shop and Gambling use grouped digits and two fractional digits through 1 trillion USDT, while Wallet retains its 10 septillion USDT (10^25) threshold. No scientific-notation fallback. The total portfolio value is never abbreviated; the layouts adapt without changing in-game amounts, odds or payouts.
+- The former Crypto Exchange app is now Wallet (EN/RU) in the app selector and its interface; spot, futures and achievement category names retain their meanings.
+- ME Market Interface is now available in all three versions. Four Advanced Market Interfaces, three Netherite Ingots, a Nether Star and a Laptop Motherboard form the same recipe and six-faced original texture. Only researched, currently eligible items are exposed. A 0.64 USDT balance with researched 0.01 USDT stone exposes 64 stone. All goods and devices share the placing owner's wallet. The block starts with buying disabled; only its owner can enable it with both hands empty. No inventory insertion or selling.
+- Optional AE2 integration supports true Storage Bus purchases, with no debit on simulation. Other compatible mods can use the standard item capability. On 1.20.1 / 1.21.1, the native IItemHandler simulates without writes and real extraction is durably debited before return; 26.3 uses the transactional reserve/capture/release path for generic clients. AE2 uses actual direct durable purchases. Multiple mounts of one catalogue in the same grid can sum the displayed quantity without increasing spending power. Protect enabled storage networks physically; external item automation does not carry a player identity.
+- Dropped regular, Advanced and ME Market Interfaces show their previous owner in green; re-placement assigns the new placer. Optional Jade overlay on the block displays the actual owner of Market interfaces, basic, ASIC and both Server Miner halves, not a payout recipient. Works without Jade or AE2.
+- Forge 1.20.1 now matches both NeoForge versions for ordinary Flight 1/2/3 firework rocket prices and shared research; explosions and incompatible item data remain ineligible. Existing financial rules and configured price overrides are preserved.
+- Realty's final audit covers raw/GZIP Litematic, Sponge, Java structure NBT, legacy MCEdit, natural liquid flow, bubble columns, aquatic plants, fire, support ordering, piston deferral, protected gaps and exact settlement/recovery. The older versions retain their own DataVersion limits; unknown numeric legacy MCEdit mappings are rejected rather than guessed. No existing user plans/worlds were rewritten.
+- English/Russian README and all 82 localized guide pages per version checked and aligned. Local ignore rules aligned; build artifacts and world data excluded.
+- Final validation: 76 Forge, 74 NeoForge 1.21.1 and 96 NeoForge 26.3 registered verify programs (246 total), plus the additional dedicated checks detailed in FINAL_AUDIT_2026-12-26.md. All 246 localized guide pages passed the bundled parser and actual GuideME's Markdown/MDX parser. All three artifacts were checked for valid ZIP contents, identical ME texture and SHA-256. No visual client interaction or user-world launch in this release pass.
+
+### Финальная синхронизация трёх версий (26.12.2026)
+- В магазине и мини-играх баланс USDT отображается полностью с разделителями до 1 триллиона включительно; в кошельке сохраняется порог 10 септиллионов (10^25 USDT), без научной нотации. Общая стоимость портфеля никогда не сокращается. Интерфейс адаптируется к длине числа; баланс, шансы и выплаты не изменены.
+- Приложение «Криптобиржа» переименовано в «Кошелёк» в выборе приложений и его интерфейсе (RU/EN). Названия торговых режимов и категории достижений не менялись.
+- МЭ-интерфейс рынка появился во всех трёх версиях. Одинаковый крафт из четырёх расширенных рыночных интерфейсов, трёх незеритовых слитков, звезды Незера и материнской платы; одинаковая оригинальная текстура на шести гранях. В каталоге только изученные и доступные товары. При балансе 0,64 USDT и цене камня 0,01 USDT доступны 64 камня. Все товары и устройства расходуют общий кошелёк установившего блок игрока. Покупки изначально выключены, владелец включает их ПКМ с пустыми обеими руками. Вставка и продажа запрещены.
+- Необязательная интеграция AE2 работает через настоящую шину хранения; симуляция не списывает средства. Другие совместимые моды используют стандартный API предметов. В 1.20.1 и 1.21.1 реальное извлечение списывает точную сумму до выдачи; в 26.3 транзакционные клиенты используют защищённое резервирование/подтверждение/отмену. AE2 использует прямое надёжное списание. Несколько шин одного каталога в одной сети могут суммировать показанные количества, но не дают потратить больше общего баланса. Защищай физический доступ к включённой сети, поскольку автоматизация не передаёт UUID запрашивающего игрока.
+- На выпавших обычном, расширенном и МЭ-интерфейсе зелёным показывается предыдущий владелец; при установке владельцем становится установивший игрок. В Jade показывается настоящий владелец всех трёх рыночных интерфейсов, базовой фермы, ASIC и обеих половин серверного майнера, а не получатель выплат. Jade и AE2 не обязательны.
+- В Forge 1.20.1 добавлена недостающая логика обычных фейерверков Flight 1/2/3: отдельные цены и общее изучение, как у NeoForge. Ракеты со взрывами и некорректными данными не торгуются. Основная экономика и пользовательские ценовые настройки сохранены.
+- Финальный аудит Realty проверил raw/GZIP Litematic, Sponge, Java NBT, legacy MCEdit, жидкости, пузырьковые колонны, водоросли, огонь, настенную опору, отсрочку поршней, защищённые ячейки и точные расчёты/возвраты. У каждой версии свой допустимый DataVersion; неизвестные числовые ID в старом MCEdit намеренно отклоняются, а не угадываются. Пользовательские миры и заказы не переписывались.
+- Синхронизированы README на двух языках, 82 страницы гайда каждой версии и правила .gitignore для локальных файлов.
+- Финальная проверка: 76 программ Forge, 74 NeoForge 1.21.1 и 96 NeoForge 26.3 (246 всего), плюс отдельные нативные тесты из FINAL_AUDIT_2026-12-26.md. Все 246 локализованных страниц прошли встроенный парсер и настоящий Markdown/MDX-парсер GuideME. Проверены целостность ZIP, одинаковая МЭ-текстура и SHA-256 всех JAR. Визуальный клиент в этом проходе не запускался.
+
+
+### Jade owner tooltip (26.3 dev, 2026-12-26)
+- Optional Jade overlay shows the authoritative owner in green for the six player-owned device types: ordinary, advanced and ME Market Interface, Basic Mining Rig, ASIC and both halves of Server Miner. Actual owner is distinct from payout recipient; no balances or transaction details are exposed. Unassigned and unavailable owners are labelled appropriately. No Jade runtime dependency.
+- 95 integrated regression programs, 66,606 standalone owner-label checks, 106 real Jade server checks, 25 client-provider checks and a native no-Jade startup passed. GUI rendering was not tested.
+
+### Подпись владельца в Jade (26.3 dev, 26.12.2026)
+- Необязательная подсказка Jade показывает настоящего владельца зелёным при наведении на обычный, расширенный и МЭ-интерфейс рынка, базовую майнинг-ферму, ASIC и обе половины серверного майнера. Получатель выплат не подменяет владельца, баланс и транзакционные данные не раскрываются; неизвестный и неназначенный владелец обозначаются отдельно. Jade не является обязательной зависимостью.
+- Прошли 95 регрессионных программ, 66 606 самостоятельных проверок подписи, 106 серверных проверок с реальным Jade, 25 проверок обработчика клиентской подсказки и нативный запуск без Jade. Визуальный рендер в клиенте не проверялся.
+
+### ME Market Interface (2026-12-26, 26.3 development)
+- New original six-sided 16x16 Market-style block; the approved crafting recipe is four Advanced Market Interfaces, three Netherite Ingots, a Nether Star and a Laptop Motherboard. The recipe is available in the recipe book.
+- Virtual extraction-only shop catalogue: learned, currently available priced items, exact available-owner-balance / current price (whole bundles for indivisible cent prices), no speculative or physical stock. AE2 Storage Bus uses an optional native fast path; standard NeoForge item capabilities work without AE2 and can be read by Jade.
+- Owner is assigned on placement. New blocks start with buying disabled; only a real owner can switch purchases with an empty-handed right-click. The switch persists in the placed block, not in the dropped item. External networks must be physically protected, as the general item interface cannot identify requesting players. One storage bus per owner catalogue per ME network is recommended for accurate quantities: repeated mounts can double the displayed availability but cannot spend the shared wallet twice.
+- Shared durable reservations preserve exact wallet balances, nested transaction rollback and no debit for simulation/ordinary abort; unresolved crash reservations are held for explicit administrator reconciliation. Only the exact last proven live cancelled reservation may be truncated; other records remain. At 250,000 retained non-tail cancellations, new generic reservations stop but AE2 and ordinary wallet operations continue. Per-tick write budgets protect the server. No independent storage mod's crash-save atomicity is assumed.
+- Dropped ordinary, Advanced and ME interfaces show the previous owner's green name, matching the Server Miner appearance; re-placement assigns the new placer, not the former wallet. Cosmetic owner data is accepted narrowly by existing valid sale/research/template paths without relaxing other item-component validation.
+- English and Russian guides and README updated. Originally introduced in the 26.3 development build; now ported into the final three-version 1.2.0 local release.
+
+- Verification: 94 integrated Gradle programs, 231,195 wallet/price checks, 490 crash/recovery and journal-cap assertions, 58 native no-AE checks, 228 transactional and 161 real powered AE2/Jade assertions passed on the final JAR. Vanilla stone price 1 cent; 64-cent balance displayed 64 stone, buying 10 left 54 in both APIs.
+
+### МЭ-интерфейс рынка (26.12.2026, разработка 26.3)
+- Новый оригинальный блок с одинаковой текстурой 16×16 на шести гранях. Утверждённый крафт: четыре расширенных рыночных интерфейса, три незеритовых слитка, звезда Незера и материнская плата ноутбука. Рецепт добавлен в ванильную книгу.
+- Виртуальный каталог только на извлечение: изученные доступные товары, точное количество из свободного баланса владельца и текущей цены; для неделимых цен целые пакеты без округления. Необязательная нативная интеграция AE2 Storage Bus, стандартный интерфейс NeoForge работает и без AE2, читается Jade.
+- Владелец назначается при установке. Покупки по умолчанию выключены; только настоящий владелец включает и выключает их правым кликом пустыми руками. Состояние сохраняется в размещённом блоке, не переносится через выпавший предмет. Защищай доступ к сети: стандартная автоматизация не сообщает личность запрашивающего игрока. Для правильных цифр используй одну шину на каталог кошелька в одной МЭ-сети; повторные подключения могут суммировать отображаемое количество, но не позволяют тратить деньги дважды.
+- Общие долговечные резервы, точные списания, вложенные откаты, отсутствие оплаты при симуляции и обычной отмене. Спорные резервы после аварии остаются до решения администратора. Удаляется только точная последняя доказанно отменённая запись живого резерва; другие записи сохраняются. После 250 000 архивных перемежающихся отмен защищённо останавливаются только новые стандартные резервы, AE2 и остальные операции кошелька продолжаются. Ограничены записи в тик. Независимое аварийное сохранение чужого мода не гарантируется.
+- На выпавшем обычном, расширенном и МЭ-интерфейсе зелёным показывается предыдущий владелец, как у серверного майнера; повторная установка назначает нового владельца, не прежний кошелёк. Косметическая метка допускается существующими корректными путями продажи, изучения и шаблонов без ослабления остальных проверок компонентов.
+- Обновлены GuideME и README на двух языках. Изначально добавлено в разработку 26.3; теперь перенесено во все три финальные локальные сборки 1.2.0.
+
+
+- Проверка: 94 регрессионные программы Gradle, 231 195 проверок кошелька и цены, 490 проверок восстановления и лимита журнала, 58 нативных проверок без AE2, 228 транзакционных и 161 проверка настоящих AE2/Jade на итоговом JAR прошли. Камень стоит 1 цент; баланс 64 цента показывает 64 камня, после покупки 10 остаётся 54 в обоих API.
 
 ### Deferred piston activation (2026-12-26)
 - Newly accepted Realty orders defer movement of only pistons and sticky pistons actually installed by that order. Water sources, aquatic plants and surrounding planned blocks can finish without a powered elevator moving magma or soul sand into pending water cells.
@@ -133,7 +190,7 @@
 - Realty construction pauses now identify the actual living entity blocking the cell, its coordinates, the intended block coordinates and other occupants if present; owner-only messages stay rate-limited.
 - Пауза строительства Realty теперь указывает конкретного моба или игрока, его координаты и позицию будущего блока, а также число других мешающих существ. Сообщения владельцу не спамят.
 
-## 1.2.0
+### Earlier 1.2.0 changes / Предыдущие изменения 1.2.0
 
 ### English
 
