@@ -12,7 +12,7 @@ import net.minecraft.network.chat.Component;
 /** Shared laptop application chrome, backed by the bundled Gambling client preferences. */
 public final class EconomyStyle {
     public enum Theme {
-        BLUE, GRAY, PURPLE, GREEN;
+        BLUE, GRAY, PURPLE, GREEN, NETHERITE;
         public String key() { return name().toLowerCase(Locale.ROOT); }
         public Component label() { return Component.translatable("gambling.settings.theme." + key()); }
     }

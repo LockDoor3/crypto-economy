@@ -2,6 +2,78 @@
 
 ## 1.2.0
 
+### Deferred piston activation (2026-12-26)
+- Newly accepted Realty orders defer movement of only pistons and sticky pistons actually installed by that order. Water sources, aquatic plants and surrounding planned blocks can finish without a powered elevator moving magma or soul sand into pending water cells.
+- On completion or cancellation, native redstone behaviour resumes through bounded rechecks in loaded chunks; unrelated and previously existing pistons behave normally. Existing accepted orders are not migrated and displaced blocks are not automatically destroyed or repaired.
+- A durable order-specific journal protects ownership across restart. Missing, damaged or ambiguous placement evidence pauses the funded new order safely instead of guessing. Construction prices, wallet settlement and cancellation refund rules are unchanged. English and Russian Realty guides updated.
+- Verification: all three builds passed 230 integrated regression programs (70 Forge, 70 NeoForge 1.21.1, 90 NeoForge 26.3), including 76 piston checks per version. Three isolated native server fixtures verified completion, cancellation, external pistons and durable recovery; a separate two-process 26.3 restart also passed, with exact one-time settlement.
+
+### Отложенная активация поршней (26.12.2026)
+- В новых заказах Realty временно блокируется движение только тех обычных и липких поршней, которые реально поставил сам заказ. Источники воды, водоросли и соседние блоки успевают установиться: работающий лифт больше не сдвигает магму или песок душ в незаполненные ячейки воды.
+- При завершении или отмене заказа обычная ванильная работа редстоуна восстанавливается с ограниченной повторной проверкой в загруженных чанках. Чужие и уже существующие поршни не затрагиваются. Ранее принятые заказы не мигрируют; сдвинутые блоки автоматически не ломаются и не чинятся.
+- Привязанный к заказу журнал сохраняет доказательство владения после перезапуска. При отсутствии, повреждении или неоднозначности записи новый оплаченный заказ безопасно приостанавливается. Цены, расчёт списаний и возврат при отмене не меняются. Обновлены гайды Realty на двух языках.
+- Проверка: 230 регрессионных программ во всех трёх сборках (70 Forge, 70 NeoForge 1.21.1, 90 NeoForge 26.3), включая 76 проверок поршней на версию. Три изолированных нативных сервера подтвердили завершение, отмену, работу сторонних поршней и восстановление журнала; проверка настоящего двухпроцессного перезапуска 26.3 также прошла с точным однократным списанием.
+
+
+### Mining battery and ASIC update (2026-12-26)
+- Default fixed batteries: Basic 35,000 FE, Server 150,000 FE, ASIC 20,000 FE. Battery size no longer depends on the number of upgrades or Netherite. Existing standard configurations migrate once with rollback copies; subsequent explicit admin settings remain configurable.
+- Netherite Mining now adds 32 speed-card slots for the original owner on all three mining machine types (Basic 64→96, ASIC 64→96, Server 96→128). All machines share the existing server power tiers: cards 65–80 add 5 percentage points each (orange); cards 81+ add 10 each (red). The base hash-rate increment and normal payout formula are unchanged. Existing cards and charge up to the configured capacity are preserved.
+- ASIC at 96 speed cards: 280.32 MH/s, 936 FE/t without efficiency cards; Basic with six CMP 170HX and 96 cards: 21,154 FE/t. Updated EN and RU guides and README.
+
+### Батареи и ASIC (26.12.2026)
+- Стандартные фиксированные буферы: базовая ферма 35 000 FE, серверный майнер 150 000 FE, ASIC 20 000 FE. Размер больше не зависит от числа карт или достижения. Старые стандартные конфиги мигрируют один раз с резервной копией; явные настройки администратора остаются настраиваемыми.
+- Незерит Mining теперь даёт +32 слота карт скорости первого владельца всем трём типам (базовая ферма 64→96, ASIC 64→96, серверный майнер 96→128). У всех действует одна шкала расхода: карты 65–80 добавляют по 5 процентных пунктов (оранжевый), карты 81+ — по 10 (красный). Базовый прирост хешрейта и формулы выплат не менялись. Установленные карты и заряд в пределах настроенной ёмкости сохраняются.
+- ASIC с 96 картами: 280,32 MH/s, 936 FE/t без карт эффективности; базовая ферма с шестью CMP 170HX и 96 картами: 21 154 FE/t. Обновлены GuideME и README на двух языках.
+
+- Mining update: **227 integrated regression programs** (69 Forge, 69 NeoForge 1.21.1, 89 NeoForge 26.3) passed, plus 18/18 targeted programs and a native 26.3 server fixture confirming actual migrated batteries, speed-card limits, FE/t, valid charge, packet sync, NBT, owner/payee separation and extraction. / 227 интеграционных программ, 18/18 целевых прогонов и нативная проверка 26.3 прошли. This update supersedes the earlier audit exports while preserving the original audit report.
+
+### Final reliability audit (2026-12-26)
+- Achievements now accept delayed server snapshots and label each Netherite reward separately in orange. Shop's 50%/80% tiers count only currently available priced items, excluding disabled mining equipment from both the total and studied counts. Earned tiers remain permanent.
+- Live Crypto remains enabled by default. Offline display prices cannot execute trades while the feed is frozen. Pending spot and futures orders are rechecked on confirmed recovery even when the price is unchanged; out-of-order quotes cannot overwrite newer accepted prices. Market status messages distinguish offline/frozen from manually disabled.
+- Mining rigs preserve saved energy up to the eligible original owner's actual Netherite capacity instead of truncating it to the base limit on load.
+- Gambling records paid round state, exact wallet operations and results durably before publishing them. On process-crash recovery, paid Slots, Lottery and Plinko states are restored and confirmed settlements reconciled once. Truly unresolved paid Crash/Mines stakes are returned once without win or achievement credit; normal close/logout/shutdown retains the existing rules. Corrupt or inconsistent checkpoints pause new bets rather than guessing. Rates, RNG, stakes, odds, and normal payout formulae are unchanged.
+- Malformed Cases/Lottery aggregate counters no longer prevent settlement or snapshots. The global Plinko cooldown starts after the last chip of a series, leaving individual chip cadence and the maximum simultaneous count unchanged.
+- Realty accepts valid sparse Sponge palettes and protects unknown blocks on all three platforms, including missing server-side registry entries. Protected cells are never installed, charged or cleared in Full; existing DataVersion ceilings and accepted order terms stay intact. Import cache accounting includes protected cells and saturated upload queues resolve the session instead of hanging.
+- Realty respects research in Full even for already-present blocks, protects technical blocks in Replace, and treats transient natural flow through cave air like normal air without bypassing source protection. Unsupported wall torches and similar attachments are skipped without a charge or drops; planned backing is installed first automatically. Updated the English and Russian guides.
+
+### Итоговый аудит надёжности (26.12.2026)
+- Окно достижений принимает запоздалый ответ сервера; награда за Незерит отделена оранжевой строкой «Награда: …». Тиры Shop на 50%/80% учитывают только актуальные доступные товары с ценами: отключённое оборудование Mining исключается из обоих счётчиков. Уже полученные тиры сохраняются.
+- Live Crypto остаётся включённым по умолчанию. При обрыве связи справочные цены не используются для исполнения ордеров. После подтверждённого восстановления рынка ожидающие спотовые и фьючерсные ордера перепроверяются даже при неизменной цене; запоздавшие котировки не затирают более свежие. Сообщения различают заморозку и ручное отключение.
+- Майнинг-стойки сохраняют энергию до действительной ёмкости с незеритовым бонусом первого владельца вместо обрезания до базового лимита при загрузке.
+- Gambling сохраняет состояние оплаченного раунда, точную операцию кошелька и результат в устойчивом журнале до публикации. После аварии восстанавливаются оплаченные Slots, Lottery и Plinko; подтверждённые выплаты сверяются один раз. Для действительно незавершённых оплаченных Crash/Mines возвращается ставка без выигрыша и прогресса достижений. Обычное закрытие, выход и остановка сервера сохраняют прежние правила. При повреждении или противоречии журнала новые ставки блокируются. Шансы, RTP, RNG, ставки и обычные формулы выплат не изменены.
+- Повреждённые агрегаты статистики Cases/Lottery не мешают расчёту и открытию интерфейса. Общая задержка Plinko начинается с последней рассчитанной фишки серии; скорость бросков и число фишек в полёте прежние.
+- Realty корректно импортирует разреженные палитры Sponge. Неизвестные блоки, включая отсутствующие в реестре сервера, сохраняются как защищённые ячейки во всех трёх версиях: не строятся, не оплачиваются и не сносятся в Full. Прежние ограничения DataVersion и условия принятых заказов сохранены. Кэш учитывает защищённые ячейки, перегрузка очереди импорта корректно завершает сессию.
+- В Full проверяется исследование даже уже стоящих блоков, Replace не демонтирует технические блоки, естественный поток через пещерный воздух не останавливает строительство. Настенные факелы и аналогичные крепления без опоры пропускаются без оплаты и выпадения предметов; запланированная опора ставится раньше автоматически. Гайды EN/RU обновлены.
+
+- Final audit: **215** successful integrated regression programs (65 Forge, 65 NeoForge 1.21.1, 85 NeoForge 26.3), 1,977 crash-journal checks and 588 protected-import checks across the three platforms. Native isolated construction and exact wallet settlement confirmed on each platform; native 26.3 Gambling lifecycle passed 15/15, mining reproduced and preserved the original-owner energy capacity. Eight real Litematics imported in 26.3; public Binance Spot/Futures and CoinGecko smoke tests passed. Final ZIP archives and SHA-256 verified. / Итоговый аудит: 215 регрессионных программ, 1 977 проверок журнала и 588 проверок защищённого импорта; все три JAR проверены. Пользовательские миры при аудите не менялись.
+
+### Fire in building schematics (2026-12-26)
+- Ordinary fire and soul fire are retained on import and cost exactly 0.01 USDT per flame in material charges, independently of the shop price of flint and steel. Placement labour is separate. Study flint and steel first; neither the tool nor its durability is consumed. Both flame rows use the flint-and-steel icon in the material list and order history.
+- Flames are placed after supports, liquids and aquatic plants; ordinary fire can use a sturdy floor or flame-supporting neighbours, and soul fire its valid native substrate. Late planned supports are safely placed first, subject to research and permissions. Invalid supports pause with a specific notice. Existing matching flames are not purchased twice; newly satisfied exact unpaid steps return unused labour/material charges. Vanilla spread/extinguishing rules remain unchanged. Realty ignition does not activate a Nether portal as an unintended side effect; ordinary player ignition still does. Existing accepted orders retain their frozen terms and block lists.
+
+### Огонь в схематиках (26.12.2026)
+- Обычный огонь и огонь душ сохраняются при импорте и стоят ровно 0,01 USDT за блок материала независимо от цены огнива в магазине. Работа оплачивается отдельно. Нужно предварительно изучить огниво; сам инструмент и его прочность не расходуются. В списке материалов и истории заказа у обоих видов огня отображается иконка огнива.
+- Огонь ставится после опор, жидкостей и водной растительности. Обычный огонь может использовать прочную опору снизу или горючий соседний блок, а огонь душ — подходящее ванильное основание. Запланированные опоры при необходимости безопасно строятся раньше огня с учётом изучения и разрешений. При отсутствии опоры заказ приостанавливается с пояснением. Уже существующий огонь подходящего вида повторно не оплачивается; за точные неоплаченные шаги, выполненные естественным путём, возвращаются неиспользованные материалы и стоимость работы. Ванильное распространение и затухание огня не изменены. Установка в Realty не активирует портал в Незер автоматически; обычное зажигание игроком работает как прежде. Ранее принятые заказы сохраняют исходный список блоков и условия.
+
+### Aquatic construction hotfix (2026-12-26)
+- Kelp, Kelp Plant, Seagrass and Tall Seagrass that already contain a true water source now satisfy a planned ordinary water-source cell. Existing plants are preserved, not destroyed or purchased. A plant growing after order acceptance skips only the exact unpaid water step, with the original labor returned at settlement. Dry blocks, other waterlogged blocks, lava, existing removal permissions and paid or uncertain receipts remain strict.
+- Both small and large quotes (normal, replacement and full modes) now exclude these already fulfilled cells; previews and missing-block counts match the server. Existing paused orders resume without altering their paid prefix.
+
+### Исправление строительства в воде (26.12.2026)
+- Kelp, Kelp Plant, Seagrass и Tall Seagrass с настоящим источником воды теперь засчитываются как уже выполненная ячейка обычного источника воды. Растения сохраняются и не оплачиваются повторно. Если водоросль выросла после покупки заказа, пропускается только подходящий неоплаченный шаг, а стоимость работы возвращается при расчёте. Защита остальных блоков, waterlogged, лавы, правил удаления и оплаченных/неопределённых операций не изменена.
+- Обычная и крупная сметы (обычный режим, замена и полное строительство) исключают уже выполненные ячейки; предпросмотр и счётчик недостающих блоков согласованы с сервером. Зависший заказ возобновляется с сохранением оплаченного префикса.
+
+- The Achievements overview and detail close controls now use the same visible 85 ms navigation press as Shop and Gambling. Duplicate clicks are blocked, and stale navigation is cancelled on screen replacement or resize.
+- Крестик Achievements в обзоре и категории теперь прожимается как в Shop и Gambling: 85 мс, без повторных кликов; устаревший переход отменяется.
+
+- Realty now orders legal dependencies between planned attachments (including sign-on-sign chains) before placement. Existing accepted orders can durably reorder only their unpaid suffix without rewriting the immutable plan, charging previously placed blocks, bypassing research, or losing reserved funds. Cyclic/invalid supports pause safely. Back up active orders before downgrading.
+- Realty устанавливает законные зависимости опор прикрепляемых блоков (включая цепочки табличек) в правильном порядке. Уже принятый заказ может безопасно переупорядочить только неоплаченный остаток, без переписывания исходного плана, повторной оплаты, обхода изучения или потери резерва. Циклические/неверные опоры сохраняют паузу. Перед откатом версии сделайте резервную копию активного заказа.
+
+
+- Updated the bundled GuideME and built-in guide in both English and Russian: all 30 tier requirements, six personal rewards, commands, corrected Shop/Mining/Exchange/Gambling and Realty behavior, and working navigation links.
+- Обновлены GuideME и встроенный гайд на английском и русском: все 30 условий тиров, шесть персональных наград, команды, актуальные правила приложений и рабочие ссылки навигации.
+
+
 ### English
 
 - Flowing water no longer blocks the initial placement estimate or adds an unnecessary replacement fee. Preserve a water source only when the prescribed waterlogged target retains it.

@@ -48,6 +48,10 @@ final class SlotsView {
     private final int[] visibleProgress = new int[2];
     private final long[][] progressAt = new long[2][3];
     private int[] shownBoard = initialBoard();
+    private final SlotsBonusFlight bonusFlights = new SlotsBonusFlight();
+    private record FlightGrid(float x, float y, float cw, float rh, float size) {}
+    private FlightGrid flightGrid;
+    private long flightNow;
     int speed, autoCount = 10, autoRemaining, buy, tab;
     boolean stopOnBonus, continuing;
 
@@ -77,6 +81,9 @@ final class SlotsView {
                 cascades += winDuration(i);
                 if (i + 1 < frames.size()) cascades += FALL_PHASE;
             }
+            bonusFlights.accept(state, snapshot, frames, animate, visualStarted / 1_000_000L
+                    + SlotsMotion.duration(animationSpeed) + cascades,
+                    GamblingConfig.CASES_QUALITY.get() == GamblingConfig.CasesQuality.LOW);
             end = !animate ? 0 : purchased ? now + NOTICE_PHASE
                     : now + SlotsMotion.duration(animationSpeed) + cascades
                         + (entry || snapshot.getInt("secondAdded") > 0 ? NOTICE_PHASE : 0);
@@ -115,7 +122,7 @@ final class SlotsView {
         return paidControls && SlotsPurchase.repeatOffer(state) > 0;
     }
     void stop() { stopPaid(); continuing = false; }
-    void leave() { stop(); dialog = null; nextEffect = frames.size(); winUntil = 0; }
+    void leave() { stop(); dialog = null; nextEffect = frames.size(); winUntil = 0; bonusFlights.leave(); }
     void open(Dialog next) {
         dialog = next;
         if (next != Dialog.BUY_CONFIRM) repeatPurchase = false;
@@ -241,7 +248,9 @@ final class SlotsView {
         int mode = state.getInt("mode"), previous = state.getInt("previousMode");
         boolean bonus = active() && mode >= BONUS;
         int rim = bonus ? mix(p.border, mode == SUPER ? CYAN : CREAM, .58f) : p.border;
-        double visualAge = visualStarted == 0 ? 0 : (System.nanoTime() - visualStarted) / 1_000_000.0;
+        long nano = System.nanoTime();
+        flightNow = nano / 1_000_000L;
+        double visualAge = visualStarted == 0 ? 0 : (nano - visualStarted) / 1_000_000.0;
         long age = (long) visualAge;
         while (visualStarted != 0 && nextEffect < frames.size()
                 && age >= SlotsMotion.duration(animationSpeed) + stageStarts[nextEffect]) {
@@ -277,6 +286,14 @@ final class SlotsView {
         int hiddenCoins = step == null ? 0 : step.getInt("activated");
         if (flight != null) hiddenCoins &= (1 << (flight.move().cell() + 1)) - 1;
         board = withConsumedBoosts(board, hiddenCoins);
+        if (notice) {
+            int flying = bonusFlights.hiddenMask(round, sequence, flightNow);
+            if (flying != 0) {
+                board = board.clone();
+                for (int cells = flying; cells != 0; cells &= cells - 1)
+                    board[Integer.numberOfTrailingZeros(cells)] = -1;
+            }
+        }
         int[] anchors = rolling ? before : board;
         shownBoard = board;
         if (rolling) {
@@ -291,6 +308,7 @@ final class SlotsView {
         float cw = (w - 8) / (float) COLS, rh = (h - 8) / (float) ROWS;
         float originX = x + 4, originY = y + 4;
         float size = Math.min(cw, rh) * .73f;
+        flightGrid = new FlightGrid(originX, originY, cw, rh, size);
         int[] lines = step == null || falling ? new int[0] : step.getIntArray("lines");
         int currentLine = lines.length == 0 ? -1 : Math.min(lines.length - 1,
                 stage.age() * lines.length / Math.max(1, stage.winTime()));
@@ -780,13 +798,59 @@ final class SlotsView {
         String detail = showDetail ? bonusDetail() : "";
         int height = detail.isEmpty() ? 32 : 43;
         int tone = mode >= BONUS ? bonusColor(mode == SUPER) : p.accent;
-        if (GamblingConfig.CASES_QUALITY.get() != GamblingConfig.CasesQuality.LOW)
+        var events = bonusFlights.active(flightNow);
+        float bonusFlash = 0, superFlash = 0;
+        for (var event : events) {
+            if (event.mode() == SUPER) superFlash = Math.max(superFlash, event.glow(flightNow));
+            else bonusFlash = Math.max(bonusFlash, event.glow(flightNow));
+        }
+        boolean reduced = GamblingConfig.CASES_QUALITY.get() == GamblingConfig.CasesQuality.LOW;
+        float flash = Math.max(bonusFlash, superFlash);
+        int flashInk = bonusColor(superFlash > bonusFlash);
+        if (!reduced) {
             GamblingShapes.softGlow(g, x, y, room, height, 7, tone, 2.5f, 2, .38f);
-        GamblingShapes.outline(g, x, y, room, height, 7, mix(p.border, tone, .30f), p.inset());
+            if (flash > .01f) GamblingShapes.softGlow(g, x, y, room, height, 7, flashInk, 5, 3, .92f * flash);
+        }
+        GamblingShapes.outline(g, x, y, room, height, 7,
+                mix(mix(p.border, tone, .30f), flashInk, flash * .8f), p.inset());
         for (int row = 0; row < 2; row++)
-            drawProgressRow(g, font, x + 3, y + 4 + row * 12, room - 6, row, now);
+            drawProgressRow(g, font, x + 3, y + 4 + row * 12, room - 6, row, now,
+                    row == 0 ? bonusFlash : superFlash);
         if (!detail.isEmpty()) centered(g, font, detail, x + room / 2, y + 30, room - 4, .88f,
                 mode == SUPER ? bonusColor(true) : p.secondaryText());
+        drawBonusFlights(g, events, x, y, room, reduced);
+    }
+
+    private void drawBonusFlights(GuiGraphics g, List<SlotsBonusFlight.Activation> events,
+                                  int x, int y, int room, boolean reduced) {
+        if (flightGrid == null || events.isEmpty()) return;
+        var grid = flightGrid;
+        // Outside the reels' scissor and above the progress frame; the card coordinates follow the live layout.
+        g.flush();
+        for (var event : events) {
+            int row = event.mode() == SUPER ? 1 : 0;
+            float targetY = y + 10 + row * 12;
+            for (int i = 0; i < event.symbols().size(); i++) {
+                long start = event.starts(i);
+                if (flightNow < start || flightNow >= start + event.travelMs()) continue;
+                var symbol = event.symbols().get(i);
+                float fromX = grid.x() + (symbol.cell() / ROWS + .5f) * grid.cw();
+                float fromY = grid.y() + (symbol.cell() % ROWS + .5f) * grid.rh();
+                float targetX = x + room - 37 + (i % 3) * 6;
+                float t = event.travel(i, flightNow);
+                float px = fromX + (targetX - fromX) * t;
+                float lift = reduced ? 0 : Math.min(17, grid.rh() * .55f);
+                float py = fromY + (targetY - fromY) * t - lift * (float)Math.sin(Math.PI * t);
+                float size = grid.size() + (4.5f - grid.size()) * t;
+                int color = bonusColor(symbol.code() == SUPER_SCATTER);
+                if (!reduced) {
+                    float power = .20f + .56f * (float)Math.sin(Math.PI * t);
+                    GamblingShapes.softGlow(g, px - size / 2, py - size / 2, size, size,
+                            size / 2, color, 3, 2, power);
+                }
+                drawItem(g, symbol.code(), px, py, size);
+            }
+        }
     }
 
     private String bonusDetail() {
@@ -813,19 +877,23 @@ final class SlotsView {
         visibleProgress[type] = next;
     }
 
-    private void drawProgressRow(GuiGraphics g, Font font, int x, int y, int room, int type, long now) {
+    private void drawProgressRow(GuiGraphics g, Font font, int x, int y, int room, int type, long now, float flash) {
         boolean isSuper = type == 1;
         var p = palette();
         int ink = bonusColor(isSuper);
         int number = visibleProgress[type];
         int textRoom = room - 51;
+        if (flash > .01f) {
+            GamblingShapes.outline(g, x, y, room, 11, 3, mix(p.border, ink, flash * .87f),
+                    mix(p.inset(), ink, flash * .18f));
+        }
         drawItem(g, isSuper ? SUPER_SCATTER : SCATTER, x + 6, y + 5.5f, 10);
         centered(g, font, t(isSuper ? "super" : "bonus").getString(),
-                x + 14 + textRoom / 2, y + 2, textRoom, .85f, p.text);
+                x + 14 + textRoom / 2, y + 2, textRoom, .85f, mix(p.text, ink, flash * .7f));
         for (int i = 0; i < 3; i++) {
             int px = x + room - 36 + i * 6;
             float fresh = Math.max(0, 1 - (now - progressAt[type][i]) / 450f);
-            int fill = i < number ? mix(ink, p.text, fresh * .48f) : p.border;
+            int fill = i < number ? mix(ink, p.text, fresh * .48f) : mix(p.border, ink, flash * .58f);
             if (i < number && fresh > 0 && GamblingConfig.CASES_QUALITY.get() != GamblingConfig.CasesQuality.LOW)
                 GamblingShapes.glow(g, px, y + 4, 4, 4, 2, ink, fresh * .65f);
             GamblingShapes.rect(g, px, y + 4, 4, 4, 2, fill);

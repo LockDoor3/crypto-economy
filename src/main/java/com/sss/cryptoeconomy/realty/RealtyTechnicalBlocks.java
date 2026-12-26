@@ -12,8 +12,14 @@ final class RealtyTechnicalBlocks {
         return state.is(Blocks.BUBBLE_COLUMN) ? Blocks.WATER.defaultBlockState() : state;
     }
 
+    /** New file imports/plans omit moving water and lava as gaps, never as clearable air.
+     * Keep the legacy saved-plan/runtime policy separate: old paid flow cells are still reconciled. */
+    static boolean omitImportedOutput(BlockState state) {
+        return unsupportedOutput(state) || RealtyQuote.flowingLooseFluid(state);
+    }
+
     static boolean unsupportedOutput(BlockState state) {
-        return excluded(state) || state.is(Blocks.FIRE) || state.is(Blocks.SOUL_FIRE)
+        return excluded(state)
                 || state.is(Blocks.BUBBLE_COLUMN) || state.is(Blocks.FROSTED_ICE)
                 || state.is(Blocks.SUSPICIOUS_SAND) || state.is(Blocks.SUSPICIOUS_GRAVEL)
                 || state.getBlock() instanceof net.minecraft.world.level.block.InfestedBlock;

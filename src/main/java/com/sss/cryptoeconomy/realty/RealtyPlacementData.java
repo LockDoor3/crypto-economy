@@ -6,7 +6,7 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.core.registries.BuiltInRegistries;
 final class RealtyPlacementData {
-    enum MaterialPart { STANDALONE, POT, PLANT }
+    enum MaterialPart { STANDALONE, POT, PLANT, UNKNOWN }
     record MaterialRowKey(net.minecraft.resources.ResourceLocation block,MaterialPart part) {}
 
     record MaterialRow(net.minecraft.resources.ResourceLocation id,Component name,
@@ -22,9 +22,9 @@ final class RealtyPlacementData {
             this(id,name,icon,total,missing,available,cents,hidden,false,List.of(),false,MaterialPart.STANDALONE,null,null,total,missing);
         }
         MaterialRowKey key(){return new MaterialRowKey(id,part);}
-        MaterialRow withHidden(boolean value){return hidden==value?this:new MaterialRow(id,name,icon,total,missing,available,
+        MaterialRow withHidden(boolean value){return part==MaterialPart.UNKNOWN||hidden==value?this:new MaterialRow(id,name,icon,total,missing,available,
                 cents,value,studyRequired,unstudied,fromInventory,part,pairName,unitCents,placementCount,missingPlacements);}
-        boolean includesLabor(){return part!=MaterialPart.PLANT;}
+        boolean includesLabor(){return part!=MaterialPart.PLANT&&part!=MaterialPart.UNKNOWN;}
         MaterialRow withoutInventoryStock(){
             if(!fromInventory)return this;
             return new MaterialRow(id,name,icon,total,missing,available,cents,hidden,studyRequired,unstudied,
@@ -54,7 +54,9 @@ final class RealtyPlacementData {
         if(cents!=null&&material!=null&&!material.bucketContents()){
             for(var component:new net.minecraft.world.item.Item[]{material.first(),material.second()}){
                 if(component==null) continue;
-                int status=studyStatus(player,component,studyCache);
+                int status=material.ignition()
+                        ?(com.sss.cryptoeconomy.ShopResearch.knowsMaterial(player,component)?1:2)
+                        :studyStatus(player,component,studyCache);
                 studyRequired|=status!=0;
                 if(status==2)unstudied.add(component);
             }
@@ -178,7 +180,11 @@ final class RealtyPlacementData {
                 var chunk=offer.range.contains(pos)&&level.isInWorldBounds(pos)&&level.getWorldBorder().isWithinBounds(pos)
                         ?chunks.read(pos):null;
                 if(chunk==null){unknown=true;continue;}
-                if(!RealtyBuild.placementMatches(cell.state(),chunk.getBlockState(pos))){missing++;missingUnits=Math.addExact(missingUnits,cellUnits);}
+                var existing=chunk.getBlockState(pos);
+                if(!RealtyBuild.placementMatches(cell.state(),existing)
+                        && !(RealtyBuild.waterSatisfiedByPlant(cell.state(),existing,false)&&chunk.getBlockEntity(pos)==null)){
+                    missing++;missingUnits=Math.addExact(missingUnits,cellUnits);
+                }
             }
             if(unknown){missing=-1;missingUnits=-1;}
             if(appendPottedRows(rows,player,entry.getKey(),state,cells.size(),missing,hidden.contains(entry.getKey()),studyCache))continue;
@@ -216,7 +222,13 @@ static List<MaterialRow> palette(ServerPlayer player,LitematicReader.Blueprint b
                 rows.add(row);
             });
             rows.sort(java.util.Comparator.comparingInt(MaterialRow::total).reversed().thenComparing(row->row.id().toString()));
-            return currentStockQuote==null?List.copyOf(rows):restrictStockRows(rows,currentStockQuote.stockBlocks());
+            return withUnknownRows(currentStockQuote==null?List.copyOf(rows):restrictStockRows(rows,currentStockQuote.stockBlocks()),blueprint);
+    }
+    static List<MaterialRow> withUnknownRows(List<MaterialRow> rows,LitematicReader.Blueprint blueprint){
+        if(blueprint.protectedCells().isEmpty())return rows;
+        var out=new ArrayList<>(rows);
+        blueprint.visitUnknownCounts((id,count)->out.add(new MaterialRow(id,Component.literal(id.toString()),net.minecraft.world.item.ItemStack.EMPTY,count,0,0,null,true,false,List.of(),false,MaterialPart.UNKNOWN,null,null,0,0)));
+        return List.copyOf(out);
     }
     static void answer(ServerPlayer p,RealtyMultiplayer.State s,RealtyMultiplayer.Placement pose,RealtyQuote.Quote q,RealtyBuild.Preflight v,Consumer<Consumer<FriendlyByteBuf>> send){
         var bp=s.source;var hidden=pose.hidden();List<MaterialRow> rows;
@@ -224,7 +236,7 @@ static List<MaterialRow> palette(ServerPlayer player,LitematicReader.Blueprint b
             rows=palette(p,bp,hidden,q);
         else {
             var all=RealtyPose.transform(bp,pose.origin(),pose.turns(),pose.mirror());
-            var raw=calculateMaterials(p,s.offer,all,hidden);rows=q.blocks()>0?restrictStockRows(raw,q.stockBlocks()):raw;
+            var raw=calculateMaterials(p,s.offer,all,hidden);rows=withUnknownRows(q.blocks()>0?restrictStockRows(raw,q.stockBlocks()):raw,bp);
         }
         send.accept(b->{
             Long labor=q.blocks()>0?q.labor():null;Long fee=q.orderFee()>0?q.orderFee():null;

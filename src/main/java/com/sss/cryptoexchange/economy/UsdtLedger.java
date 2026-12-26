@@ -89,6 +89,35 @@ public final class UsdtLedger implements AutoCloseable {
     private final Clock clock;
     private final Map<UUID, Balance> balances = new HashMap<>();
     private final Map<UUID, TradingStats> statistics = new HashMap<>();
+    private record LegacyMiningKey(UUID player,MarketAsset asset) {}
+    private final Map<LegacyMiningKey,BigDecimal> confirmedLegacyMining=new HashMap<>();
+    private final Map<UUID,AchievementTradeBasis> achievementBooks=new HashMap<>();
+    private AchievementTradeBasis achievementBook(UUID owner){
+        return achievementBooks.computeIfAbsent(owner,unused->new AchievementTradeBasis());
+    }
+    synchronized BigDecimal achievementTradingProfit(UUID player){
+        ensureReadable();
+        var book=achievementBooks.get(player);
+        return book==null?BigDecimal.ZERO:book.realized();
+    }
+    private final Map<UUID, MiningAchievementTotals> miningAchievementTotals = new HashMap<>();
+    record MiningAchievementTotals(long receipts, BigDecimal valuedUsdt, boolean partial) {
+        static final MiningAchievementTotals EMPTY = new MiningAchievementTotals(0,BigDecimal.ZERO,false);
+        MiningAchievementTotals add(BigDecimal quantity, BigDecimal quote) {
+            return new MiningAchievementTotals(receipts == Long.MAX_VALUE ? receipts : receipts+1,
+                    quote == null ? valuedUsdt : valuedUsdt.add(quantity.multiply(quote)),partial || quote == null);
+        }
+    }
+    synchronized MiningAchievementTotals miningAchievementTotals(UUID player) {
+        ensureReadable(); return miningAchievementTotals.getOrDefault(player, MiningAchievementTotals.EMPTY);
+    }
+    synchronized boolean ownsEntireSupply(UUID player,MarketAsset asset,BigDecimal circulating) {
+        BigDecimal cap=spotLimits.getOrDefault(asset,circulating),owned=spotBalance(player,asset);
+        // Only representable units can be owned. A cap falling BELOW current holdings is not ownership.
+        return cap!=null && cap.signum()>0 && owned.signum()>0
+                && owned.compareTo(cap.setScale(8,RoundingMode.DOWN))==0
+                && owned.compareTo(serverSpotHoldings(asset))==0;
+    }
     private final Map<UUID,ShopFlows> shopFlows=new HashMap<>();
     record ShopTotals(BigDecimal received,BigDecimal spent,BigDecimal realtySpent){
         static final ShopTotals ZERO=new ShopTotals(BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO);
@@ -319,9 +348,13 @@ public final class UsdtLedger implements AutoCloseable {
 
     synchronized boolean transfer(UUID id, UUID sender, String senderName, UUID recipient, String recipientName,
                                   MarketAsset asset, BigDecimal amount, BigDecimal price) throws IOException {
+        return transfer(id,sender,senderName,recipient,recipientName,asset,amount,price,false);
+    }
+    synchronized boolean transfer(UUID id,UUID sender,String senderName,UUID recipient,String recipientName,
+                                  MarketAsset asset,BigDecimal amount,BigDecimal price,boolean free) throws IOException {
         var operation = asset == null ? Operation.TRANSFER : Operation.SPOT_TRANSFER;
         BigDecimal gross = normalize(operation, amount);
-        var details = new TransferRecord(asset, senderName, recipientName, TransferTerms.of(gross, asset).fee(), price);
+        var details = new TransferRecord(asset, senderName, recipientName, TransferTerms.of(gross, asset,free).fee(), price);
         return record(new Entry(id, clock.instant(), operation, sender, recipient, gross, details.encode()));
     }
 
@@ -524,6 +557,11 @@ public final class UsdtLedger implements AutoCloseable {
 
     synchronized BigDecimal miningCredit(UUID recipient, MarketAsset asset, BigDecimal paid,
                                          BigDecimal due, BigDecimal supply) throws IOException {
+        return miningCredit(recipient,asset,paid,due,supply,null);
+    }
+
+    synchronized BigDecimal miningCredit(UUID recipient, MarketAsset asset, BigDecimal paid,
+                                         BigDecimal due, BigDecimal supply, BigDecimal quote) throws IOException {
         ensureReadable();
         String key = recipient + ":" + asset + ":" + paid.stripTrailingZeros().toPlainString();
         UUID issuer = miningId("issuer:" + recipient + ":" + asset);
@@ -533,7 +571,7 @@ public final class UsdtLedger implements AutoCloseable {
             boolean direct = previous.operation() == Operation.MINING_CREDIT && recipient.equals(previous.player());
             boolean legacy = previous.operation() == Operation.SPOT_TRANSFER && issuer.equals(previous.player())
                     && recipient.equals(previous.other());
-            if ((!direct && !legacy) || !asset.name().equals(previous.details()))
+            if ((!direct && !legacy) || (direct ? MiningReceiptValue.parse(previous.details()).asset() != asset : !asset.name().equals(previous.details())))
                 throw new IllegalArgumentException("Mining checkpoint ID is already in use");
             return previous.amount();
         }
@@ -558,11 +596,31 @@ public final class UsdtLedger implements AutoCloseable {
             amount=amount.min(reserved.add(otherFree)).min(raw.setScale(8,java.math.RoundingMode.DOWN));
             if(amount.signum()==0)throw new IllegalArgumentException("Spot asset supply exhausted");
         }else requireSpotSupply(asset, amount, supply);
-        record(new Entry(id, clock.instant(), Operation.MINING_CREDIT, recipient, null, amount, asset.name()));
+        record(new Entry(id, clock.instant(), Operation.MINING_CREDIT, recipient, null, amount, MiningReceiptValue.encode(asset,quote)));
         consumeMiningReservation(recipient,asset,amount);
         // Publish once holdings and the matching reservation have BOTH advanced.
         publishSupplyView(asset);
         return amount;
+    }
+
+    /** Old mining used a synthetic issuer buy followed by a checkpoint-keyed transfer. An
+     * ordinary transfer, the synthetic purchase alone, or a retry is not a payout. The
+     * synthetic purchase price was not a recorded market valuation. */
+    private boolean confirmLegacyMining(Entry transfer,MarketAsset asset){
+        if(!asset.name().equals(transfer.details()) || transfer.id().version()!=3) return false;
+        UUID owner=transfer.other(),issuer=transfer.player();
+        if(!miningId("issuer:"+owner+":"+asset).equals(issuer))return false;
+        var index=new LegacyMiningKey(owner,asset);
+        var paid=confirmedLegacyMining.getOrDefault(index,BigDecimal.ZERO);
+        String key=owner+":"+asset+":"+paid.stripTrailingZeros().toPlainString();
+        if(!transfer.id().equals(miningId(key+":send")))return false;
+        Entry buy=entries.get(miningId(key+":issue"));
+        if(buy==null||buy.operation()!=Operation.SPOT_BUY||!issuer.equals(buy.player()))return false;
+        SpotAmount issue=spotAmount(buy);
+        if(issue.asset()!=asset||issue.order()!=null||issue.tokens().compareTo(transfer.amount())!=0)return false;
+        confirmedLegacyMining.put(index,paid.add(transfer.amount()));
+        miningAchievementTotals.compute(owner,(id,total)->(total==null?MiningAchievementTotals.EMPTY:total).add(transfer.amount(),null));
+        return true;
     }
 
     private static UUID miningId(String key) {
@@ -630,7 +688,8 @@ public final class UsdtLedger implements AutoCloseable {
             // The journal can be newer than the world's claims save after an interrupted shutdown.
             while(due.signum()>0){
                 Entry receipt=entries.get(miningId(claim.player()+":"+asset+":"+checkpoint.stripTrailingZeros().toPlainString()+":send"));
-                if(receipt==null||!asset.name().equals(receipt.details())||receipt.amount().signum()<=0)break;
+                if(receipt==null||receipt.amount().signum()<=0)break;
+                if(receipt.operation()==Operation.MINING_CREDIT ? MiningReceiptValue.parse(receipt.details()).asset()!=asset : !asset.name().equals(receipt.details()))break;
                 boolean valid=receipt.operation()==Operation.MINING_CREDIT&&claim.player().equals(receipt.player())
                         ||receipt.operation()==Operation.SPOT_TRANSFER&&issuer.equals(receipt.player())&&claim.player().equals(receipt.other());
                 if(!valid)break;
@@ -740,6 +799,10 @@ public final class UsdtLedger implements AutoCloseable {
 
     synchronized List<Entry> processFutures(MarketAsset asset, java.util.function.Supplier<BigDecimal> markPrice,
                                            java.util.function.Supplier<BigDecimal> lastPrice) throws IOException {
+        return processFutures(asset,markPrice,lastPrice,limit->true);
+    }
+    synchronized List<Entry> processFutures(MarketAsset asset,java.util.function.Supplier<BigDecimal> markPrice,
+                                           java.util.function.Supplier<BigDecimal> lastPrice,java.util.function.Predicate<FuturesBook.Limit> allowed) throws IOException {
         var results = new java.util.ArrayList<Entry>();
         for (FuturesPosition position : futures.positions(asset)) {
             BigDecimal mark = markPrice.get();
@@ -760,6 +823,7 @@ public final class UsdtLedger implements AutoCloseable {
             }
         }
         for (FuturesBook.Limit limit : futures.limits(asset)) {
+            if(!allowed.test(limit))continue;
             BigDecimal mark = markPrice.get();
             BigDecimal last = lastPrice.get();
             if (mark == null || last == null) {
@@ -1138,7 +1202,7 @@ public final class UsdtLedger implements AutoCloseable {
                 yield new Change(entry,walletChange(first,available,amount,payout),null);
             }
             case MINING_CREDIT -> {
-                MarketAsset.valueOf(entry.details());
+                MiningReceiptValue.parse(entry.details());
                 yield new Change(entry, first, null);
             }
             case SPOT_LIMIT -> new Change(entry, first, null);
@@ -1273,7 +1337,9 @@ public final class UsdtLedger implements AutoCloseable {
 
     // Installed after journal replay. Never used to authorize transactions.
     private WalletHudFeed hudFeed;
+    private java.util.function.BiConsumer<UsdtLedger,UUID> achievementObserver;
     synchronized void attachHudFeed(WalletHudFeed feed) { hudFeed=feed; }
+    synchronized void attachAchievementObserver(java.util.function.BiConsumer<UsdtLedger,UUID> observer){achievementObserver=observer;}
 
     private void publish(Change change) {
         publishState(change);
@@ -1281,6 +1347,10 @@ public final class UsdtLedger implements AutoCloseable {
             hudFeed.sample(this,change.entry().player());
             if(change.second()!=null&&change.entry().other()!=null)hudFeed.sample(this,change.entry().other());
         }
+        if(achievementObserver!=null){try{
+            achievementObserver.accept(this,change.entry().player());
+            if(change.second()!=null&&change.entry().other()!=null)achievementObserver.accept(this,change.entry().other());
+        }catch(RuntimeException unavailable){com.mojang.logging.LogUtils.getLogger().debug("Achievement snapshot failed",unavailable);}}
     }
 
     private void publishState(Change change) {
@@ -1311,7 +1381,11 @@ public final class UsdtLedger implements AutoCloseable {
             return;
         }
         if (entry.operation() == Operation.MINING_CREDIT) {
-            MarketAsset asset = MarketAsset.valueOf(entry.details());
+            var valuation = MiningReceiptValue.parse(entry.details());
+            MarketAsset asset = valuation.asset();
+            achievementBook(entry.player()).mined(asset,entry.amount(),valuation.quote());
+            miningAchievementTotals.compute(entry.player(),(key,prior)->
+                    (prior==null?MiningAchievementTotals.EMPTY:prior).add(entry.amount(),valuation.quote()));
             spotHoldings.computeIfAbsent(entry.player(), unused -> new EnumMap<>(MarketAsset.class))
                     .merge(asset, entry.amount(), BigDecimal::add);
             spotTotals.merge(asset, entry.amount(), BigDecimal::add);
@@ -1328,7 +1402,9 @@ public final class UsdtLedger implements AutoCloseable {
                     : statistics.computeIfAbsent(entry.player(), unused -> new TradingStats()).futures(entry, next, previous);
             if (previous != null && (entry.operation() == Operation.FUT_CLOSE
                     || entry.operation() == Operation.FUT_AUTO_CLOSE || entry.operation() == Operation.FUT_LIQUIDATE)) {
-                historyProfit.put(entry.id(), entry.amount().subtract(previous.margin()));
+                var profit=entry.amount().subtract(previous.margin());
+                historyProfit.put(entry.id(),profit);
+                achievementBook(entry.player()).profit(profit);
             }
             MarketAsset asset = next != null ? next.asset() : previous != null ? previous.asset()
                     : update.limit() != null ? update.limit().asset()
@@ -1376,6 +1452,9 @@ public final class UsdtLedger implements AutoCloseable {
                     spotBalance(entry.player(), traded.asset()), traded.tokens(),
                     entry.operation() == Operation.SPOT_BUY, entry.amount());
             if (profit != null) historyProfit.put(entry.id(), profit);
+            var book=achievementBook(entry.player());
+            if(entry.operation()==Operation.SPOT_BUY)book.buy(traded.asset(),entry.amount());
+            else book.sell(traded.asset(),spotBalance(entry.player(),traded.asset()),traded.tokens(),entry.amount());
             BigDecimal changeInQuantity = entry.operation() == Operation.SPOT_BUY ? traded.tokens() : traded.tokens().negate();
             spotHoldings.computeIfAbsent(entry.player(), unused -> new EnumMap<>(MarketAsset.class))
                     .merge(traded.asset(), changeInQuantity, BigDecimal::add);
@@ -1398,6 +1477,9 @@ public final class UsdtLedger implements AutoCloseable {
                 BigDecimal receivedBasis = transfer.fee().signum() == 0 ? basis
                         : basis.multiply(net).divide(entry.amount(), 16, RoundingMode.HALF_EVEN);
                 statistics.computeIfAbsent(entry.other(), unused -> new TradingStats()).receiveBasis(asset, receivedBasis);
+                boolean legacyPayout=confirmLegacyMining(entry,asset);
+                achievementBook(entry.player()).transfer(asset,spotBalance(entry.player(),asset),
+                        entry.amount(),net,achievementBook(entry.other()),legacyPayout);
                 spotHoldings.get(entry.player()).merge(asset, entry.amount().negate(), BigDecimal::add);
                 spotHoldings.computeIfAbsent(entry.other(), unused -> new EnumMap<>(MarketAsset.class))
                         .merge(asset, net, BigDecimal::add);

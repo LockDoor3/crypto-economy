@@ -57,6 +57,10 @@ public final class ConfigMigration {
         // NeoForge 1.21.1 loads the instance SERVER config by default; a world file overrides it.
         // Move only our unified file here, not legacy files of other mods.
         prepareLayout(FMLPaths.CONFIGDIR.get(), true, "global-server", UnifiedConfig.serverSpec());
+        try { migrateGlobalMiningBatteryFile(FMLPaths.CONFIGDIR.get(), "global-server", UnifiedConfig.serverSpec()); }
+        catch (IOException | RuntimeException fault) {
+            LOG.warn("Could not migrate global mining battery settings; original config retained",fault);
+        }
         if (FMLEnvironment.dist == Dist.CLIENT)
             run(FMLPaths.CONFIGDIR.get(), templates, false, "client", UnifiedConfig.clientSpec());
     }
@@ -228,7 +232,10 @@ public final class ConfigMigration {
         }
 
         if (original == null && !changed) return; // Forge owns default-file creation (and template copy).
-        if (server) changed |= migrateMiningUpgradeDefaults(result, spec);
+        if (server) {
+            changed |= migrateMiningUpgradeDefaults(result, spec);
+            changed |= migrateMiningBatteryDefaults(result, spec);
+        }
         if (template != null) {
             Path fallback = template.toAbsolutePath().normalize().resolve(fileName);
             if (!file.equals(fallback)) {
@@ -274,6 +281,38 @@ public final class ConfigMigration {
         }
         config.set(revision, 1);
         return true;
+    }
+    static boolean migrateMiningBatteryDefaults(CommentedConfig config, ModConfigSpec spec) {
+        var revision=List.of("miningBatteryCapacityRevision");
+        if (!(spec.getSpec().get(revision) instanceof ModConfigSpec.ValueSpec)
+                || Integer.valueOf(1).equals(config.get(revision))) return false;
+        // First migrate existing defaults. Missing entries may still inherit custom template values.
+        if (Integer.valueOf(25_000).equals(config.get("buffer"))) config.set("buffer",35_000);
+        if (Integer.valueOf(15_000).equals(config.get("asicBuffer"))) config.set("asicBuffer",20_000);
+        if (config.get("serverBufferBase") instanceof Integer old && old>=1 && old<=1_000_000_000) {
+            // Previously this field described a base, not the actual battery. Preserve the old
+            // nominal x3/minimum for deliberately customized values; default gets the new size.
+            config.set("serverBufferBase",old==10_000?150_000:(int)Math.min(Integer.MAX_VALUE,Math.max(100_000L,3L*old)));
+        }
+        config.set(revision,1);
+        return true;
+    }
+    // NeoForge can load a global SERVER/SYNCED TOML without a world's serverconfig.
+    // Use the same safe, backup-first migration for that exact unified file, without
+    // importing unrelated legacy global settings or default templates here.
+    static void migrateGlobalMiningBatteryFile(Path directory, String scope, ModConfigSpec spec) throws IOException {
+        var dir=directory.toAbsolutePath().normalize();
+        safeConfigDirectory(dir);
+        var file=dir.resolve(UnifiedConfig.SERVER_FILE);
+        var original=readOptional(file);
+        if(original==null)return;
+        var result=parse(original);
+        boolean changed=migrateMiningUpgradeDefaults(result,spec);
+        changed|=migrateMiningBatteryDefaults(result,spec);
+        if(!changed)return;
+        var backup=rollbackDir(dir,scope).resolve("before-migration-"+UUID.randomUUID()+"-"+file.getFileName());
+        Files.write(backup,original,java.nio.file.StandardOpenOption.CREATE_NEW,WRITE);
+        commit(file,original,result);
     }
     private static Path rollbackDir(Path dir, String scope) throws IOException {
         var nested=safeConfigDirectory(dir);

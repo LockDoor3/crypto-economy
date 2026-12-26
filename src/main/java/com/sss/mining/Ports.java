@@ -8,10 +8,22 @@ final class Ports implements ComputeItemPort.Endpoint {
     final Rig rig;
     int energy;
     final ItemStackHandler slots=new ItemStackHandler(9){
+        @Override public net.minecraft.nbt.CompoundTag serializeNBT(net.minecraft.core.HolderLookup.Provider lookup){
+            var data=new net.minecraft.nbt.CompoundTag();var rows=new net.minecraft.nbt.ListTag();
+            for(int i=0;i<getSlots();i++){var stack=getStackInSlot(i);if(!stack.isEmpty())rows.add(InstalledSpeedData.row(lookup,i,stack));}
+            data.putInt("Size",getSlots());data.put("Items",rows);return data;
+        }
+        @Override public void deserializeNBT(net.minecraft.core.HolderLookup.Provider lookup,net.minecraft.nbt.CompoundTag data){
+            // Preserve a fixed nine-slot machine; rows from an invalid index cannot become inventory.
+            setSize(9);var rows=data.getList("Items",net.minecraft.nbt.Tag.TAG_COMPOUND);
+            for(int n=0;n<rows.size();n++){var row=rows.getCompound(n);int index=row.getInt("Slot");
+                if(index>=0&&index<9)stacks.set(index,InstalledSpeedData.read(lookup,row));}
+            onLoad();
+        }
         public int getSlotLimit(int i){return rig.upgradeLimit(i);}
         @Override protected int getStackLimit(int slot,ItemStack stack){
             // Installed speed cards are machine state, not a player-inventory stack.
-            return slot==UpgradeCard.FIRST&&rig.serverRack()&&UpgradeCard.slotOf(stack)==slot
+            return slot==UpgradeCard.FIRST&&UpgradeCard.slotOf(stack)==slot
                     ?getSlotLimit(slot):super.getStackLimit(slot,stack);
         }
         public boolean isItemValid(int i,ItemStack s){
@@ -33,7 +45,7 @@ final class Ports implements ComputeItemPort.Endpoint {
         ItemStack existing=slots.getStackInSlot(slot);
         if(!existing.isEmpty()&&!ItemStack.isSameItemSameComponents(existing,held))return 0;
         int limit=rig.upgradeLimit(slot);
-        if(!(slot==UpgradeCard.FIRST&&rig.serverRack()))limit=Math.min(limit,held.getMaxStackSize());
+        if(slot!=UpgradeCard.FIRST)limit=Math.min(limit,held.getMaxStackSize());
         int count=UpgradeInventory.handInstallCount(held.getCount(),existing.getCount(),limit);
         if(count>0)slots.setStackInSlot(slot,held.copyWithCount(existing.getCount()+count));
         return count;
@@ -53,7 +65,7 @@ final class Ports implements ComputeItemPort.Endpoint {
             return accept;
         }
         public int extractEnergy(int n,boolean simulate){return 0;}
-        public int getEnergyStored(){return energy;}
+        public int getEnergyStored(){return rig.visibleStoredEnergy();}
         public int getMaxEnergyStored(){return rig.capacity();}
         public boolean canExtract(){return false;}
         public boolean canReceive(){return true;}

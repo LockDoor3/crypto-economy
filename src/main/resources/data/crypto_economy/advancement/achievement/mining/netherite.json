@@ -1,0 +1,44 @@
+{
+  "parent": "crypto_economy:achievement/mining/diamond",
+  "display": {
+    "icon": {
+      "id": "crypto_economy:raw_silicon",
+      "components": {
+        "minecraft:custom_model_data": 23119
+      }
+    },
+    "title": {
+      "translate": "crypto_economy.achievement.mining.netherite"
+    },
+    "description": {
+      "translate": "crypto_economy.achievement.native.branch",
+      "with": [
+        {
+          "translate": "crypto_economy.achievement.category.mining",
+          "color": "#b788e6"
+        },
+        {
+          "translate": "crypto_economy.achievement.tier.netherite",
+          "color": "#b788e6"
+        },
+        {
+          "translate": "crypto_economy.achievement.mining.netherite.desc"
+        }
+      ]
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "earned": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "earned"
+    ]
+  ]
+}

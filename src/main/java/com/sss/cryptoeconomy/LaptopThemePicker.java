@@ -17,7 +17,8 @@ import net.neoforged.fml.ModList;
 final class LaptopThemePicker {
     private static final Component HEADING = Component.translatable("crypto_economy.laptop.settings");
     private static final Component THEME_TITLE = Component.translatable("gambling.settings.theme");
-    private static final EconomyStyle.Theme[] THEMES = EconomyStyle.Theme.values();
+    private final EconomyStyle.Theme[] THEMES=java.util.Arrays.stream(EconomyStyle.Theme.values())
+        .filter(t->t!=EconomyStyle.Theme.NETHERITE||AchievementClientState.hasNetherite(com.sss.cryptoeconomy.achievement.AchievementRules.Category.GENERAL)).toArray(EconomyStyle.Theme[]::new);
     private static final String CREDIT_PREFIX="by ", AUTHOR="SSS_Loc";
     private static final String CREDIT = CREDIT_PREFIX + AUTHOR + ModList.get().getModContainerById(CryptoEconomy.ID)
             .map(mod -> " \u2022 v" + mod.getModInfo().getVersion()).orElse("");
@@ -45,6 +46,7 @@ final class LaptopThemePicker {
     ThemeTransition.Frame visualFrame(){return transition.activeFrame(net.minecraft.Util.getMillis());}
 
     private void selectTheme(EconomyStyle.Theme theme){
+        if(theme==EconomyStyle.Theme.NETHERITE&&!AchievementClientState.hasNetherite(com.sss.cryptoeconomy.achievement.AchievementRules.Category.GENERAL))return;
         if(EconomyStyle.currentTheme()==theme)return;
         long now=net.minecraft.Util.getMillis();
         EconomyStyle.setTheme(theme); // the selected config is not delayed by the visual effect

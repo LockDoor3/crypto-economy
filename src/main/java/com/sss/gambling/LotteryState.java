@@ -218,7 +218,9 @@ final class LotteryState {
         ListTag history = new ListTag();
         for (Tag item : data.getList("history", Tag.TAG_COMPOUND)) history.add(publicTicket((CompoundTag) item));
         view.put("history", history);
-        view.put("stats", data.getCompound("stats").copy());
+        var publicStats = data.getCompound("stats").copy();
+        for (var type : LotteryRules.Type.values()) publicStats.getCompound(Integer.toString(type.ordinal())).remove(GamblingStatCounters.INVALID);
+        view.put("stats", publicStats);
         return view;
     }
 
@@ -265,7 +267,7 @@ final class LotteryState {
     }
 
     static BigInteger amount(CompoundTag tag, String key) {
-        return tag.contains(key) ? new BigInteger(tag.getString(key)) : BigInteger.ZERO;
+        return GamblingStatCounters.read(tag, key);
     }
 
     private static void increment(CompoundTag stats, String key, long delta) {

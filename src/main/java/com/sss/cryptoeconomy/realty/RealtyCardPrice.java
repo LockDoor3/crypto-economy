@@ -10,8 +10,9 @@ record RealtyCardPrice(BigInteger materials,BigInteger labor,BigInteger fee,bool
     private static final BigDecimal COMPACT_AT=BigDecimal.valueOf(10_000_000);
     private static final String[] SUFFIX={"","K","M","B","T","Qa","Qi","Sx","Sp","Oc","No","Dc"};
 
-    static RealtyCardPrice normal(BigInteger materials,boolean complete,int blocks) {
-        long rate=RealtySpeed.NORMAL.cents();
+    static RealtyCardPrice normal(BigInteger materials,boolean complete,int blocks) {return normal(materials,complete,blocks,false);}
+    static RealtyCardPrice normal(BigInteger materials,boolean complete,int blocks,boolean perk) {
+        long rate=RealtySpeed.NORMAL.cents(perk);
         return new RealtyCardPrice(materials,BigInteger.valueOf(rate).multiply(BigInteger.valueOf(blocks)),
                 BigInteger.valueOf(blocks==0?0:RealtyWallet.ORDER_FEE_CENTS),complete);
     }

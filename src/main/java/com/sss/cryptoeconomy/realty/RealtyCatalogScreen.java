@@ -404,7 +404,7 @@ public final class RealtyCatalogScreen extends Screen {
 
     private static RealtyCardPrice makeCardPrice(Summary summary,RealtyQuote.MaterialEstimate estimate) {
         return summary.blocks()==0?null
-                :RealtyCardPrice.normal(estimate.knownCents(),estimate.complete(),summary.blocks());
+                :RealtyCardPrice.normal(estimate.knownCents(),estimate.complete(),summary.blocks(),com.sss.cryptoeconomy.AchievementClientState.hasNetherite(com.sss.cryptoeconomy.achievement.AchievementRules.Category.REALTY));
     }
 
     private RealtyCardPrice cardPrice(Entry entry) {

@@ -45,6 +45,7 @@ final class LaptopMenu extends AbstractContainerMenu {
     private final ServerPlayer viewer;
     private final LaptopOrigin origin;
     private final DataSlot gamblingApp=DataSlot.standalone(), realtyApp=DataSlot.standalone();
+    private final DataSlot miningEquipment=DataSlot.standalone();
     private final List<LaptopCatalog.Offer> catalogue;
     private final int expectedOffers;
     private final List<LaptopCatalog.Offer> receiving=new ArrayList<>();
@@ -123,6 +124,9 @@ final class LaptopMenu extends AbstractContainerMenu {
             addDataSlot(gamblingApp);
             addDataSlot(realtyApp);
             updateGamblingApp();
+        }else{
+            addDataSlot(miningEquipment);
+            updateMiningEquipment();
         }
         if(viewer!=null)indexOffers(catalogue);
         if(shop&&viewer!=null)autoDeposit=autoDepositPreference(viewer.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG));
@@ -147,6 +151,7 @@ final class LaptopMenu extends AbstractContainerMenu {
                 ||!menu.stillValid(player))return null;
         return menu.origin;
     }
+    UUID achievementSession(){return session;}
     boolean gamblingAppEnabled(){return !shop&&gamblingApp.get()==1;}
     boolean realtyAppEnabled(){return !shop&&realtyApp.get()==1;}
     boolean realtyAppDisabledByServer(){return !shop&&realtyApp.get()==2;}
@@ -159,6 +164,12 @@ final class LaptopMenu extends AbstractContainerMenu {
             realtyApp.set(!RealtyAccessSettings.appEnabled()?2:
                     (com.sss.cryptoexchange.economy.RealtyAccess.supported(viewer)?1:0));
         }
+    }
+    boolean miningEquipmentEnabled(){
+        return shop&&(viewer==null?miningEquipment.get()==1:MiningPayoutSettings.enabled());
+    }
+    private void updateMiningEquipment(){
+        if(shop&&viewer!=null)miningEquipment.set(MiningPayoutSettings.enabled()?1:0);
     }
     BigInteger balance(){return balance;}
     List<LaptopCatalog.Offer> offers(){return displayOffers;}
@@ -174,7 +185,7 @@ final class LaptopMenu extends AbstractContainerMenu {
     private int matchingOfferId(ItemStack stack){return matchingOfferId(stack,true);}
     private int depositStudyId(){return matchingOfferId(deposited(),false);}
     private int matchingOfferId(ItemStack stack,boolean sale){
-        if(stack.isEmpty()||MiningEquipmentTrade.blocked(stack))return -1;
+        if(stack.isEmpty()||MiningEquipmentTrade.blocked(stack,miningEquipmentEnabled()))return -1;
         int id=offerIndex.getOrDefault(FireworkPrices.key(stack),-1);
         if(id<0)return -1;
         var rows=viewer==null?displayOffers:catalogue;
@@ -231,7 +242,7 @@ final class LaptopMenu extends AbstractContainerMenu {
 
     boolean offerBlocked(int id){
         var offers=viewer==null?displayOffers:catalogue;
-        return id>=0&&id<offers.size()&&MiningEquipmentTrade.blocked(offers.get(id).stack());
+        return id>=0&&id<offers.size()&&MiningEquipmentTrade.blocked(offers.get(id).stack(),miningEquipmentEnabled());
     }
     private boolean refuseDisabled(ServerPlayer player,int id){
         if(!offerBlocked(id))return false;
@@ -262,7 +273,7 @@ final class LaptopMenu extends AbstractContainerMenu {
 
     int studyStackSize(StudyQuote quote){
         return quote!=null&&validDisplayOffer(quote.offerId())&&!isCashStudyOffer(quote.offerId())
-                ?ShopResearchCost.required(displayOffers.get(quote.offerId()).stack()):0;
+                ?ShopResearchCost.required(displayOffers.get(quote.offerId()).stack(),studyPerk()):0;
     }
     int studyStackAvailable(StudyQuote quote){
         if(quote==null||!validDisplayOffer(quote.offerId())||isCashStudyOffer(quote.offerId()))return 0;
@@ -682,7 +693,11 @@ final class LaptopMenu extends AbstractContainerMenu {
         return id<0||id>=offers.size()?BigInteger.ZERO:studyPrice(offers.get(id));
     }
 
-    private static BigInteger studyPrice(LaptopCatalog.Offer offer){
+    private boolean studyPerk(){
+        var category=com.sss.cryptoeconomy.achievement.AchievementRules.Category.SHOP;
+        return viewer==null?AchievementClientState.hasNetherite(category):AchievementProgress.hasNetherite(viewer,category);
+    }
+    private BigInteger studyPrice(LaptopCatalog.Offer offer){
         int bundle=offer.stack().getCount();
         if(bundle<=0||offer.cents().signum()<=0)return BigInteger.ZERO;
         if(isBasicRig(offer.stack()))return BASIC_RIG_STUDY_CENTS;
@@ -690,8 +705,9 @@ final class LaptopMenu extends AbstractContainerMenu {
         if(ASIC_ID.equals(BuiltInRegistries.ITEM.getKey(offer.stack().getItem())))return ASIC_STUDY_CENTS;
         var gpuFee=GpuShopPolicy.researchFee(offer.stack(),offer.cents(),bundle);
         if(gpuFee!=null)return gpuFee;
+        boolean perk=studyPerk();
         int units=ShopResearchCost.surchargeUnits(
-                offer.stack().getMaxStackSize(),ShopResearchCost.required(offer.stack()));
+                offer.stack().getMaxStackSize(),ShopResearchCost.required(offer.stack(),perk),perk);
         return ShopResearchCost.price(offer.cents(),bundle,units);
     }
 
@@ -1059,7 +1075,7 @@ final class LaptopMenu extends AbstractContainerMenu {
         Inventory inv=buyer.getInventory();
         if(withStack){
             if(ShopDeposit.hasPending(buyer)||!ShopRecovery.ready(buyer)){notify(buyer,"recovery_pending");return;}
-            int required=ShopResearchCost.required(canonical);
+            int required=ShopResearchCost.required(canonical,studyPerk());
             if(required<=1)return;
             int fromDeposit=0;
             if(quote.deposit()){
@@ -1118,6 +1134,7 @@ final class LaptopMenu extends AbstractContainerMenu {
     }
 
     private void finishStudy(ServerPlayer buyer,int id,ItemStack canonical,boolean fromDeposit){
+        try{AchievementProgress.shopStudied(buyer);}catch(RuntimeException error){com.mojang.logging.LogUtils.getLogger().debug("Achievement update failed",error);}
         if(fromDeposit&&autoDeposit&&!deposited().isEmpty()&&depositOfferId()==id){
             queuedAuto=deposited().copy();
             queuedAutoTick=buyer.tickCount;
@@ -1346,6 +1363,7 @@ final class LaptopMenu extends AbstractContainerMenu {
     }
     @Override public void broadcastChanges(){
         updateGamblingApp();
+        updateMiningEquipment();
         runQuickInventorySweep();
         boolean quickReserved=!quickUpdatesSuppressed&&runQuickInventoryQueue();
         super.broadcastChanges();

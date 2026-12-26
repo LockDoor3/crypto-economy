@@ -34,6 +34,9 @@ final class Panel extends AbstractContainerMenu {
         for(int i=0;i<9;i++){
             boolean mod=i>=6;
             addSlot(new SlotItemHandler(openedPorts.slots,i,30+i%3*18,mod?47:38+i/3*18){
+                // Installed upgrade slots are display-only. Never put a 128-count
+                // stack on a vanilla container packet; the exact count travels in Wire.sync.
+                @Override public ItemStack getItem(){return mod?InstalledSpeedData.base(getSlotIndex(),super.getItem()):super.getItem();}
                 public boolean isActive(){return !popupHitTest&&!rig.asic()&&!mod;}
                 public boolean mayPlace(ItemStack s){return isActive()&&!upgrades&&!rig.enabled&&super.mayPlace(s);}
                 public boolean mayPickup(Player p){return isActive()&&!upgrades&&!rig.enabled&&super.mayPickup(p);}

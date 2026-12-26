@@ -42,6 +42,11 @@ If a sale would exceed the virtual USDT balance limit, its items stay reserved u
 
 A player with cheats enabled in singleplayer or operator permission level 2 or higher on a server can change their own research. `/crypto_economy shop unlearn minecraft:stone` forgets stone; `/crypto_economy shop unlearn *` clears all of **your** shop research. Neither command sells items or issues a refund. Other players keep their research.
 
+
+## Shop achievement and visibility
+
+The Unstudied filter also shows unpriced items. In JEI, bulk Hide beside Bookmark is reversible and preserves manually hidden items. Disabling Mining removes GPUs, cassettes, rigs, server miners and related upgrades from the shop; study history remains. For earned Netherite Shop, ordinary 64-stack research requires 16 items and the single-item surcharge is one rather than four item equivalents. Special research and buy/sell prices remain unchanged. See [Achievements](achievements.md).
+
 ## Related reading
 
 - [Market interfaces](market.md)

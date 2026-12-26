@@ -1,4 +1,8 @@
 {
+  "command.crypto_exchange.live_spot_orders_disabled": "Спотовые ордера недоступны: Live Crypto выключен.",
+  "command.crypto_exchange.live_futures_disabled": "Фьючерсы недоступны: Live Crypto выключен.",
+  "command.crypto_exchange.spot_orders_frozen": "Спотовые ордера приостановлены до получения свежих котировок.",
+  "command.crypto_exchange.futures_frozen": "Фьючерсы приостановлены до получения свежих котировок.",
   "gui.crypto_exchange.action_cooldown": "Действие не выполнено. Попробуйте ещё раз.",
   "gui.crypto_exchange.history_sender": "Отправитель",
   "gui.crypto_exchange.history_recipient": "Получатель",

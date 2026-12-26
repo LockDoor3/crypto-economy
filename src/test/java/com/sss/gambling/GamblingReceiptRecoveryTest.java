@@ -32,6 +32,8 @@ public final class GamblingReceiptRecoveryTest {
     private static void check(boolean ok) { if (!ok) throw new AssertionError("Receipt recovery invariant"); }
 
     public static void main(String[] args) {
+        PlinkoSeriesCooldownTest.verify();
+        try { GamblingRoundJournalTest.verify(); } catch (Exception failure) { throw new AssertionError(failure); }
         check(GameWallet.receiptStatus(null, ROUND, ROUND) == UNAVAILABLE);
         for (ReceiptStatus unknown : new ReceiptStatus[]{UNAVAILABLE, ABSENT, APPLIED}) {
             var p = player(); var wallet = new Book(); wallet.stake = unknown; wallet.terminal = UNAVAILABLE;

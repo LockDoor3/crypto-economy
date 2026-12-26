@@ -21,7 +21,7 @@ final class RealtyImportCache {
     }
     private record Signature(Stamp stamp,String digest) {}
     private record Value(Signature signature,RealtyLimits limits,LitematicReader.Blueprint blueprint,RealtyQuote.MaterialBill materials) {
-        int cells(){return blueprint.cells().size()+blueprint.airPositions().size();}
+        int cells(){return blueprint.cells().size()+blueprint.airPositions().size()+blueprint.protectedCells().size();}
     }
     record Parsed(LitematicReader.Blueprint blueprint,RealtyQuote.MaterialBill materials,boolean complete) {}
     private static final LinkedHashMap<Path,Value> CACHE=new LinkedHashMap<>(8,0.75f,true);

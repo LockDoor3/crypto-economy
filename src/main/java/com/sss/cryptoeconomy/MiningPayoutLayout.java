@@ -13,5 +13,11 @@ final class MiningPayoutLayout {
     static int historyRight(boolean scrollbar){return scrollbar?SCROLL_X-GAP:HISTORY_RIGHT;}
     static boolean rowX(int x,int left,int right){return x>=left&&x<right;}
     static int rowIndex(int y){int relative=y-ROW_TOP;return relative>=0&&relative<SCROLL_HEIGHT&&relative%ROW_STEP<ROW_HEIGHT?relative/ROW_STEP:-1;}
+    // Corner radius of the outer ends only, not the tall six-pixel button shape.
+    static final int ROW_CORNER=4;
+    static int visibleRows(int entries,int offset){return Math.min(ROWS,Math.max(0,entries-offset));}
+    static int rowCornerRadius(int row,int count,boolean top){
+        return row>=0&&row<count&&(top?row==0:row==count-1)?ROW_CORNER:0;
+    }
     private MiningPayoutLayout(){}
 }

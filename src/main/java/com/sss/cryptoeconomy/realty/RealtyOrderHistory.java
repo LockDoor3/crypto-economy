@@ -2,6 +2,7 @@ package com.sss.cryptoeconomy.realty;
 
 import java.io.DataInputStream;
 import java.io.IOException;
+import java.math.BigInteger;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -24,11 +25,18 @@ import net.minecraft.nbt.Tag;
 /** Bounded, per-world/per-owner terminal receipts. The active order lives in the placement manifest. */
 final class RealtyOrderHistory {
     private static final int LIMIT = 200;
+    // Version 1 (no marker) accumulated only "completed". Keep that lifetime baseline.
+    private static final int ACHIEVEMENT_POLICY = 2;
+    private static final String POLICY_TAG = "achievementPolicy";
     private static final long MAX_BYTES = 2L * 1024 * 1024;
     private static final Logger LOG = LogUtils.getLogger();
     private final Path file;
     private final UUID owner;
     private List<RealtyBuild.Order> rows;
+    private long completedCount;
+    private BigInteger completedSpent;
+    record AchievementTotals(long completed, BigInteger spent) {}
+    AchievementTotals achievementTotals(){return new AchievementTotals(completedCount,completedSpent);}
     private final java.util.Map<UUID, List<RealtyBuild.HistorySpeed>> speeds = new java.util.HashMap<>();
     private static final int MAX_SPEED_RECEIPTS = 129;
     private static final long MAX_DECODED_BYTES = 2L * 1024 * 1024;
@@ -37,6 +45,51 @@ final class RealtyOrderHistory {
         this.file = file;
         this.owner = owner;
         this.rows = List.copyOf(rows);
+        completedCount = 0;
+        completedSpent = BigInteger.ZERO;
+        for (var row : rows) {
+            if (countsForAchievement(row)) {
+                completedCount++;
+                completedSpent = completedSpent.add(BigInteger.valueOf(row.spent()));
+            }
+        }
+    }
+
+    private static boolean countsForAchievement(RealtyBuild.Order row) {
+        // A terminal partial build is successful, but 100% skipped/refunded is not a build.
+        return RealtyBuild.successfulStatus(row.status()) && row.placed() > 0;
+    }
+
+    /** Retain lifetime totals beyond the visible history; migrate only provable legacy receipts. */
+    private void readAchievementTotals(CompoundTag tag) throws IOException {
+        boolean marked = tag.contains(POLICY_TAG);
+        if (marked && (!tag.contains(POLICY_TAG, Tag.TAG_INT)
+                || tag.getInt(POLICY_TAG) != ACHIEVEMENT_POLICY))
+            throw new IOException("Unknown realty achievement policy");
+        if (!marked && !tag.contains("achievementCompleted") && !tag.contains("achievementSpent"))
+            return; // Pre-achievement file: constructor summed the visible receipts.
+        long savedCount = (tag.contains("achievementCompleted",Tag.TAG_LONG)?tag.getLong("achievementCompleted"):-1L);
+        String value = tag.getString("achievementSpent");
+        if (!value.matches("[0-9]{1,80}")) throw new IOException("Invalid realty achievement total");
+        BigInteger savedSpent = new BigInteger(value);
+
+        long missingCount = 0;
+        BigInteger missingSpent = BigInteger.ZERO;
+        if (!marked) {
+            for (var row : rows) {
+                if ("completed_partial".equals(row.status()) && countsForAchievement(row)) {
+                    missingCount++;
+                    missingSpent = missingSpent.add(BigInteger.valueOf(row.spent()));
+                }
+            }
+        }
+        // Validate legacy totals only against rows that the legacy policy actually counted.
+        if (savedCount < completedCount - missingCount
+                || savedSpent.compareTo(completedSpent.subtract(missingSpent)) < 0)
+            throw new IOException("Invalid realty achievement total");
+        completedCount = savedCount > Long.MAX_VALUE - missingCount ? Long.MAX_VALUE : savedCount + missingCount;
+        completedSpent = savedSpent.add(missingSpent);
+        // No write on a read. Every future write atomically commits the totals AND their policy.
     }
 
     static RealtyOrderHistory open(Path folder, UUID owner) throws IOException {
@@ -73,6 +126,7 @@ final class RealtyOrderHistory {
             }
             var history = new RealtyOrderHistory(file, owner, rows);
             history.speeds.putAll(archivedSpeeds);
+            history.readAchievementTotals(tag);
             return history;
         } catch (RuntimeException corrupt) {
             throw new IOException("Cannot decode realty history", corrupt);
@@ -158,7 +212,9 @@ final class RealtyOrderHistory {
         var updated = new ArrayList<RealtyBuild.Order>(Math.min(LIMIT, rows.size() + 1));
         updated.add(order);
         updated.addAll(rows.subList(0, Math.min(LIMIT - 1, rows.size())));
-        persist(updated, order.id(), adjustments);
+        boolean completed = countsForAchievement(order);
+        persist(updated, order.id(), adjustments,completed&&completedCount<Long.MAX_VALUE?completedCount+1:completedCount,
+                completed?completedSpent.add(java.math.BigInteger.valueOf(order.spent())):completedSpent);
         pruneMaterials();
     }
 
@@ -179,6 +235,11 @@ final class RealtyOrderHistory {
 
     private void persist(List<RealtyBuild.Order> updated, UUID withSpeed,
                          List<RealtyBuild.HistorySpeed> adjustments) throws IOException {
+        persist(updated,withSpeed,adjustments,completedCount,completedSpent);
+    }
+
+    private void persist(List<RealtyBuild.Order> updated, UUID withSpeed,
+                         List<RealtyBuild.HistorySpeed> adjustments,long nextCompleted,java.math.BigInteger nextSpent) throws IOException {
         var nextSpeeds = new java.util.HashMap<UUID, List<RealtyBuild.HistorySpeed>>();
         for (var row : updated) {
             var saved = row.id().equals(withSpeed) ? adjustments : speedHistory(row.id());
@@ -186,6 +247,9 @@ final class RealtyOrderHistory {
         }
         CompoundTag tag = new CompoundTag();
         tag.putInt("version", 1);
+        tag.putInt(POLICY_TAG, ACHIEVEMENT_POLICY);
+        tag.putLong("achievementCompleted",nextCompleted);
+        tag.putString("achievementSpent",nextSpent.toString());
         tag.putUUID("owner", owner);
         ListTag items = new ListTag();
         for (var row : updated) {
@@ -227,6 +291,7 @@ final class RealtyOrderHistory {
             Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } finally { Files.deleteIfExists(temporary); }
         rows = List.copyOf(updated);
+        completedCount=nextCompleted; completedSpent=nextSpent;
         speeds.clear();
         speeds.putAll(nextSpeeds);
     }

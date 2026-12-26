@@ -49,3 +49,87 @@ tasks.register("writePortTestClasspath") {
     }
     tasks.named('check') { dependsOn tasks.named(taskName) }
 }
+
+// Native standalone release regressions (not JUnit).
+def ceBackportChecks = [
+    'com.sss.cryptoeconomy.AchievementCardMotionTest',
+    'com.sss.cryptoeconomy.client.MenuNavigationPressTest',
+    'com.sss.cryptoeconomy.AchievementCloseWiringTest',
+    'com.sss.cryptoeconomy.GuideAchievementContentTest',
+    'com.sss.cryptoeconomy.realty.RealtyDependencyOrderTest',
+    'com.sss.cryptoeconomy.realty.RealtyAquaticWaterTest',
+    'com.sss.cryptoeconomy.realty.RealtyFirePlacementTest',
+    'com.sss.cryptoeconomy.realty.RealtyTerrainContinuationTest',
+    'com.sss.cryptoeconomy.realty.RealtyNaturalFlowImportTest',
+    'com.sss.cryptoeconomy.realty.RealtyConstructionNoticeTest',
+    'com.sss.cryptoeconomy.realty.AchievementRealtyTest',
+    'com.sss.cryptoeconomy.NativeAchievementAssetsTest',
+    'com.sss.cryptoeconomy.MiningEquipmentVisibilityTest',
+    'com.sss.cryptoeconomy.GeneralShopAchievementAuditTest',
+    'com.sss.cryptoeconomy.AchievementShopPolicyTest',
+    'com.sss.cryptoeconomy.AchievementCardPaletteTest',
+    'com.sss.cryptoeconomy.AchievementDetailPanelTest',
+    'com.sss.cryptoeconomy.AchievementGlyphGlowTest',
+    'com.sss.cryptoeconomy.AchievementSheetInkTest',
+    'com.sss.cryptoeconomy.AchievementStateWireTest',
+    'com.sss.cryptoeconomy.ClientAchievementBootstrapTest',
+    'com.sss.cryptoeconomy.LaptopAppGlyphGlowTest',
+    'com.sss.cryptoeconomy.MiningPayoutRowLayoutTest',
+    'com.sss.cryptoeconomy.achievement.AchievementIconSamplingTest',
+    'com.sss.cryptoeconomy.achievement.AchievementLayoutTest',
+    'com.sss.cryptoeconomy.achievement.AchievementRulesExhaustiveTest',
+    'com.sss.cryptoeconomy.achievement.AchievementRulesTest',
+    'com.sss.cryptoexchange.economy.AchievementEconomyAuditTest',
+    'com.sss.cryptoexchange.economy.AchievementMiningJournalTest',
+    'com.sss.cryptoexchange.economy.AchievementTransferTest',
+    'com.sss.cryptoexchange.economy.FuturesTradingTest',
+    'com.sss.gambling.AchievementGamblingLimitsTest',
+    'com.sss.gambling.AchievementGamblingSettlementTest',
+    'com.sss.gambling.GamblingPaletteTest',
+    'com.sss.gambling.GamblingPressMotionTest',
+    'com.sss.gambling.SlotsBonusFlightTest',
+    'com.sss.mining.AchievementMiningOverflowTest',
+    'com.sss.gambling.SlotsStateTest',
+    'com.sss.gambling.GamblingRulesTest',
+    'com.sss.gambling.GamblingReceiptRecoveryTest',
+    'com.sss.gambling.LotteryWalletRecoveryTest',
+    'com.sss.cryptoeconomy.client.ThemeTransitionTest',
+    'com.sss.cryptoexchange.market.MarketDataTest',
+    'com.sss.cryptoexchange.market.OfflineMarketModeTest',
+    'com.sss.cryptoexchange.economy.SpotTradingTest',
+    'com.sss.cryptoexchange.economy.ExchangeRatesTest',
+    'com.sss.cryptoexchange.economy.MarketSettlementRecoveryTest',
+    'com.sss.cryptoexchange.economy.ShopReceiptRecoveryTest',
+    'com.sss.cryptoexchange.economy.WalletHudPushTest',
+    'com.sss.cryptoeconomy.MarketSlotLayoutTest',
+    'com.sss.cryptoeconomy.MarketBlockAccessTest',
+    'com.sss.cryptoeconomy.MarketCardDataTest',
+    'com.sss.cryptoeconomy.MarketSampleSelectionTest',
+    'com.sss.cryptoeconomy.realty.RealtyImportTasksTest',
+    'com.sss.cryptoeconomy.realty.RealtyImportCacheTest',
+    'com.sss.cryptoeconomy.realty.LitematicReaderTest',
+    'com.sss.cryptoeconomy.realty.RealtyTechnicalExclusionsTest',
+    'com.sss.gambling.GamblingStatisticRepairTest',
+    'com.sss.mining.MiningServerSuspensionTest',
+    'com.sss.cryptoexchange.market.MarketRecoveryAuditTest',
+    'com.sss.cryptoeconomy.realty.RealtyProtectedImportTest',
+    'com.sss.cryptoeconomy.realty.SchemeImportsTest',
+    'com.sss.gambling.GamblingRoundJournalTest',
+    'com.sss.cryptoeconomy.realty.RealtyPistonDeferralTest',
+    'com.sss.cryptoeconomy.ConfigMigrationTest',
+    'com.sss.mining.UpgradeInventoryTest',
+    'com.sss.mining.ExactMiningTickTest',
+    'com.sss.mining.RigComputeAutomationTest'
+]
+ceBackportChecks.each { entrypoint ->
+    def verification = tasks.register('verify' + entrypoint.tokenize('.').last(), JavaExec) {
+        group = 'verification'
+        dependsOn tasks.named('testClasses')
+        classpath = sourceSets.test.runtimeClasspath
+        mainClass = entrypoint
+        javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+        maxHeapSize = '1g'
+        jvmArgs '-ea', '-XX:-UsePerfData'
+    }
+    tasks.named('check') { dependsOn verification }
+}

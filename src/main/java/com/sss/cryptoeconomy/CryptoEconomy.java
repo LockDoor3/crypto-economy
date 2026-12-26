@@ -100,6 +100,7 @@ public final class CryptoEconomy {
         MENUS.register(bus);
         RECIPES.register(bus);
         ShopWire.init(bus);
+        AchievementWire.init(bus);
         com.sss.cryptoeconomy.realty.RealtyMultiplayer.init(bus);
         com.sss.cryptoeconomy.realty.RealtyOrdersWire.init(bus);
         TABS.register(bus);

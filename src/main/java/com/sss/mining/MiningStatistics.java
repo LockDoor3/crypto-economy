@@ -29,6 +29,11 @@ public final class MiningStatistics {
         active.hash=hash;
     }
 
+    /** Legacy paid coin checkpoints prove a first payout without pretending to know its old USDT quote. */
+    public static boolean hasConfirmedPayout(ServerPlayer player){
+        return Claims.get(player.level().getServer()).hasConfirmedPayout(player.getUUID());
+    }
+
     public static Summary forPlayer(ServerPlayer player){
         MinecraftServer server=player.server;
         UUID user=player.getUUID();

@@ -26,6 +26,34 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder("crypto_economy")
 @PrefixGameTestTemplate(false)
 public class RealtyWaterPlacementGameTest {
+    @net.minecraft.gametest.framework.GameTest(template="empty",batch="realty_native_rail_geometry",timeoutTicks=100)
+    public static void railGeometryWithAdjacentTrack(net.minecraft.gametest.framework.GameTestHelper h){
+        var level=h.getLevel();var p=h.absolutePos(new BlockPos(4,3,4));
+        int flags=Block.UPDATE_CLIENTS|Block.UPDATE_KNOWN_SHAPE|Block.UPDATE_SUPPRESS_DROPS;
+        var stone=Blocks.STONE.defaultBlockState();
+        level.setBlock(p.below(),Blocks.REDSTONE_BLOCK.defaultBlockState(),flags);
+        level.setBlock(p.north().below(),stone,flags);
+        level.setBlock(p.north(),Blocks.POWERED_RAIL.defaultBlockState(),flags);
+        var shape=net.minecraft.world.level.block.PoweredRailBlock.SHAPE;
+        var target=Blocks.POWERED_RAIL.defaultBlockState().setValue(shape,net.minecraft.world.level.block.state.properties.RailShape.EAST_WEST);
+        if(!RealtyRailPlacement.place(level,p,target,flags))throw new AssertionError("Native rail placement refused");
+        if(!RealtyBuild.placementMatches(target,level.getBlockState(p)))throw new AssertionError("Blueprint shape rotated by neighbor: "+level.getBlockState(p));
+        RealtyRailPlacement.refreshPower(level,p,level.getBlockState(p));
+        h.runAfterDelay(3,()->{
+            var found=level.getBlockState(p);
+            if(!found.is(Blocks.POWERED_RAIL)||found.getValue(shape)!=target.getValue(shape)||!found.getValue(BlockStateProperties.POWERED))
+                throw new AssertionError("Native geometry or signal did not survive ticks: "+found);
+            level.setBlockAndUpdate(p.below(),stone);
+            h.runAfterDelay(3,()->{
+                var remaining=level.getBlockState(p);
+                if(!remaining.is(Blocks.POWERED_RAIL)||remaining.getValue(shape)!=target.getValue(shape)||remaining.getValue(BlockStateProperties.POWERED))
+                    throw new AssertionError("Signal removal altered paid geometry: "+remaining);
+                h.succeed();
+            });
+        });
+    }
+
+
     private static final int FLAGS=Block.UPDATE_CLIENTS|Block.UPDATE_KNOWN_SHAPE|Block.UPDATE_SUPPRESS_DROPS;
     private static ServerPlayer owner(GameTestHelper h,String name)throws Exception{
         var player=RealtyServerGameTest.peer(h,name);
@@ -66,22 +94,24 @@ public class RealtyWaterPlacementGameTest {
         var offer=offer(p,bp);var targets=RealtyPose.transform(bp,origin,0,false);var clear=RealtyPose.transformAir(bp,origin,0,false);
         level.setBlock(origin,air,FLAGS);level.setBlock(cleared,air,FLAGS);
         var baseline=quoteBoth(h,p,offer,origin,targets,false,false,List.of()).quote();
-        for(int i=1;i<=15;i++){
-            var flow=source.setValue(LiquidBlock.LEVEL,i);
+        for(var liquid:List.of(source,Blocks.LAVA.defaultBlockState()))for(int i=1;i<=15;i++){
+            var flow=liquid.setValue(LiquidBlock.LEVEL,i);
             level.setBlock(origin,flow,FLAGS);level.setBlock(cleared,flow,FLAGS);
             for(int mode=0;mode<3;mode++){
                 boolean replace=mode>0,full=mode==2;
                 var q=quoteBoth(h,p,offer,origin,targets,replace,full,full?clear:List.of());
                 h.assertTrue(!q.blocked()&&q.quote().materials()==baseline.materials()&&q.quote().labor()==baseline.labor()
-                        &&q.quote().replacement()==0&&q.quote().cleared()==0,"Moving water costs no demolition at level "+i);
+                        &&q.quote().replacement()==0&&q.quote().cleared()==0,"Moving fluid costs no demolition at level "+i+": "+liquid);
             }
         }
         level.setBlock(origin,source,FLAGS);
         h.assertTrue(quoteBoth(h,p,offer,origin,targets,false,false,List.of()).blocked(),"A dry target may not displace a source");
         var removal=quoteBoth(h,p,offer,origin,targets,true,true,List.of());
         h.assertTrue(!removal.blocked()&&removal.quote().replacement()==10,"Demolition consent and fee retained");
-        var lava=Blocks.LAVA.defaultBlockState().setValue(LiquidBlock.LEVEL,3);level.setBlock(origin,lava,FLAGS);
-        h.assertTrue(quoteBoth(h,p,offer,origin,targets,false,false,List.of()).blocked(),"No new lava displacement");
+        var lava=Blocks.LAVA.defaultBlockState();level.setBlock(origin,lava,FLAGS);
+        h.assertTrue(quoteBoth(h,p,offer,origin,targets,false,false,List.of()).blocked(),"Lava source is protected without confirmation");
+        var lavaRemoval=quoteBoth(h,p,offer,origin,targets,true,true,List.of());
+        h.assertTrue(!lavaRemoval.blocked()&&lavaRemoval.quote().replacement()==10,"Paid explicit lava source demolition");
         var wet=Blocks.QUARTZ_SLAB.defaultBlockState().setValue(BlockStateProperties.WATERLOGGED,true);
         level.setBlock(origin,source,FLAGS);
         h.assertTrue(RealtyBuild.quotedPlacementBefore(source,wet,false).isAir(),"Wet target retains source");

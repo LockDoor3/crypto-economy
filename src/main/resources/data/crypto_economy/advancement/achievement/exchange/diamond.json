@@ -1,0 +1,44 @@
+{
+  "parent": "crypto_economy:achievement/exchange/gold",
+  "display": {
+    "icon": {
+      "id": "crypto_economy:raw_silicon",
+      "components": {
+        "minecraft:custom_model_data": 23123
+      }
+    },
+    "title": {
+      "translate": "crypto_economy.achievement.exchange.diamond"
+    },
+    "description": {
+      "translate": "crypto_economy.achievement.native.branch",
+      "with": [
+        {
+          "translate": "crypto_economy.achievement.category.exchange",
+          "color": "#65dbe7"
+        },
+        {
+          "translate": "crypto_economy.achievement.tier.diamond",
+          "color": "#65dbe7"
+        },
+        {
+          "translate": "crypto_economy.achievement.exchange.diamond.desc"
+        }
+      ]
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "earned": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "earned"
+    ]
+  ]
+}

@@ -71,6 +71,7 @@ public final class Wire {
         Rig r=m.rig;
         var t=new CompoundTag();
         t.putInt("Energy",r.io.energy);t.putInt("Status",r.status);t.putInt("Ticks",r.progress);
+        t.putInt("SpeedInstalled",r.slot(UpgradeCard.FIRST).getCount());t.putInt("SpeedLimit",r.upgradeLimit(UpgradeCard.FIRST));t.putInt("Capacity",r.capacity());
         t.putBoolean("On",r.enabled);t.putInt("Mode",r.mode);t.putInt("Coin",r.coin);
         t.putString("Name",r.name);t.putInt("Online",r.recipient==null?0:p.server.getPlayerList().getPlayer(r.recipient)==null?1:2);
         t.putInt("Power",r.power);t.putInt("Count",r.count);t.putLong("Hash",r.hash);

@@ -48,6 +48,19 @@ public final class RealtyAttachmentSupportTest {
             must(!survives(s,p,p.relative(d.getOpposite()),stone),"wrong stone face does not support "+s);
             must(RealtyBuild.placementStage(stone)<RealtyBuild.placementStage(s),"supports first");
         }
+        // Every supported wall family must actually require the indicated face, not the opposite.
+        for(var block:List.of(Blocks.WALL_TORCH,Blocks.SOUL_WALL_TORCH,Blocks.REDSTONE_WALL_TORCH,
+                Blocks.LADDER,Blocks.WHITE_WALL_BANNER,Blocks.STONE_BUTTON,Blocks.OAK_WALL_SIGN)){
+            int tested=0;
+            for(var state:block.getStateDefinition().getPossibleStates()){
+                if(!RealtyAttachmentSupport.wallAttachment(state))continue;
+                Direction d=RealtyAttachmentSupport.direction(state);tested++;
+                must(d==state.getValue(BlockStateProperties.HORIZONTAL_FACING).getOpposite(),"backing direction "+state);
+                must(!survives(state,p,p.relative(d),air)&&survives(state,p,p.relative(d),stone)
+                        &&!survives(state,p,p.relative(d.getOpposite()),stone),"one true backing face "+state);
+            }
+            must(tested>=4,"north/south/east/west coverage "+block);
+        }
         // Vanilla wire accepts hopper tops even though their support differs from a full stone block.
         must(survives(Blocks.REDSTONE_WIRE.defaultBlockState(),p,p.below(),Blocks.HOPPER.defaultBlockState()),"native hopper exception");
         for(var b:List.of(Blocks.CHEST,Blocks.WHITE_BED,Blocks.BEDROCK,Blocks.IRON_DOOR,Blocks.DIAMOND_BLOCK,Blocks.WATER))

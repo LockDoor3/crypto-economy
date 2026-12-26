@@ -31,7 +31,7 @@ Hoppers and compatible item pipes can insert working GPUs from any side, even wh
 
 ## Size the power connection
 
-These totals already include the chassis draw of 20 FE/t. The 25,000 FE buffer stores energy; it is not the amount of energy the rig produces or needs every tick.
+These totals already include the chassis draw of 20 FE/t. The 35,000 FE default buffer stores energy; it is not the amount of energy the rig produces or needs every tick.
 
 ## Nominal hourly mining output
 
@@ -43,6 +43,9 @@ One coin at a time, continuous power, default settings, no upgrades and 20 ticks
 | 6 × CMP 170HX | 0.455625 | 15.1875 |
 
 <RecipesFor id="crypto_economy:basic_mining_rig" fallbackText="" />
+
+
+**Netherite Mining:** the original owner’s eligible basic rig holds up to 96 Speed cards at default settings, rather than 64; cards 65–80 add 5 percentage points each to base power (orange), and 81–96 add 10 each (red). The default buffer does not change with achievements. See [Achievements](achievements.md).
 
 ## Related reading
 

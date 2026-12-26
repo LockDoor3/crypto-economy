@@ -53,6 +53,9 @@ A pickaxe picks it up faster than your hand. To use it again, place it and open 
 
 <RecipesFor id="crypto_economy:laptop" fallbackText="" />
 
+
+The trophy beside Settings opens [Achievements](achievements.md). Craft the laptop to open the native Minecraft tree.
+
 ## Related reading
 
 - [Silicon & laptop parts](components.md)

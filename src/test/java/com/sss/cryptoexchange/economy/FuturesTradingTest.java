@@ -52,7 +52,8 @@ public final class FuturesTradingTest {
         amount("133.33333333333333333333333333333333", increased.entryPrice());
         amount("2.5", increased.pnl(number("150")));
         rejectUnchecked(() -> FuturesPosition.open(UUID.randomUUID(), owner, BTC, LONG, 0, FIVE, ENTRY));
-        rejectUnchecked(() -> FuturesPosition.open(UUID.randomUUID(), owner, BTC, SHORT, 126, FIVE, ENTRY));
+        if(FuturesPosition.open(UUID.randomUUID(),owner,BTC,SHORT,150,FIVE,ENTRY).leverage()!=150)throw new AssertionError("Netherite maximum");
+        rejectUnchecked(() -> FuturesPosition.open(UUID.randomUUID(), owner, BTC, SHORT, 151, FIVE, ENTRY));
         rejectUnchecked(() -> FuturesPosition.open(UUID.randomUUID(), owner, BTC, LONG, 1, number("4.99999999"), ENTRY));
     }
 
@@ -128,6 +129,14 @@ public final class FuturesTradingTest {
             ledger.saveFutureLimit(new FuturesBook.Limit(cancelled, owner, BTC, SHORT, 20, FIVE, number("110")));
             ledger.cancelFutureLimit(owner, cancelled);
             amount("20", ledger.freeUsdt(owner));
+            UUID netherite=UUID.randomUUID();
+            ledger.saveFutureLimit(new FuturesBook.Limit(netherite,owner,BTC,LONG,150,FIVE,ENTRY));
+            require(ledger.processFutures(BTC,()->ENTRY,()->ENTRY,limit->limit.leverage()<=125).isEmpty(),"disabled reward pauses the 150x order");
+            amount("15",ledger.freeUsdt(owner));
+            require(ledger.processFutures(BTC,()->ENTRY,()->ENTRY,limit->true).size()==1,"re-enabled reward fills once");
+            require(ledger.futuresPosition(owner,netherite).leverage()==150,"150x order retained");
+            ledger.closeFuture(owner,netherite,ENTRY,ENTRY);
+            amount("20",ledger.freeUsdt(owner));
         }
     }
 

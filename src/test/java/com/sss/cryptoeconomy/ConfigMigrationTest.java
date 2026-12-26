@@ -104,6 +104,7 @@ public final class ConfigMigrationTest {
         builder.defineInRange("serverBufferBase", 10_000, 1, 1_000_000_000);
         builder.defineInRange("asicBuffer", 15_000, 1, 1_000_000_000);
         builder.defineInRange("miningUpgradeBalanceRevision", 1, 1, 1);
+        builder.defineInRange("miningBatteryCapacityRevision", 1, 1, 1);
         var spec = builder.build();
         Path world = Files.createDirectories(tmp.resolve("mining-default/serverconfig"));
         write(world, SERVER, "speedPercent=1\nsavingPercent=1\nenergyLimit=64\nbuffer=10000\n");
@@ -112,9 +113,10 @@ public final class ConfigMigrationTest {
         eq(2, saved.getInt("speedPercent"));
         eq(2, saved.getInt("savingPercent"));
         eq(16, saved.getInt("energyLimit"));
-        eq(25_000, saved.getInt("buffer"));
-        eq(10_000, saved.getInt("serverBufferBase"));
-        eq(15_000, saved.getInt("asicBuffer"));
+        eq(35_000, saved.getInt("buffer"));
+        eq(150_000, saved.getInt("serverBufferBase"));
+        eq(20_000, saved.getInt("asicBuffer"));
+        eq(1,saved.getInt("miningBatteryCapacityRevision"));
         var result=Files.readAllBytes(moved(world,SERVER));
         ConfigMigration.migrateAt(world, null, true, "server", spec, CLIENT_READER);
         check(Arrays.equals(result, Files.readAllBytes(moved(world,SERVER))));
@@ -126,7 +128,31 @@ public final class ConfigMigrationTest {
         eq(5, preserved.getInt("savingPercent"));
         eq(9, preserved.getInt("energyLimit"));
         eq(47_000, preserved.getInt("buffer"));
-        eq(47_000, preserved.getInt("serverBufferBase"));
+        eq(141_000, preserved.getInt("serverBufferBase"));
+        Path defaults=Files.createDirectories(tmp.resolve("battery-defaults/serverconfig"));
+        write(defaults,SERVER,"miningUpgradeBalanceRevision=1\nbuffer=25000\nserverBufferBase=10000\nasicBuffer=15000\n");
+        ConfigMigration.migrateAt(defaults,null,true,"server",spec,CLIENT_READER);
+        var defaultsNew=read(moved(defaults,SERVER));
+        eq(35_000,defaultsNew.getInt("buffer"));eq(150_000,defaultsNew.getInt("serverBufferBase"));eq(20_000,defaultsNew.getInt("asicBuffer"));
+        // Later administrator-set direct values (even equal to old defaults) are untouched.
+        Files.writeString(moved(defaults,SERVER),"miningUpgradeBalanceRevision=1\nminingBatteryCapacityRevision=1\nbuffer=25000\nserverBufferBase=10000\nasicBuffer=15000\n");
+        var explicit=Files.readAllBytes(moved(defaults,SERVER));
+        ConfigMigration.migrateAt(defaults,null,true,"server",spec,CLIENT_READER);
+        check(Arrays.equals(explicit,Files.readAllBytes(moved(defaults,SERVER))));
+        Path customLarge=Files.createDirectories(tmp.resolve("battery-custom/serverconfig"));
+        write(customLarge,SERVER,"miningUpgradeBalanceRevision=1\nbuffer=55555\nserverBufferBase=900000000\nasicBuffer=77777\n");
+        ConfigMigration.migrateAt(customLarge,null,true,"server",spec,CLIENT_READER);
+        var preservedCustom=read(moved(customLarge,SERVER));
+        eq(55_555,preservedCustom.getInt("buffer"));eq(Integer.MAX_VALUE,preservedCustom.getInt("serverBufferBase"));eq(77_777,preservedCustom.getInt("asicBuffer"));
+        Path global=Files.createDirectories(tmp.resolve("battery-global/config"));
+        write(global,SERVER,"miningUpgradeBalanceRevision=1\nbuffer=25000\nserverBufferBase=10000\nasicBuffer=15000\n");
+        ConfigMigration.migrateLayout(global,true,"global-server",spec);
+        ConfigMigration.migrateGlobalMiningBatteryFile(global,"global-server",spec);
+        var globalNew=read(moved(global,SERVER));
+        eq(35_000,globalNew.getInt("buffer"));eq(150_000,globalNew.getInt("serverBufferBase"));eq(20_000,globalNew.getInt("asicBuffer"));
+        var globalBytes=Files.readAllBytes(moved(global,SERVER));
+        ConfigMigration.migrateGlobalMiningBatteryFile(global,"global-server",spec);
+        check(Arrays.equals(globalBytes,Files.readAllBytes(moved(global,SERVER))));
     }
 
     private static void clientPrecedence(Path tmp) throws IOException {

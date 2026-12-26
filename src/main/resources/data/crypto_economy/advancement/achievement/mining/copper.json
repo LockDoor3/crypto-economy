@@ -1,0 +1,44 @@
+{
+  "parent": "crypto_economy:achievement/root",
+  "display": {
+    "icon": {
+      "id": "crypto_economy:raw_silicon",
+      "components": {
+        "minecraft:custom_model_data": 23115
+      }
+    },
+    "title": {
+      "translate": "crypto_economy.achievement.mining.copper"
+    },
+    "description": {
+      "translate": "crypto_economy.achievement.native.branch",
+      "with": [
+        {
+          "translate": "crypto_economy.achievement.category.mining",
+          "color": "#c78a60"
+        },
+        {
+          "translate": "crypto_economy.achievement.tier.copper",
+          "color": "#c78a60"
+        },
+        {
+          "translate": "crypto_economy.achievement.mining.copper.desc"
+        }
+      ]
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "earned": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "earned"
+    ]
+  ]
+}

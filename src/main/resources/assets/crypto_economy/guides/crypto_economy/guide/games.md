@@ -34,6 +34,15 @@ Games use virtual USDT from your in-game wallet. Before a round, check the stake
 | [Plinko](plinko.md) | Follow the chip to a payout slot |
 | [Game profile & history](games_profile.md) | Find a completed round and check the totals |
 
+
+## Netherite Gambling effects
+
+Once the Gambling Netherite tier is earned, its personal Win Effects option can be toggled independently in Settings. It applies the theme-coloured visual effect on genuine net wins even for smaller wins. It does not change RNG, odds, stake, RTP or payout. See [Achievements](achievements.md).
+
+## Crash recovery
+
+Paid rounds and their confirmed results are recorded before publishing the outcome. After an unexpected server-process crash, the saved state of paid Slots, Lottery and Plinko rounds is restored, and confirmed results are reconciled exactly once. An unresolved, paid Crash or Mines round with no recorded terminal result returns its stake only after a genuine server-process crash, without a win or achievement credit. Closing the game, logging out normally or stopping the server cleanly does not grant this exceptional refund. If the checkpoint or wallet cannot be verified, new wagers are paused rather than guessing a payment. This safeguard does not change RNG, odds or ordinary payouts.
+
 ## Related reading
 
 - [Using the laptop](laptop.md)

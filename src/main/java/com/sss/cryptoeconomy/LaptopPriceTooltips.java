@@ -119,6 +119,10 @@ public final class LaptopPriceTooltips {
                 if(PRICE.equals(key)||BUNDLE.equals(key)||UNPRICED.equals(key))return;
             }
         }
+        if(menu==null?MiningEquipmentTrade.blocked(item):MiningEquipmentTrade.blocked(item,menu.miningEquipmentEnabled())){
+            lines.add(Component.translatable("crypto_economy.shop.mining_disabled").withStyle(ChatFormatting.GRAY));
+            return;
+        }
         DisplayPrice shown=null;
         boolean prerequisiteMissing=false;
         if(menu!=null&&menu.offersReady()){

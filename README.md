@@ -6,6 +6,10 @@
 <p align="center">Build a mining setup, automate your item shop, and manage an in-game economy from a laptop.</p>
 
 <p align="center">
+  <a href="https://www.curseforge.com/minecraft/mc-mods/crypto-economy"><img src="https://img.shields.io/badge/CurseForge-Download-F16436?style=for-the-badge&amp;logo=curseforge&amp;logoColor=white" alt="Download on CurseForge"></a>
+</p>
+
+<p align="center">
   <img src="https://img.shields.io/badge/Minecraft-1.21.1-4D7C36?style=flat-square" alt="Minecraft 1.21.1">
   <img src="https://img.shields.io/badge/NeoForge-21.1.148%2B-E09542?style=flat-square" alt="NeoForge 21.1.148+">
   <img src="https://img.shields.io/badge/Java-21-C55530?style=flat-square" alt="Java 21">
@@ -44,6 +48,8 @@
 > This is a separate Minecraft 1.21.1 NeoForge port. Do not load an existing 1.20.1 world in this build until cross-version save migration has been explicitly tested on a copy.
 
 With fresh client settings, the balance HUD and prices outside the shop are enabled. Existing saved preferences are preserved. The four appearance themes are Blue, Gray, Purple and Green; a previously saved White selection falls back to Gray. The separate white glow effect remains available.
+
+Download the matching Minecraft version from [CurseForge](https://www.curseforge.com/minecraft/mc-mods/crypto-economy).
 
 To produce a JAR from this checkout, see [Build from source](#build-from-source).
 
@@ -205,10 +211,10 @@ The table shows machines with **default settings and no upgrades**. MH/s measure
 
 | Machine | Installed hardware | MH/s | FE/t | Buffer (FE) |
 | --- | --- | ---: | ---: | ---: |
-| Basic mining rig | 1 × RTX 2060 Super | 32 | 120 | 25,000 |
-| Basic mining rig, full | 6 × CMP 170HX | 1,458 | 4,520 | 25,000 |
-| Server miner, full | 6 × 170HX Compute Cassette | 4,374 | 13,520 | 100,000 |
-| ASIC ROCK | Built-in chip; no graphics cards needed | 96 | 200 | 15,000 |
+| Basic mining rig | 1 × RTX 2060 Super | 32 | 120 | 35,000 |
+| Basic mining rig, full | 6 × CMP 170HX | 1,458 | 4,520 | 35,000 |
+| Server miner, full | 6 × 170HX Compute Cassette | 4,374 | 13,520 | 150,000 |
+| ASIC ROCK | Built-in chip; no graphics cards needed | 96 | 200 | 20,000 |
 
 An empty basic rig has **0 MH/s**. Each server cassette supplies **729 MH/s** and draws **2,250 FE/t**, equivalent to three CMP 170HX cards. The basic and server totals above already include **20 FE/t** for the chassis.
 

@@ -31,7 +31,7 @@ public final class RealtyRawLitematicImportTest {
     }
     private static void same(LitematicReader.Blueprint a,LitematicReader.Blueprint b,String label){
         must(a.name().equals(b.name())&&a.author().equals(b.author())&&a.cells().equals(b.cells())
-                &&a.airPositions().equals(b.airPositions()),label);
+                &&a.airPositions().equals(b.airPositions())&&a.protectedCells().equals(b.protectedCells()),label);
     }
     @FunctionalInterface interface Read { void run() throws IOException; }
     private static void fails(Read r,String label)throws IOException{

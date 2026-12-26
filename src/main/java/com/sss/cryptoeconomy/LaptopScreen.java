@@ -36,7 +36,10 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
     private long nextActionAt;
     private int headerHeight,pad;
     private boolean compact, themesOpen;
-    private Button themeSettings,expandedExchange,realty;
+    private Button themeSettings,achievementButton,expandedExchange,realty;
+    private boolean generalAchievement;
+    private final LaptopAppGlyphGlow[] appGlows={new LaptopAppGlyphGlow(),new LaptopAppGlyphGlow(),
+            new LaptopAppGlyphGlow(),new LaptopAppGlyphGlow(),new LaptopAppGlyphGlow()};
     private int appIconCellHeight,appIconCellWidth;
     private LaptopThemePicker themePicker;
     private boolean returnedFromRealty;
@@ -67,18 +70,34 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
         imageHeight=Math.max(1,Math.min(PANEL_HEIGHT,height-2*margin));
         super.init();
         apps.clear();
+        for(var glow:appGlows)glow.reset();
         expandedExchange=null;
         realty=null;
         compact=imageWidth<338||imageHeight<191;
         headerHeight=compact?Math.min(43,Math.max(16,imageHeight/4)):62;
         var grid=LaptopHomeGrid.fit(imageWidth,imageHeight,headerHeight,compact);
         pad=grid.pad();
-        themeSettings=null;
+        themeSettings=null;achievementButton=null;
+        generalAchievement=AchievementClientState.hasNetherite(com.sss.cryptoeconomy.achievement.AchievementRules.Category.GENERAL);
         themePicker=null;
         if(imageWidth>=118&&imageHeight>=110){
             themeSettings=addRenderableWidget(LaptopThemePicker.settingsButton(
                     leftPos+imageWidth-EconomyStyle.HEADER_RIGHT-EconomyStyle.HEADER_CLOSE_WIDTH,
                     topPos+EconomyStyle.HEADER_TOP,()->requestTheme(true),()->navigation.pressed(LaptopThemePicker.OPEN_SETTINGS)));
+            var awardTitle=AchievementScreen.t("title");
+            achievementButton=addRenderableWidget(new Button(themeSettings.getX()-EconomyStyle.HEADER_GAP-EconomyStyle.HEADER_CLOSE_WIDTH,
+                themeSettings.getY(),EconomyStyle.HEADER_CLOSE_WIDTH,EconomyStyle.HEADER_HEIGHT,awardTitle,b->{
+                    if(ready()&&menuAvailable()&&AchievementClientState.enabled()&&!themesOpen)
+                        navigation.request("laptop.achievement",()->menuAvailable()&&AchievementClientState.enabled(),()->minecraft.setScreen(new AchievementScreen(this,menu)));
+                },n->n.get()){
+                    private final EconomyStyle.Motion motion=new EconomyStyle.Motion();
+                    @Override public void onPress(){motion.press();super.onPress();}
+                    @Override public void renderWidget(GuiGraphics g,int mx,int my,float partial){
+                        motion.update(active&&isHoveredOrFocused());int color=EconomyStyle.button(g,getX(),getY(),getWidth(),getHeight(),false,active,motion);
+                        int shift=Math.round(motion.depression()*2f);AchievementScreen.trophy(g,getX()+(getWidth()-9)/2,getY()+(getHeight()-11)/2+shift,9,color);
+                    }
+                });
+            achievementButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(awardTitle));
             themePicker=new LaptopThemePicker(font,leftPos,topPos,imageWidth,imageHeight,()->requestTheme(false),this::requestBalancePosition,navigation);
             for(var control:themePicker.widgets())addRenderableWidget(control);
         }else{
@@ -161,6 +180,8 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
     private void syncControls(){
         boolean interactive=ready()||navigation.pending();
         boolean showGambling=menu.gamblingAppEnabled();
+        if(themesOpen){for(var glow:appGlows)glow.reset();}
+        else if(!showGambling)appGlows[1].reset();
         for(int i=0;i<apps.size();i++){
             var button=apps.get(i);
             button.visible=!themesOpen&&(showGambling||i>=2);
@@ -178,6 +199,7 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
             themeSettings.visible=!themesOpen&&interactive;
             themeSettings.active=themeSettings.visible;
         }
+        if(achievementButton!=null){achievementButton.visible=!themesOpen&&interactive&&AchievementClientState.enabled();achievementButton.active=achievementButton.visible;}
         if(themePicker!=null)themePicker.show(themesOpen,interactive);
     }
 
@@ -212,6 +234,7 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
 
             @Override public void onPress(){
                 motion.press();
+                appGlows[icon].press(Util.getMillis());
                 super.onPress();
             }
             @Override public void renderWidget(GuiGraphics g,int mx,int my,float partial){
@@ -222,6 +245,8 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
                 float depression=navigation.pressed(appKey(icon))?1f:motion.depression();
                 int bx=getX(),baseY=getY(),by=baseY+Math.round(depression*2f);
                 boolean disabledRealty=icon==4&&!menu.realtyAppEnabled();
+                long now=Util.getMillis();
+                boolean glowEnabled=active&&!disabledRealty;
                 int tint=disabledRealty?palette.muted():EconomyStyle.mix(accent,palette.accent(),.16f);
                 int caption=disabledRealty?palette.muted():palette.text();
                 int edge=EconomyStyle.mix(palette.border(),tint,.34f+.40f*hover);
@@ -238,14 +263,16 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
                         label(g,label,bx+w/2,ty,w-8,caption,true);
                     }else{
                         int ix=bx+5;
-                        drawIcon(g,ix,by+(h-size)/2,size,icon);
+                        boolean sampled=drawIcon(g,ix,by+(h-size)/2,size,icon);
+                        appGlows[icon].draw(g,ix,by+(h-size)/2,size,icon,accent,hover,glowEnabled,sampled,now);
                         boolean arrow=w>=86;
                         label(g,label,ix+size+5,ty,w-size-(arrow?24:14),caption,false);
                         if(arrow)chevron(g,bx+w-9,by+h/2,EconomyStyle.mix(palette.muted(),palette.text(),hover));
                     }
                 }else{
                     var placed=LaptopAppIconLayout.vertical(w,h,iconWidth,iconHeight,font.lineHeight);
-                    drawIcon(g,bx+placed.x(),by+placed.y(),placed.size(),icon);
+                    boolean sampled=drawIcon(g,bx+placed.x(),by+placed.y(),placed.size(),icon);
+                    appGlows[icon].draw(g,bx+placed.x(),by+placed.y(),placed.size(),icon,accent,hover,glowEnabled,sampled,now);
                     label(g,label,bx+w/2,by+placed.labelY(),Math.max(1,w-14),caption,true);
                 }
             
@@ -261,11 +288,11 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
         g.fill(x+2,y,x+3,y+1,color);
     }
 
-    private static void drawIcon(GuiGraphics g,int x,int y,int size,int kind){
-        var icon = APP_ICONS[kind];
-        if (!com.sss.cryptoexchange.client.CoinAtlas.drawMenuIcon(g, icon, x, y, size)) {
-            g.blit(icon,x,y,size,size,0F,0F,64,64,64,64);
-        }
+    private static boolean drawIcon(GuiGraphics g,int x,int y,int size,int kind){
+        var icon=APP_ICONS[kind];
+        if(com.sss.cryptoexchange.client.CoinAtlas.drawMenuIcon(g,icon,x,y,size))return true;
+        g.blit(icon,x,y,size,size,0F,0F,64,64,64,64);
+        return false;
     }
 
     private void label(GuiGraphics g,Component text,int x,int y,int room,int color,boolean center){
@@ -381,14 +408,16 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
         boolean subtitle=headerHeight>=32;
         int top=labelTop(subtitle);
         // Keep the original label gutter when switching to the 19 px header control.
-        int reserve=themeSettings==null?0:EconomyStyle.HEADER_CLOSE_WIDTH+4;
+        int reserve=themeSettings==null?0:EconomyStyle.HEADER_CLOSE_WIDTH+4+(AchievementClientState.enabled()?EconomyStyle.HEADER_CLOSE_WIDTH+EconomyStyle.HEADER_GAP:0);
         int width=Math.max(1,imageWidth-2*(pad+reserve));
         var palette=EconomyStyle.theme();
         label(g,Component.translatable("crypto_economy.laptop.title"),imageWidth/2,top,width,palette.text(),true);
         if(subtitle)label(g,Component.translatable("crypto_economy.laptop.subtitle"),imageWidth/2,top+SUBTITLE_OFFSET,width,palette.muted(),true);
     }
 
-    @Override protected void containerTick(){super.containerTick();navigation.tick();}
+    @Override protected void containerTick(){super.containerTick();navigation.tick();
+        if(!navigation.pending()&&generalAchievement!=AchievementClientState.hasNetherite(com.sss.cryptoeconomy.achievement.AchievementRules.Category.GENERAL))rebuildWidgets();
+    }
     @Override public void removed(){navigation.cancel();super.removed();}
 
     @Override public void render(GuiGraphics g,int x,int y,float partial){

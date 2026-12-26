@@ -38,6 +38,11 @@ In **Server settings → Mining**, the payout multiplier defaults to 1× and can
 
 At default settings with continuous power, one RTX 2060 Super at 32 MH/s has nominal output of 0.01 BTC per hour. The ASIC at 96 MH/s has three times the nominal output: 0.03 BTC. Actual production varies.
 
+
+## Mining achievement
+
+Only confirmed payouts advance mining achievements. USDT value is fixed using the price at payout time; later exchange changes do not revalue it. Older payouts whose quote was not recorded are not given a guessed USDT value. See [Achievements](achievements.md).
+
 ## Related reading
 
 - [Crypto exchange](exchange.md)

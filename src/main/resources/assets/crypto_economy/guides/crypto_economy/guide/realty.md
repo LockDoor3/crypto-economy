@@ -31,4 +31,8 @@ The reserve holds at most 17,280 of each material type at a time; refill it afte
 
 [Import a schematic](realty_import.md) · [Configure placement](realty_settings.md) · [Prices and colours](realty_prices.md) · [Construction errors](realty_errors.md)
 
+## Your Realty achievement
+
+The completion count and actual spending are cumulative across completed/partially completed construction orders. Unspent work and cancelled/refunded amounts do not advance spending. Netherite Realty discounts personal labour on new quotes; materials and confirmed orders remain unchanged. See [Achievements](achievements.md) and [Prices and colours](realty_prices.md).
+
 [Using the laptop](laptop.md) · [Shop](shop.md)

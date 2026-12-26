@@ -1,0 +1,44 @@
+{
+  "parent": "crypto_economy:achievement/gambling/diamond",
+  "display": {
+    "icon": {
+      "id": "crypto_economy:raw_silicon",
+      "components": {
+        "minecraft:custom_model_data": 23129
+      }
+    },
+    "title": {
+      "translate": "crypto_economy.achievement.gambling.netherite"
+    },
+    "description": {
+      "translate": "crypto_economy.achievement.native.branch",
+      "with": [
+        {
+          "translate": "crypto_economy.achievement.category.gambling",
+          "color": "#b788e6"
+        },
+        {
+          "translate": "crypto_economy.achievement.tier.netherite",
+          "color": "#b788e6"
+        },
+        {
+          "translate": "crypto_economy.achievement.gambling.netherite.desc"
+        }
+      ]
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "earned": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "earned"
+    ]
+  ]
+}
