@@ -21,7 +21,8 @@
 
 <p align="center">
   <a href="#install">Install</a> ·
-  <a href="#exchange-wallet">Exchange</a> ·
+  <a href="#achievements">Achievements</a> ·
+  <a href="#exchange-wallet">Wallet</a> ·
   <a href="#coins">Coins</a> ·
   <a href="#shop">Shop</a> ·
   <a href="#games">Games</a> ·
@@ -35,11 +36,11 @@
 
 | Feature | In game |
 | --- | --- |
-| **Laptop** | Craft the screen, keyboard and motherboard, then assemble the laptop. Open the exchange, mini-games, mining payouts, shop or real estate app from its launcher. |
+| **Laptop** | Craft the screen, keyboard and motherboard, then assemble the laptop. Open the wallet, mini-games, mining payouts, shop or real estate app from its launcher. |
 | **Mining** | Equip a basic rig with graphics cards, load a server miner with cassettes, or use an ASIC with a built-in chip. Install upgrades and track the coins credited to the selected recipient. |
 | **Shop** | Study items before buying them. Where a price is calculated from recipes, the shop compares valid routes per item. |
-| **Market interfaces** | Buy and sell items the block owner has researched in the shop. The regular block has one input and one output slot; the advanced block has nine of each. |
-| **Exchange** | Check holdings, send funds to another player and review your activity. Switch to the advanced view to use the full trading terminal. |
+| **Market interfaces** | Buy and sell items the block owner has researched in the shop. The regular block has one input and one output slot; the advanced block has nine of each; the ME block exposes a virtual purchasable catalogue. |
+| **Wallet** | Check holdings, send funds to another player and review your activity. Switch to the advanced view to use the full trading terminal. |
 | **Mini-games** | Choose from Crash, Roulette, Upgrader, Mines, Cases, Slots, Lottery and Plinko. Availability depends on server settings. |
 | **Real estate** | Preview a schematic in the world, inspect its materials and price, then order and track construction. |
 
@@ -47,7 +48,7 @@
 
 > This is a separate Minecraft 1.21.1 NeoForge port. Do not load an existing 1.20.1 world in this build until cross-version save migration has been explicitly tested on a copy.
 
-With fresh client settings, the balance HUD and prices outside the shop are enabled. Existing saved preferences are preserved. The four appearance themes are Blue, Gray, Purple and Green; a previously saved White selection falls back to Gray. The separate white glow effect remains available.
+With fresh client settings, the balance HUD and prices outside the shop are enabled. Existing saved preferences are preserved. The four default appearance themes are Blue, Gray, Purple and Green; the Netherite theme is earned through General achievements. A previously saved White selection falls back to Gray. The separate white glow effect remains available.
 
 Download the matching Minecraft version from [CurseForge](https://www.curseforge.com/minecraft/mc-mods/crypto-economy).
 
@@ -80,9 +81,30 @@ Place the laptop, then **Shift + right-click** to open its lid. Right-click agai
 
 The launcher divider cycles through theme, RGB, white and red-orange by clicking it. The selection is saved separately from the theme. With the default theme divider, a fresh laptop opening has a 1% chance of temporarily showing a random alternate divider. A manually selected effect is not replaced.
 
+## Achievements
+
+Craft the laptop to start the vanilla advancements tree: six branches of five sequential tiers, with the same category icons and tier colours. Existing worlds with a recorded laptop craft restore their original root; owning a laptop from Creative or a command does not count as a craft. The trophy beside the laptop settings opens **Achievements**, with six categories and five sequential tiers (Copper, Iron, Gold, Diamond, Netherite). Select a category card to open its wider five-tier window. Hover over a tier to see every requirement in the detail panel beneath the cards. The close button returns to the category overview. A previously earned tier remains earned; a later tier cannot unlock before the preceding one.
+
+Each category has a personal reward only at Netherite:
+
+| Category | Netherite reward |
+| --- | --- |
+| General | Exclusive black-purple laptop theme |
+| Realty | Per-block labour: 2 / 5 / 25 / 65 / 140 USDT (slow to instant); materials and already confirmed orders are unchanged |
+| Shop | Standard research consumes 16 items instead of 64; single-stack research uses 1 instead of 4; special research is unchanged |
+| Mining | +32 speed cards in eligible Basic, Server and ASIC miners bound to the original owner |
+| Exchange | No personal transfer fee, up to 150× futures leverage |
+| Gambling | Themed effects on net wins, independently toggleable; odds and payouts unchanged |
+
+Administrators with cheats may grant a tier and its prerequisites using `/crypto_economy achievement <category> <tier> [player]`, or all six categories using `/crypto_economy achievement all [tier] [player]`. In-game, omitting the player targets yourself; bare `all` defaults to Netherite. Console commands require an explicit player. Toggle achievements with `/crypto_economy settings achievements on/off`. Disabling the system suspends rewards, not progress.
+
+[Achievements guide](src/main/resources/assets/crypto_economy/guides/crypto_economy/guide/achievements.md)
+
 ## Exchange wallet
 
-The exchange opens in **simple mode**. The centre shows the portfolio’s value in virtual USDT. If a held coin has no quote or an open position cannot be valued, the wallet shows the **known subtotal** and labels it partial; it does not mark the missing asset as worthless. The hourly change compares portfolio values, not the selected coin’s price. It is not shown as a percentage when a comparison is unavailable.
+The USDT balance in Shop and Gambling is displayed in full through one trillion USDT (10^12) inclusive, and is abbreviated only above it. Wallet displays the full balance below 10 septillion USDT (10^25). Total portfolio value is never abbreviated. Grouped decimal digits are display-only; stored balances do not change.
+
+The Wallet app opens in **simple mode**. The centre shows the portfolio’s value in virtual USDT. If a held coin has no quote or an open position cannot be valued, the wallet shows the **known subtotal** and labels it partial; it does not mark the missing asset as worthless. The hourly change compares portfolio values, not the selected coin’s price. It is not shown as a percentage when a comparison is unavailable.
 
 - **Pinned** lists the coins you pin on their chart. **Assets** lists the rest. The largest valued holdings come first in each section. Pinned coins remain at the top of Buy; Sell hides all coins with no free balance, including pinned ones.
 - Select a coin to view its day, week, month or year chart without placing an order. To make a trade, choose **Buy** or **Sell**; only the available balance can be sold. **Back** from a trade opened in the wallet returns to the wallet; a trade opened from a chart returns to that chart.
@@ -189,11 +211,33 @@ GPU study is a separate payment in virtual USDT and does not consume hardware. *
 
 [Research, buy and sell](src/main/resources/assets/crypto_economy/guides/crypto_economy/guide/shop.md) · [How prices are calculated](docs/RECIPE-PRICING.md)
 
+Ordinary firework rockets with Flight 1, 2 and 3 have separate prices based on the actual recipe ingredients; their research is shared. Rockets with explosion effects or nonmatching custom data are not traded.
+
 ## Market interfaces
+
+With optional Jade installed, pointing at an owned Market Interface, ME Interface, Basic Mining Rig, ASIC Miner or either half of a Server Miner displays the actual block owner in green. This is not the mining payout recipient. The mod also works without Jade.
 
 The ordinary and advanced interfaces both belong to the player who placed them. Their purchases, sales and research checks use that player’s account. Other players cannot open the controls, change the sample or mine an owned interface directly. Start mining to see the owner above the hotbar. A pickaxe is faster; the owner can also recover either block by hand. The advanced block has the hardness of stone. A pending transaction must finish before the block can be mined.
 
 If the block cannot reconcile a restored purchase or sale with the wallet receipt, it holds that operation. It does not hand out another purchase or return sale stock on a guess. Ask the administrator to check the block; breaking it is not a recovery step.
+
+The dropped interface item displays the previous owner in green. Placing it again assigns the new placer as owner; this cosmetic name does not transfer the old wallet or settings.
+
+## ME Market Interface
+
+Purchases start disabled on every new placement. Right-click the block with both hands empty as its owner to enable or disable purchasing. While disabled, no available stock is exposed and no new purchase is accepted. The switch is saved with the placed block, but does not transfer to the next owner through the dropped item. Storage networks and pipes do not provide a player identity to the general item interface: protect the enabled block and the attached network from unauthorized access, because attached automation spends the placing owner's wallet.
+
+The standard item API uses explicit simulation: inspection and simulation are read-only; a real extraction checks the current available balance and records the exact debit before returning items. Standard item slots have an integer count limit and a single real extraction respects the item stack limit. Native AE2 storage exposes larger quantities. Up to 32 actual purchase calls per tick globally and 24 per owner protect server responsiveness; simulation does not consume this budget.
+
+The ME Market Interface is a virtual, extraction-only shop catalogue. Connect an AE2 ME Storage Bus, or another compatible item-automation system, to any face. In AE2, use one storage bus per owner's virtual catalogue in a network: multiple mounts can add the same available quantities together, but cannot spend the shared wallet twice. AE2 is optional; the ordinary NeoForge item capability is available without it. Jade's item preview can read that capability without buying anything.
+
+Only currently eligible, researched items of the player who placed the block are offered. The displayed amount is the number affordable from the owner's available USDT at the current shop price; all items and interfaces share the same wallet, so these separate quantities cannot all be bought simultaneously. Indivisible fractional-cent bundles are sold only as whole bundles, without rounding prices. Insertions and sales are rejected. There is no physical inventory or independent balance to duplicate.
+
+Simulated queries through AE2 and the generic item API perform no purchase. A real extraction is durably debited from the shared wallet before items are returned. No mod can guarantee that a separate storage mod has independently saved a transferred item after a crash. Never edit the wallet journal by hand. For a restored ambiguous reserve, an administrator can use /crypto_economy me_market recovery list and the confirmation-required capture/release commands.
+
+Only the owner can break the block by hand; automation uses that owner's wallet. A dropped block displays its previous owner in green, as do the ordinary and advanced interfaces; a new player placing it becomes its owner. The new block can be disabled independently in the server configuration.
+
+Craft one ME Market Interface using four Advanced Market Interfaces (corners), three Netherite Ingots, a Nether Star (centre), and a Laptop Motherboard (bottom centre). If stone is studied and costs 0.01 USDT, a 0.64 USDT balance exposes 64 stone. Every eligible item follows the same rule.
 
 ## Mining and payouts
 

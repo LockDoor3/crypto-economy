@@ -6,6 +6,7 @@
     "crypto_economy:server_mining_rig",
     "crypto_economy:laptop",
     "crypto_economy:market_interface",
-    "crypto_economy:advanced_market_interface"
+    "crypto_economy:advanced_market_interface",
+    "crypto_economy:me_market_interface"
   ]
 }

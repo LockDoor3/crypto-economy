@@ -34,6 +34,6 @@ Hover over an item with a guide hint and hold G until the bar fills. In a recipe
 | [Hardware](category-hardware.md) | Choose compatible parts |
 | [Mining & payouts](category-mining.md) | Power, production and payouts |
 | [Shop & automation](category-shop.md) | Study, trade and keep items in stock |
-| [Exchange](category-exchange.md) | Trade and read your portfolio |
+| [Wallet](category-exchange.md) | Trade and read your portfolio |
 | [Realty](category-realty.md) | Preview a schematic, check the estimate and manage construction. |
 | [Games](category-games.md) | Know the rules before a round |

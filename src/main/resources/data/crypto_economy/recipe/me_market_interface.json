@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    "ANA",
+    "NSN",
+    "AMA"
+  ],
+  "key": {
+    "A": {
+      "item": "crypto_economy:advanced_market_interface"
+    },
+    "N": {
+      "item": "minecraft:netherite_ingot"
+    },
+    "S": {
+      "item": "minecraft:nether_star"
+    },
+    "M": {
+      "item": "crypto_economy:laptop_motherboard"
+    }
+  },
+  "result": {
+    "count": 1,
+    "id": "crypto_economy:me_market_interface"
+  }
+}

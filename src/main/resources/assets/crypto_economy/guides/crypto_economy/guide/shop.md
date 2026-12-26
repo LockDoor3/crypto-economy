@@ -12,6 +12,8 @@ navigation:
 
 A price tells you what one item costs. The study mark tells you whether you can buy it. Those are two separate checks.
 
+The USDT balance is displayed in full with digit grouping through one trillion USDT (10^12) inclusive; it is abbreviated only above that threshold. This is display formatting only.
+
 ## From search to purchase
 
 1. Find the item by name or category. Check the unit price and the research mark.
@@ -46,6 +48,8 @@ A player with cheats enabled in singleplayer or operator permission level 2 or h
 ## Shop achievement and visibility
 
 The Unstudied filter also shows unpriced items. In JEI, bulk Hide beside Bookmark is reversible and preserves manually hidden items. Disabling Mining removes GPUs, cassettes, rigs, server miners and related upgrades from the shop; study history remains. For earned Netherite Shop, ordinary 64-stack research requires 16 items and the single-item surcharge is one rather than four item equivalents. Special research and buy/sell prices remain unchanged. See [Achievements](achievements.md).
+
+Ordinary firework rockets with Flight 1, 2 and 3 have separate prices based on the actual recipe ingredients; their research is shared. Rockets with explosion effects or nonmatching custom data are not traded.
 
 ## Related reading
 

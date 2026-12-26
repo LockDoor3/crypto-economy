@@ -187,7 +187,7 @@ public final class GamblingRulesTest {
         int previous = 0;
         for (String amount : new String[]{"0", "1000", "37000", "37870886", "999000000000", "12000000000000"}) {
             var value = new BigInteger(amount);
-            var frame = new BalanceDisplay().frame(value, value, measure, 590, 220, 0);
+            var frame = new BalanceDisplay().shopGamblingFrame(value, value, "en_us", measure, 590, 220, 0);
             check(frame.right() == 590 && frame.number().equals(UsdtAmounts.exact(value)), "Full numbers stay numeric");
             int width = Math.round(frame.right() - frame.left());
             check(width > previous && width == measure.applyAsInt(frame.number()) + BalanceDisplay.PAD * 2,
@@ -197,20 +197,24 @@ public final class GamblingRulesTest {
         var model = new BalanceDisplay();
         var low = BigInteger.valueOf(100);
         var high = BigInteger.valueOf(37_870_886);
-        var first = model.frame(low, low, measure, 590, 190, 0);
-        check(first.left() == model.frame(high, high, measure, 590, 190, 25).left(),
+        var first = model.shopGamblingFrame(low, low, "en_us", measure, 590, 190, 0);
+        check(first.left() == model.shopGamblingFrame(high, high, "en_us", measure, 590, 190, 25).left(),
                 "Wider value starts from the previous width");
-        var growth = model.frame(high, high, measure, 590, 190, 125);
-        check(growth.left() < first.left() && growth.number().equals("1.00"),
-                "No long number appears before it fits");
-        var reversed = model.frame(low, low, measure, 590, 190, 125);
+        var growth = model.shopGamblingFrame(high, high, "en_us", measure, 590, 190, 125);
+        check(growth.left() < first.left() && growth.number().equals(UsdtAmounts.exact(high))
+                        && growth.scaleToFit(measure.applyAsInt(growth.number())) * measure.applyAsInt(growth.number())
+                                <= growth.right()-growth.left()-BalanceDisplay.PAD*2+.001f,
+                "Growing badge scales the exact number without clipping");
+        var reversed = model.shopGamblingFrame(low, low, "en_us", measure, 590, 190, 125);
         check(reversed.left() == growth.left(), "Balance reverses without jumping");
-        check(model.frame(low, low, measure, 590, 190, 325).left() == first.left(), "Balance settles in 200 ms");
+        check(model.shopGamblingFrame(low, low, "en_us", measure, 590, 190, 325).left() == first.left(), "Balance settles in 200 ms");
 
         var maximum = BigInteger.TEN.pow(GamblingNetwork.EMC_DECIMAL_LENGTH).subtract(BigInteger.ONE);
-        var compact = new BalanceDisplay().frame(maximum, maximum, measure, 220, 90, 0);
-        check(compact.number().equals("9.99e" + (GamblingNetwork.EMC_DECIMAL_LENGTH - 3)) && compact.right() - compact.left() <= 90,
-                "The largest network balance fits without scaling the font");
+        var compact = new BalanceDisplay().shopGamblingFrame(maximum, maximum, "en_us", measure, 220, 90, 0);
+        check(compact.number().endsWith(" digits)") && compact.number().length()<40 && compact.right() - compact.left() <= 90
+                        && compact.scaleToFit(measure.applyAsInt(compact.number()))*measure.applyAsInt(compact.number())
+                                <= compact.right()-compact.left()-BalanceDisplay.PAD*2+.001f,
+                "Largest network balance is explicitly abbreviated and fitted without a scientific exponent");
         System.out.println("Verified adaptive window geometry, transitions and dynamic USDT balance at network limits.");
     }
 

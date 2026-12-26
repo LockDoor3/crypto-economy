@@ -16,6 +16,21 @@ neoForge {
     }
     mods { crypto_economy { sourceSet(sourceSets.main) } }
 }
+// Optional Jade API. The released mod has no Jade runtime dependency or bundled Jade classes.
+// For offline builds use -PjadeApiJar=/path/to/Jade-1.21.1-NeoForge-15.10.6.jar.
+repositories {
+    maven {
+        url = 'https://api.modrinth.com/maven'
+        content { includeModule('maven.modrinth', 'jade') }
+    }
+}
+dependencies {
+    if (providers.gradleProperty('jadeApiJar').isPresent()) {
+        compileOnly files(providers.gradleProperty('jadeApiJar').get())
+    } else {
+        compileOnly('maven.modrinth:jade:eYz2YBGT') { transitive = false }
+    }
+}
 sourceSets.main.resources.srcDir 'src/generated/resources'
 apply from: 'gradle/advanced-market-assets.gradle'
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.compilerArgs += ['-Xmaxerrs', '3000'] }
@@ -116,6 +131,12 @@ def ceBackportChecks = [
     'com.sss.cryptoeconomy.realty.SchemeImportsTest',
     'com.sss.gambling.GamblingRoundJournalTest',
     'com.sss.cryptoeconomy.realty.RealtyPistonDeferralTest',
+    'com.sss.cryptoeconomy.MarketItemOwnerTest',
+    'com.sss.cryptoeconomy.MeMarketIdentityRecipeTest',
+    'com.sss.gambling.NamedBalanceDisplayTest',
+    'com.sss.cryptoexchange.economy.MeMarketCrashRecoveryTest',
+    'com.sss.cryptoexchange.economy.MeMarketWalletLedgerTest',
+    'com.sss.cryptoeconomy.BlockOwnerTooltipTest',
     'com.sss.cryptoeconomy.ConfigMigrationTest',
     'com.sss.mining.UpgradeInventoryTest',
     'com.sss.mining.ExactMiningTickTest',

@@ -23,6 +23,9 @@ import net.minecraft.core.registries.BuiltInRegistries;
 public final class ShopResearch {
     private static final String KEY=CryptoEconomy.ID+"_studied_items";
 
+    private static final java.util.concurrent.atomic.AtomicLong MARKET_REVISION = new java.util.concurrent.atomic.AtomicLong();
+    static long marketRevision() { return MARKET_REVISION.get(); }
+
     private static String key(ItemStack item){
         var id=BuiltInRegistries.ITEM.getKey(item.getItem());
         if(item.isEmpty()||id==null)throw new IllegalArgumentException("Invalid research item");
@@ -169,7 +172,7 @@ public final class ShopResearch {
         CompoundTag learned=player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG).getCompound(KEY);
         MarketUnlocks index=MarketUnlocks.get(player.serverLevel());
         String playerKey=player.getUUID().toString();
-        if(updateMarketMirror(index.players,playerKey,learned))index.setDirty();
+        if(updateMarketMirror(index.players,playerKey,learned)){index.setDirty();MARKET_REVISION.incrementAndGet();}
     }
 
     static boolean updateMarketMirror(CompoundTag players,String playerKey,CompoundTag learned){
@@ -202,7 +205,7 @@ public final class ShopResearch {
 
     static int count(Inventory inventory,ItemStack item){
         int total=0;
-        for(ItemStack slot:inventory.items)if(!slot.isEmpty()&&ItemStack.isSameItemSameComponents(slot,item))total+=slot.getCount();
+        for(ItemStack slot:inventory.items)if(!slot.isEmpty()&&MarketItemOwner.matchesCanonical(slot,item))total+=slot.getCount();
         return total;
     }
 
@@ -211,7 +214,7 @@ public final class ShopResearch {
         if(amount==0)return true;
         for(int i=0;i<inventory.items.size()&&amount>0;i++){
             ItemStack slot=inventory.getItem(i);
-            if(slot.isEmpty()||!ItemStack.isSameItemSameComponents(slot,item))continue;
+            if(slot.isEmpty()||!MarketItemOwner.matchesCanonical(slot,item))continue;
             int used=Math.min(amount,slot.getCount());
             inventory.setItem(i,slot.copyWithCount(slot.getCount()-used));
             amount-=used;
@@ -223,7 +226,7 @@ public final class ShopResearch {
     static int find(Inventory inventory,ItemStack item){
         for(int i=0;i<inventory.items.size();i++){
             ItemStack slot=inventory.getItem(i);
-            if(!slot.isEmpty()&&ItemStack.isSameItemSameComponents(slot,item))return i;
+            if(!slot.isEmpty()&&MarketItemOwner.matchesCanonical(slot,item))return i;
         }
         return -1;
     }

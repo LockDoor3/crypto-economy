@@ -12,6 +12,8 @@ navigation:
 
 Games use virtual USDT from your in-game wallet. Before a round, check the stake and what ends the round. The stake can be lost.
 
+The USDT balance is displayed in full with digit grouping through one trillion USDT (10^12) inclusive; it is abbreviated only above that threshold. This is display formatting only.
+
 ## Before playing
 
 1. Open Games on the laptop, then choose a mode from the list.

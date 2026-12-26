@@ -4,8 +4,6 @@ import com.sss.cryptoeconomy.NumericInput;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
-import java.text.NumberFormat;
-import java.util.Locale;
 
 /** UI conversion for the virtual USDT ledger. Wires and game calculations use whole cents. */
 final class UsdtAmounts {
@@ -37,11 +35,7 @@ final class UsdtAmounts {
     static String input(BigInteger cents){return new BigDecimal(cents,2).stripTrailingZeros().toPlainString();}
 
     static String exact(Number cents){
-        BigInteger amount=asInteger(cents);
-        var format=NumberFormat.getNumberInstance(Locale.US);
-        format.setMinimumFractionDigits(2);
-        format.setMaximumFractionDigits(2);
-        return format.format(new BigDecimal(amount,2));
+        return com.sss.cryptoeconomy.BalanceAmounts.exact(asInteger(cents));
     }
 
     static String compact(BigInteger cents) {

@@ -25,7 +25,7 @@ Place the laptop on a block. Opening its lid and launching an app are two differ
 | App | Use it to… |
 | --- | --- |
 | [Shop](shop.md) | Study, buy or sell items |
-| [Exchange](exchange.md) | Swap coins for USDT |
+| [Wallet](exchange.md) | Swap coins for USDT |
 | [Mining payouts](payouts.md) | Compare produced and paid amounts |
 | [Games](games.md) | Play rounds with virtual stakes |
 | [Realty](realty.md) | Preview a schematic and order construction |

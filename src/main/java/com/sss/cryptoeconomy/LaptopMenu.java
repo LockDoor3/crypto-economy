@@ -190,7 +190,7 @@ final class LaptopMenu extends AbstractContainerMenu {
         if(id<0)return -1;
         var rows=viewer==null?displayOffers:catalogue;
         return (sale?ShopSaleEligibility.matches(stack,rows.get(id).stack()):
-                ItemStack.isSameItemSameComponents(stack,rows.get(id).stack()))?id:-1;
+                MarketItemOwner.matchesCanonical(stack,rows.get(id).stack()))?id:-1;
     }
 
     boolean depositStudied(){
