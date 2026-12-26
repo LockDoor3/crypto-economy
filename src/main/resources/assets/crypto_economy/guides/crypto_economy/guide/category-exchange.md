@@ -1,11 +1,11 @@
 ---
 navigation:
-  title: "Exchange"
+  title: "Wallet"
   icon: "minecraft:gold_ingot"
   position: 50
 ---
 
-# Exchange
+# Wallet
 
 <ItemImage id="minecraft:gold_ingot" scale="2" />
 

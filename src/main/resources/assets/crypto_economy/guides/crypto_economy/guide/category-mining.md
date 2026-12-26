@@ -7,6 +7,8 @@ navigation:
 
 # Mining & payouts
 
+With optional Jade installed, pointing at an owned Market Interface, ME Interface, Basic Mining Rig, ASIC Miner or either half of a Server Miner displays the actual block owner in green. This is not the mining payout recipient. The mod also works without Jade.
+
 <Row>
   <ItemImage id="crypto_economy:basic_mining_rig" scale="2" />
 

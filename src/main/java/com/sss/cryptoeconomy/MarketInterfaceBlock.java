@@ -52,6 +52,13 @@ public final class MarketInterfaceBlock extends HorizontalDirectionalBlock imple
         if(!(level instanceof ServerLevel)||type!=CryptoEconomy.MARKET_ENTITY.get())return null;
         return (world,pos,current,entity)->{if(entity instanceof MarketInterfaceEntity market)market.tick((ServerLevel)world);};
     }
+    @Override public java.util.List<ItemStack> getDrops(BlockState state,net.minecraft.world.level.storage.loot.LootParams.Builder params){
+        var drops=super.getDrops(state,params);
+        if(params.getOptionalParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.BLOCK_ENTITY)
+                instanceof MarketInterfaceEntity market)
+            for(var stack:drops)if(stack.is(asItem()))market.rememberDroppedOwner(stack);
+        return drops;
+    }
     @Override public void setPlacedBy(Level level,BlockPos pos,BlockState state,LivingEntity placer,ItemStack stack){
         super.setPlacedBy(level,pos,state,placer,stack);
         if(placer instanceof ServerPlayer player&&level.getBlockEntity(pos) instanceof MarketInterfaceEntity market)

@@ -68,6 +68,18 @@ public final class CryptoEconomy {
             ()->new BlockItem(ADVANCED_MARKET_BLOCK.get(),new Item.Properties()));
     static final RegistryObject<BlockEntityType<MarketInterfaceEntity>> MARKET_ENTITY=BLOCK_ENTITIES.register("market_interface",
             ()->BlockEntityType.Builder.of(MarketInterfaceEntity::new,MARKET_BLOCK.get(),ADVANCED_MARKET_BLOCK.get()).build(null));
+    static final RegistryObject<MeMarketInterfaceBlock> ME_MARKET_BLOCK=BLOCKS.register("me_market_interface",MeMarketInterfaceBlock::new);
+    static final RegistryObject<Item> ME_MARKET_ITEM=ITEMS.register("me_market_interface",
+            ()->new BlockItem(ME_MARKET_BLOCK.get(),new Item.Properties()){
+                @Override public void appendHoverText(net.minecraft.world.item.ItemStack stack, net.minecraft.world.level.Level level,
+                                                       java.util.List<Component> lines, net.minecraft.world.item.TooltipFlag flag){
+                    super.appendHoverText(stack,level,lines,flag);
+                    lines.add(Component.translatable("crypto_economy.me_market.hint").withStyle(net.minecraft.ChatFormatting.GRAY));
+                    MarketItemOwner.append(stack,lines::add);
+                }
+            });
+    static final RegistryObject<BlockEntityType<MeMarketInterfaceEntity>> ME_MARKET_ENTITY=BLOCK_ENTITIES.register("me_market_interface",
+            ()->BlockEntityType.Builder.of(MeMarketInterfaceEntity::new,ME_MARKET_BLOCK.get()).build(null));
     static final RegistryObject<MenuType<MarketInterfaceMenu>> MARKET_MENU=MENUS.register("market_interface",
             ()->IForgeMenuType.create(MarketInterfaceMenu::fromNetwork));
     static final RegistryObject<MenuType<MarketInterfaceMenu>> ADVANCED_MARKET_MENU=MENUS.register("advanced_market_interface",
@@ -84,6 +96,7 @@ public final class CryptoEconomy {
                 out.accept(LAPTOP_MOTHERBOARD.get());
                 out.accept(MARKET_ITEM.get());
                 out.accept(ADVANCED_MARKET_ITEM.get());
+                out.accept(ME_MARKET_ITEM.get());
                 com.sss.mining.Mining.appendCreativeItems(out);
             }).build());
 

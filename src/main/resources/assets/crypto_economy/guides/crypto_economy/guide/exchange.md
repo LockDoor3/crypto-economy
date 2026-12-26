@@ -10,9 +10,11 @@ navigation:
 
 <ItemImage id="minecraft:gold_ingot" scale="2" />
 
+The USDT balance is displayed in full with digit grouping below 10 septillion USDT (10^25); at or above that threshold it may be abbreviated. This is display formatting only.
+
 ## Your first spot trade
 
-1. Open the laptop → Crypto Exchange → **Wallet**. Press **Buy** and select any coin available for purchase. Selecting a coin row in the wallet instead opens its chart; it does not place an order.
+1. Open the laptop and choose **Wallet**. Press **Buy** and select any coin available for purchase. Selecting a coin row in the wallet instead opens its chart; it does not place an order.
 
 2. Enter the amount to spend in in-game USDT, or enter how much of the selected coin you want to buy. The other field updates at the current quote. Check both numbers, then press **Buy**.
 
@@ -21,7 +23,7 @@ navigation:
 
 ## Reading the wallet
 
-**Total Portfolio** includes in-game USDT and holdings that can be valued. If one quote is missing, its holding is left out of the subtotal until the price returns; the coins have not disappeared. The one-hour change is a separate figure. A dash there means there is no suitable comparison.
+**Total Portfolio** includes in-game USDT and holdings that can be valued. If one quote is missing, its holding is left out of the subtotal until the price returns; the coins have not disappeared. The total is always displayed in full with digit grouping, never with an abbreviated unit. The one-hour change is a separate figure. A dash there means there is no suitable comparison.
 
 Pinned coins stay at the top in the wallet and the Buy list. Sell shows only coins with a positive free balance, even if a hidden coin is pinned. Open a coin to inspect its chart (day, week, month or year) or pin it. **Send** opens a transfer to another player, not a sale.
 
@@ -49,4 +51,4 @@ Live Crypto is enabled by default on the server. If live quotes are unavailable,
 - [History: find a transaction](exchange_history.md)
 - [Mining payouts](payouts.md)
 
-[Exchange guide](category-exchange.md)
+[Wallet guide](category-exchange.md)

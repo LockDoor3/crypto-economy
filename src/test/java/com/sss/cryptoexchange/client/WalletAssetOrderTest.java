@@ -34,10 +34,11 @@ public final class WalletAssetOrderTest {
                 "only sell requires a free balance; buy and wallet stay available");
         require(CompactAmounts.portfolioMoney(new BigDecimal("4930000")).equals("4,930,000.00"),
                 "portfolio no longer compacts at a million");
-        require(CompactAmounts.portfolioMoney(new BigDecimal("999999999999999.99")).equals("999,999,999,999,999.99")
-                && !CompactAmounts.portfolioCompact(new BigDecimal("999999999999999.99"))
-                && CompactAmounts.portfolioCompact(new BigDecimal("1000000000000000")),
-                "count in full through the last cent before a quadrillion");
+        for(String amount:List.of("999999999999999.99","1000000000000000","49999999872269949.66",
+                "10000000000000000000000000","99999999999999999999999999999999999999999999999.99")){
+            String full=CompactAmounts.portfolioMoney(new BigDecimal(amount));
+            require(full.replace(",","").equals(new BigDecimal(amount).setScale(2).toPlainString()),"portfolio never compacts "+amount);
+        }
         var source=Files.readString(Path.of("src/main/java/com/sss/cryptoexchange/client/ExchangeScreen.java"));
         require(source.contains("simpleTradeFromChart=action!=0&&tab==Tab.SPOT&&!simpleTradeForm")
                 && source.contains("simpleTradeForm&&trading()&&simpleTradeFromChart")

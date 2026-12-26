@@ -81,6 +81,7 @@ final class LaptopCatalog {
     private static Offer baseOffer(MinecraftServer server,ItemStack input){
         var item=input.getItem();
         if(input.isEmpty()||MiningEquipmentTrade.blocked(item)||ShopPriceEligibility.unpricedItem(item))return null;
+        if(item==Items.FIREWORK_ROCKET&&FireworkPrices.flight(input)<1)return null;
         Offer quote=null;
         for(String row:ROWS.get()){
             var rule=LiteOffer.parse(row);
@@ -102,7 +103,15 @@ final class LaptopCatalog {
             if(cents==null)return null;
             quote=new Offer(new ItemStack(item),cents);
         }
+        if(item==Items.FIREWORK_ROCKET)return rocketOffer(server,FireworkPrices.flight(input),quote);
         return quote;
+    }
+
+    /** Preserve configured base price while charging the extra gunpowder of each duration. */
+    private static Offer rocketOffer(MinecraftServer server,int flight,Offer base){
+        var prices=RecipePrices.unitPrices(server);
+        var cents=FireworkPrices.quoteCents(base.cents(),base.stack().getCount(),prices.get(Items.PAPER),prices.get(Items.GUNPOWDER),flight);
+        return cents==null?null:new Offer(FireworkPrices.rocket(flight).copyWithCount(base.stack().getCount()),cents);
     }
 
     static boolean samePurchasedOffer(Offer displayed,Offer live){
@@ -136,6 +145,14 @@ final class LaptopCatalog {
             if(offer==null)offers.remove(filled);
             else offers.put(filled,offer);
         }
-        return List.copyOf(offers.values());
+        var rows=new java.util.ArrayList<Offer>();
+        for(var offer:offers.values()){
+            if(!offer.stack().is(Items.FIREWORK_ROCKET)){rows.add(offer);continue;}
+            for(int flight=1;flight<=3;flight++){
+                var variant=rocketOffer(server,flight,offer);
+                if(variant!=null)rows.add(variant);
+            }
+        }
+        return List.copyOf(rows);
     }
 }

@@ -8,6 +8,21 @@ apply plugin: 'net.minecraftforge.gradle'
 group = 'com.sss.cryptoeconomy'
 version = '1.2.0'
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+// Optional Jade API. The released mod has no Jade runtime dependency or bundled Jade classes.
+// For offline builds use -PjadeApiJar=/path/to/Jade-1.20.1-Forge-11.13.3.jar.
+repositories {
+    maven {
+        url = 'https://api.modrinth.com/maven'
+        content { includeModule('maven.modrinth', 'jade') }
+    }
+}
+dependencies {
+    if (providers.gradleProperty('jadeApiJar').isPresent()) {
+        compileOnly files(providers.gradleProperty('jadeApiJar').get())
+    } else {
+        compileOnly('maven.modrinth:jade:xJQHCmWJ') { transitive = false }
+    }
+}
 sourceSets.main.resources.srcDir 'src/generated/resources'
 // Forge loads some classes only on first interaction. A per-launch, untracked
 // snapshot remains readable even when ordinary Gradle tasks clean their outputs.
@@ -155,6 +170,12 @@ def ceBackportChecks = [
     'com.sss.cryptoeconomy.realty.SchemeImportsTest',
     'com.sss.gambling.GamblingRoundJournalTest',
     'com.sss.cryptoeconomy.realty.RealtyPistonDeferralTest',
+    'com.sss.cryptoeconomy.MarketItemOwnerTest',
+    'com.sss.gambling.NamedBalanceDisplayTest',
+    'com.sss.cryptoeconomy.FireworkPricesTest',
+    'com.sss.cryptoexchange.economy.MeMarketCrashRecoveryTest',
+    'com.sss.cryptoexchange.economy.MeMarketWalletLedgerTest',
+    'com.sss.cryptoeconomy.BlockOwnerTooltipTest',
     'com.sss.cryptoeconomy.ConfigMigrationTest',
     'com.sss.mining.UpgradeInventoryTest',
     'com.sss.mining.ExactMiningTickTest',

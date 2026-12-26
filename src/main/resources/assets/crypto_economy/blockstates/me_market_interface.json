@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "crypto_economy:block/me_market_interface"
+    }
+  }
+}

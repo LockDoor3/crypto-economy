@@ -2552,7 +2552,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         BigInteger actual = visible == null ? null : balanceTo;
         BigInteger animated = actual == null ? null : actual.bitLength() > 256 || balanceFrom.bitLength() > 256
                 ? actual : animatedBalance(now);
-        var badge = balanceDisplay.frame(actual, animated, font::width, right, budget, now);
+        var badge = balanceDisplay.shopGamblingFrame(actual, animated, minecraft.getLanguageManager().getSelected(), font::width, right, budget, now);
         if (right - badge.left() < BalanceDisplay.PAD * 2) return;
 
         GamblingTheme.paintBalance(g, font, badge.number(), badge.left(), top, right);

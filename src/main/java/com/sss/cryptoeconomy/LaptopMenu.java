@@ -9,7 +9,6 @@ import java.math.BigInteger;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.BitSet;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -56,7 +55,7 @@ final class LaptopMenu extends AbstractContainerMenu {
     private final BitSet studied=new BitSet();
     private final Inventory inventory;
     private final ShopDeposit deposit;
-    private final Map<Item,Integer> offerIndex=new IdentityHashMap<>();
+    private final Map<FireworkPrices.Key,Integer> offerIndex=new java.util.HashMap<>();
     private final LinkedHashSet<UUID> saleReceipts=new LinkedHashSet<>();
     private final ArrayDeque<BigInteger> creditedSales=new ArrayDeque<>();
     private BigInteger balance;
@@ -178,7 +177,7 @@ final class LaptopMenu extends AbstractContainerMenu {
     List<LaptopCatalog.Offer> offers(){return displayOffers;}
 
     private void indexOffers(List<LaptopCatalog.Offer> rows){
-        for(int i=0;i<rows.size();i++)offerIndex.put(rows.get(i).stack().getItem(),i);
+        for(int i=0;i<rows.size();i++)offerIndex.put(FireworkPrices.key(rows.get(i).stack()),i);
     }
 
     ItemStack deposited(){return deposit==null?ItemStack.EMPTY:deposit.getItem(0);}
@@ -189,11 +188,11 @@ final class LaptopMenu extends AbstractContainerMenu {
     private int depositStudyId(){return matchingOfferId(deposited(),false);}
     private int matchingOfferId(ItemStack stack,boolean sale){
         if(stack.isEmpty()||MiningEquipmentTrade.blocked(stack,miningEquipmentEnabled()))return -1;
-        int id=offerIndex.getOrDefault(stack.getItem(),-1);
+        int id=offerIndex.getOrDefault(FireworkPrices.key(stack),-1);
         if(id<0)return -1;
         var rows=viewer==null?displayOffers:catalogue;
         return (sale?ShopSaleEligibility.matches(stack,rows.get(id).stack()):
-                ItemStack.isSameItemSameTags(stack,rows.get(id).stack()))?id:-1;
+                MarketItemOwner.matchesCanonical(stack,rows.get(id).stack()))?id:-1;
     }
 
     boolean depositStudied(){
@@ -676,7 +675,7 @@ final class LaptopMenu extends AbstractContainerMenu {
         if(item==null)return ItemStack.EMPTY;
         ItemStack required=new ItemStack(item);
         if(viewer!=null)return ShopResearch.knows(viewer,required)?ItemStack.EMPTY:required;
-        int offer=offerIndex.getOrDefault(item,-1);
+        int offer=offerIndex.getOrDefault(FireworkPrices.key(new ItemStack(item)),-1);
         return isPriceOfferStudied(offer)?ItemStack.EMPTY:required;
     }
 
@@ -836,7 +835,11 @@ final class LaptopMenu extends AbstractContainerMenu {
     }
 
     void acceptStudied(UUID token,int id){
-        if(viewer==null&&session.equals(token)&&validDisplayOffer(id))studied.set(id);
+        if(viewer==null&&session.equals(token)&&validDisplayOffer(id)){
+            // Research remains item-based, including all lengths of the same plain rocket.
+            Item item=displayOffers.get(id).stack().getItem();
+            for(int i=0;i<displayOffers.size();i++)if(displayOffers.get(i).stack().is(item))studied.set(i);
+        }
     }
 
     void requestPurchase(int offer,int quantity){

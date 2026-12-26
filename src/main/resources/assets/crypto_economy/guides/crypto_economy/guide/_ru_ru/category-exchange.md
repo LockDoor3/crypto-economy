@@ -1,11 +1,11 @@
 ---
 navigation:
-  title: "Криптобиржа"
+  title: "Кошелёк"
   icon: "minecraft:gold_ingot"
   position: 50
 ---
 
-# Криптобиржа
+# Кошелёк
 
 <ItemImage id="minecraft:gold_ingot" scale="2" />
 

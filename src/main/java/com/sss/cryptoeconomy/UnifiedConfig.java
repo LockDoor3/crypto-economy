@@ -30,6 +30,7 @@ public final class UnifiedConfig {
         RealtyAccessSettings.contributeConfig();
         MiningPayoutSettings.contributeConfig();
         AchievementSettings.contributeConfig();
+        MeMarketSettings.contribute();
         com.sss.cryptoeconomy.realty.RealtyListPreferences.register(CLIENT);
         Mining.contributeConfigs();
         CryptoExchange.contributeConfigs();

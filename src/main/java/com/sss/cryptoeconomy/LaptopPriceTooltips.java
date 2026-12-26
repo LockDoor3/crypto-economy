@@ -1,7 +1,6 @@
 package com.sss.cryptoeconomy;
 
 import java.math.BigDecimal;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -24,11 +23,11 @@ public final class LaptopPriceTooltips {
     private static final String BUNDLE="crypto_economy.shop.tooltip_price_bundle";
     private static final String UNPRICED="crypto_economy.shop.tooltip_no_price";
     private record IndexedOffer(int id,LaptopCatalog.Offer offer){}
-    private static final Map<LaptopMenu,Map<Item,IndexedOffer>> INDEXES=new WeakHashMap<>();
+    private static final Map<LaptopMenu,Map<FireworkPrices.Key,IndexedOffer>> INDEXES=new WeakHashMap<>();
 
     private static final String STACK_PRICE="crypto_economy.shop.tooltip_stack_price";
     private record DisplayPrice(LaptopCatalog.Offer offer,boolean studied){}
-    private static final Map<Item,DisplayPrice> outside=new IdentityHashMap<>();
+    private static final Map<FireworkPrices.Key,DisplayPrice> outside=new java.util.HashMap<>();
     private static Object connection;
     private static LaptopMenu lastShop;
     private static int lastLearned=-1, nextChunk;
@@ -64,7 +63,7 @@ public final class LaptopPriceTooltips {
                 var offers=menu.offers();
                 for(int i=0;i<offers.size();i++){
                     var offer=offers.get(i);
-                    outside.put(offer.stack().getItem(),new DisplayPrice(offer,menu.isPriceOfferStudied(i)));
+                    outside.put(FireworkPrices.key(offer.stack()),new DisplayPrice(offer,menu.isPriceOfferStudied(i)));
                 }
                 lastShop=menu;
                 lastLearned=learned;
@@ -83,7 +82,7 @@ public final class LaptopPriceTooltips {
         if(!token.equals(snapshotToken)||start!=nextChunk)return;
         for(int i=0;i<offers.size();i++){
             var offer=offers.get(i);
-            outside.put(offer.stack().getItem(),new DisplayPrice(offer,(mask&(1L<<i))!=0L));
+            outside.put(FireworkPrices.key(offer.stack()),new DisplayPrice(offer,(mask&(1L<<i))!=0L));
         }
         nextChunk+=offers.size();
     }
@@ -127,16 +126,16 @@ public final class LaptopPriceTooltips {
         DisplayPrice shown=null;
         boolean prerequisiteMissing=false;
         if(menu!=null&&menu.offersReady()){
-            var indexed=INDEXES.computeIfAbsent(menu,LaptopPriceTooltips::index).get(item.getItem());
+            var indexed=INDEXES.computeIfAbsent(menu,LaptopPriceTooltips::index).get(FireworkPrices.key(item));
             if(indexed!=null){
                 shown=new DisplayPrice(indexed.offer(),menu.isPriceOfferStudied(indexed.id()));
                 prerequisiteMissing=!shown.studied()&&!menu.missingStudyPrerequisite(indexed.id()).isEmpty();
             }
         }else if(!inShop&&connection==client.getConnection()){
-            shown=outside.get(item.getItem());
+            shown=outside.get(FireworkPrices.key(item));
             if(shown!=null&&!shown.studied()){
                 Item prerequisite=LaptopMenu.studyPrerequisiteItem(item);
-                var state=prerequisite==null?null:outside.get(prerequisite);
+                var state=prerequisite==null?null:outside.get(FireworkPrices.key(new ItemStack(prerequisite)));
                 prerequisiteMissing=prerequisite!=null&&(state==null||!state.studied());
             }
         }
@@ -166,12 +165,12 @@ public final class LaptopPriceTooltips {
         }
     }
 
-    private static Map<Item,IndexedOffer> index(LaptopMenu menu){
-        Map<Item,IndexedOffer> result=new IdentityHashMap<>();
+    private static Map<FireworkPrices.Key,IndexedOffer> index(LaptopMenu menu){
+        Map<FireworkPrices.Key,IndexedOffer> result=new java.util.HashMap<>();
         var offers=menu.offers();
         for(int i=0;i<offers.size();i++){
             var offer=offers.get(i);
-            result.put(offer.stack().getItem(),new IndexedOffer(i,offer));
+            result.put(FireworkPrices.key(offer.stack()),new IndexedOffer(i,offer));
         }
         return result;
     }

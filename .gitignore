@@ -184,3 +184,6 @@ secrets*.toml
 /.ssh/
 /.aws/
 gradle-private.properties
+
+# Optional local development mod launcher (not used by release builds)
+/gradle/eco-dev-mods.gradle

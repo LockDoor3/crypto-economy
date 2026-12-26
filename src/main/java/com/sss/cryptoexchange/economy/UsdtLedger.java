@@ -4,6 +4,7 @@ import static com.sss.cryptoeconomy.DiagnosticProbe.reject;
 
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.math.RoundingMode;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
@@ -45,7 +46,8 @@ public final class UsdtLedger implements AutoCloseable {
         FUT_OPEN, FUT_INCREASE, FUT_MARGIN, FUT_CLOSE, FUT_AUTO_CLOSE, FUT_LIQUIDATE, FUT_PROTECT,
         FUT_TRAIL, FUT_LIMIT, FUT_CANCEL_LIMIT, FUT_FILL_LIMIT, SPOT_TRANSFER, GAME_WALLET, MINING_CREDIT,
         SHOP_PURCHASE, SHOP_SALE, REALTY_PURCHASE, REALTY_REFUND,
-        REALTY_FUND_ORDER, REALTY_CAPTURE_FEE, REALTY_RELEASE_FEE }
+        REALTY_FUND_ORDER, REALTY_CAPTURE_FEE, REALTY_RELEASE_FEE,
+        ME_RESERVE, ME_CAPTURE, ME_RELEASE }
 
     public record Balance(BigDecimal available, BigDecimal pending) {
         private static final Balance EMPTY = new Balance(BigDecimal.ZERO, BigDecimal.ZERO);
@@ -201,6 +203,21 @@ public final class UsdtLedger implements AutoCloseable {
     private record RealtyOrderKey(UUID owner, UUID order) {}
     private final Map<RealtyOrderKey, RealtyWallet.FeeState> realtyFeeStates = new HashMap<>();
     private final Map<UUID, BigDecimal> realtyReserved = new HashMap<>();
+    // Durable ME holds reserve money from every wallet operation. An unresolved
+    // external storage transfer is never refunded merely because the server stopped.
+    private final Map<UUID, Entry> meHolds = new LinkedHashMap<>();
+    private final Map<UUID, BigDecimal> meReserved = new HashMap<>();
+    private final java.util.Set<UUID> recoveredMeHolds = new java.util.HashSet<>();
+    private volatile long meRevision;
+    private static final int MAX_ME_HOLDS = 2048;
+    private static final int MAX_ME_NONTAIL_RELEASES = 250_000;
+    private static final int RECENT_ME_TAIL_ABORTS = 2048;
+    private record MeTail(long start, long end) {}
+    private final Map<UUID, MeTail> meTail = new HashMap<>();
+    // A bounded process-local acknowledgement cache, never a proof of delivery.
+    private final LinkedHashMap<UUID, Entry> meRecentTailAborts = new LinkedHashMap<>();
+    private int meNonTailReleases;
+    private boolean meReleaseLimitLogged;
     private final Map<UUID, LinkedHashMap<UUID, Entry>> unreadTransfers = new HashMap<>();
     private final Map<UUID, EnumMap<MarketAsset, BigDecimal>> spotHoldings = new HashMap<>();
     private final Map<MarketAsset, BigDecimal> spotTotals = new EnumMap<>(MarketAsset.class);
@@ -250,6 +267,7 @@ public final class UsdtLedger implements AutoCloseable {
                 throw new IOException("Exchange journal is already locked");
             }
             replay();
+            recoveredMeHolds.addAll(meHolds.keySet());
             for (MarketAsset asset : MarketAsset.values()) publishSupplyView(asset);
             for (var iterator = userOperations.values().iterator(); iterator.hasNext();) {
                 ArrayDeque<Instant> timestamps = iterator.next();
@@ -717,6 +735,133 @@ public final class UsdtLedger implements AutoCloseable {
         miningReservedTotals.computeIfPresent(asset,(ignored,total)->total.subtract(consumed));
     }
 
+    long meWalletRevision() { return unusable || !journal.isOpen() ? -1 : meRevision; }
+
+    synchronized MeMarketWallet.Budget meBudget(UUID owner) {
+        return new MeMarketWallet.Budget(meWalletRevision(), prepared.containsKey(owner) ? BigInteger.ZERO : freeUsdt(owner).max(BigDecimal.ZERO).movePointRight(2).toBigInteger());
+    }
+
+    /** Returns only a positively persisted hold, never an old or ambiguous receipt. */
+    synchronized MeMarketWallet.Hold meReserve(UUID owner, MeMarketWallet.Price price, long requested,
+                                               String description) throws IOException {
+        ensureReadable();
+        long count = price.affordable(freeUsdt(owner).movePointRight(2).toBigInteger(), requested);
+        if (count <= 0 || prepared.containsKey(owner) || meHolds.size() >= MAX_ME_HOLDS) return null;
+        if (meNonTailReleases >= MAX_ME_NONTAIL_RELEASES) {
+            if (!meReleaseLimitLogged) {
+                meReleaseLimitLogged = true;
+                com.mojang.logging.LogUtils.getLogger().warn("ME market: generic transaction release archive limit reached. New generic reservations are paused; direct AE2 purchases and recovery decisions remain available. See /crypto_economy me_market recovery status.");
+            }
+            return null;
+        }
+        BigInteger cents = price.cost(count);
+        UUID id = UUID.randomUUID();
+        try {
+            long start = journal.position();
+            if (!record(new Entry(id, clock.instant(), Operation.ME_RESERVE, owner, null,
+                    normalize(Operation.ME_RESERVE, new BigDecimal(cents, 2)), MeMarketWallet.detail(description, count)))) return null;
+            meTail.put(id, new MeTail(start, journal.position()));
+            return new MeMarketWallet.Hold(id, owner, count, cents);
+        } catch (IllegalArgumentException denied) { return null; }
+    }
+
+    /** AE2's explicit MODULATE operation is final (not a NeoForge savepoint). */
+    synchronized MeMarketWallet.Purchase meDirectPurchase(UUID owner, MeMarketWallet.Price price, long requested)
+            throws IOException {
+        ensureReadable();
+        long count = price.affordable(freeUsdt(owner).movePointRight(2).toBigInteger(), requested);
+        if (count <= 0) return null;
+        UUID receipt = UUID.nameUUIDFromBytes(("crypto_economy:me-direct:" + owner + ":" + UUID.randomUUID())
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        BigInteger cents = price.cost(count);
+        return shopDebitOnce(owner, receipt, ShopWallet.ReceiptKind.PURCHASE, new BigDecimal(cents, 2))
+                == ShopWallet.MarketDebit.NEW ? new MeMarketWallet.Purchase(receipt, count) : null;
+    }
+
+    synchronized boolean meFinish(MeMarketWallet.Hold hold, boolean capture) throws IOException {
+        ensureReadable();
+        if (hold == null) return false;
+        UUID id = MeMarketWallet.decisionId(hold.id(), capture);
+        var operation = capture ? Operation.ME_CAPTURE : Operation.ME_RELEASE;
+        var amount = normalize(operation, new BigDecimal(hold.cents(), 2));
+        var existing = entries.get(id);
+        if (existing != null)
+            return existing.operation() == operation && existing.player().equals(hold.owner())
+                    && existing.amount().equals(amount) && existing.details().equals(hold.id().toString());
+        var active = meHolds.get(hold.id());
+        if (active == null) {
+            var aborted = capture ? null : meRecentTailAborts.get(hold.id());
+            return aborted != null && aborted.player().equals(hold.owner()) && aborted.amount().equals(amount);
+        }
+        if (!active.player().equals(hold.owner()) || !active.amount().equals(amount)) return false;
+        if (!capture && abortMeTail(active)) return true;
+        record(new Entry(id, clock.instant(), operation, hold.owner(), null, amount, hold.id().toString()));
+        return true;
+    }
+
+    /**
+     * A normal, positively aborted savepoint may discard its last durable reserve.
+     * Only the exact tail can be removed; never rewrite/compact other receipts.
+     * On disk failure, keep the in-memory hold and fail closed until journal replay.
+     */
+    private boolean abortMeTail(Entry active) throws IOException {
+        var tail = meTail.get(active.id());
+        if (tail == null || recoveredMeHolds.contains(active.id())) return false;
+        try {
+            if (journal.position() != tail.end() || journal.size() != tail.end()) return false;
+            journal.truncate(tail.start());
+            journal.position(tail.start());
+            journal.force(true);
+        } catch (IOException error) {
+            unusable = true;
+            throw error;
+        }
+        entries.remove(active.id());
+        removeMeReservation(active.id(), active.player(), active.amount());
+        meRecentTailAborts.put(active.id(), active);
+        if (meRecentTailAborts.size() > RECENT_ME_TAIL_ABORTS)
+            meRecentTailAborts.remove(meRecentTailAborts.keySet().iterator().next());
+        meRevision++;
+        if (hudFeed != null) {
+            try { hudFeed.sample(this, active.player()); }
+            catch (RuntimeException unavailable) { com.mojang.logging.LogUtils.getLogger().debug("ME hold HUD refresh unavailable", unavailable); }
+        }
+        return true;
+    }
+
+    private void removeMeReservation(UUID hold, UUID owner, BigDecimal value) {
+        meHolds.remove(hold);
+        meTail.remove(hold);
+        recoveredMeHolds.remove(hold);
+        meReserved.compute(owner, (id, amount) -> {
+            BigDecimal left = amount.subtract(value);
+            return left.signum() == 0 ? null : left;
+        });
+    }
+
+    synchronized MeMarketWallet.Maintenance meMaintenance() {
+        ensureReadable();
+        return new MeMarketWallet.Maintenance(meNonTailReleases, MAX_ME_NONTAIL_RELEASES,
+                recoveredMeHolds.size(), meNonTailReleases >= MAX_ME_NONTAIL_RELEASES);
+    }
+
+    synchronized List<MeMarketWallet.Recovery> meRecovery() {
+        ensureReadable();
+        return meHolds.values().stream().filter(entry -> recoveredMeHolds.contains(entry.id()))
+                .map(entry -> new MeMarketWallet.Recovery(entry.id(), entry.player(),
+                        entry.amount().movePointRight(2).toBigIntegerExact(), entry.details())).toList();
+    }
+
+    // Only holds recovered from the journal may be decided by an admin. A current
+    // root or nested transaction can never have its reservation released by a command.
+    synchronized boolean meRecover(UUID id, boolean capture) throws IOException {
+        ensureReadable();
+        var entry = meHolds.get(id);
+        if (entry == null || !recoveredMeHolds.contains(id)) return false;
+        return meFinish(new MeMarketWallet.Hold(id, entry.player(), 1,
+                entry.amount().movePointRight(2).toBigIntegerExact()), capture);
+    }
+
     synchronized BigDecimal freeUsdt(UUID player) {
         return balance(player).available().subtract(reservedUsdt(player, null));
     }
@@ -1120,6 +1265,7 @@ public final class UsdtLedger implements AutoCloseable {
         }
         if (entry.operation() != Operation.SPOT_LIMIT && entry.operation() != Operation.FUT_LIQUIDATE
                 && entry.operation() != Operation.FUT_TRAIL
+                && entry.operation() != Operation.ME_CAPTURE && entry.operation() != Operation.ME_RELEASE
                 && (prepared.containsKey(entry.player()) || (transfer && prepared.containsKey(entry.other())))) {
             reject("wallet","user_operation","recovery_pending");
             throw new IllegalArgumentException("An EMC exchange is awaiting recovery");
@@ -1159,6 +1305,7 @@ public final class UsdtLedger implements AutoCloseable {
             case GIVE, BUY_USDT -> new Change(entry, first.credit(amount), null);
             case TAKE, SELL_USDT, SPOT_BUY -> new Change(entry, debit(first, available, amount), null);
             case SHOP_PURCHASE -> new Change(entry,walletChange(first,available,amount,BigDecimal.ZERO),null);
+            case ME_RESERVE, ME_CAPTURE, ME_RELEASE -> evaluateMeHold(entry, first, available);
             case REALTY_FUND_ORDER, REALTY_CAPTURE_FEE, REALTY_RELEASE_FEE -> evaluateRealtyOrder(entry, first, available);
             case REALTY_PURCHASE, REALTY_REFUND -> {
                 boolean purchase = entry.operation() == Operation.REALTY_PURCHASE;
@@ -1230,6 +1377,24 @@ public final class UsdtLedger implements AutoCloseable {
         };
     }
 
+    private Change evaluateMeHold(Entry entry, Balance first, BigDecimal free) {
+        if (entry.amount().signum() <= 0 || entry.amount().stripTrailingZeros().scale() > 2
+                || entry.details() == null) throw new IllegalArgumentException("Invalid ME market hold");
+        if (entry.operation() == Operation.ME_RESERVE) {
+            if (!MeMarketWallet.validDetail(entry.details()) || meHolds.size() >= MAX_ME_HOLDS
+                    || free.compareTo(entry.amount()) < 0)
+                throw new IllegalArgumentException("ME market reserve unavailable");
+            return new Change(entry, first, null);
+        }
+        UUID hold = UUID.fromString(entry.details());
+        Entry active = meHolds.get(hold);
+        boolean capture = entry.operation() == Operation.ME_CAPTURE;
+        if (active == null || !entry.player().equals(active.player()) || !entry.amount().equals(active.amount())
+                || !entry.id().equals(MeMarketWallet.decisionId(hold, capture)))
+            throw new IllegalArgumentException("Unmatched ME market decision");
+        return new Change(entry, capture ? debit(first, free.add(entry.amount()), entry.amount()) : first, null);
+    }
+
     private Change evaluateRealtyOrder(Entry entry, Balance first, BigDecimal free) {
         if (entry.details() == null) throw new IllegalArgumentException("Missing realty order ID");
         UUID order = UUID.fromString(entry.details());
@@ -1265,7 +1430,8 @@ public final class UsdtLedger implements AutoCloseable {
     private BigDecimal reservedUsdt(UUID owner, UUID except) {
         return spotOrders(owner).stream().filter(order -> !order.id().equals(except))
                 .map(SpotOrder::reservedUsdt).reduce(futures.reserved(owner, null)
-                        .add(realtyReserved.getOrDefault(owner, BigDecimal.ZERO)), BigDecimal::add);
+                        .add(realtyReserved.getOrDefault(owner, BigDecimal.ZERO))
+                        .add(meReserved.getOrDefault(owner, BigDecimal.ZERO)), BigDecimal::add);
     }
 
     private BigDecimal reservedTokens(UUID owner, MarketAsset asset, UUID except) {
@@ -1315,6 +1481,7 @@ public final class UsdtLedger implements AutoCloseable {
     private void registerPreparation(Entry entry) {
         prepared.put(entry.player(), entry);
         entries.put(entry.id(), entry);
+        meRevision++;
     }
 
     private Entry validateDecision(Entry decision) {
@@ -1329,6 +1496,7 @@ public final class UsdtLedger implements AutoCloseable {
     private void publishDecision(Entry decision, Entry pending) {
         prepared.remove(pending.player());
         decisions.put(pending.id(), decision);
+        meRevision++;
         if (decision.operation() == Operation.COMMIT_EMC) {
             publish(evaluate(pending));
             committedMarkers.put(pending.player(), pending.id());
@@ -1347,6 +1515,8 @@ public final class UsdtLedger implements AutoCloseable {
             hudFeed.sample(this,change.entry().player());
             if(change.second()!=null&&change.entry().other()!=null)hudFeed.sample(this,change.entry().other());
         }
+        // Reserving/unreserving money does not change holdings or achievement progress.
+        if (change.entry().operation() == Operation.ME_RESERVE || change.entry().operation() == Operation.ME_RELEASE) return;
         if(achievementObserver!=null){try{
             achievementObserver.accept(this,change.entry().player());
             if(change.second()!=null&&change.entry().other()!=null)achievementObserver.accept(this,change.entry().other());
@@ -1356,6 +1526,25 @@ public final class UsdtLedger implements AutoCloseable {
     private void publishState(Change change) {
         Entry entry = change.entry();
         entries.put(entry.id(), entry);
+        meRevision++;
+        if (entry.operation() == Operation.ME_RESERVE) {
+            meHolds.put(entry.id(), entry);
+            meReserved.merge(entry.player(), entry.amount(), BigDecimal::add);
+            return;
+        }
+        if (entry.operation() == Operation.ME_CAPTURE || entry.operation() == Operation.ME_RELEASE) {
+            UUID hold = UUID.fromString(entry.details());
+            removeMeReservation(hold, entry.player(), entry.amount());
+            if (entry.operation() == Operation.ME_RELEASE && meNonTailReleases < MAX_ME_NONTAIL_RELEASES) meNonTailReleases++;
+            if (entry.operation() == Operation.ME_CAPTURE) {
+                balances.put(entry.player(), change.first());
+                Entry purchase = new Entry(entry.id(), entry.time(), Operation.SHOP_PURCHASE, entry.player(), null, entry.amount());
+                statistics.computeIfAbsent(entry.player(), unused -> new TradingStats()).walletReceipt(purchase);
+                countCommerceReceipt(purchase);
+                addHistory(entry.player(), purchase);
+            }
+            return;
+        }
         if (entry.operation() == Operation.GAME_WALLET) {
             balances.put(entry.player(), change.first());
             return;
@@ -1724,6 +1913,8 @@ public final class UsdtLedger implements AutoCloseable {
         if (details != null && operation != Operation.TRANSFER && operation != Operation.SPOT_TRANSFER
                 && operation != Operation.GAME_WALLET && operation != Operation.MINING_CREDIT
                 && !(isRealtyFeeOperation(operation) && details.matches("[0-9a-f-]{36}"))
+                && !(operation == Operation.ME_RESERVE && MeMarketWallet.validDetail(details))
+                && !((operation == Operation.ME_CAPTURE || operation == Operation.ME_RELEASE) && details.matches("[0-9a-f-]{36}"))
                 && !(operation == Operation.SHOP_SALE && details.matches("[0-9a-f-]{36}"))
                 && !(isSpotTrade(operation) && details.matches("[A-Z]+:[0-9]+(\\.[0-9]{1,8})?(:[0-9a-f-]{36})?"))
                 && !(operation == Operation.SPOT_LIMIT && details.matches("[A-Z]+"))

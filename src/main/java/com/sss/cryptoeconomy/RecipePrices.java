@@ -202,6 +202,12 @@ final class RecipePrices {
         }
         resolveFormulas(formulas,prices);
         var published=new HashMap<>(capWoodDerivedPrices(cataloguePrices(prices),formulas,woodDerivedItems(prices,fixed)));
+        // The special vanilla recipe has no static result; publish its plain flight-1
+        // price from the actual whole-cent ingredients (the recipe yields three).
+        if(!fixed.contains(Items.FIREWORK_ROCKET)){
+            var rocket=FireworkPrices.cents(published.get(Items.PAPER),published.get(Items.GUNPOWDER),1);
+            if(rocket!=null)published.put(Items.FIREWORK_ROCKET,rocket);
+        }
         boolean nativeLava=ReviewedBucketPrices.addDefaults(published);
         return new ResolvedPrices(Map.copyOf(published),nativeLava);
     }
