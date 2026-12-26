@@ -206,13 +206,14 @@ public final class RealtyPreview {
                     if ((!sectionInsideHeight&&plan.level.isOutsideBuildHeight(pos))||(!sectionInsideRadius&&!RealtyPose.insideHorizontalPreview(pos.getX()+.5,pos.getZ()+.5,player.x,player.z)))continue;
                     BlockState desired = cell.state();
                     BlockState existing = chunk==null?null:chunk.getBlockState(pos);
-                    if (existing!=null&&RealtyBuild.placementMatches(desired,existing)) {
+                    if (existing!=null&&(RealtyBuild.placementMatches(desired,existing)
+                            ||RealtyBuild.waterSatisfiedByPlant(desired,existing,false)&&chunk.getBlockEntity(pos)==null)) {
                         if (matches < plan.matchMarkers.length) plan.matchMarkers[matches++] = pos;
                         continue; // The real block already shows the intended model and materials.
                     }
                     if (remaining<=0){coarse.add(section.bounds);break;}
                     if(existing!=null&&!existing.isAir()&&conflicts<plan.conflictMarkers.length
-                            &&marksConflict(existing,desired,existing.is(Blocks.WATER)&&chunk.getBlockEntity(pos)!=null))
+                            &&marksConflict(existing,desired,(RealtyBuild.looseFluid(existing)||RealtyBuild.aquaticPlant(existing))&&chunk.getBlockEntity(pos)!=null))
                         plan.conflictMarkers[conflicts++]=pos;
                     --remaining;
                     BlockState state = desired;
@@ -269,7 +270,9 @@ public final class RealtyPreview {
     /** Already matching cells are handled first. Keep red markers in sync with the quote's
      * definition of occupied space, including water that is displaced or retained for free. */
     static boolean marksConflict(BlockState existing,BlockState desired,boolean hasBlockEntity){
-        return !RealtyBuild.quotedPlacementBefore(existing,desired,hasBlockEntity).isAir();
+        return !(RealtyFirePlacement.sameType(desired,existing)&&!hasBlockEntity)
+                && !RealtyBuild.waterSatisfiedByPlant(desired,existing,hasBlockEntity)
+                && !RealtyBuild.quotedPlacementBefore(existing,desired,hasBlockEntity).isAir();
     }
 
     private static void drawCoverageBox(PoseStack poses,VertexConsumer lines,AABB box,Vec3 player){

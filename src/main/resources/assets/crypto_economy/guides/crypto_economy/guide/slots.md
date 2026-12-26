@@ -26,6 +26,11 @@ Open the autoplay round-count dialog and select 10, 25, 50, 75, 100, 250, 500, 1
 
 The stake is what you paid to spin. The payout is what this result returned. Compare them to see the net change.
 
+
+## Bonus indicator
+
+Three genuine bonus symbols on a confirmed trigger or retrigger fly into the corresponding Bonus or Super Bonus indicator, then the frame glows briefly. A purchase alone does not generate imaginary symbols, and a real retrigger during purchased free spins still animates. This is presentation only: the server’s result, price, odds and payout are unchanged.
+
 ## Related reading
 
 [How the games work](games.md)

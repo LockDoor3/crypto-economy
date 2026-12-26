@@ -6,6 +6,10 @@
 <p align="center">Собирай фермы, автоматизируй торговлю предметами и управляй экономикой из ноутбука.</p>
 
 <p align="center">
+  <a href="https://www.curseforge.com/minecraft/mc-mods/crypto-economy"><img src="https://img.shields.io/badge/CurseForge-Download-F16436?style=for-the-badge&amp;logo=curseforge&amp;logoColor=white" alt="Скачать на CurseForge"></a>
+</p>
+
+<p align="center">
   <img src="https://img.shields.io/badge/Minecraft-1.20.1-4D7C36?style=flat-square" alt="Minecraft 1.20.1">
   <img src="https://img.shields.io/badge/Forge-47.4.28%2B-E09542?style=flat-square" alt="Forge 47.4.28+">
   <img src="https://img.shields.io/badge/Java-17-C55530?style=flat-square" alt="Java 17">
@@ -42,6 +46,8 @@
 ## Установка
 
 При свежих клиентских настройках баланс на экране и цены вне магазина включены. Сохранённые пользователем настройки не сбрасываются. В интерфейсе доступны четыре темы: синяя, серая, фиолетовая и зелёная. Старый выбор белой темы заменяется серой; отдельный белый эффект подсветки сохраняется.
+
+Скачай версию для своего Minecraft на [CurseForge](https://www.curseforge.com/minecraft/mc-mods/crypto-economy).
 
 Чтобы получить JAR этой версии, [собери его из исходников](#сборка-из-исходников).
 
@@ -214,10 +220,10 @@ Crypto Economy хранит свои настройки Forge в отдельн�
 
 | Майнер | Что установлено | Хешрейт, MH/s | Расход, FE/t | Буфер, FE |
 | --- | --- | ---: | ---: | ---: |
-| Базовая ферма | 1 × RTX 2060 Super | 32 | 120 | 25 000 |
-| Базовая ферма, все слоты | 6 × CMP 170HX | 1 458 | 4 520 | 25 000 |
-| Серверный майнер, все слоты | 6 × 170HX Compute Cassette | 4 374 | 13 520 | 100 000 |
-| ASIC ROCK | Встроенный чип, видеокарты не нужны | 96 | 200 | 15 000 |
+| Базовая ферма | 1 × RTX 2060 Super | 32 | 120 | 35 000 |
+| Базовая ферма, все слоты | 6 × CMP 170HX | 1 458 | 4 520 | 35 000 |
+| Серверный майнер, все слоты | 6 × 170HX Compute Cassette | 4 374 | 13 520 | 150 000 |
+| ASIC ROCK | Встроенный чип, видеокарты не нужны | 96 | 200 | 20 000 |
 
 Без видеокарт базовая ферма даёт **0 MH/s**. Одна серверная кассета даёт **729 MH/s** и потребляет **2 250 FE/t**: столько же, сколько три CMP 170HX. В расход базовой фермы и серверного майнера уже включены **20 FE/t** на сам блок.
 

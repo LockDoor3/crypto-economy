@@ -112,6 +112,9 @@ public final class MarketData implements AutoCloseable {
     private final Map<CandlePage, CompletableFuture<List<Candle>>> candleInFlight = new java.util.HashMap<>();
     private final Map<CandlePage, CachedCandles> candles = new java.util.LinkedHashMap<>(32, 0.75f, true);
     private volatile Map<MarketAsset, Quote> quotes = Map.of();
+    // Latest observation per pair in this live-mode generation. Missing pairs remain
+    // unavailable, but a delayed response cannot rewind them when they reappear.
+    private final Map<MarketAsset, Quote> latestSpotSeen = new EnumMap<>(MarketAsset.class);
     private volatile Map<MarketAsset, Quote> futuresStats = Map.of();
     private volatile Map<MarketAsset, Supply> supplies = Map.of();
     private volatile PairSnapshot pairs = new PairSnapshot(Instant.EPOCH, Map.of());
@@ -139,6 +142,7 @@ public final class MarketData implements AutoCloseable {
                 modeGeneration++;
                 liveSince=Instant.now();
                 quotes=Map.of();
+                latestSpotSeen.clear();
                 liveSpotConfirmations=0;
                 futuresLast=Map.of();
                 futuresMarks=Map.of();
@@ -152,14 +156,31 @@ public final class MarketData implements AutoCloseable {
     }
 
     public boolean fixedPriceMode(){
-        if(!liveCryptoEnabled())return true;
-        Instant now=Instant.now();
-        var pairSnapshot=pairs;
-        boolean fresh=!pairSnapshot.received().isBefore(now.minusSeconds(300))&&
-                quotes.entrySet().stream().anyMatch(entry->pairSnapshot.pairs().get(entry.getKey())==PairStatus.TRADING
-                        &&!entry.getValue().time().isBefore(liveSince)&&within(entry.getValue().time(),now,quoteFreshness));
-        if(!fresh)liveSpotConfirmations=0;
-        return !fresh||liveSpotConfirmations<2;
+        synchronized(modeLock){
+            return !liveCryptoEnabled() || fixedPriceModeLocked(Instant.now());
+        }
+    }
+
+    /** Caller holds modeLock; no feed or listener may enter this method with partially published quotes. */
+    private boolean fixedPriceModeLocked(Instant now) {
+        boolean fresh = hasUsableSpot(quotes, now);
+        if (!fresh) liveSpotConfirmations = 0;
+        return !fresh || liveSpotConfirmations < 2;
+    }
+
+    private boolean hasUsableSpot(Map<MarketAsset, Quote> observed, Instant now) {
+        var snapshot = pairs;
+        return observed.entrySet().stream().anyMatch(entry ->
+                trading(snapshot, entry.getKey(), now) && freshSpot(entry.getValue(), now));
+    }
+
+    private static boolean trading(PairSnapshot snapshot, MarketAsset asset, Instant now) {
+        return !snapshot.received().isBefore(now.minusSeconds(300))
+                && snapshot.pairs().get(asset) == PairStatus.TRADING;
+    }
+
+    private boolean freshSpot(Quote quote, Instant now) {
+        return quote != null && !quote.time().isBefore(liveSince) && within(quote.time(), now, quoteFreshness);
     }
 
     public Health spotHealth() { return fixedPriceMode()?(liveCryptoEnabled()?Health.FROZEN:Health.STATIC):Instant.now().isBefore(binanceAllowed) ? Health.RATE_LIMIT : spotHealth; }
@@ -256,14 +277,27 @@ public final class MarketData implements AutoCloseable {
 
     /** A disconnect is display-only, never an alternate execution price. */
     public Quote tradeQuote(MarketAsset asset,Instant now){
-        if(closed.get())return null;
-        if(!liveCryptoEnabled())return quote(asset,now);
-        if(fixedPriceMode())return null;
-        var snapshot=pairs;
-        var live=quotes.get(asset);
-        return live!=null&&snapshot.pairs().get(asset)==PairStatus.TRADING
-                &&!snapshot.received().isBefore(now.minusSeconds(300))
-                &&!live.time().isBefore(liveSince)&&within(live.time(),now,quoteFreshness)?live:null;
+        synchronized (modeLock) {
+            if (closed.get()) return null;
+            if (!liveCryptoEnabled()) {
+                BigDecimal fixed = OfflineMarket.SNAPSHOT.prices().get(asset);
+                return fixed == null ? null : new Quote(fixed, BigDecimal.ZERO, fixed, fixed, BigDecimal.ZERO, now);
+            }
+            return liveTradeQuoteLocked(asset, now);
+        }
+    }
+
+    /** Pending orders require an actual live quote even during a simultaneous config change. */
+    public Quote liveTradeQuote(MarketAsset asset, Instant now) {
+        synchronized (modeLock) {
+            return liveCryptoEnabled() ? liveTradeQuoteLocked(asset, now) : null;
+        }
+    }
+
+    private Quote liveTradeQuoteLocked(MarketAsset asset, Instant now) {
+        if (fixedPriceModeLocked(now)) return null;
+        var live = quotes.get(asset);
+        return trading(pairs, asset, now) && freshSpot(live, now) ? live : null;
     }
 
     public PairStatus status(MarketAsset asset, Instant now) {
@@ -330,8 +364,14 @@ public final class MarketData implements AutoCloseable {
     private void refreshQuotes() {
         long delay = settings.quoteMillis();
         try {
-            if(!liveCryptoEnabled()){delay=1000;return;}
+            final long generation;
             Instant now = Instant.now();
+            synchronized (modeLock) {
+                if (!liveCryptoEnabled()) { delay = 1000; return; }
+                generation = modeGeneration;
+                // Detect an outage before fresh metadata or ticker data can hide it.
+                fixedPriceModeLocked(now);
+            }
             if (now.isBefore(binanceAllowed)) {
                 delay = Math.max(1000, Duration.between(now, binanceAllowed).toMillis());
                 return;
@@ -345,21 +385,9 @@ public final class MarketData implements AutoCloseable {
             if (now.isAfter(nextSpotDiagnostic) && reportStale("Spot", next, Quote::time)) {
                 nextSpotDiagnostic = now.plusSeconds(30);
             }
-            var changed = java.util.EnumSet.noneOf(MarketAsset.class);
-            next.forEach((asset, quote) -> {
-                Quote previous = quotes.get(asset);
-                if (previous == null || !within(previous.time(), now, quoteFreshness)
-                        || previous.price().compareTo(quote.price()) != 0) {
-                    changed.add(asset);
-                }
-            });
-            if(!liveCryptoEnabled())return;
-            acceptSpotQuotes(next, Instant.now());
+            if (!acceptSpotQuotes(next, Instant.now(), generation)) return;
             quoteFailures = 0;
             spotHealth = Health.LIVE;
-            if (!changed.isEmpty()) {
-                quoteListener.accept(changed);
-            }
         } catch (IOException | RuntimeException error) {
             spotHealth = health(error, quotes.values().stream().anyMatch(quote -> within(quote.time(), Instant.now(), quoteFreshness)));
             delay = retry(++quoteFailures, 60, error) * 1000L;
@@ -618,12 +646,68 @@ public final class MarketData implements AutoCloseable {
         }catch(IOException|RuntimeException invalid){LOG.warn("Cannot load last live spot prices",invalid);}
     }
 
-    void acceptSpotQuotes(Map<MarketAsset, Quote> next, Instant now) {
-        quotes = Map.copyOf(next);
-        boolean fresh = next.values().stream()
-                .anyMatch(q -> !q.time().isBefore(liveSince) && within(q.time(), now, quoteFreshness));
-        liveSpotConfirmations = fresh ? Math.min(2, liveSpotConfirmations + 1) : 0;
-        rememberSpot(next, now);
+    void acceptSpotQuotes(Map<MarketAsset, Quote> received, Instant now) {
+        final long generation;
+        synchronized (modeLock) {
+            if (!liveCryptoEnabled()) return;
+            generation = modeGeneration;
+        }
+        acceptSpotQuotes(received, now, generation);
+    }
+
+    private boolean acceptSpotQuotes(Map<MarketAsset, Quote> received, Instant now, long generation) {
+        Set<MarketAsset> changed = java.util.EnumSet.noneOf(MarketAsset.class);
+        Set<MarketAsset> resumedFutures = java.util.EnumSet.noneOf(MarketAsset.class);
+        Map<MarketAsset, Quote> accepted;
+        synchronized (modeLock) {
+            if (!liveCryptoEnabled() || generation != modeGeneration) return false;
+            boolean wasFrozen = fixedPriceModeLocked(now);
+            var previous = quotes;
+            var newest = new EnumMap<MarketAsset, Quote>(MarketAsset.class);
+            received.forEach((asset, offered) -> {
+                if (offered.time().isBefore(liveSince) || offered.time().isAfter(now.plus(FRESHNESS))) return;
+                var old = latestSpotSeen.get(asset);
+                // Equal timestamps are not newer evidence either. Never roll back execution,
+                // or the persistent fallback, on a delayed or duplicate conflicting tick.
+                var chosen = old != null && !old.time().isBefore(liveSince) && !old.time().isAfter(now.plus(FRESHNESS))
+                        && !offered.time().isAfter(old.time()) ? old : offered;
+                latestSpotSeen.put(asset, chosen);
+                newest.put(asset, chosen);
+            });
+            accepted = Map.copyOf(newest);
+            quotes = accepted;
+            // Do not count previously retained data as a new confirmation after an outage.
+            liveSpotConfirmations = hasUsableSpot(received, now) ? Math.min(2, liveSpotConfirmations + 1) : 0;
+            if (!fixedPriceModeLocked(now)) {
+                boolean resumed = wasFrozen;
+                accepted.forEach((asset, quote) -> {
+                    var old = previous.get(asset);
+                    if (trading(pairs, asset, now) && freshSpot(quote, now)
+                            && (resumed || !freshSpot(old, now) || old.price().compareTo(quote.price()) != 0)) {
+                        changed.add(asset);
+                    }
+                });
+                if (resumed) {
+                    // Futures updates can have arrived while the shared market gate was
+                    // frozen. Replay the currently usable marks/last prices once at recovery.
+                    for (MarketAsset asset : MarketAsset.values()) {
+                        if (trading(futuresPairs, asset, now)
+                                && (freshFuture(futuresMarks.get(asset), now) || freshFuture(futuresLast.get(asset), now))) {
+                            resumedFutures.add(asset);
+                        }
+                    }
+                }
+            }
+        }
+        rememberSpot(accepted, now);
+        // WorldEconomy calls back into MarketData. Never invoke it while holding modeLock.
+        if (!changed.isEmpty()) quoteListener.accept(changed);
+        if (!resumedFutures.isEmpty()) futuresListener.accept(resumedFutures);
+        return true;
+    }
+
+    private boolean freshFuture(TimedPrice price, Instant now) {
+        return price != null && !price.time().isBefore(liveSince) && within(price.time(), now, quoteFreshness);
     }
 
     private synchronized void rememberSpot(Map<MarketAsset,Quote> observed,Instant now){

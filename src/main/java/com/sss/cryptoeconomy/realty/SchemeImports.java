@@ -43,7 +43,7 @@ final class SchemeImports {
         return read(file, limits, clear, true);
     }
 
-    static final class ImportIssue extends IOException {
+    static class ImportIssue extends IOException {
         final String diagnosticCode;
         ImportIssue(String diagnosticCode,String message) { super(message); this.diagnosticCode=diagnosticCode; }
     }
@@ -145,6 +145,9 @@ final class SchemeImports {
                                       LitematicReader.SlotReader reader) throws IOException {
             return LitematicReader.packSingleGrid(name, x, y, z, w, h, d, clear, limits, states, reader);
         }
+        LitematicReader.Blueprint pack(String name, boolean clear, RealtyLimits limits, BlockState[] states, net.minecraft.resources.ResourceLocation[] missing,LitematicReader.SlotReader reader) throws IOException {
+            return LitematicReader.packSingleGrid(name,x,y,z,w,h,d,clear,limits,states,missing,reader);
+        }
     }
 
     /** Sparse vanilla structures store explicit entries only. Missing slots are never clearing air. */
@@ -194,6 +197,7 @@ final class SchemeImports {
         }
         paletteSize(palette.size());
         var states = new BlockState[palette.size()];
+        var missing = new net.minecraft.resources.ResourceLocation[states.length];
         var blocks = checkedList(root, "blocks", Tag.TAG_COMPOUND);
         if (blocks.size() > grid.slots()) throw new IOException("Too many structure block entries");
         var cells = new StructureSlots(grid.slots(), blocks.size());
@@ -206,10 +210,13 @@ final class SchemeImports {
             if (id < 0 || id >= states.length) throw new IOException("Invalid structure palette index");
             int index = (p[1] * grid.d() + p[2]) * grid.w() + p[0];
             cells.put(index, id);
-            if (states[id] == null) states[id] = LitematicReader.blockState(palette.getCompound(id));
+            if (states[id] == null && missing[id] == null) {
+                try { states[id] = LitematicReader.blockState(palette.getCompound(id)); }
+                catch (LitematicReader.UnknownBlock unavailable) { missing[id] = unavailable.id; }
+            }
         }
         cells.seal();
-        return grid.pack(fallback, clear, limits, states, cells).withAuthor(SchematicAuthor.vanilla(root));
+        return grid.pack(fallback, clear, limits, states, missing, cells).withAuthor(SchematicAuthor.vanilla(root));
     }
 
     private static LitematicReader.Blueprint sponge(CompoundTag container, String fallback, boolean clear, RealtyLimits limits, boolean centered)
@@ -226,21 +233,35 @@ final class SchemeImports {
         var palette = compound(blockData, "Palette");
         int paletteSize = palette.getAllKeys().size();
         paletteSize(paletteSize);
-        if (version == 2 && root.contains("PaletteMax") && integer(root, "PaletteMax") != paletteSize)
-            throw new IOException("Invalid Sponge PaletteMax");
-        String[] ids = new String[paletteSize];
+        // A dense zero-based palette is recommended by Sponge, not required. Keep our
+        // existing index ceiling; never allocate using a file-supplied PaletteMax alone.
+        int limit = version == 2 && root.contains("PaletteMax")
+                ? integer(root, "PaletteMax") : LitematicReader.MAX_PALETTE;
+        if (limit <= 0) throw new IOException("Invalid Sponge PaletteMax");
+        int span = 0;
         for (String key : palette.getAllKeys()) {
             int id = palette.contains(key, Tag.TAG_INT) ? palette.getInt(key) : -1;
-            if (id < 0 || id >= ids.length || ids[id] != null) throw new IOException("Invalid Sponge schematic palette");
+            if (id < 0 || id >= limit || id >= LitematicReader.MAX_PALETTE)
+                throw new IOException("Invalid Sponge schematic palette index");
+            span = Math.max(span, id + 1);
+        }
+        String[] ids = new String[span];
+        for (String key : palette.getAllKeys()) {
+            int id = palette.getInt(key);
+            if (ids[id] != null) throw new IOException("Invalid Sponge schematic palette");
             ids[id] = key;
         }
         var encoded = bytes(blockData, version == 3 ? "Data" : "BlockData");
         int[] offsetInData = {0};
         var states = new BlockState[ids.length];
-        var blueprint = grid.pack(name(root, fallback), clear, limits, states, i -> {
+        var missing = new net.minecraft.resources.ResourceLocation[states.length];
+        var blueprint = grid.pack(name(root, fallback), clear, limits, states, missing, i -> {
             int index = varint(encoded, offsetInData);
-            if (index >= ids.length) throw new IOException("Invalid Sponge schematic palette index");
-            if (states[index] == null) states[index] = LitematicReader.blockState(stateTag(ids[index]));
+            if (index >= ids.length || ids[index] == null) throw new IOException("Invalid Sponge schematic palette index");
+            if (states[index] == null && missing[index] == null) {
+                try { states[index] = LitematicReader.blockState(stateTag(ids[index])); }
+                catch (LitematicReader.UnknownBlock unavailable) { missing[index] = unavailable.id; }
+            }
             return index;
         });
         if (offsetInData[0] != encoded.length) throw new IOException("Unexpected Sponge block grid data");
@@ -273,6 +294,7 @@ final class SchemeImports {
         }
         if (open == 0 || !descriptor.endsWith("]")) throw new IOException("Invalid Sponge block state");
         tag.putString("Name", descriptor.substring(0, open));
+        if (open + 2 == descriptor.length()) return tag; // Empty property list: use default state.
         var properties = new CompoundTag();
         for (String pair : descriptor.substring(open + 1, descriptor.length() - 1).split(",", -1)) {
             int equals = pair.indexOf('=');

@@ -1,0 +1,42 @@
+{
+  "parent": "crypto_economy:achievement/mining/copper",
+  "display": {
+    "icon": {
+      "item": "crypto_economy:raw_silicon",
+      "nbt": "{CustomModelData:23116}"
+    },
+    "title": {
+      "translate": "crypto_economy.achievement.mining.iron"
+    },
+    "description": {
+      "translate": "crypto_economy.achievement.native.branch",
+      "with": [
+        {
+          "translate": "crypto_economy.achievement.category.mining",
+          "color": "#c9d0d5"
+        },
+        {
+          "translate": "crypto_economy.achievement.tier.iron",
+          "color": "#c9d0d5"
+        },
+        {
+          "translate": "crypto_economy.achievement.mining.iron.desc"
+        }
+      ]
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "earned": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "earned"
+    ]
+  ]
+}

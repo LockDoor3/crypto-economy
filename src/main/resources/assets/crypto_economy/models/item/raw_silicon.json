@@ -2,5 +2,193 @@
   "parent": "minecraft:item/generated",
   "textures": {
     "layer0": "crypto_economy:item/raw_silicon"
-  }
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "custom_model_data": 23100
+      },
+      "model": "crypto_economy:item/achievement/general/copper"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 23101
+      },
+      "model": "crypto_economy:item/achievement/general/iron"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 23102
+      },
+      "model": "crypto_economy:item/achievement/general/gold"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 23103
+      },
+      "model": "crypto_economy:item/achievement/general/diamond"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 23104
+      },
+      "model": "crypto_economy:item/achievement/general/netherite"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 23105
+      },
+      "model": "crypto_economy:item/achievement/realty/copper"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 23106
+      },
+      "model": "crypto_economy:item/achievement/realty/iron"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 23107
+      },
+      "model": "crypto_economy:item/achievement/realty/gold"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 23108
+      },
+      "model": "crypto_economy:item/achievement/realty/diamond"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 23109
+      },
+      "model": "crypto_economy:item/achievement/realty/netherite"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 23110
+      },
+      "model": "crypto_economy:item/achievement/shop/copper"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 23111
+      },
+      "model": "crypto_economy:item/achievement/shop/iron"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 23112
+      },
+      "model": "crypto_economy:item/achievement/shop/gold"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 23113
+      },
+      "model": "crypto_economy:item/achievement/shop/diamond"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 23114
+      },
+      "model": "crypto_economy:item/achievement/shop/netherite"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 23115
+      },
+      "model": "crypto_economy:item/achievement/mining/copper"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 23116
+      },
+      "model": "crypto_economy:item/achievement/mining/iron"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 23117
+      },
+      "model": "crypto_economy:item/achievement/mining/gold"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 23118
+      },
+      "model": "crypto_economy:item/achievement/mining/diamond"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 23119
+      },
+      "model": "crypto_economy:item/achievement/mining/netherite"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 23120
+      },
+      "model": "crypto_economy:item/achievement/exchange/copper"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 23121
+      },
+      "model": "crypto_economy:item/achievement/exchange/iron"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 23122
+      },
+      "model": "crypto_economy:item/achievement/exchange/gold"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 23123
+      },
+      "model": "crypto_economy:item/achievement/exchange/diamond"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 23124
+      },
+      "model": "crypto_economy:item/achievement/exchange/netherite"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 23125
+      },
+      "model": "crypto_economy:item/achievement/gambling/copper"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 23126
+      },
+      "model": "crypto_economy:item/achievement/gambling/iron"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 23127
+      },
+      "model": "crypto_economy:item/achievement/gambling/gold"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 23128
+      },
+      "model": "crypto_economy:item/achievement/gambling/diamond"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 23129
+      },
+      "model": "crypto_economy:item/achievement/gambling/netherite"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 23130
+      },
+      "model": "crypto_economy:item/achievement/raw_silicon_default"
+    }
+  ]
 }

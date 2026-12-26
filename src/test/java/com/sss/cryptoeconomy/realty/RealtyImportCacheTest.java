@@ -18,6 +18,41 @@ public final class RealtyImportCacheTest {
     byte[] data=new byte[w*h*l];data[0]=1;data[data.length-1]=1;nbt.putByteArray("BlockData",data);
     NbtIo.writeCompressed(nbt,file.toFile());
  }
+ static void auditSparse(Path path)throws Exception{
+    for(int version:new int[]{2,3}){
+      var tag=new CompoundTag();tag.putInt("Version",version);tag.putInt("DataVersion",SharedConstants.WORLD_VERSION);
+      tag.putShort("Width",(short)3);tag.putShort("Height",(short)1);tag.putShort("Length",(short)1);
+      var palette=new CompoundTag();palette.putInt("minecraft:stone[]",130);palette.putInt("minecraft:air",7);
+      var data=version==2?tag:new CompoundTag();data.put("Palette",palette);
+      if(version==2)tag.putInt("PaletteMax",140);else tag.put("Blocks",data);
+      String key=version==2?"BlockData":"Data";data.putByteArray(key,new byte[]{(byte)130,1,7,(byte)130,1});
+      NbtIo.writeCompressed(tag,path.toFile());
+      var full=SchemeImports.readAnchored(path,RealtyLimits.HARD,true);
+      check(full.cells().size()==2&&full.cells().get(0).state().is(net.minecraft.world.level.block.Blocks.STONE)
+           &&full.cells().get(0).pos().getX()==-1&&full.cells().get(1).pos().getX()==1
+           &&full.airPositions().equals(java.util.List.of(net.minecraft.core.BlockPos.ZERO)),"sparse Sponge "+version+" geometry");
+      check(SchemeImports.readAnchored(path,RealtyLimits.HARD,false).airPositions().isEmpty(),"solids-only mode");
+      data.putByteArray(key,new byte[]{(byte)130,1,8,(byte)130,1});NbtIo.writeCompressed(tag,path.toFile());
+      try{SchemeImports.read(path,RealtyLimits.HARD);throw new AssertionError("unassigned index accepted");}catch(java.io.IOException expected){}
+      data.putByteArray(key,new byte[]{(byte)130,1,7,(byte)130,1});
+      palette.putInt("minecraft:glass",7);NbtIo.writeCompressed(tag,path.toFile());
+      try{SchemeImports.read(path,RealtyLimits.HARD);throw new AssertionError("duplicate index accepted");}catch(java.io.IOException expected){}
+      palette.remove("minecraft:glass");
+      if(version==2){
+        tag.putInt("PaletteMax",130);NbtIo.writeCompressed(tag,path.toFile());
+        try{SchemeImports.read(path,RealtyLimits.HARD);throw new AssertionError("index outside PaletteMax accepted");}catch(java.io.IOException expected){}
+      }
+    }
+ }
+ static void auditProtected(Path path)throws Exception{
+    var tag=new CompoundTag();tag.putInt("Version",2);tag.putInt("DataVersion",SharedConstants.WORLD_VERSION);
+    tag.putShort("Width",(short)100);tag.putShort("Length",(short)100);tag.putShort("Height",(short)51);
+    var palette=new CompoundTag();palette.putInt("minecraft:stone",1);palette.putInt("audit:absent_material",0);
+    tag.put("Palette",palette);byte[] data=new byte[510000];data[0]=1;tag.putByteArray("BlockData",data);NbtIo.writeCompressed(tag,path.toFile());
+    var a=RealtyImportCache.read(path,RealtyLimits.HARD,true);
+    check(a.blueprint().cells().size()==1&&a.blueprint().protectedCells().size()==509999,"missing cells preserved");
+    check(a.blueprint()!=RealtyImportCache.read(path,RealtyLimits.HARD,true).blueprint(),"oversized protected grid is not cached");
+ }
  static void run(Path p)throws Exception {
    var limits=RealtyLimits.HARD;
    long t=System.nanoTime();var base=SchemeImports.readAnchored(p,limits,true);double baseline=elapsed(t);
@@ -52,6 +87,7 @@ public final class RealtyImportCacheTest {
    var fresh=new RealtyChunkReadiness.SurveyChunks<Integer>(pos->999);check(fresh.read(zero)==999,"next slice uses fresh chunk source");
    var dir=Files.createTempDirectory("realty-cache-check-");var small=dir.resolve("small.schem");var large=dir.resolve("large.schem");
    try{
+    auditSparse(small);auditProtected(large);
     write(small,100,50,100);run(small);
     write(large,100,60,100);var card=RealtyImportCache.read(large,RealtyLimits.HARD,false);
     check(!card.complete()&&card.blueprint().airPositions().isEmpty(),"large catalogue avoids allocating explicit air");

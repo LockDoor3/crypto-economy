@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "crypto_economy:item/achievement/general/copper"
+  }
+}

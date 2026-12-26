@@ -22,6 +22,8 @@ Plinko settles a drop using the bottom slot where the chip finishes. A slot’s 
 
 For one chip, a factor below 1 returns less than its stake, 1 returns the stake amount, and above 1 returns more. The 100-ball option launches a batch and charges the stake for 99 balls.
 
+Individual chips still use the existing 200 ms interval, with up to 30 individual chips in flight. The configured shared Gambling cooldown starts only after the final chip of the series settles; it does not interrupt an active series.
+
 ## Related reading
 
 [How the games work](games.md)

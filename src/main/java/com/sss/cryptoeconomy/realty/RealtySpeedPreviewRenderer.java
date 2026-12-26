@@ -29,6 +29,7 @@ final class RealtySpeedPreviewRenderer {
             case GRAY -> GRAY;
             case PURPLE -> PURPLE;
             case GREEN -> GREEN;
+            case NETHERITE -> PURPLE;
         };
     }
     private RealtySpeedPreviewRenderer(){}

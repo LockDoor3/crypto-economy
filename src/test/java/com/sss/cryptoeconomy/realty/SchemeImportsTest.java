@@ -70,7 +70,7 @@ public final class SchemeImportsTest {
         tag.putInt("DataVersion", 3578);
         palette.set(0, state("eco:test_missing_block"));
         NbtIo.writeCompressed(tag, path.toFile());
-        invalid(path, "Unknown schematic block");
+        invalid(path, "Schematic has no placeable blocks");
         palette.set(0, state("minecraft:stone"));
         blocks.add(entry(0, 0));
         NbtIo.writeCompressed(tag, path.toFile());

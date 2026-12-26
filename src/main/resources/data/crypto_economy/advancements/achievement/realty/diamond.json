@@ -1,0 +1,42 @@
+{
+  "parent": "crypto_economy:achievement/realty/gold",
+  "display": {
+    "icon": {
+      "item": "crypto_economy:raw_silicon",
+      "nbt": "{CustomModelData:23108}"
+    },
+    "title": {
+      "translate": "crypto_economy.achievement.realty.diamond"
+    },
+    "description": {
+      "translate": "crypto_economy.achievement.native.branch",
+      "with": [
+        {
+          "translate": "crypto_economy.achievement.category.realty",
+          "color": "#65dbe7"
+        },
+        {
+          "translate": "crypto_economy.achievement.tier.diamond",
+          "color": "#65dbe7"
+        },
+        {
+          "translate": "crypto_economy.achievement.realty.diamond.desc"
+        }
+      ]
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "earned": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "earned"
+    ]
+  ]
+}

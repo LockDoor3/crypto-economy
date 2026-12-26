@@ -31,7 +31,7 @@ Hoppers and compatible item pipes can insert working cassettes from any side of 
 
 ## Keep the units straight
 
-Energy storage is 100,000 FE. Hash rate measures mining speed, not USDT income: the machine produces the coin you selected.
+Default energy storage is 150,000 FE, independent of achievement ownership and upgrades. Hash rate measures mining speed, not USDT income: the machine produces the coin you selected.
 
 ## Nominal hourly mining output
 
@@ -43,6 +43,9 @@ One coin at a time, continuous power, default settings, no upgrades and 20 ticks
 | 6 × 170HX cassettes | 1.366875 | 45.5625 |
 
 <RecipesFor id="crypto_economy:server_mining_rig" fallbackText="" />
+
+
+**Netherite Mining:** the original owner’s server miner holds up to 128 Speed cards at default settings, rather than 96; additional cards continue to increase power demand. See [Achievements](achievements.md).
 
 ## Related reading
 

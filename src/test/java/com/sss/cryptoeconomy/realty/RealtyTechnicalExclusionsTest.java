@@ -22,6 +22,15 @@ public final class RealtyTechnicalExclusionsTest {
         bootstrapped.setBoolean(null, true);
         BuiltInRegistries.bootStrap();
 
+        var world=net.minecraft.world.level.EmptyBlockGetter.INSTANCE;
+        for(var block : List.of(Blocks.BUDDING_AMETHYST,Blocks.REINFORCED_DEEPSLATE)){
+            var before=block.defaultBlockState();check(before.getDestroySpeed(world,BlockPos.ZERO)>=0,"native breakable fixture");
+            check("occupied".equals(RealtyBuild.obstacleAfterStorageCheck(world,BlockPos.ZERO,before,false,false)),"Normal preserves occupied reason");
+            check("protected_block".equals(RealtyBuild.obstacleAfterStorageCheck(world,BlockPos.ZERO,before,true,false)),"Replace and Full refuse protected removal");
+            check("storage_or_device".equals(RealtyBuild.obstacleAfterStorageCheck(world,BlockPos.ZERO,before,true,true)),"storage still wins");
+        }
+        check(RealtyBuild.obstacleAfterStorageCheck(world,BlockPos.ZERO,Blocks.STONE.defaultBlockState(),true,false)==null,"stone replacement stays allowed");
+
         for (var block : List.of(Blocks.PISTON_HEAD, Blocks.MOVING_PISTON, Blocks.BEDROCK, Blocks.BARRIER,
                 Blocks.COMMAND_BLOCK, Blocks.REPEATING_COMMAND_BLOCK, Blocks.CHAIN_COMMAND_BLOCK, Blocks.LIGHT))
             check(RealtyTechnicalBlocks.excluded(block.defaultBlockState()), "exclude " + block);
@@ -84,17 +93,17 @@ public final class RealtyTechnicalExclusionsTest {
         verify(".schematic", classic);
 
         regions.put("main", region(0, List.of("bubble_column", "fire", "air"), 0 | (1 << 2) | (2 << 4)));
-        verify(".litematic", litematic, Blocks.WATER);
+        verify(".litematic", litematic, Blocks.WATER, Blocks.FIRE);
         nbt.put("palette", palette(List.of("bubble_column", "soul_fire", "air")));
-        verify(".nbt", nbt, Blocks.WATER);
+        verify(".nbt", nbt, Blocks.WATER, Blocks.SOUL_FIRE);
         var derived = new CompoundTag();
         derived.putInt("minecraft:bubble_column[drag=true]", 0);
         derived.putInt("minecraft:soul_fire", 1);
         derived.putInt("minecraft:air", 2);
         sponge.put("Palette", derived);
-        verify(".schem", sponge, Blocks.WATER);
+        verify(".schem", sponge, Blocks.WATER, Blocks.SOUL_FIRE);
         classic.putByteArray("Blocks", new byte[]{1, 51, 0}); // stone, fire, air
-        verify(".schematic", classic);
+        verify(".schematic", classic, Blocks.STONE, Blocks.FIRE);
         System.out.println("Technical cells are neither order materials nor explicit air; bubble columns retain water.");
     }
 
@@ -102,13 +111,14 @@ public final class RealtyTechnicalExclusionsTest {
         verify(extension, root, Blocks.STONE);
     }
 
-    private static void verify(String extension, CompoundTag root, net.minecraft.world.level.block.Block kept) throws Exception {
+    private static void verify(String extension, CompoundTag root, net.minecraft.world.level.block.Block kept, net.minecraft.world.level.block.Block... second) throws Exception {
         Path file = Files.createTempFile("eco-tech-filter-", extension);
         try {
             NbtIo.writeCompressed(root, file.toFile());
             var plan = SchemeImports.read(file, RealtyLimits.HARD);
-            check(plan.cells().size() == 1 && plan.cells().get(0).pos().equals(BlockPos.ZERO)
+            check(plan.cells().size() == 1 + second.length && plan.cells().get(0).pos().equals(BlockPos.ZERO)
                     && plan.cells().get(0).state().is(kept), "keeps only available solid in " + extension);
+            if(second.length>0)check(plan.cells().get(1).pos().equals(new BlockPos(1,0,0)) && plan.cells().get(1).state().is(second[0]),"fire retained in "+extension);
             check(plan.airPositions().equals(List.of(new BlockPos(2, 0, 0))), "only real air clears in " + extension);
             var catalog = SchemeImports.readForCatalog(file, RealtyLimits.HARD);
             check(catalog.cells().equals(plan.cells()) && catalog.airPositions().isEmpty(),

@@ -26,4 +26,10 @@ navigation:
 
 **Disabled on server:** the unavailable Realty button reflects the server setting, not a balance problem. An operator can check `/crypto_economy settings realty`; add `on` or `off` to change it. Disabling access does not cancel accepted orders. With matching client and server JARs, enabling Realty allows local schematic import through bounded canonical geometry; server permissions and limits still apply.
 
+## Read the pause notice
+
+The private chat notice identifies the real cause more precisely than the broad “block in the way” status. A living blocker includes its name/type, actual coordinates and intended block coordinates; move the entity aside. A missing support notice identifies the attachment and required support position. If the support is another planned placement, construction orders the unpaid dependencies first without changing the existing paid prefix. If the support is missing after its placement was completed, restore it if permitted by the plan rather than breaking unrelated blocks. A cyclic or unresearched support stays paused without new charges. Flowing water/lava themselves need no clearing; actual sources, protected contents and changed confirmed cells remain protected. Back up the world before replacing a mod build: an active order can record a new dependency-order checkpoint and a previous build may not understand it. The message is rate-limited; a paused job retains its checkpoint and reserved funds. Never force-remove blocks or discard the checkpoint to bypass verification.
+
+If a water-source placement in an older order is blocked by magma or soul sand beside a sticky piston, the mechanism may have shifted its own block into the future water column. Do not remove the block blindly: it may be a paid part of the elevator. New orders defer their own newly installed pistons; they do not retroactively alter an accepted older order. An unverifiable piston-placement journal pauses the new order instead of guessing block ownership.
+
 [Order a building](realty.md) · [Guide index](index.md)

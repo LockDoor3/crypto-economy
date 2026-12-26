@@ -295,7 +295,7 @@ final class RealtyMaterialsScreen extends Screen {
                 var block = BuiltInRegistries.BLOCK.getOptional(entry.id()).orElse(null);
                 Component name = block == null ? Component.literal(entry.id().toString()) : block.getName();
                 ItemStack icon = block == null ? ItemStack.EMPTY : new ItemStack(block == Blocks.WATER ? Items.WATER_BUCKET
-                        : block == Blocks.LAVA ? Items.LAVA_BUCKET : block == Blocks.POWDER_SNOW ? Items.POWDER_SNOW_BUCKET : block.asItem());
+                        : block == Blocks.LAVA ? Items.LAVA_BUCKET : block == Blocks.POWDER_SNOW ? Items.POWDER_SNOW_BUCKET : (block==Blocks.FIRE||block==Blocks.SOUL_FIRE)?Items.FLINT_AND_STEEL:block.asItem());
                 rows.add(new RealtyPlacementData.MaterialRow(entry.id(), name, icon, entry.planned(),
                         entry.placed(), entry.remaining(), entry.spentCents(), false));
                 indexed.put(entry.id(), entry);
@@ -394,7 +394,7 @@ final class RealtyMaterialsScreen extends Screen {
     }
 
     private static boolean bulkEligible(RealtyPlacementData.MaterialRow row){
-        return RealtyMaterialHiding.bulkEligible(row.cents(),!row.unstudied().isEmpty(),row.key()!=null,row.hidden());
+        return RealtyMaterialHiding.bulkEligible(row.cents(),!row.unstudied().isEmpty(),selectableMaterial(row.key()),row.hidden());
     }
 
     private Component bulkLabel(int width){
@@ -678,6 +678,15 @@ final class RealtyMaterialsScreen extends Screen {
         int textColor = row.hidden() ? EconomyStyle.mix(theme.text(), theme.inset(), .38f) : theme.text();
         int baseline = y + (ROW_HEIGHT - 1 - font.lineHeight) / 2;
         Column name = columns[0];
+        if(row.part()==RealtyPlacementData.MaterialPart.UNKNOWN){
+            // Removed/unsupported block IDs are descriptive only, with no purchasable material or labor.
+            int warning=materialWarningColor();
+            fit(g,row.name().getString(),name.left()+3,name.width()-6,y+2,warning,false);
+            fit(g,local("Недоступный блок","Unavailable block"),name.left()+3,name.width()-6,y+2+font.lineHeight+1,warning,false);
+            fit(g,RealtyMaterialsScroll.count(row.total(),ru),columns[1].left()+1,columns[1].width()-2,baseline,warning,true);
+            for(int col=2;col<=4;col++)fit(g,"—",columns[col].left()+1,columns[col].width()-2,baseline,warning,true);
+            return;
+        }
         if (!row.icon().isEmpty() && name.width() >= 26) g.renderItem(row.icon(), name.left() + 3, y + 3);
         int nameStart = name.width() >= 26 ? 22 : 3;
         boolean pendingStudy=orderView()?orderUnstudied.contains(row.id()):!row.unstudied().isEmpty();
@@ -724,6 +733,11 @@ final class RealtyMaterialsScreen extends Screen {
     }
 
     private List<Component> tooltip(RealtyPlacementData.MaterialRow row) {
+        if(row.part()==RealtyPlacementData.MaterialPart.UNKNOWN)return List.of(row.name(),
+                Component.literal(label(Sort.TOTAL)+": "+row.total()),
+                Component.literal(local("Недоступный блок в этой версии Minecraft. Исключён из строительства и стоимости.",
+                        "Unavailable block in this Minecraft version. Excluded from construction and its price."))
+                        .withStyle(style->style.withColor(materialWarningColor())));
         if (orderView()) return orderTooltip(row);
         var tip = new ArrayList<Component>(6);
         tip.add(row.name());
@@ -920,6 +934,7 @@ final class RealtyMaterialsScreen extends Screen {
         }
         int index = rowAt(x, y);
         if (index >= 0) {
+            if(!selectableMaterial(sorted.get(index).key()))return true;
             setFocused(null);
             focusedRow = sorted.get(index).key();
             if (!orderView() && cols[5].contains(x)) changeVisibility(focusedRow);
@@ -943,7 +958,10 @@ final class RealtyMaterialsScreen extends Screen {
         return super.mouseReleased(x, y, button);
     }
 
+    static boolean selectableMaterial(RealtyPlacementData.MaterialRowKey key){return key!=null&&key.part()!=RealtyPlacementData.MaterialPart.UNKNOWN;}
+
     private void changeVisibility(RealtyPlacementData.MaterialRowKey key) {
+        if(!selectableMaterial(key))return;
         bulkLimitNotice=!placement.toggleMaterial(key.block());
         syncRows();
     }
@@ -967,6 +985,14 @@ final class RealtyMaterialsScreen extends Screen {
                 default -> sorted.size() - 1;
             };
             next = Math.max(0, Math.min(sorted.size() - 1, next));
+            int step=(key==GLFW.GLFW_KEY_UP||key==GLFW.GLFW_KEY_PAGE_UP||key==GLFW.GLFW_KEY_END)?-1:1;
+            int scanIndex=next;
+            while(scanIndex>=0&&scanIndex<sorted.size()&&!selectableMaterial(sorted.get(scanIndex).key()))scanIndex+=step;
+            if(scanIndex<0||scanIndex>=sorted.size()){
+                scanIndex=next-step;while(scanIndex>=0&&scanIndex<sorted.size()&&!selectableMaterial(sorted.get(scanIndex).key()))scanIndex-=step;
+            }
+            if(scanIndex<0||scanIndex>=sorted.size())return true;
+            next=scanIndex;
             setFocused(null);
             focusedRow = sorted.get(next).key();
             int y = next * ROW_HEIGHT;

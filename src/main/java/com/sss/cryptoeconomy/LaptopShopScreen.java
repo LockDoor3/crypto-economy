@@ -60,6 +60,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     private static final int TOOLBAR_GAP=LaptopLayoutGrid.GAP, TOOLBAR_COMPACT_GAP=2, TOOLBAR_MIN_SEARCH=28;
     private String query="";
     private List<LaptopCatalog.Offer> offersSeen;
+    private boolean miningEnabledSeen;
     private List<Entry> all=List.of(),matches=List.of();
     private TilePrice[] tilePrices=new TilePrice[0];
     private Rect[] tileBoxes=new Rect[0];
@@ -259,6 +260,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     private void updateOffers(){
         if(!menu.offersReady()||offersSeen==menu.offers())return;
         offersSeen=menu.offers();
+        miningEnabledSeen=menu.miningEquipmentEnabled();
         var out=new ArrayList<Entry>(offersSeen.size());
         for(int id=0;id<offersSeen.size();id++){
             var offer=offersSeen.get(id);
@@ -290,6 +292,22 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         refilter();
     }
 
+    // Never renumber entries when a module is disabled. A pending click must not
+    // select the replacement tile in a grid the player has not yet seen rendered.
+    private boolean miningVisibilityChanged(){
+        return offersSeen!=null&&miningEnabledSeen!=menu.miningEquipmentEnabled();
+    }
+
+    private void refreshMiningVisibility(){
+        if(!miningVisibilityChanged())return;
+        miningEnabledSeen=menu.miningEquipmentEnabled();
+        clearBulkGesture();
+        draggingScroll=draggingCategories=false;
+        rebuildCategories();
+        refilter();
+        layoutGrid();
+    }
+
     private void refreshLearnedOrder(){
         int learned=menu.learnedCount();
         if(!menu.offersReady()||learnedSeen==learned)return;
@@ -304,7 +322,8 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
 
     private void rebuildCategories(){
         var priced=new HashSet<Item>();
-        for(var entry:all)if(entry.offer().cents().signum()>0)priced.add(entry.offer().stack().getItem());
+        for(var entry:all)if(!menu.offerBlocked(entry.serverId())&&entry.offer().cents().signum()>0)
+            priced.add(entry.offer().stack().getItem());
         var tabs=new ArrayList<Category>();
         tabs.add(new Category(null,translate("category_all"),new ItemStack(Items.COMPASS),java.util.Set.of()));
         var connection=minecraft==null?null:minecraft.getConnection();
@@ -315,7 +334,11 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
                 if(tab.getType()!=CreativeModeTab.Type.CATEGORY)continue;
                 var items=new HashSet<Item>();
                 for(var stack:tab.getDisplayItems())if(priced.contains(stack.getItem()))items.add(stack.getItem());
-                if(!items.isEmpty())tabs.add(new Category(tab,tab.getDisplayName(),tab.getIconItem(),java.util.Set.copyOf(items)));
+                if(!items.isEmpty()){
+                    var icon=tab.getIconItem();
+                    if(MiningEquipmentTrade.blocked(icon,miningEnabledSeen))icon=new ItemStack(Items.COMPASS);
+                    tabs.add(new Category(tab,tab.getDisplayName(),icon,java.util.Set.copyOf(items)));
+                }
             }
         }catch(RuntimeException invalidCreativeTab){
             com.mojang.logging.LogUtils.getLogger().warn("Could not read all creative shop categories",invalidCreativeTab);
@@ -349,7 +372,8 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
             default->name;
         };
         Comparator<Entry> learnedFirst=Comparator.comparingInt(entry->menu.isStudied(entry.serverId())?0:1);
-        matches=all.stream().filter(entry->category==null||category.tab()==null||category.items().contains(entry.offer().stack().getItem()))
+        matches=all.stream().filter(entry->!menu.offerBlocked(entry.serverId()))
+                .filter(entry->category==null||category.tab()==null||category.items().contains(entry.offer().stack().getItem()))
                 .filter(entry->!studiedOnly||menu.isStudied(entry.serverId()))
                 .filter(entry->filter.test(entry.fields()))
                 .sorted(learnedFirst.thenComparing(order).thenComparingInt(Entry::serverId)).toList();
@@ -868,11 +892,11 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         studyFilterButton.setTooltip(studyFilterTooltip);
     }
 
-    private static int studyLockInk(boolean light,boolean ready){
+    static int studyLockInk(boolean light,boolean ready){
         return ready?(light?0xff204d37:0xff59de96):(light?0xff79273a:0xffff6377);
     }
 
-    private static void drawShopLock(GuiGraphics g,int x,int y,List<ShopLockRaster.Span> spans,int core,boolean light){
+    static void drawShopLock(GuiGraphics g,int x,int y,List<ShopLockRaster.Span> spans,int core,boolean light){
         int near=EconomyStyle.alpha(core,light?44:68),far=EconomyStyle.alpha(core,light?13:24);
         for(ShopLockRaster.Span span:spans){
             int color=switch(span.ink()){case 1->near;case 2->far;default->core;};
@@ -987,7 +1011,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     }
 
     @Override public boolean mouseClicked(double x,double y,int button){
-        if(backInputBlocked())return true;
+        if(backInputBlocked()||miningVisibilityChanged())return true;
         if(bulkClick(x,y,button))return true;
         if(hasDialog()){
             if(button==GLFW.GLFW_MOUSE_BUTTON_LEFT){
@@ -1081,7 +1105,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     }
 
     @Override public boolean mouseDragged(double x,double y,int button,double dx,double dy){
-        if(backInputBlocked())return true;
+        if(backInputBlocked()||miningVisibilityChanged())return true;
         if(hasDialog()){
             if(!isStudyDialog()&&dragging&&button==GLFW.GLFW_MOUSE_BUTTON_LEFT)setQuantity(x,sliderBox(detailBox()));
             return true;
@@ -1104,7 +1128,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     }
 
     @Override public boolean mouseScrolled(double x,double y,double delta){
-        if(backInputBlocked())return true;
+        if(backInputBlocked()||miningVisibilityChanged())return true;
         if(hasDialog())return true;
         if(categoryWidth()>0&&categoryRailVisible()&&categoryArea().has(x,y)&&delta!=0){
             scrollCategories(delta>0?-1:1);
@@ -1128,6 +1152,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
             if(key==GLFW.GLFW_KEY_ESCAPE&&menuNavigation.pending()){menuNavigation.cancel();back();}
             return true;
         }
+        if(miningVisibilityChanged())return true;
         // Keep Minecraft's offhand binding; a hand swap breaks the double-click gesture.
         if(minecraft!=null&&minecraft.options.keySwapOffhand.matches(key,scan))clearBulkGesture();
         if(hasDialog()){
@@ -1189,7 +1214,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     }
 
     @Override public boolean charTyped(char value,int mods){
-        if(backInputBlocked())return true;
+        if(backInputBlocked()||miningVisibilityChanged())return true;
         if(hasDialog())return true;
         if(search!=null&&search.isFocused())return search.charTyped(value,mods);
         return super.charTyped(value,mods);
@@ -1465,7 +1490,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         int labelLeft=Math.max(panelX+PAD,labelRight-102);
         Component caption=!populated?translate("deposit_title"):
                 study?translate("deposit_study_caption"):translate("deposit_quantity",stack.getCount());
-        Component amount=!populated?translate("deposit_empty"):MiningEquipmentTrade.blocked(stack)?translate("mining_disabled"):
+        Component amount=!populated?translate("deposit_empty"):MiningEquipmentTrade.blocked(stack,menu.miningEquipmentEnabled())?translate("mining_disabled"):
                 studyNeeded?translate("study_required"):
                 study?Component.literal(dollars(studyFee)):
                 unit.signum()>0?Component.literal(dollars(unit.multiply(BigInteger.valueOf(stack.getCount())))):
@@ -1763,6 +1788,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     @Override public void render(GuiGraphics g,int x,int y,float partial){
         if(bulkCandidate>=0&&Util.getMillis()-bulkStarted>=BULK_CLICK_MS)clearBulkGesture();
         updateOffers();
+        refreshMiningVisibility();
         refreshLearnedOrder();
         long now=System.nanoTime();
         gridPosition.update(scrollRow,maxScroll(),now);
@@ -1852,7 +1878,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         }
         if(depositActionBox().has(x,y)&&!menu.deposited().isEmpty()){
             ItemStack stack=menu.deposited();
-            if(MiningEquipmentTrade.blocked(stack)){g.renderTooltip(font,translate("mining_disabled"),x,y);return;}
+            if(MiningEquipmentTrade.blocked(stack,menu.miningEquipmentEnabled())){g.renderTooltip(font,translate("mining_disabled"),x,y);return;}
             BigInteger unit=menu.depositUnitPrice();
             var research=menu.quoteDepositStudy();
             if(research!=null){

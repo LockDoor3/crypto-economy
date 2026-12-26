@@ -178,11 +178,11 @@ final class RigScreen extends AbstractContainerScreen<Panel> {
         else{
             int slot=6+selected;
             fit(g,upgradeName(selected).getString(),75,22,53,UPGRADE_COLORS[selected]);
-            fit(g,tr("upgrade.count",r.slot(slot).getCount(),r.upgradeLimit(slot)).getString(),75,31,53,0xffb2efcc);
+            fit(g,tr("upgrade.count",r.installedCount(slot),r.upgradeLimit(slot)).getString(),75,31,53,0xffb2efcc);
             String multiplier=upgradeEffect(selected);
             if(!multiplier.isEmpty()){
                 var number=Component.literal(multiplier);
-                int color=slot==UpgradeCard.FIRST?MiningSpeedTiers.effectColor(r.upgrades(slot),r.serverRack()):0;
+                int color=slot==UpgradeCard.FIRST?MiningSpeedTiers.effectColor(r.upgrades(slot)):0;
                 if(color!=0)number.withStyle(style->style.withColor(color));
                 fit(g,tr("upgrade.effect",number),75,40,53,0xffb2efcc);
             }
@@ -439,7 +439,7 @@ final class RigScreen extends AbstractContainerScreen<Panel> {
             if(index>=0){
                 int slot=6+index;
                 g.renderComponentTooltip(font,List.of(upgradeName(index),
-                    tr("upgrade.count",r.slot(slot).getCount(),r.upgradeLimit(slot))),mx,my);
+                    tr("upgrade.count",r.installedCount(slot),r.upgradeLimit(slot))),mx,my);
             }else if(closeButton(u,v)){
                 g.renderTooltip(font,tr("upgrade.close"),mx,my);
             }else if(supported>=0){

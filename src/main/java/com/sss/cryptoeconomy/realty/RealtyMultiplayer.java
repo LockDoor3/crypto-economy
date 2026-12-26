@@ -115,7 +115,7 @@ public final class RealtyMultiplayer {
                         b.readBytes(s.compressed,offset,n);s.received+=n;send(p,m.id,o->{});}
                     case SEAL->{if(s.loading||s.compressed==null||s.received!=s.compressed.length)throw new IllegalStateException();s.loading=true;
                         var raw=s.compressed;s.compressed=null;var limits=s.offer.limits;
-                        CompletableFuture.supplyAsync(()->{try{return RealtyGridTransfer.decode(raw,s.title,limits);}catch(IOException e){throw new CompletionException(e);}},IMPORT)
+                        RealtyImportTasks.submit(()->{try{return RealtyGridTransfer.decode(raw,s.title,limits);}catch(IOException e){throw new CompletionException(e);}},IMPORT)
                             .whenComplete((bp,f)->p.server.execute(()->{
                                 if(ACTIVE.get(p)!=s||!s.live)return;
                                 s.loading=false;var offer=f==null&&s.laptop.valid(p)?RealtyBuild.bindOriginal(p,s.offer,bp):null;
@@ -176,7 +176,7 @@ public final class RealtyMultiplayer {
                     try{
                         var q=v.quote();if(m.op==Op.MATERIALS){RealtyPlacementData.answer(p,s,pose,q,v,b->send(p,m.id,b));return;}
                         var token=UUID.randomUUID();var funds=RealtySpeedSnapshot.balance(p);boolean afford=RealtySpeedSnapshot.affordability(funds,q.total())==RealtySpeedSnapshot.ENOUGH;
-                        var speedSnapshot=RealtySpeedSnapshot.placement(q,funds);
+                        var speedSnapshot=RealtySpeedSnapshot.placement(q,funds,RealtySpeed.perk(p));
                         s.previous=s.prepared!=null&&s.prepared.pose.equals(pose)?s.prepared:null;
                         s.prepared=!v.blocked()&&afford&&q.blocks()>0&&q.unavailable().isEmpty()?new Prepared(pose,cells,air,q,token):null;
                         if(s.prepared==null)s.previous=null;

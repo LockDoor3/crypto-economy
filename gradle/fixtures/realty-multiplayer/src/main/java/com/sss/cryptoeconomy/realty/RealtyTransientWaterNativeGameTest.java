@@ -18,6 +18,33 @@ import net.minecraft.world.phys.AABB;
 @net.minecraftforge.gametest.GameTestHolder("crypto_economy")
 @net.minecraftforge.gametest.PrefixGameTestTemplate(false)
 public final class RealtyTransientWaterNativeGameTest {
+    @net.minecraft.gametest.framework.GameTest(template="empty",batch="realty_native_rail_geometry",timeoutTicks=100)
+    public static void railGeometryWithAdjacentTrack(net.minecraft.gametest.framework.GameTestHelper h){
+        var level=h.getLevel();var p=h.absolutePos(new BlockPos(4,3,4));
+        int flags=Block.UPDATE_CLIENTS|Block.UPDATE_KNOWN_SHAPE|Block.UPDATE_SUPPRESS_DROPS;
+        var stone=Blocks.STONE.defaultBlockState();
+        level.setBlock(p.below(),Blocks.REDSTONE_BLOCK.defaultBlockState(),flags);
+        level.setBlock(p.north().below(),stone,flags);
+        level.setBlock(p.north(),Blocks.POWERED_RAIL.defaultBlockState(),flags);
+        var shape=net.minecraft.world.level.block.PoweredRailBlock.SHAPE;
+        var target=Blocks.POWERED_RAIL.defaultBlockState().setValue(shape,net.minecraft.world.level.block.state.properties.RailShape.EAST_WEST);
+        if(!RealtyRailPlacement.place(level,p,target,flags))throw new AssertionError("Native rail placement refused");
+        if(!RealtyBuild.placementMatches(target,level.getBlockState(p)))throw new AssertionError("Blueprint shape rotated by neighbor: "+level.getBlockState(p));
+        RealtyRailPlacement.refreshPower(level,p,level.getBlockState(p));
+        h.runAfterDelay(3,()->{
+            var found=level.getBlockState(p);
+            if(!found.is(Blocks.POWERED_RAIL)||found.getValue(shape)!=target.getValue(shape)||!found.getValue(BlockStateProperties.POWERED))
+                throw new AssertionError("Native geometry or signal did not survive ticks: "+found);
+            level.setBlockAndUpdate(p.below(),stone);
+            h.runAfterDelay(3,()->{
+                var remaining=level.getBlockState(p);
+                if(!remaining.is(Blocks.POWERED_RAIL)||remaining.getValue(shape)!=target.getValue(shape)||remaining.getValue(BlockStateProperties.POWERED))
+                    throw new AssertionError("Signal removal altered paid geometry: "+remaining);
+                h.succeed();
+            });
+        });
+    }
+
     @net.minecraft.gametest.framework.GameTest(template="empty",batch="water-policy",timeoutTicks=300)
     public static void verify(net.minecraft.gametest.framework.GameTestHelper helper)throws Exception {
         nativeRun(helper.getLevel().getServer());
@@ -53,8 +80,8 @@ public final class RealtyTransientWaterNativeGameTest {
             // Every flowing level (including falling water) has the same exact zero-fee consent as air.
             level.setBlock(pos,air,flags);var airQuote=both(server,player,offer,origin,target,false,false,List.of())[0].quote();
             int checks=0;
-            for(int n=1;n<=15;n++){
-                var flow=source.setValue(LiquidBlock.LEVEL,n);level.setBlock(pos,flow,flags);
+            for(var liquid:List.of(source,lava))for(int n=1;n<=15;n++){
+                var flow=liquid.setValue(LiquidBlock.LEVEL,n);level.setBlock(pos,flow,flags);
                 for(int mode=0;mode<3;mode++){
                     boolean replace=mode==1,full=mode==2;
                     var result=both(server,player,offer,origin,target,replace,full,List.of())[0];var q=result.quote();
@@ -75,9 +102,12 @@ public final class RealtyTransientWaterNativeGameTest {
             level.setBlock(pos,air,flags);level.setBlock(clearance,source.setValue(LiquidBlock.LEVEL,5),flags);
             var flowClear=both(server,player,offer,origin,target,false,true,List.of(clearance))[0].quote();must(flowClear.blocks()==1&&flowClear.cleared()==0&&flowClear.replacement()==0&&flowClear.confirmedSite().size()==1,"Explicit AIR does not clear ephemeral water or invent a paid action");
             level.setBlock(clearance,source,flags);var sourceClear=both(server,player,offer,origin,target,false,true,List.of(clearance))[0].quote();must(sourceClear.blocks()==2&&sourceClear.cleared()==1&&sourceClear.replacement()==10,"Full demolition explicitly clears source with 10-cent fee");
-            for(var obstacle:List.of(lava,lava.setValue(LiquidBlock.LEVEL,3),stone,chest,wet)){
-                level.setBlock(pos,obstacle,flags);must(both(server,player,offer,origin,List.of(new LitematicReader.Cell(pos,Blocks.DIRT.defaultBlockState())),false,false,List.of())[0].blocked(),"No new free exception for lava, actual solid, embedded water or container: "+obstacle);
+            for(var obstacle:List.of(lava,stone,chest,wet)){
+                level.setBlock(pos,obstacle,flags);must(both(server,player,offer,origin,List.of(new LitematicReader.Cell(pos,Blocks.DIRT.defaultBlockState())),false,false,List.of())[0].blocked(),"No free exception for a lava source, actual solid, embedded water or container: "+obstacle);
             }
+            level.setBlock(pos,lava,flags);
+            var paidLava=both(server,player,offer,origin,target,false,true,List.of())[0];
+            must(!paidLava.blocked()&&paidLava.quote().replacement()==RealtyQuote.REPLACEMENT_CENTS,"Explicit lava source removal still pays the same demolition fee");
             must(RealtyBuild.quotedPlacementBefore(source.setValue(LiquidBlock.LEVEL,2),stone,true)!=air,"Unexpected block entity in transient water protects it");
             must(RealtyBuild.quotedPlacementBefore(source,chest,false)==source,"No source exception to build waterlogged container");
             // Verify the exact runtime job gate, budget and actual native paid placement, not an already-satisfied skip.

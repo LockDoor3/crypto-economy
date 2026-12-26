@@ -23,7 +23,7 @@ public final class RealtyWaterPreviewConflictTest {
             var flow=water.setValue(LiquidBlock.LEVEL,i);
             must(!RealtyPreview.marksConflict(flow,stone,false),"moving water not red "+i);
             must(RealtyPreview.marksConflict(flow,stone,true),"unexpected device protected");
-            must(RealtyPreview.marksConflict(Blocks.LAVA.defaultBlockState().setValue(LiquidBlock.LEVEL,i),stone,false),"lava unchanged");
+            must(!RealtyPreview.marksConflict(Blocks.LAVA.defaultBlockState().setValue(LiquidBlock.LEVEL,i),stone,false),"moving lava has no removal charge or conflict");
         }
         must(RealtyPreview.marksConflict(water,stone,false),"source still conflicts with dry destination");
         must(!RealtyPreview.marksConflict(water,wet,false),"retained source no conflict");

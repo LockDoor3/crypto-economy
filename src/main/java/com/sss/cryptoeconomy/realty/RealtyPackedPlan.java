@@ -68,7 +68,8 @@ final class RealtyPackedPlan extends AbstractList<RealtyBuild.Step> implements R
         return kinds.get(ids[i]).after;
     }
     long positionAt(int i) { Objects.checkIndex(i,count);return positions[i]; }
-    boolean hasAttachments() { return kinds.stream().anyMatch(k->RealtyAttachmentSupport.direction(k.after)!=null); }
+    boolean hasPistons() { return kinds.stream().anyMatch(k->RealtyPistonDeferral.code(k.after)!=0); }
+    boolean hasAttachments() { return kinds.stream().anyMatch(k->RealtyAttachmentSupport.direction(k.after)!=null||RealtyFirePlacement.fire(k.after)); }
     void indexRemovedBeds(it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap into){
         if(kinds.stream().noneMatch(k->RealtyContainerRemoval.bed(k.before)))return;
         var isBed=new boolean[kinds.size()];for(int i=0;i<isBed.length;i++)isBed[i]=RealtyContainerRemoval.bed(kinds.get(i).before);
@@ -90,11 +91,18 @@ final class RealtyPackedPlan extends AbstractList<RealtyBuild.Step> implements R
         return aggregate(end,materials,labor,paid,research,null);
     }
     Totals aggregate(int end, RealtyOrderMaterials.Accumulator materials,long labor,boolean paid,RealtyResearchQueue research,java.util.BitSet unbilled){
+        return aggregate(end,materials,labor,paid,research,unbilled,null);
+    }
+    Totals aggregate(int end,RealtyOrderMaterials.Accumulator materials,long labor,boolean paid,RealtyResearchQueue research,
+                     java.util.BitSet unbilled,RealtyDependencyOrder dependencies){
         if(!frozen || end<0 || end>size() || (unbilled!=null&&unbilled.length()>end)) throw new IllegalArgumentException("Invalid realty plan prefix");
         int[] counts = new int[kinds.size()];
-        research.countPrefix(end,ids,counts);
-        if(unbilled!=null)for(int i=unbilled.nextSetBit(0);i>=0;i=unbilled.nextSetBit(i+1))
-            counts[ids[research.physicalIndex(i)]]--;
+        if(dependencies==null||dependencies.unchanged()){
+            research.countPrefix(end,ids,counts);
+            if(unbilled!=null)for(int i=unbilled.nextSetBit(0);i>=0;i=unbilled.nextSetBit(i+1))
+                counts[ids[research.physicalIndex(i)]]--;
+        }else for(int i=0;i<end;i++)
+            if(unbilled==null||!unbilled.get(i))counts[ids[research.physicalIndex(dependencies.slot(i))]]++;
         long costs=0, fees=0; int clears=0;
         for(int i=0;i<counts.length;i++) if(counts[i]!=0) {
             Kind k=kinds.get(i); int n=counts[i];

@@ -25,6 +25,11 @@ navigation:
 
 5. After closing, check **History → Futures**. While the position is open, its result changes with the price. If the price moves against you far enough, the exchange may liquidate the position before you close it.
 
+
+## Leverage limit
+
+The usual server limit is 125×. A player with earned Netherite Exchange can use the 150× preset or slider limit while the reward is enabled. The server validates the entitlement when placing or executing an order; a displayed button alone cannot grant it. See [Achievements](achievements.md).
+
 ## Related reading
 
 - [Spot: trade coins at market or limit](exchange_spot.md)

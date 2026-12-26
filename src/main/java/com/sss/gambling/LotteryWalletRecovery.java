@@ -22,7 +22,10 @@ final class LotteryWalletRecovery {
             if (active.hasUUID("id")) {
                 ReceiptStatus stake = wallet.status(active.getUUID("id"), "stake");
                 if (stake == ReceiptStatus.UNAVAILABLE) return Status.RETRY;
-                if (stake == ReceiptStatus.ABSENT) lottery.remove("active");
+                if (stake == ReceiptStatus.ABSENT) {
+                    if (active.getBoolean("journalStake")) return Status.RETRY;
+                    lottery.remove("active");
+                }
             }
             return Status.COMPLETE;
         }
@@ -45,6 +48,7 @@ final class LotteryWalletRecovery {
             ReceiptStatus stake = wallet.status(id, "stake");
             if (stake == ReceiptStatus.UNAVAILABLE) return Status.RETRY;
             if (stake == ReceiptStatus.ABSENT) {
+                if (settle && ticket.getBoolean("journalStake")) return Status.RETRY;
                 lottery.remove("operation");
                 if (settle) {
                     lottery.remove("active");

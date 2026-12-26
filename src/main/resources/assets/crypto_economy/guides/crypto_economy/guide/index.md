@@ -16,6 +16,7 @@ Use the laptop to buy items, trade virtual coins, check mining payouts, play a r
 | I want to… | Open this page |
 | --- | --- |
 | Open an app | [Using the laptop](laptop.md) |
+| Earn personal rewards | [Achievements](achievements.md) |
 | Mine with a GPU | [Basic mining rig](basic_miner.md) |
 | Buy a repeat supply | [Market interfaces](market.md) |
 | Find a mined coin | [Mining payouts](payouts.md) |

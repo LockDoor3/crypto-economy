@@ -31,7 +31,7 @@ public final class RealtyRawLitematicImportTest {
     }
     private static void same(LitematicReader.Blueprint a,LitematicReader.Blueprint b,String label){
         must(a.name().equals(b.name())&&a.author().equals(b.author())&&a.cells().equals(b.cells())
-                &&a.airPositions().equals(b.airPositions()),label);
+                &&a.airPositions().equals(b.airPositions())&&a.protectedCells().equals(b.protectedCells()),label);
     }
     @FunctionalInterface interface Read { void run() throws IOException; }
     private static void fails(Read r,String label)throws IOException{
@@ -81,7 +81,8 @@ public final class RealtyRawLitematicImportTest {
             NbtIo.writeCompressed(newerFormat,broken.toFile());fails(()->SchemeImports.read(broken,RealtyLimits.DEFAULT),"Unsupported Litematic 7 gzip");
             var unknown=root.copy();unknown.getCompound("Regions").getCompound("Fixture").getList("BlockStatePalette",10)
                     .getCompound(3).putString("Name","fixture:unknown");
-            raw(unknown,broken);fails(()->SchemeImports.read(broken,RealtyLimits.DEFAULT),"Unknown block remains strict");
+            raw(unknown,broken);var protectedBp=SchemeImports.read(broken,RealtyLimits.DEFAULT);
+            must(protectedBp.cells().size()==1&&protectedBp.airPositions().size()==1&&protectedBp.protectedCells().size()==1,"Unknown block remains protected");
             root.putByteArray("Padding",new byte[(1<<20)+1024]);raw(root,raw);NbtIo.writeCompressed(root,gzip.toFile());
             var compressedCap=new RealtyLimits(1,1,4,1L<<20,2L<<20,500);
             limit(()->SchemeImports.read(raw,compressedCap),LitematicReader.Limit.COMPRESSED,"Raw input cap");

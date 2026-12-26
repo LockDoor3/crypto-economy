@@ -126,7 +126,7 @@ class Rack extends Block implements EntityBlock {
         for(var entry:t.getCompound("Items").getList("Items",Tag.TAG_COMPOUND)){
             var itemTag=(CompoundTag)entry;
             int slot=itemTag.getInt("Slot");
-            ItemStack item=ItemStack.of(itemTag);
+            ItemStack item=InstalledSpeedData.read(itemTag);
             if(slot>=0&&slot<6&&item.getItem() instanceof Gpu gpu){
                 cards++;
                 models.merge(gpu,1,Integer::sum);

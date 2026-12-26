@@ -77,6 +77,14 @@ final class PlinkoState {
     }
 
     static boolean settle(CompoundTag state, long now, Consumer<CompoundTag> credit) {
+        return settle(state, now, credit, false);
+    }
+
+    static boolean settleOne(CompoundTag state, long now, Consumer<CompoundTag> credit) {
+        return settle(state, now, credit, true);
+    }
+
+    private static boolean settle(CompoundTag state, long now, Consumer<CompoundTag> credit, boolean one) {
         ListTag active = active(state), history = history(state);
         boolean changed = false;
         for (int i = 0; i < active.size();) {
@@ -84,12 +92,13 @@ final class PlinkoState {
             if (ends(round) > now) { i++; continue; }
             active.remove(i);
             changed = true; // Persist cleanup even if a completed round was already recorded.
-            if (find(history, round.getUUID("id")) != null) continue;
+            if (find(history, round.getUUID("id")) != null) { if (one) break; else continue; }
             round.putLong("completed", now);
             credit.accept(round);
             tally(state, round);
             history.add(0, round);
             if (history.size() > GamblingNetwork.HISTORY_PER_GAME) history.remove(history.size() - 1);
+            if (one) break;
         }
         if (changed) state.put("history", history);
         return changed;
@@ -124,6 +133,11 @@ final class PlinkoState {
         }
         stats.putLong("max", Math.max(stats.getLong("max"), paid));
         state.put("stats", stats);
+    }
+
+    /** Only after payment, after the last in-flight round; never on cleanup or partial batches. */
+    static boolean finishesPaidSeries(CompoundTag state, int settledRounds) {
+        return settledRounds > 0 && active(state).isEmpty();
     }
 
     private PlinkoState() {}

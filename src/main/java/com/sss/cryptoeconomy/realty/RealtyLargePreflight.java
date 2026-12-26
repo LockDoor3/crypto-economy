@@ -54,7 +54,7 @@ public final class RealtyLargePreflight {
     }
     static CompletableFuture<RealtyBuild.Preflight> quote(ServerPlayer player,RealtyBuild.Offer offer,BlockPos origin,
             List<LitematicReader.Cell> solids,RealtySpeed speed,boolean replace,boolean full,List<BlockPos> air,BooleanSupplier live) {
-        var scan=new Scan(player,offer,origin,solids,speed.cents(),replace,full,air,live,null);
+        var scan=new Scan(player,offer,origin,solids,speed.cents(player),replace,full,air,live,null);
         scan.enqueue();
         return scan.done;
     }
@@ -63,7 +63,7 @@ public final class RealtyLargePreflight {
             RealtyQuote.Quote expected,String name,BooleanSupplier live) {
         var prior=RealtyBuild.startGate(player,request,expected);
         if(prior!=null)return CompletableFuture.completedFuture(prior);
-        var scan=new Scan(player,offer,origin,solids,speed.cents(),replace,full,air,live,expected);
+        var scan=new Scan(player,offer,origin,solids,speed.cents(player),replace,full,air,live,expected);
         scan.enqueue();
         return scan.done.thenCompose(result->{
             if(result.blocked()||result.quote().blocks()==0)return CompletableFuture.completedFuture(
@@ -238,16 +238,18 @@ public final class RealtyLargePreflight {
                 var chunk=chunks==null?RealtyChunkReadiness.loadedChunk(lvl,pos):chunks.read(pos);
                 if(chunk==null){fail(RealtyChunkReadiness.missingReason(lvl,pos),pos,null);return;}
                 var before=chunk.getBlockState(pos);
+                if(placing&&(RealtyBuild.waterSatisfiedByPlant(target,before,false)||RealtyFirePlacement.sameType(target,before))
+                        &&chunk.getBlockEntity(pos)==null)continue;
                 boolean matches=RealtyBuild.placementMatches(target,before)||(!placing&&before.isAir());
                 if(matches){
                     if(RealtyBuild.skipMatchingCell(replace,full,true))continue;
                     fail("already_matches",pos,before.getBlock());return;
                 }
-                if(placing&&RealtyTechnicalBlocks.unsupportedOutput(target)){fail("unsafe_output",pos,target.getBlock());return;}
-                if(!placing&&RealtyBuild.skipTransientWaterClear(lvl,pos,before))continue;
+                if(placing&&RealtyTechnicalBlocks.omitImportedOutput(target)){fail("unsafe_output",pos,target.getBlock());return;}
+                if(!placing&&RealtyBuild.skipTransientFlowClear(lvl,pos,before))continue;
                 if(placing)before=RealtyBuild.quotedPlacementBefore(lvl,pos,before,target);
                 if(RealtyBuild.intersectsPlayer(p,pos)){fail("player_in_way",pos,before.isAir()?null:before.getBlock());return;}
-                String obstacle=RealtyBuild.existingBlocker(lvl,pos,before,replace||full,full);
+                String obstacle=RealtyBuild.existingBlocker(lvl,pos,before,replace||full);
                 if(obstacle!=null){fail(obstacle,pos,before.getBlock());return;}
                 if(!bedFootprint.accept(pos,before)){fail("bed_pair_required",pos,before.getBlock());return;}
                 if(operations>=offer.limits.changes()){fail("too_large",null,null);return;}
@@ -370,7 +372,7 @@ public final class RealtyLargePreflight {
                 sum=Math.addExact(sum,cost);out.setStep(j,cells.pos(cells.key(i)),before,after,cost,fee);
             }
             if(sum!=q.baseTotal())throw new IllegalStateException("Mismatch in frozen large quote");
-            return out;
+            return (RealtyPackedPlan)RealtyDependencyOrder.orderNew(out.freeze(),RealtyResearchQueue.grouped(n,lockedCounts));
         }
     }
 }

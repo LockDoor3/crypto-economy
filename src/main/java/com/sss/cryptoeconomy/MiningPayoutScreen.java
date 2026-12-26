@@ -220,10 +220,10 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
                 int rowRight=historyRowRight();
                 boolean hover = mouseX >= leftPos + ROW_LEFT && mouseX < leftPos + rowRight && mouseY >= y && mouseY < y + ROW_FACE_HEIGHT;
                 int fill = hover ? EconomyStyle.mix(row,p.hover(),.45f) : row;
-                EconomyStyle.panel(g,leftPos+ROW_LEFT,y,rowRight-ROW_LEFT,ROW_FACE_HEIGHT,fill,fill);
+                payoutRow(g,leftPos+ROW_LEFT,y,rowRight-ROW_LEFT,fill,i,count);
             } else {
-                EconomyStyle.panel(g,leftPos+ROW_LEFT,y,ROW_FIRST_RIGHT-ROW_LEFT,ROW_FACE_HEIGHT,row,row);
-                EconomyStyle.panel(g,leftPos+ROW_SECOND,y,ROW_RIGHT-ROW_SECOND,ROW_FACE_HEIGHT,row,row);
+                payoutRow(g,leftPos+ROW_LEFT,y,ROW_FIRST_RIGHT-ROW_LEFT,row,i,count);
+                payoutRow(g,leftPos+ROW_SECOND,y,ROW_RIGHT-ROW_SECOND,row,i,count);
             }
         }
         if(historyOpen&&maxHistoryOffset()>0){
@@ -232,6 +232,57 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
             int thumb=draggingHistory||onHistoryTrack(mouseX,mouseY)?p.accent():p.muted();
             EconomyStyle.panel(g,x+1,y+thumbOffset(),SCROLL_WIDTH-2,thumbHeight(),thumb,thumb);
         }
+    }
+
+    /** Both payout columns and the visible history viewport use the same end caps.
+     * Every row is still a separate color/hitbox and diagnostics panel. */
+    private static void payoutRow(GuiGraphics g,int x,int y,int w,int color,int row,int count) {
+        int upper=MiningPayoutLayout.rowCornerRadius(row,count,true),lower=MiningPayoutLayout.rowCornerRadius(row,count,false);
+        if(com.sss.cryptoeconomy.client.UiEditBridge.observing())com.sss.cryptoeconomy.client.UiEditBridge.paintBox(g,"panel",x,y,w,ROW_FACE_HEIGHT,
+                ()->drawPayoutRow(g,x,y,w,color,upper,lower));
+        else drawPayoutRow(g,x,y,w,color,upper,lower);
+    }
+
+    private static final int ROW_CORNER_STEPS=8,ROW_ARC_POINTS=ROW_CORNER_STEPS+1;
+    private static final int ROW_POINTS=4*ROW_ARC_POINTS;
+    private static final float[] ROW_NX=new float[ROW_POINTS], ROW_NY=new float[ROW_POINTS];
+    static {
+        for(int i=0;i<ROW_POINTS;i++) {
+            double angle=(i/ROW_ARC_POINTS-1+(i%ROW_ARC_POINTS)/(double)ROW_CORNER_STEPS)*Math.PI/2;
+            ROW_NX[i]=(float)Math.cos(angle);
+            ROW_NY[i]=(float)Math.sin(angle);
+        }
+    }
+
+    private static void drawPayoutRow(GuiGraphics g,int x,int y,int w,int color,int upper,int lower) {
+        if(w<=0)return;
+        if(upper==0&&lower==0) {
+            g.fill(x,y,x+w,y+ROW_FACE_HEIGHT,color);
+            return;
+        }
+        // Render smooth outer four-pixel curves with the same physical-pixel feather
+        // as the shared panel. A zero radius leaves the corresponding corners square.
+        float scale=(float)(net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScale()*Math.abs(g.pose().last().pose().m00()));
+        float feather=.6f/Math.max(1f,scale);
+        var mesh=AchievementMesh.colored(g,ROW_POINTS*8);
+        float mx=x+w/2f,my=y+ROW_FACE_HEIGHT/2f;
+        int clear=color&0xffffff;
+        for(int i=0;i<ROW_POINTS;i++) {
+            int j=(i+1)%ROW_POINTS, a=i/ROW_ARC_POINTS,b=j/ROW_ARC_POINTS;
+            float r=Math.min(a==0||a==3?upper:lower,Math.min(w,ROW_FACE_HEIGHT)/2f);
+            float s=Math.min(b==0||b==3?upper:lower,Math.min(w,ROW_FACE_HEIGHT)/2f);
+            float ax=x+(a<2?w-r:r),ay=y+(a==0||a==3?r:ROW_FACE_HEIGHT-r);
+            float bx=x+(b<2?w-s:s),by=y+(b==0||b==3?s:ROW_FACE_HEIGHT-s);
+            float inR=Math.max(0,r-feather),outR=r+(r==0?0:feather);
+            float inS=Math.max(0,s-feather),outS=s+(s==0?0:feather);
+            float ix=ax+ROW_NX[i]*inR,iy=ay+ROW_NY[i]*inR;
+            float jx=bx+ROW_NX[j]*inS,jy=by+ROW_NY[j]*inS;
+            mesh.triangle(mx,my,color,jx,jy,color,ix,iy,color);
+            if(r>0||s>0)mesh.quad(ix,iy,color,jx,jy,color,
+                    bx+ROW_NX[j]*outS,by+ROW_NY[j]*outS,clear,
+                    ax+ROW_NX[i]*outR,ay+ROW_NY[i]*outR,clear);
+        }
+        mesh.draw();
     }
 
     @Override protected void renderLabels(GuiGraphics g, int mouseX, int mouseY) {

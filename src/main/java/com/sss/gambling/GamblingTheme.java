@@ -88,7 +88,11 @@ public final class GamblingTheme {
     private static final int MINES_SLIDER_INSET=8;
 
     static GamblingPalette palette() {
-        return GamblingConfig.GUI_THEME.get();
+        var selected=GamblingConfig.GUI_THEME.get();
+        return selected==GamblingPalette.NETHERITE&&!com.sss.cryptoeconomy.AchievementClientState.hasNetherite(com.sss.cryptoeconomy.achievement.AchievementRules.Category.GENERAL)?GamblingPalette.GRAY:selected;
+    }
+    public static void enforceNetheriteAccess(boolean allowed){
+        if(!allowed&&com.sss.cryptoeconomy.UnifiedConfig.clientSpec()!=null&&com.sss.cryptoeconomy.UnifiedConfig.clientSpec().isLoaded()&&GamblingConfig.GUI_THEME.get()==GamblingPalette.NETHERITE){GamblingConfig.GUI_THEME.set(GamblingPalette.GRAY);GamblingConfig.saveClient();}
     }
 
     public static double ease(double progress) {
@@ -168,6 +172,7 @@ public final class GamblingTheme {
 
     public static void setEconomyTheme(String name) {
         var available = GamblingPalette.valueOf(name);
+        if(available==GamblingPalette.NETHERITE&&!com.sss.cryptoeconomy.AchievementClientState.hasNetherite(com.sss.cryptoeconomy.achievement.AchievementRules.Category.GENERAL))return;
         if (palette() == available) return;
         GamblingConfig.GUI_THEME.set(available);
         GamblingConfig.saveClient();

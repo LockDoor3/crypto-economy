@@ -5,9 +5,9 @@ package com.sss.cryptoeconomy.client;
 public final class ThemeTransition {
     static final long DURATION=300;
     private static final int STEPS=60;
-    public record Frame(EconomyStyle.ThemePaint paint,float blue,float gray,float purple,float green){
+    public record Frame(EconomyStyle.ThemePaint paint,float blue,float gray,float purple,float green,float netherite){
         public float selection(int index){return switch(index){
-            case 0->blue;case 1->gray;case 2->purple;case 3->green;
+            case 0->blue;case 1->gray;case 2->purple;case 3->green;case 4->netherite;
             default->0;
         };}
     }
@@ -17,7 +17,7 @@ public final class ThemeTransition {
 
     public ThemeTransition(EconomyStyle.ThemePaint paint,int selection){reset(paint,selection);}
     private static Frame selected(EconomyStyle.ThemePaint paint,int selection){
-        return new Frame(paint,selection==0?1:0,selection==1?1:0,selection==2?1:0,selection==3?1:0);
+        return new Frame(paint,selection==0?1:0,selection==1?1:0,selection==2?1:0,selection==3?1:0,selection==4?1:0);
     }
     public void reset(EconomyStyle.ThemePaint paint,int selection){
         stable=selected(paint,selection);displayed=stable;frames=null;
@@ -44,7 +44,7 @@ public final class ThemeTransition {
     }
     private static Frame mix(Frame a,Frame b,float t){
         return new Frame(blend(a.paint(),b.paint(),t),lerp(a.blue(),b.blue(),t),lerp(a.gray(),b.gray(),t),
-                lerp(a.purple(),b.purple(),t),lerp(a.green(),b.green(),t));
+                lerp(a.purple(),b.purple(),t),lerp(a.green(),b.green(),t),lerp(a.netherite(),b.netherite(),t));
     }
     private static EconomyStyle.ThemePaint blend(EconomyStyle.ThemePaint a,EconomyStyle.ThemePaint b,float t){
         var p=a.palette();var q=b.palette();

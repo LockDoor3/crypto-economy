@@ -21,10 +21,13 @@ record RealtyBlockMaterial(Item first, Item second, Long fixedCents) {
     // Historical reference conversion: seven gold ingots at 2,048 EMC, 1 EMC = 1 virtual USDT cent.
     private static final RealtyBlockMaterial BELL = new RealtyBlockMaterial(Items.BELL, null, 14_336L);
 
+    // Construction uses a virtual ignition service, not a flint-and-steel stack or durability.
+    private static final RealtyBlockMaterial FIRE=new RealtyBlockMaterial(Items.FLINT_AND_STEEL,null,1L);
     private static final RealtyBlockMaterial POWDER_SNOW=new RealtyBlockMaterial(Items.POWDER_SNOW_BUCKET,null,null);
 
     static RealtyBlockMaterial of(BlockState state) {
         if (state.isAir() || state.is(Blocks.WATER) || state.is(Blocks.LAVA)) return null;
+        if (RealtyFirePlacement.fire(state)) return FIRE;
         if (state.is(Blocks.BELL)) return BELL;
         if (state.is(Blocks.POWDER_SNOW)) return POWDER_SNOW;
         // The native kelp body and top each drop one kelp item.
@@ -50,10 +53,12 @@ record RealtyBlockMaterial(Item first, Item second, Long fixedCents) {
         return 1;
     }
 
+    boolean ignition(){return this==FIRE;}
     boolean bucketContents(){return first==Items.POWDER_SNOW_BUCKET;}
     boolean special() { return second != null || fixedCents != null || bucketContents(); }
 
     BigInteger price(BiFunction<Item, Integer, BigInteger> prices, int count) {
+        if(ignition())return BigInteger.valueOf(count); // exactly one cent, even if the shop price is missing/overridden
         if(bucketContents()){
             var unit=RealtyQuote.bucketContentUnit(prices,first);
             return unit==null?null:unit.multiply(BigInteger.valueOf(count));

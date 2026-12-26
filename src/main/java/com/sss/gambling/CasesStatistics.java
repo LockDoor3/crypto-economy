@@ -56,17 +56,19 @@ record CasesStatistics(long rounds, int best, long biggestPayout, List<Long> dro
         var drops = new ArrayList<Long>(ITEMS);
         for (int i = 0; i < ITEMS; i++) drops.add(stats.getLong("drop" + i));
         var difficulties = new ArrayList<DifficultyTotals>();
+        boolean incomplete = false;
         for (var entry : CasesRules.Difficulty.ALL) {
             var totals = stats.getCompound(entry.name());
             difficulties.add(new DifficultyTotals(totals.getLong("rounds"), amount(totals, "wagered"),
                     amount(totals, "paid"), totals.getInt("best")));
+            incomplete |= totals.contains(GamblingStatCounters.INVALID);
         }
         return new CasesStatistics(stats.getLong("rounds"), stats.getInt("best"), stats.getLong("biggest"),
-                List.copyOf(drops), List.copyOf(difficulties), stats.getBoolean("partial"));
+                List.copyOf(drops), List.copyOf(difficulties), incomplete || stats.getBoolean("partial"));
     }
 
     private static BigInteger amount(CompoundTag tag, String key) {
-        return tag.contains(key, Tag.TAG_STRING) ? new BigInteger(tag.getString(key)) : BigInteger.ZERO;
+        return GamblingStatCounters.read(tag, key);
     }
 
     void write(FriendlyByteBuf b) {

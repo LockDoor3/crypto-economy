@@ -30,6 +30,41 @@ public final class ShopResearch {
         return id.toString();
     }
 
+    public record AchievementStats(long studied,long catalogStudied,long catalogSize) {}
+    record AchievementCatalog(long revision,long expires,boolean miningEnabled,java.util.Set<String> ids){
+        boolean valid(long currentRevision,long tick,boolean enabled){return revision==currentRevision&&tick<=expires&&miningEnabled==enabled;}
+        AchievementStats stats(java.util.Set<String> known){
+            long owned=0;for(String id:ids)if(known.contains(id))owned++;
+            return new AchievementStats(known.size(),owned,ids.size());
+        }
+    }
+    static AchievementCatalog achievementCatalog(long revision,long tick,boolean enabled,java.util.stream.Stream<ResourceLocation> offered){
+        var ids=offered.filter(java.util.Objects::nonNull).filter(id->!MiningEquipmentTrade.blocked(id,enabled))
+                .map(id->com.sss.mining.MiningIds.canonicalSavedItemId(id.toString())).collect(java.util.stream.Collectors.toUnmodifiableSet());
+        return new AchievementCatalog(revision,tick+200,enabled,ids);
+    }
+    private static final java.util.Map<net.minecraft.server.MinecraftServer,AchievementCatalog> ACH_CATALOG=new java.util.WeakHashMap<>();
+    private static final java.util.Map<ServerPlayer,java.util.Set<String>> VERIFIED_RESEARCH=new java.util.WeakHashMap<>();
+    public static AchievementStats achievementStats(ServerPlayer player) {
+        var learned=player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG).getCompound(KEY);
+        var known=new java.util.HashSet<String>();for(String id:learned.getAllKeys())if(learned.getBoolean(id))known.add(com.sss.mining.MiningIds.canonicalSavedItemId(id));
+        // A paid study is provisional until the recovery checkpoint is sealed. Never award from disputed progress.
+        var verified=VERIFIED_RESEARCH.get(player);
+        if(!known.equals(verified)){
+            if(ShopDeposit.hasPending(player)||!ShopRecovery.ready(player))known=new java.util.HashSet<>(verified==null?java.util.Set.<String>of():verified);
+            else VERIFIED_RESEARCH.put(player,java.util.Set.copyOf(known));
+        }
+        var server=player.level().getServer();long tick=server.overworld().getGameTime(),revision=ShopMaterialPrice.revision();
+        boolean miningEnabled=MiningPayoutSettings.enabled();
+        var cached=ACH_CATALOG.get(server);
+        if(cached==null||!cached.valid(revision,tick,miningEnabled)){
+            cached=achievementCatalog(revision,tick,miningEnabled,LaptopCatalog.snapshot(server).stream()
+                    .map(offer->ForgeRegistries.ITEMS.getKey(offer.stack().getItem())));
+            ACH_CATALOG.put(server,cached);
+        }
+        return cached.stats(known);
+    }
+
     static boolean knows(ServerPlayer player,ItemStack item){
         return knownId(player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG).getCompound(KEY), key(item));
     }

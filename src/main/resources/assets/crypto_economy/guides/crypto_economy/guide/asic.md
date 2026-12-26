@@ -20,7 +20,7 @@ The ASIC ROCK needs power, but no GPU or cassette. Its chip is built in, so ther
 | --- | --- |
 | Hash rate | 96 MH/s |
 | Power draw | 200 FE/t |
-| Energy buffer | 15,000 FE |
+| Energy buffer | 20,000 FE (default) |
 
 ## Start and check
 
@@ -44,3 +44,5 @@ One coin at a time, continuous power, default settings, no upgrades and 20 ticks
 - [Mining payouts](payouts.md)
 
 [Mining & payouts](category-mining.md)
+
+**Netherite Mining:** the original owner's ASIC accepts up to 96 Speed cards instead of 64 at default settings. The orange/red high-power tiers apply to cards above 64; the 20,000 FE default buffer does not increase with upgrades.

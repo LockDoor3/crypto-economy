@@ -95,7 +95,7 @@ public final class ExchangePreferences {
         var result = JSON.fromJson(json, ExchangePreferences.class);
         if (result == null || result.favorites == null || result.welcomed == null || result.asset == null
                 || !INTERVALS.contains(result.interval == null ? "" : result.interval)) return null;
-        result.leverage = Math.max(1, Math.min(125, result.leverage));
+        result.leverage = Math.max(1, Math.min(150, result.leverage));
         result.soundVolume = Math.max(0, Math.min(100, result.soundVolume));
         result.notificationSeconds = Math.max(2, Math.min(10, result.notificationSeconds));
         result.animationSpeed = Float.isFinite(result.animationSpeed)

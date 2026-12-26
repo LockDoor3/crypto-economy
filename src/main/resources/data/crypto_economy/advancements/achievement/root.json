@@ -1,0 +1,31 @@
+{
+  "display": {
+    "icon": {
+      "item": "crypto_economy:laptop"
+    },
+    "title": {
+      "translate": "crypto_economy.achievement.root"
+    },
+    "description": {
+      "translate": "crypto_economy.achievement.root.desc"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false,
+    "background": "minecraft:textures/block/deepslate_tiles.png"
+  },
+  "criteria": {
+    "crafted": {
+      "trigger": "minecraft:recipe_crafted",
+      "conditions": {
+        "recipe_id": "crypto_economy:laptop"
+      }
+    }
+  },
+  "requirements": [
+    [
+      "crafted"
+    ]
+  ]
+}

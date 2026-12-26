@@ -82,6 +82,10 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
     private final RoundReveal roundReveal = new RoundReveal();
     private CrashPlayback crashPlayback;
     private final BigWinParticles bigWinParticles = new BigWinParticles();
+    private final BigWinParticles achievementWinParticles=new BigWinParticles();
+    private boolean settingsWinPerk;
+    private static boolean winAchievement(){return com.sss.cryptoeconomy.AchievementClientState.hasNetherite(com.sss.cryptoeconomy.achievement.AchievementRules.Category.GAMBLING);}
+    private static boolean achievementEffects(){return winAchievement()&&GamblingConfig.NETHERITE_WIN_EFFECTS.get();}
     private List<Result> historyByTime = List.of();
     private List<Result> filteredHistorySource, filteredHistoryRows=List.of();
     private int filteredGame, filteredLotteryTab;
@@ -421,6 +425,9 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
             nav.setIcon(i);
             nav.enableHeldHoverPulse();
             nav.visible = i == 0 || i >= HISTORY || homeGameVisible(i);
+            // The navigation frame gate already painted the press. Retain its release and
+            // held-hover latch through the rebuild instead of starting another pulse.
+            nav.inheritPress(navigation[i]);
             navigation[i] = nav;
             nav.setTooltip(Tooltip.create(t(SECTIONS[i])));
         }
@@ -735,6 +742,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
     private int settingsMaxScroll() { return Math.max(0, settingsExtent - (settingsBottom() - settingsTop())); }
 
     private void buildSettings() {
+        settingsWinPerk=winAchievement();
         int x = body + 8, width = Math.max(1, bodyWidth - 22), top = settingsTop();
         settingsBaseWidth = width;
         fullscreenButton = new GamblingButton(x, top, width, 19, fullscreenLabel(), false, b -> toggleFullscreen());
@@ -742,7 +750,15 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         fullscreenButton.fitLabel();
         fullscreenButton.setTooltip(Tooltip.create(t("settings.fullscreen.hint")));
         addSettingRow(fullscreenButton, null, 0);
-        var sounds = new GamblingButton(x, top + 25, width, 20, t(GamblingConfig.RESULT_SOUNDS.get() ? "sound.on" : "sound.off"),
+        int soundsTop=top+25;
+        if(winAchievement()){
+            var effects=new GamblingButton(x,soundsTop,width,20,t(GamblingConfig.NETHERITE_WIN_EFFECTS.get()?"settings.netherite_on":"settings.netherite_off"),true,b->{
+                var option=GamblingConfig.NETHERITE_WIN_EFFECTS;option.set(!option.get());GamblingConfig.saveClient();
+                if(!option.get())achievementWinParticles.clear();b.setMessage(t(option.get()?"settings.netherite_on":"settings.netherite_off"));
+            });
+            effects.raised();effects.fitLabel();addSettingRow(effects,null,0);soundsTop+=25;
+        }
+        var sounds = new GamblingButton(x, soundsTop, width, 20, t(GamblingConfig.RESULT_SOUNDS.get() ? "sound.on" : "sound.off"),
                 true, b -> {
             var option = GamblingConfig.RESULT_SOUNDS;
             option.set(!option.get());
@@ -1754,7 +1770,6 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         scroll = 0; historyMotion.snap(0);
         changed = Util.getMillis();
         rebuild();
-        navigation[section].depress(changed);
     }
 
     private static long number(EditBox box) {
@@ -1971,6 +1986,10 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
             crashPlayback = null;
             crashFrame = 0;
         }
+        if(previous!=null&&achievementEffects()&&closing==0&&(section==LOTTERY||section==PLINKO)){
+            var prior=new java.util.HashSet<UUID>();for(var result:previous.history())prior.add(result.id());
+            if(incoming.history().stream().anyMatch(r->r.game()==section&&!prior.contains(r.id())&&r.payout()>r.wager()))achievementWinParticles.startThemed(now);
+        }
         Result latest = incoming.history().isEmpty() ? null : incoming.history().get(0);
         if (previous == null) {
             roundReveal.sync(incoming.history());
@@ -2082,6 +2101,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         if (result.game() == CASES) stopCaseSpinSound();
         playResultSound(result);
         if (result.game() != SLOTS && GamblingSounds.isBigWin(result.wager(), result.payout())) bigWinParticles.start(now);
+        if(achievementEffects()&&result.payout()>result.wager())achievementWinParticles.startThemed(now);
         present(state, now);
         resultGlow.start(result, now);
         if (result.game() == ROULETTE) {
@@ -2319,6 +2339,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
             return;
         }
         if (com.sss.cryptoeconomy.client.UiEditBridge.previewing(this)) return;
+        if(section==SETTINGS&&settingsWinPerk!=winAchievement())rebuild();
         if (section == 0 && closing == 0 && homeTarget != 0 && now >= homeSelectAt) select(homeTarget);
         if (laptopMenu!=null&&closing==0&&minecraft.gameMode!=null) {
             int button=LaptopGamblingMenu.displayButton(section);
@@ -2474,6 +2495,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
 
     private void drawWindow(GuiGraphics g, int mx, int my, float partial, long now, boolean anim) {
         bigWinParticles.draw(g, now, x, y, w, h, width, height, 1);
+        if(achievementEffects())achievementWinParticles.draw(g,now,x,y,w,h,width,height,1);else achievementWinParticles.clear();
         if (section == SLOTS) slotsView.perimeter(g,x,y,w,h,now);
         if (section == LOTTERY) lottery.perimeter(g, x, y, w, h, now);
         EconomyStyle.window(g, x, y, w, h);
@@ -3868,7 +3890,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         mineAuto.stop();
         casesView.leave();
         slotsView.leave();
-        bigWinParticles.clear();
+        bigWinParticles.clear();achievementWinParticles.clear();
         stopResultSound();
         stopCaseSpinSound();
     }
