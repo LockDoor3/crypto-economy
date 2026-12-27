@@ -39,6 +39,7 @@ import static java.nio.file.StandardCopyOption.REPLACE_EXISTING;
 public final class MarketData implements AutoCloseable {
     private static final Logger LOG = LogUtils.getLogger();
     private static final String BINANCE = "https://data-api.binance.vision/api/v3/";
+    private static final String BINANCE_PUBLIC = "https://api.binance.com/api/v3/";
     private static final String FUTURES = "https://fapi.binance.com/fapi/";
     private static final String COINGECKO = "https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=";
     private static final Set<String> INTERVALS = Set.of("1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w", "1M");
@@ -55,10 +56,35 @@ public final class MarketData implements AutoCloseable {
     public record Settings(int quoteMillis, int staleMillis, int supplySeconds, int candleCount) {}
 
     public record Quote(BigDecimal price, BigDecimal changePercent, BigDecimal high, BigDecimal low,
-                        BigDecimal volume, Instant time) {}
+                        BigDecimal volume, Instant tradeTime, Long lastId, Instant verifiedAt) {
+        public Quote(BigDecimal price, BigDecimal changePercent, BigDecimal high, BigDecimal low,
+                     BigDecimal volume, Instant time) {
+            this(price, changePercent, high, low, volume, time, null, null);
+        }
+
+        public Instant time() { return verifiedAt == null ? tradeTime : verifiedAt; }
+
+        Quote withoutProof() {
+            return verifiedAt == null ? this :
+                    new Quote(price, changePercent, high, low, volume, tradeTime, lastId, null);
+        }
+
+        Quote withProof(Instant time) {
+            return new Quote(price, changePercent, high, low, volume, tradeTime, lastId, time);
+        }
+    }
     public record Supply(BigDecimal circulating, BigDecimal marketCap) {}
     public record FuturesQuote(BigDecimal price, BigDecimal markPrice, Instant time) {}
-    private record TimedPrice(BigDecimal value, Instant time) {}
+    // Last-trade time is monotonic market evidence. A separately checked origin
+    // snapshot can confirm an unchanged official latest price without inventing a trade.
+    record TimedPrice(BigDecimal value, Instant tradeTime, Instant verifiedAt) {
+        TimedPrice(BigDecimal value, Instant time) { this(value, time, null); }
+        Instant time() { return verifiedAt == null ? tradeTime : verifiedAt; }
+        TimedPrice withProof(Instant proof) { return new TimedPrice(value, tradeTime, proof); }
+    }
+    private record MarketSnapshot(String body, Instant confirmedAt) {}
+    private record MarketResponse(String body, java.net.http.HttpHeaders headers) {}
+    private static final int MAX_MARKET_BODY = 8 * 1024 * 1024;
     public record Candle(long opened, BigDecimal open, BigDecimal high, BigDecimal low, BigDecimal close,
                          BigDecimal volume, long closed) {}
     private record CandlePage(MarketAsset asset, String interval, long before, boolean futures) {}
@@ -91,6 +117,7 @@ public final class MarketData implements AutoCloseable {
     private final Set<CompletableFuture<?>> pendingHttp=new java.util.HashSet<>();
     private boolean lastMode;
     private long modeGeneration;
+    private final SpotRoute spotRoute = new SpotRoute();
     private volatile Instant liveSince=Instant.EPOCH;
     private volatile int liveSpotConfirmations;
     private final Path supplyFile;
@@ -115,6 +142,7 @@ public final class MarketData implements AutoCloseable {
     // Latest observation per pair in this live-mode generation. Missing pairs remain
     // unavailable, but a delayed response cannot rewind them when they reappear.
     private final Map<MarketAsset, Quote> latestSpotSeen = new EnumMap<>(MarketAsset.class);
+    private final SpotProofCache spotProofs = new SpotProofCache();
     private volatile Map<MarketAsset, Quote> futuresStats = Map.of();
     private volatile Map<MarketAsset, Supply> supplies = Map.of();
     private volatile PairSnapshot pairs = new PairSnapshot(Instant.EPOCH, Map.of());
@@ -140,6 +168,7 @@ public final class MarketData implements AutoCloseable {
             if(enabled!=lastMode){
                 lastMode=enabled;
                 modeGeneration++;
+                spotRoute.reset(modeGeneration);
                 liveSince=Instant.now();
                 quotes=Map.of();
                 latestSpotSeen.clear();
@@ -275,6 +304,15 @@ public final class MarketData implements AutoCloseable {
         return saved == null ? null : new LastSpotDisplay(saved, null);
     }
 
+    /** Display-only, generation-local futures observation; never used for trading or PNL. */
+    public LastSpotDisplay lastFuturesDisplay(MarketAsset asset, Instant now) {
+        if (closed.get() || fixedPriceMode() || status(asset, now, true) != PairStatus.TRADING) return null;
+        TimedPrice observed = futuresLast.get(asset);
+        if (observed == null || observed.value().signum() <= 0 || observed.time().isBefore(liveSince)
+                || observed.time().isAfter(now.plus(FRESHNESS))) return null;
+        return new LastSpotDisplay(observed.value(), Math.max(0, Duration.between(observed.time(), now).toMillis()));
+    }
+
     /** A disconnect is display-only, never an alternate execution price. */
     public Quote tradeQuote(MarketAsset asset,Instant now){
         synchronized (modeLock) {
@@ -363,8 +401,8 @@ public final class MarketData implements AutoCloseable {
 
     private void refreshQuotes() {
         long delay = settings.quoteMillis();
+        long generation = -1;
         try {
-            final long generation;
             Instant now = Instant.now();
             synchronized (modeLock) {
                 if (!liveCryptoEnabled()) { delay = 1000; return; }
@@ -382,20 +420,39 @@ public final class MarketData implements AutoCloseable {
                     .sorted().collect(Collectors.joining(",", "[", "]"));
             var next = symbols.equals("[]") ? Map.<MarketAsset, Quote>of()
                     : parseQuotes(fetch(BINANCE + "ticker/24hr?symbols=" + encode(symbols)));
+            spotProofs.begin(generation);
+            Instant receivedAt = Instant.now();
+            var needed = spotProofs.needed(next, receivedAt, quoteFreshness);
+            if (!needed.isEmpty()) {
+                try {
+                    var verified = parseQuotes(fetch(rollingSpotUrl(needed)));
+                    spotProofs.update(next, needed, verified, Instant.now(), quoteFreshness);
+                } catch (IOException | RuntimeException error) {
+                    // A failed optional check never discards freshly received primary quotes.
+                    spotProofs.discard(needed);
+                    if (error instanceof RateLimit limit) deferBinance(false, limit);
+                    LOG.debug("Binance spot rolling verification failed: {}", describeFailure(error));
+                }
+            }
+            Set<MarketAsset> contradicted = spotProofs.contradicted(next);
+            next = spotProofs.attach(next, Instant.now(), quoteFreshness);
             if (now.isAfter(nextSpotDiagnostic) && reportStale("Spot", next, Quote::time)) {
                 nextSpotDiagnostic = now.plusSeconds(30);
             }
-            if (!acceptSpotQuotes(next, Instant.now(), generation)) return;
+            if (!acceptSpotQuotes(next, Instant.now(), generation, contradicted)) return;
             quoteFailures = 0;
             spotHealth = Health.LIVE;
         } catch (IOException | RuntimeException error) {
+            // Already published quotes retain their original provider timestamp and
+            // age out normally. Never carry proof into the next primary response.
+            spotProofs.clear();
             spotHealth = health(error, quotes.values().stream().anyMatch(quote -> within(quote.time(), Instant.now(), quoteFreshness)));
             delay = retry(++quoteFailures, 60, error) * 1000L;
             if (error instanceof RateLimit limit) {
                 deferBinance(false, limit);
             }
             if (quoteFailures == 1 || quoteFailures % 8 == 0) {
-                LOG.warn("Binance Spot update failed: {}", error.toString());
+                LOG.warn("Binance Spot update failed: {}", describeFailure(error));
             }
         } catch (InterruptedException stopped) {
             Thread.currentThread().interrupt();
@@ -405,11 +462,124 @@ public final class MarketData implements AutoCloseable {
         }
     }
 
+    static String rollingSpotUrl(List<MarketAsset> assets) {
+        String symbols = assets.stream().map(MarketAsset::binanceSpotSymbol).sorted()
+                .map(symbol -> "\"" + symbol + "\"").collect(Collectors.joining(",", "[", "]"));
+        return BINANCE + "ticker?windowSize=1d&symbols=" + encode(symbols);
+    }
+
+    static boolean sameSpotTrade(Quote primary, Quote other) {
+        return primary != null && other != null && primary.lastId() != null
+                && primary.lastId() >= 0 && primary.lastId().equals(other.lastId())
+                && primary.price().compareTo(other.price()) == 0;
+    }
+
+    /**
+     * Only affirmative, matching provider observations can attest a quiet pair. The
+     * proof time is Binance's rolling-window end, never our own receipt time.
+     * This cache belongs to the single spot polling worker, not to chart/futures threads.
+     */
+    static final class SpotProofCache {
+        private final Map<MarketAsset, Quote> proof = new EnumMap<>(MarketAsset.class);
+        // A newer or same-ID contradictory affirmative observation is not a
+        // connection outage. Do not re-attest the lagging primary until it catches up.
+        private final Map<MarketAsset, Quote> contradictions = new EnumMap<>(MarketAsset.class);
+        private long generation = Long.MIN_VALUE;
+        private Instant nextRequest = Instant.EPOCH;
+
+        void begin(long generation) {
+            if (this.generation != generation) {
+                proof.clear();
+                contradictions.clear();
+                this.generation = generation;
+            }
+        }
+
+        void clear() { proof.clear(); }
+
+        void discard(List<MarketAsset> assets) { assets.forEach(proof::remove); }
+
+        private static boolean validProof(Quote primary, Quote candidate, Instant now, Duration freshness) {
+            return sameSpotTrade(primary, candidate)
+                    && !candidate.tradeTime().isBefore(primary.tradeTime())
+                    && !primary.tradeTime().isAfter(now.plus(FRESHNESS))
+                    && within(candidate.tradeTime(), now, freshness);
+        }
+
+        Set<MarketAsset> contradicted(Map<MarketAsset, Quote> primary) {
+            contradictions.entrySet().removeIf(entry -> {
+                var current = primary.get(entry.getKey());
+                var contradiction = entry.getValue();
+                return current != null && current.lastId() != null &&
+                        (current.lastId() > contradiction.lastId()
+                        || (current.lastId().equals(contradiction.lastId())
+                            && current.price().compareTo(contradiction.price()) == 0));
+            });
+            return Set.copyOf(contradictions.keySet());
+        }
+
+        private static boolean explicitContradiction(Quote primary, Quote candidate, Instant now, Duration freshness) {
+            return primary != null && candidate != null && primary.lastId() != null && primary.lastId() >= 0
+                    && candidate.lastId() != null && candidate.lastId() >= primary.lastId()
+                    && !candidate.tradeTime().isBefore(primary.tradeTime())
+                    && within(candidate.tradeTime(), now, freshness)
+                    && !sameSpotTrade(primary, candidate);
+        }
+
+        List<MarketAsset> needed(Map<MarketAsset, Quote> primary, Instant now, Duration freshness) {
+            contradicted(primary);
+            proof.entrySet().removeIf(entry -> !validProof(primary.get(entry.getKey()), entry.getValue(), now, freshness));
+            if (now.isBefore(nextRequest)) return List.of();
+            Duration refreshAge = freshness.compareTo(Duration.ofSeconds(5)) > 0
+                    ? freshness.minusSeconds(5) : freshness.dividedBy(2);
+            var result = primary.entrySet().stream()
+                    .filter(entry -> entry.getValue().lastId() != null && entry.getValue().lastId() >= 0)
+                    .filter(entry -> !entry.getValue().tradeTime().isAfter(now.plus(FRESHNESS)))
+                    .filter(entry -> {
+                        Instant effective = entry.getValue().tradeTime();
+                        var cached = proof.get(entry.getKey());
+                        if (cached != null && cached.tradeTime().isAfter(effective)) effective = cached.tradeTime();
+                        return !effective.isAfter(now.minus(refreshAge));
+                    })
+                    .map(Map.Entry::getKey).sorted().toList();
+            if (!result.isEmpty()) nextRequest = now.plusSeconds(3);
+            return result;
+        }
+
+        void update(Map<MarketAsset, Quote> primary, List<MarketAsset> requested,
+                    Map<MarketAsset, Quote> returned, Instant now, Duration freshness) {
+            for (var asset : requested) {
+                var candidate = returned.get(asset);
+                if (explicitContradiction(primary.get(asset), candidate, now, freshness)) {
+                    var old = contradictions.get(asset);
+                    if (old == null || candidate.lastId() >= old.lastId()) contradictions.put(asset, candidate);
+                }
+                if (contradictions.containsKey(asset) || !validProof(primary.get(asset), candidate, now, freshness)) {
+                    proof.remove(asset);
+                    continue;
+                }
+                var old = proof.get(asset);
+                if (old == null || candidate.tradeTime().isAfter(old.tradeTime())) proof.put(asset, candidate);
+            }
+        }
+
+        Map<MarketAsset, Quote> attach(Map<MarketAsset, Quote> primary, Instant now, Duration freshness) {
+            var result = new EnumMap<MarketAsset, Quote>(MarketAsset.class);
+            primary.forEach((asset, quote) -> {
+                var candidate = proof.get(asset);
+                result.put(asset, !contradictions.containsKey(asset) && validProof(quote, candidate, now, freshness)
+                        && candidate.tradeTime().isAfter(quote.tradeTime())
+                        ? quote.withProof(candidate.tradeTime()) : quote);
+            });
+            return Map.copyOf(result);
+        }
+    }
+
     private PairSnapshot refreshPairs(PairSnapshot current, String endpoint, boolean futures, Instant now)
             throws IOException, InterruptedException {
         if (now.isBefore(futures ? nextFuturesMetadata : nextSpotMetadata)) return current;
         try {
-            var pairs = parsePairs(fetch(endpoint), futures);
+            var pairs = futures ? parsePairs(fetch(endpoint), true) : fetchSpotMetadata(this::fetch);
             Instant received = Instant.now();
             if (futures) nextFuturesMetadata = received.plusSeconds(120);
             else nextSpotMetadata = received.plusSeconds(120);
@@ -420,6 +590,56 @@ public final class MarketData implements AutoCloseable {
             else nextSpotMetadata = now.plusSeconds(12);
             LOG.debug("Binance {} exchange information refresh failed: {}", futures ? "Futures" : "Spot", error.toString());
             return current;
+        }
+    }
+
+    @FunctionalInterface
+    interface MetadataFetcher {
+        String fetch(String url) throws IOException, InterruptedException;
+    }
+
+    static String spotMetadataUrl(List<String> symbols) {
+        String json = symbols.stream().map(symbol -> "\"" + symbol + "\"")
+                .collect(Collectors.joining(",", "[", "]"));
+        return BINANCE + "exchangeInfo?symbols=" + encode(json) + "&showPermissionSets=false";
+    }
+
+    static Map<MarketAsset, PairStatus> fetchSpotMetadata(MetadataFetcher fetcher)
+            throws IOException, InterruptedException {
+        var result = new EnumMap<MarketAsset, PairStatus>(MarketAsset.class);
+        loadSpotMetadata(SYMBOLS.keySet().stream().sorted().toList(), fetcher, result);
+        return Map.copyOf(result);
+    }
+
+    private static void loadSpotMetadata(List<String> requested, MetadataFetcher fetcher,
+                                         Map<MarketAsset, PairStatus> result)
+            throws IOException, InterruptedException {
+        Map<MarketAsset, PairStatus> parsed;
+        try {
+            parsed = parsePairs(fetcher.fetch(spotMetadataUrl(requested)), false);
+        } catch (ProviderError error) {
+            // A delisted symbol invalidates an entire Binance symbols query. Isolate
+            // that symbol without downloading the whole exchange or hiding other pairs.
+            if (!error.invalidSymbol()) throw error;
+            if (requested.size() == 1) {
+                result.put(SYMBOLS.get(requested.get(0)), PairStatus.DELISTED);
+                return;
+            }
+            int midpoint = requested.size() / 2;
+            loadSpotMetadata(requested.subList(0, midpoint), fetcher, result);
+            loadSpotMetadata(requested.subList(midpoint, requested.size()), fetcher, result);
+            return;
+        }
+        for (String symbol : requested) {
+            MarketAsset asset = SYMBOLS.get(symbol);
+            PairStatus status = parsed.get(asset);
+            if (status == PairStatus.DELISTED) {
+                // Do not treat an incomplete filtered response as proof of delisting.
+                if (requested.size() == 1) throw new IOException("Incomplete Binance metadata for " + symbol);
+                loadSpotMetadata(List.of(symbol), fetcher, result);
+            } else {
+                result.put(asset, status);
+            }
         }
     }
 
@@ -470,32 +690,55 @@ public final class MarketData implements AutoCloseable {
     private void refreshFutures(boolean mark) {
         long delay = settings.quoteMillis();
         try {
-            if(!liveCryptoEnabled()){delay=1000;return;}
+            final long generation;
             Instant now = Instant.now();
+            synchronized (modeLock) {
+                if (!liveCryptoEnabled()) { delay=1000; return; }
+                generation = modeGeneration;
+            }
             if (now.isBefore(futuresAllowed)) {
                 delay = Math.max(1000, Duration.between(now, futuresAllowed).toMillis());
                 return;
             }
             PairSnapshot previousPairs = futuresPairs;
-            if (mark) futuresPairs = refreshPairs(previousPairs, FUTURES + "v1/exchangeInfo", true, now);
-            var previous = mark ? futuresMarks : futuresLast;
-            int failures = mark ? markFailures : futuresFailures;
-            String endpoint = mark ? "v1/premiumIndex" : "v2/ticker/price";
-            var latest = newestFutures(previous, parseFuturesPrices(fetch(FUTURES + endpoint), mark ? "markPrice" : "price"));
-            if (now.isAfter(mark ? nextMarkDiagnostic : nextLastDiagnostic)
-                    && reportStale(mark ? "Mark Price" : "Futures Last", latest, TimedPrice::time)) {
-                if (mark) nextMarkDiagnostic = now.plusSeconds(30);
-                else nextLastDiagnostic = now.plusSeconds(30);
-            }
-            var changed = changedFutures(previous, latest, Instant.now(), futuresPairs != previousPairs || failures > 0);
+            PairSnapshot fetchedPairs = mark ? refreshPairs(previousPairs, FUTURES + "v1/exchangeInfo", true, now) : previousPairs;
+            // Publish successful metadata even if this cycle's mark request fails.
+            // Otherwise nextFuturesMetadata could suppress the initial listing for 120s.
             if (mark) {
-                futuresMarks = latest;
-                markFailures = 0;
-                markHealth = Health.LIVE;
-            } else {
-                futuresLast = latest;
-                futuresFailures = 0;
-                futuresHealth = Health.LIVE;
+                synchronized (modeLock) {
+                    if (!liveCryptoEnabled() || generation != modeGeneration) return;
+                    futuresPairs = fetchedPairs;
+                }
+            }
+            String endpoint = mark ? "v1/premiumIndex" : "v2/ticker/price";
+            MarketSnapshot snapshot = fetchMarketSnapshot(FUTURES + endpoint);
+            var received = parseFuturesPrices(snapshot.body(), mark ? "markPrice" : "price");
+            // The mark event has its own provider timestamp. Never substitute mark,
+            // order-book or local receipt price for the actual last transaction.
+            Instant checkedAt = Instant.now();
+            received = verifiedFuturesSnapshot(received, snapshot.confirmedAt(), checkedAt, mark);
+            Set<MarketAsset> changed;
+            synchronized (modeLock) {
+                // A mode change after the HTTP request completed cannot publish a stale generation.
+                if (!liveCryptoEnabled() || generation != modeGeneration) return;
+                var previous = mark ? futuresMarks : futuresLast;
+                int failures = mark ? markFailures : futuresFailures;
+                var latest = newestFutures(previous, received, checkedAt);
+                if (now.isAfter(mark ? nextMarkDiagnostic : nextLastDiagnostic)
+                        && reportStale(mark ? "Mark Price" : "Futures Last", latest, TimedPrice::time)) {
+                    if (mark) nextMarkDiagnostic = now.plusSeconds(30);
+                    else nextLastDiagnostic = now.plusSeconds(30);
+                }
+                changed = changedFutures(previous, latest, checkedAt, futuresPairs != previousPairs || failures > 0);
+                if (mark) {
+                    futuresMarks = latest;
+                    markFailures = 0;
+                    markHealth = Health.LIVE;
+                } else {
+                    futuresLast = latest;
+                    futuresFailures = 0;
+                    futuresHealth = Health.LIVE;
+                }
             }
             if (!changed.isEmpty()) futuresListener.accept(changed);
         } catch (IOException | RuntimeException error) {
@@ -512,7 +755,7 @@ public final class MarketData implements AutoCloseable {
             delay = retry(failures, 60, error) * 1000L;
             if (error instanceof RateLimit limit) deferBinance(true, limit);
             if (failures == 1 || failures % 8 == 0) {
-                LOG.warn("Binance {} update failed: {}", mark ? "Mark Price" : "Futures Last Price", error.toString());
+                LOG.warn("Binance {} update failed: {}", mark ? "Mark Price" : "Futures Last Price", describeFailure(error));
             }
         } catch (InterruptedException stopped) {
             Thread.currentThread().interrupt();
@@ -647,15 +890,19 @@ public final class MarketData implements AutoCloseable {
     }
 
     void acceptSpotQuotes(Map<MarketAsset, Quote> received, Instant now) {
+        acceptSpotQuotes(received, now, Set.of());
+    }
+
+    void acceptSpotQuotes(Map<MarketAsset, Quote> received, Instant now, Set<MarketAsset> contradicted) {
         final long generation;
         synchronized (modeLock) {
             if (!liveCryptoEnabled()) return;
             generation = modeGeneration;
         }
-        acceptSpotQuotes(received, now, generation);
+        acceptSpotQuotes(received, now, generation, contradicted);
     }
 
-    private boolean acceptSpotQuotes(Map<MarketAsset, Quote> received, Instant now, long generation) {
+    private boolean acceptSpotQuotes(Map<MarketAsset, Quote> received, Instant now, long generation, Set<MarketAsset> contradicted) {
         Set<MarketAsset> changed = java.util.EnumSet.noneOf(MarketAsset.class);
         Set<MarketAsset> resumedFutures = java.util.EnumSet.noneOf(MarketAsset.class);
         Map<MarketAsset, Quote> accepted;
@@ -665,19 +912,64 @@ public final class MarketData implements AutoCloseable {
             var previous = quotes;
             var newest = new EnumMap<MarketAsset, Quote>(MarketAsset.class);
             received.forEach((asset, offered) -> {
-                if (offered.time().isBefore(liveSince) || offered.time().isAfter(now.plus(FRESHNESS))) return;
+                var published = previous.get(asset);
+                if (offered.time().isAfter(now.plus(FRESHNESS)) || offered.tradeTime().isAfter(now.plus(FRESHNESS))) return;
+                if (offered.time().isBefore(liveSince)) {
+                    // The rolling proof may be temporarily unavailable; allow the
+                    // identical previously confirmed trade to finish its own grace.
+                    if (contradicted.contains(asset) || published == null || !sameSpotTrade(published, offered)
+                            || !published.tradeTime().equals(offered.tradeTime())
+                            || !freshSpot(published, now) || !trading(pairs, asset, now)) return;
+                    newest.put(asset, published);
+                    return;
+                }
                 var old = latestSpotSeen.get(asset);
-                // Equal timestamps are not newer evidence either. Never roll back execution,
-                // or the persistent fallback, on a delayed or duplicate conflicting tick.
-                var chosen = old != null && !old.time().isBefore(liveSince) && !old.time().isAfter(now.plus(FRESHNESS))
-                        && !offered.time().isAfter(old.time()) ? old : offered;
-                latestSpotSeen.put(asset, chosen);
+                // Order by the trade observation, not the rolling attestation. An
+                // attestation must never suppress a subsequent actual/new trade.
+                boolean olderId = old != null && old.lastId() != null && offered.lastId() != null
+                        && offered.lastId() < old.lastId();
+                var chosen = old != null && !old.tradeTime().isAfter(now.plus(FRESHNESS))
+                        && (olderId || !offered.tradeTime().isAfter(old.tradeTime())) ? old : offered.withoutProof();
+                latestSpotSeen.put(asset, chosen.withoutProof());
+                if (!contradicted.contains(asset) && offered.verifiedAt() != null && sameSpotTrade(chosen, offered)
+                        && !offered.verifiedAt().isBefore(chosen.tradeTime())) {
+                    chosen = chosen.withProof(offered.verifiedAt());
+                }
+                // A matching old trade without a refreshed rolling proof may keep
+                // its already published confirmation only until the original expiry.
+                if (!contradicted.contains(asset) && published != null && sameSpotTrade(published, offered)
+                        && published.tradeTime().equals(offered.tradeTime())
+                        && sameSpotTrade(chosen, offered) && freshSpot(published, now)
+                        && published.time().isAfter(chosen.time()) && trading(pairs, asset, now)) {
+                    chosen = chosen.withProof(published.verifiedAt());
+                }
                 newest.put(asset, chosen);
+            });
+            previous.forEach((asset, quote) -> {
+                if (!contradicted.contains(asset) && !received.containsKey(asset) && trading(pairs, asset, now) && freshSpot(quote, now)) {
+                    newest.putIfAbsent(asset, quote);
+                }
             });
             accepted = Map.copyOf(newest);
             quotes = accepted;
             // Do not count previously retained data as a new confirmation after an outage.
-            liveSpotConfirmations = hasUsableSpot(received, now) ? Math.min(2, liveSpotConfirmations + 1) : 0;
+            if (!hasUsableSpot(received, now)) {
+                // A transient missing/quiet primary does not revoke an unexpired
+                // confirmation. It cannot count as recovery or extend its time.
+                if (!hasUsableSpot(accepted, now)) liveSpotConfirmations = 0;
+            } else {
+                // A cached rolling proof must not count twice towards recovery.
+                boolean newEvidence = received.entrySet().stream().anyMatch(entry -> {
+                    var offered = entry.getValue();
+                    if (!trading(pairs, entry.getKey(), now)) return false;
+                    if (freshSpot(offered.withoutProof(), now)) return true;
+                    if (contradicted.contains(entry.getKey())) return false;
+                    var old = previous.get(entry.getKey());
+                    return freshSpot(offered, now) && offered.verifiedAt() != null
+                            && (old == null || old.verifiedAt() == null || offered.verifiedAt().isAfter(old.verifiedAt()));
+                });
+                if (newEvidence) liveSpotConfirmations = Math.min(2, liveSpotConfirmations + 1);
+            }
             if (!fixedPriceModeLocked(now)) {
                 boolean resumed = wasFrozen;
                 accepted.forEach((asset, quote) -> {
@@ -715,7 +1007,10 @@ public final class MarketData implements AutoCloseable {
         display.putAll(observedSpotForDisplay);
         observed.forEach((asset,quote)->{
             if (quote.price().signum() > 0 && !quote.time().isAfter(now.plus(FRESHNESS))) {
-                display.merge(asset, quote, (before, after) -> after.time().isAfter(before.time()) ? after : before);
+                display.merge(asset, quote, (before, after) ->
+                        after.tradeTime().isAfter(before.tradeTime())
+                                || (sameSpotTrade(before, after) && after.time().isAfter(before.time()))
+                                ? after : before);
             }
         });
         observedSpotForDisplay = Map.copyOf(display);
@@ -739,21 +1034,195 @@ public final class MarketData implements AutoCloseable {
     }
 
     private String fetch(String url) throws IOException, InterruptedException {
-        HttpRequest request = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(5)).GET().build();
-        CompletableFuture<HttpResponse<String>> pending;
+        if (!url.startsWith(BINANCE)) return fetchResponse(url, false).body();
+        final long generation;
+        synchronized (modeLock) {
+            if (!liveCryptoEnabled()) throw new IOException("Live crypto is disabled");
+            generation = modeGeneration;
+        }
+        return spotRoute.fetch(url, generation, candidate -> {
+            synchronized (modeLock) {
+                if (!liveCryptoEnabled() || generation != modeGeneration) throw new IOException("Market mode changed");
+            }
+            String body = fetchResponse(candidate, false).body();
+            synchronized (modeLock) {
+                if (!liveCryptoEnabled() || generation != modeGeneration) throw new IOException("Market mode changed");
+            }
+            return body;
+        });
+    }
+
+    // Both hosts are Binance's documented public Spot REST API. Only genuine
+    // transport failures permit one retry, never provider denial or throttling.
+    static final class SpotRoute {
+        private record State(long generation, String base, boolean restricted) {}
+        private final java.util.concurrent.atomic.AtomicReference<State> state =
+                new java.util.concurrent.atomic.AtomicReference<>(new State(0, BINANCE, false));
+
+        void reset(long generation) { state.set(new State(generation, BINANCE, false)); }
+
+        private State requireGeneration(long generation) throws IOException {
+            var current = state.get();
+            if (current.generation() != generation) throw new IOException("Market mode changed");
+            return current;
+        }
+
+        private void noteRestriction(long generation, IOException failure) {
+            if (failure instanceof ProviderError provider && (provider.status() == 403 || provider.status() == 451)) {
+                // Do not use official alternate hosts to bypass explicit access restrictions.
+                state.updateAndGet(s -> s.generation() == generation ? new State(generation, s.base(), true) : s);
+            }
+        }
+
+        String fetch(String url, long generation, MetadataFetcher request) throws IOException, InterruptedException {
+            if (!url.startsWith(BINANCE)) throw new IOException("Invalid Spot market source");
+            var selected = requireGeneration(generation);
+            String suffix = url.substring(BINANCE.length());
+            try {
+                String body = request.fetch(selected.base() + suffix);
+                requireGeneration(generation);
+                return body;
+            } catch (IOException first) {
+                noteRestriction(generation, first);
+                var before = requireGeneration(generation);
+                if (selected.restricted() || before.restricted() || !canFailover(first)) throw first;
+                String alternate = selected.base().equals(BINANCE) ? BINANCE_PUBLIC : BINANCE;
+                try {
+                    String body = request.fetch(alternate + suffix);
+                    requireGeneration(generation);
+                    validateAlternateBody(suffix, body);
+                    var replacement = new State(generation, alternate, false);
+                    if (state.compareAndSet(selected, replacement)) {
+                        LOG.info("Binance Spot market data source switched to {}", URI.create(alternate).getHost());
+                    }
+                    requireGeneration(generation);
+                    return body;
+                } catch (IOException second) {
+                    noteRestriction(generation, second);
+                    throw second;
+                }
+            }
+        }
+
+        private static void validateAlternateBody(String suffix, String body) throws IOException {
+            try {
+                var json = JsonParser.parseString(body);
+                if (suffix.startsWith("exchangeInfo")) {
+                    if (!json.isJsonObject() || !json.getAsJsonObject().has("symbols")
+                            || !json.getAsJsonObject().get("symbols").isJsonArray()
+                            || json.getAsJsonObject().getAsJsonArray("symbols").isEmpty()) {
+                        throw new IOException("Invalid alternate Spot metadata");
+                    }
+                } else if (!json.isJsonArray() || (json.getAsJsonArray().isEmpty() && !suffix.startsWith("klines"))) {
+                    throw new IOException("Invalid alternate Spot data");
+                }
+            } catch (RuntimeException malformed) {
+                throw new IOException("Invalid alternate Spot response", malformed);
+            }
+        }
+
+        private static boolean canFailover(IOException error) {
+            if (error instanceof ProviderError || error instanceof RateLimit) return false;
+            boolean transport = false;
+            Throwable cause = error;
+            for (int depth = 0; cause != null && depth < 8; depth++) {
+                if (cause instanceof javax.net.ssl.SSLHandshakeException
+                        || cause instanceof javax.net.ssl.SSLPeerUnverifiedException
+                        || cause instanceof java.security.cert.CertificateException
+                        || cause instanceof java.util.concurrent.CancellationException) return false;
+                if (cause instanceof java.net.http.HttpTimeoutException
+                        || cause instanceof java.net.SocketTimeoutException
+                        || cause instanceof java.io.EOFException) transport = true;
+                String message = String.valueOf(cause.getMessage()).toLowerCase(java.util.Locale.ROOT);
+                if (cause instanceof IOException && (message.contains("connection reset")
+                        || message.contains("connection aborted") || message.contains("broken pipe")
+                        || message.contains("buffer_underflow with eof")
+                        || message.contains("unexpected end of stream") || message.contains("closed by peer"))) transport = true;
+                if (cause.getCause() == cause) break;
+                cause = cause.getCause();
+            }
+            return transport;
+        }
+    }
+
+    private MarketSnapshot fetchMarketSnapshot(String url) throws IOException, InterruptedException {
+        Instant started = Instant.now();
+        var response = fetchResponse(url, true);
+        Instant received = Instant.now();
+        return new MarketSnapshot(response.body(), verifiedSnapshotTime(response.headers(), started, received));
+    }
+
+    static Instant verifiedSnapshotTime(java.net.http.HttpHeaders headers, Instant started, Instant received)
+            throws IOException {
+        // Explicitly reject intermediary cache replays. Date is origin evidence,
+        // not an instruction to use our own wall clock to refresh old prices.
+        var dates = headers.allValues("Date");
+        if (dates.size() != 1 || received.isBefore(started)) throw new IOException("Missing or invalid market snapshot Date");
+        final Instant date;
+        try {
+            date = java.time.ZonedDateTime.parse(dates.get(0), java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME).toInstant();
+        } catch (java.time.DateTimeException invalid) {
+            throw new IOException("Invalid market snapshot Date", invalid);
+        }
+        // HTTP Date is only second-resolution; allow two seconds of rounding/skew
+        // before request start, and never publish confirmation later than receipt.
+        if (date.isBefore(started.minusSeconds(2)) || date.isAfter(received.plusSeconds(1))) {
+            throw new IOException("Stale or future market snapshot Date");
+        }
+        var ages = headers.allValues("Age");
+        if (ages.size() > 1 || (!ages.isEmpty() && !ages.get(0).trim().equals("0"))) {
+            throw new IOException("Cached market snapshot Age");
+        }
+        String cachePolicy = String.join(",", headers.allValues("Cache-Control")).toLowerCase(java.util.Locale.ROOT);
+        if (!Arrays.stream(cachePolicy.split(",")).map(String::trim)
+                .anyMatch(s -> s.equals("no-cache") || s.equals("no-store"))) {
+            throw new IOException("Market snapshot missing no-cache policy");
+        }
+        String indicators = (String.join(",", headers.allValues("X-Cache")) + ","
+                + String.join(",", headers.allValues("CF-Cache-Status"))).toLowerCase(java.util.Locale.ROOT);
+        if (indicators.contains("hit") || indicators.contains("stale") || indicators.contains("error")
+                || indicators.contains("updating") || indicators.contains("revalidated")) {
+            throw new IOException("Cached market snapshot");
+        }
+        return date.isAfter(received) ? received : date;
+    }
+
+    static String decodeMarketBody(byte[] bytes, String encoding) throws IOException {
+        if (bytes.length > MAX_MARKET_BODY) throw new IOException("Market response body too large");
+        String coding = encoding.trim().toLowerCase(java.util.Locale.ROOT);
+        if (coding.isEmpty() || coding.equals("identity")) return new String(bytes, StandardCharsets.UTF_8);
+        if (!coding.equals("gzip")) throw new IOException("Unsupported market Content-Encoding");
+        try (var stream = new java.util.zip.GZIPInputStream(new java.io.ByteArrayInputStream(bytes))) {
+            byte[] decoded = stream.readNBytes(MAX_MARKET_BODY + 1);
+            if (decoded.length > MAX_MARKET_BODY) throw new IOException("Decoded market response too large");
+            return new String(decoded, StandardCharsets.UTF_8);
+        }
+    }
+
+    private MarketResponse fetchResponse(String url, boolean freshSnapshot) throws IOException, InterruptedException {
+        // Binance supports gzip. Compression prevents the observed Java body
+        // stalls, keeping the same endpoints and exact provider JSON.
+        var builder = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(5))
+                .header("Accept-Encoding", "gzip").header("User-Agent", "Crypto Economy/1.2.0").GET();
+        if (freshSnapshot) builder.header("Cache-Control", "no-cache").header("Pragma", "no-cache");
+        HttpRequest request = builder.build();
+        CompletableFuture<HttpResponse<byte[]>> pending;
         long generation;
         synchronized(modeLock){
             if(!liveCryptoEnabled())throw new IOException("Live crypto is disabled");
             generation=modeGeneration;
-            pending=http.sendAsync(request,HttpResponse.BodyHandlers.ofString());
+            pending=http.sendAsync(request,HttpResponse.BodyHandlers.ofByteArray());
             pendingHttp.add(pending);
         }
-        HttpResponse<String> result;
+        HttpResponse<byte[]> result;
         try{
-            result=pending.get();
+            result=pending.get(6, TimeUnit.SECONDS);
             synchronized(modeLock){
                 if(!liveCryptoEnabled()||generation!=modeGeneration)throw new IOException("Market mode changed");
             }
+        }catch(java.util.concurrent.TimeoutException timeout){
+            pending.cancel(true);
+            throw new java.net.http.HttpTimeoutException("Market response body timed out");
         }catch(java.util.concurrent.CancellationException stopped){
             throw new IOException("Market request cancelled",stopped);
         }catch(java.util.concurrent.ExecutionException error){
@@ -768,14 +1237,45 @@ public final class MarketData implements AutoCloseable {
         if (result.statusCode() == 429 || result.statusCode() == 418) {
             throw new RateLimit(Math.max(30, result.headers().firstValueAsLong("Retry-After").orElse(60)));
         }
+        String body = decodeMarketBody(result.body(), String.join(",", result.headers().allValues("Content-Encoding")));
         if (result.statusCode() != 200) {
-            throw new ProviderError("Market data HTTP " + result.statusCode());
+            throw new ProviderError(result.statusCode(), body);
         }
-        return result.body();
+        return new MarketResponse(body, result.headers());
     }
 
-    private static final class ProviderError extends IOException {
-        private ProviderError(String message) { super(message); }
+    static final class ProviderError extends IOException {
+        private final int status;
+        private final boolean invalidSymbol;
+
+        ProviderError(int status, String body) {
+            super("Market data HTTP " + status);
+            this.status = status;
+            boolean invalid = false;
+            if (status == 400) {
+                try {
+                    var code = JsonParser.parseString(body).getAsJsonObject().get("code");
+                    invalid = code != null && code.getAsInt() == -1121;
+                } catch (RuntimeException malformed) {
+                    // A generic HTTP failure must never mark a pair as delisted.
+                }
+            }
+            this.invalidSymbol = invalid;
+        }
+
+        int status() { return status; }
+        boolean invalidSymbol() { return invalidSymbol; }
+    }
+
+    private static String describeFailure(Throwable error) {
+        StringBuilder message = new StringBuilder(error.toString());
+        Throwable cause = error.getCause();
+        for (int depth = 0; cause != null && depth < 4; depth++) {
+            message.append(" <- ").append(cause);
+            if (cause.getCause() == cause) break;
+            cause = cause.getCause();
+        }
+        return message.toString();
     }
 
     private static long retry(int failures, int maximum, Exception error) {
@@ -832,15 +1332,18 @@ public final class MarketData implements AutoCloseable {
         return new FuturesQuote(last.value(), mark.value(), last.time().isBefore(mark.time()) ? last.time() : mark.time());
     }
 
-    private static Map<MarketAsset, TimedPrice> parseFuturesPrices(String json, String field) {
+    static Map<MarketAsset, TimedPrice> parseFuturesPrices(String json, String field) {
         var prices = new EnumMap<MarketAsset, TimedPrice>(MarketAsset.class);
         for (JsonElement item : JsonParser.parseString(json).getAsJsonArray()) {
             JsonObject row = item.getAsJsonObject();
             MarketAsset asset = FUTURES_SYMBOLS.get(row.get("symbol").getAsString());
             if (asset != null) {
                 BigDecimal multiplier = BigDecimal.valueOf(asset.contractMultiplier());
-                prices.put(asset, new TimedPrice(positive(row.get(field)).divide(multiplier),
-                        Instant.ofEpochMilli(row.get("time").getAsLong())));
+                var observation = new TimedPrice(positive(row.get(field)).divide(multiplier),
+                        Instant.ofEpochMilli(row.get("time").getAsLong()));
+                if (prices.putIfAbsent(asset, observation) != null) {
+                    throw new IllegalArgumentException("Duplicate Binance futures price");
+                }
             }
         }
         return Map.copyOf(prices);
@@ -859,17 +1362,48 @@ public final class MarketData implements AutoCloseable {
         return changed;
     }
 
-    private static Map<MarketAsset, TimedPrice> newestFutures(Map<MarketAsset, TimedPrice> previous,
-                                                               Map<MarketAsset, TimedPrice> received) {
+    static Map<MarketAsset, TimedPrice> verifiedFuturesSnapshot(Map<MarketAsset, TimedPrice> prices,
+            Instant confirmedAt, Instant now, boolean mark) {
+        var result = new EnumMap<MarketAsset, TimedPrice>(MarketAsset.class);
+        prices.forEach((asset, price) -> {
+            if (!price.tradeTime().isAfter(Instant.EPOCH)
+                    || price.tradeTime().isAfter(now.plus(FRESHNESS))
+                    || price.tradeTime().isAfter(confirmedAt.plus(FRESHNESS))) return;
+            // For last price, the authenticated snapshot confirms the same latest
+            // transaction even if nobody has traded for >10s. Mark must instead
+            // remain fresh by its actual own event timestamp.
+            result.put(asset, !mark && confirmedAt.isAfter(price.tradeTime()) ? price.withProof(confirmedAt) : price);
+        });
+        return Map.copyOf(result);
+    }
+
+    static Map<MarketAsset, TimedPrice> newestFutures(Map<MarketAsset, TimedPrice> previous,
+                                                     Map<MarketAsset, TimedPrice> received, Instant now) {
         var latest = new EnumMap<MarketAsset, TimedPrice>(MarketAsset.class);
-        Instant futureLimit = Instant.now().plus(FRESHNESS);
+        latest.putAll(previous);
+        Instant futureLimit = now.plus(FRESHNESS);
         received.forEach((asset, price) -> {
             var old = previous.get(asset);
-            if (!price.time().isAfter(futureLimit)) {
-                latest.put(asset, old != null && old.time().isAfter(price.time()) && !old.time().isAfter(futureLimit)
-                        ? old : price);
+            if (price.tradeTime().isAfter(futureLimit) || price.time().isAfter(futureLimit)) {
+                // Invalid future-dated observation cannot authorize execution.
+                if (old != null) latest.put(asset, new TimedPrice(old.value(), old.tradeTime()));
+                return;
             }
+            if (old != null && !old.tradeTime().isAfter(futureLimit)) {
+                if (price.tradeTime().isBefore(old.tradeTime())) return;
+                if (price.tradeTime().equals(old.tradeTime())) {
+                    // Same instant with different price is ambiguous. Do not renew
+                    // the previous evidence; retain its original trade time only.
+                    if (price.value().compareTo(old.value()) != 0) {
+                        latest.put(asset, new TimedPrice(old.value(), old.tradeTime()));
+                        return;
+                    }
+                    if (!price.time().isAfter(old.time())) return;
+                }
+            }
+            latest.put(asset, price);
         });
+        // Missing rows keep the original bounded confirmation, never renew it.
         return Map.copyOf(latest);
     }
 
@@ -893,7 +1427,8 @@ public final class MarketData implements AutoCloseable {
                 BigDecimal multiplier = BigDecimal.valueOf(futures ? asset.contractMultiplier() : 1);
                 result.put(asset, new Quote(price.divide(multiplier), decimal(row.get("priceChangePercent")),
                         high.divide(multiplier), low.divide(multiplier), volume.multiply(multiplier),
-                        Instant.ofEpochMilli(row.get("closeTime").getAsLong())));
+                        Instant.ofEpochMilli(row.get("closeTime").getAsLong()),
+                        row.has("lastId") && !row.get("lastId").isJsonNull() ? row.get("lastId").getAsLong() : null, null));
             }
         }
         return Map.copyOf(result);

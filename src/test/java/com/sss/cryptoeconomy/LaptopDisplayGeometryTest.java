@@ -7,8 +7,24 @@ public final class LaptopDisplayGeometryTest {
     public static void main(String[] args) throws Exception {
         check(LaptopDisplayGeometry.EDGE_X>LaptopDisplayGeometry.ICON_HALF, "icon fits horizontally");
         check(LaptopDisplayGeometry.EDGE_Y>LaptopDisplayGeometry.ICON_HALF, "icon fits vertically");
-        check(LaptopDisplayGeometry.PANEL_Z<11.65f && LaptopDisplayGeometry.ICON_Z<LaptopDisplayGeometry.PANEL_Z,
-                "screen, neutral fill and image occupy distinct depth planes");
+        check(LaptopDisplayGeometry.SCREEN_Z-LaptopDisplayGeometry.PANEL_Z>=.1f
+                && LaptopDisplayGeometry.PANEL_Z-LaptopDisplayGeometry.ICON_Z>=.1f
+                && LaptopDisplayGeometry.BAR_Z==LaptopDisplayGeometry.ICON_Z,
+                "screen, neutral fill and foreground have robust distinct depth planes");
+        for(int i=0;i<=1000;i++){
+            float p=i/1000f;
+            float on=LaptopDisplayGeometry.barSplit(p,false),off=LaptopDisplayGeometry.barSplit(p,true);
+            check(on>=LaptopDisplayGeometry.BAR_LEFT && on<=LaptopDisplayGeometry.BAR_RIGHT,"boot split bounded");
+            check(off>=LaptopDisplayGeometry.BAR_LEFT && off<=LaptopDisplayGeometry.BAR_RIGHT,"shutdown split bounded");
+            if(i>0){
+                check(on>=LaptopDisplayGeometry.barSplit((i-1)/1000f,false),"boot monotonic");
+                check(off<=LaptopDisplayGeometry.barSplit((i-1)/1000f,true),"shutdown monotonic");
+            }
+        }
+        check(LaptopDisplayGeometry.barSplit(0,false)==LaptopDisplayGeometry.BAR_LEFT
+                && LaptopDisplayGeometry.barSplit(1,false)==LaptopDisplayGeometry.BAR_RIGHT
+                && LaptopDisplayGeometry.barSplit(0,true)==LaptopDisplayGeometry.BAR_RIGHT
+                && LaptopDisplayGeometry.barSplit(1,true)==LaptopDisplayGeometry.BAR_LEFT,"exact non-overlapping endpoints");
         var root=Path.of("src/main/resources/assets");
         var apps=root.resolve("crypto_economy/textures/gui/laptop_apps");
         var games=root.resolve("gambling/textures/gui/game_cards");

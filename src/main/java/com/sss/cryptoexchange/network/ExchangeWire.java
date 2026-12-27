@@ -41,6 +41,7 @@ public final class ExchangeWire {
         public static final Type<Activity> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(CryptoExchange.LEGACY_ID, "exchange_activity"));
         @Override public Type<Activity> type() { return TYPE; }
     }
+    /** Informational last observed price; Quote.lastSpot refers to the request's selected market. */
     public record LastSpotDisplay(BigDecimal price, Long ageMillis) {}
     public record Quote(MarketAsset asset, BigDecimal price, BigDecimal mark, BigDecimal change, BigDecimal high,
                         BigDecimal low, BigDecimal volume, BigDecimal supply, BigDecimal cap, String status, long ageMillis,

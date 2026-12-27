@@ -190,7 +190,7 @@
   "gui.crypto_exchange.chart_refresh": "Обновление графика",
   "gui.crypto_exchange.connected": "Подключено · Binance",
   "gui.crypto_exchange.unavailable": "Недоступно",
-  "gui.crypto_exchange.market_unavailable": "Рыночные данные недоступны",
+  "gui.crypto_exchange.market_unavailable": "Ожидание свежей котировки",
   "gui.crypto_exchange.delisted": "Пара снята с торгов",
   "gui.crypto_exchange.loading_chart": "Загрузка свечей…",
   "gui.crypto_exchange.close": "Закрыть",

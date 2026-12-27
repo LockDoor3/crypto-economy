@@ -656,7 +656,9 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
                 int right=cell.right()-framePad;
                 int nameY=cell.y()+Math.max(0,(cell.height()-2*font.lineHeight)/2), detailY=nameY+font.lineHeight;
                 text(graphics,Component.literal(asset.displayName()),x,nameY,split-x-4,selectable?TEXT:MUTED,true);
-                String unit=quote==null?"—":CompactAmounts.usdt(CompactAmounts.quoteNumber(quote.price()));
+                var cached=quote==null?staleSpotDisplay(asset):null;
+                var displayed=quote!=null?quote.price():cached!=null?cached.price():null;
+                String unit=displayed==null?"—":(cached==null?"":"~")+CompactAmounts.usdt(CompactAmounts.quoteNumber(displayed));
                 String move=quote==null||quote.change()==null?"":"   "+CompactAmounts.format(quote.change(),2)+"%";
                 int statWidth=split-x-4;
                 int changeWidth=move.isEmpty()||statWidth<68?0:Math.min(statWidth/2,textWidth(move,false)+2);
@@ -676,6 +678,8 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
                             .append(": "+CompactAmounts.groupedExact(shown)+" "+asset.name());
                     if(entry.value()!=null)tip.append("\n").append(label("total")).append(": "+CompactAmounts.exact(entry.value())+" USDT");
                     if(quote!=null)tip.append("\n").append(label("price")).append(": "+CompactAmounts.exact(quote.price())+" USDT");
+                    else if(cached!=null)tip.append("\n").append(label("price")).append(": "+CompactAmounts.exact(cached.price())+" USDT")
+                            .append("\n").append(staleSpotLabel(cached));
                     exactTooltip=tip;
                 }
             }
@@ -817,8 +821,11 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
             int half=info.width()/2, y=info.y()+(compact?2:5);
             String available=account==null?"—":CompactAmounts.compactQuantity(owned==null?BigDecimal.ZERO:owned.free())+" "+prefs.asset.name();
             if(compact){
-                var currentPrice=current==null?null:current.price();
-                text(graphics,label("price").append(": "+(currentPrice==null?"—":CompactAmounts.usdt(CompactAmounts.quoteNumber(currentPrice)))),
+                var cached=current==null?staleSpotDisplay(prefs.asset):null;
+                var currentPrice=current!=null?current.price():cached!=null?cached.price():null;
+                if(cached!=null&&info.contains(mx,my))exactTooltip=Component.literal(CompactAmounts.exact(cached.price())+USDT_SUFFIX)
+                        .append("\n").append(staleSpotLabel(cached));
+                text(graphics,label("price").append(": "+(currentPrice==null?"—":(cached==null?"":"~")+CompactAmounts.usdt(CompactAmounts.quoteNumber(currentPrice)))),
                         info.x()+p,y,info.width()-2*p,MUTED,false);
             }else{
                 text(graphics,label("free").append(": "+available),info.x()+p,y,half-2*p,MUTED,false);
@@ -837,8 +844,10 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
             var current=quote();
             boolean covered=dialog!=null||welcome;
             var tip=chart.render(graphics,chartText,chartPlot,covered?-1:mx,covered?-1:my,prefs,chartInterval(),
-                    current==null?null:current.price(),List.of(),List.of());
+                    current==null||frozenMarket()?null:current.price(),List.of(),List.of());
             if(tip!=null)exactTooltip=tip;
+            if(frozenMarket())text(graphics,staticMarketLabel(),chartPanel.x()+6,chartPanel.y()+5,
+                    chartPanel.width()-12,MUTED,false);
         }else{
             var raw=spot.get(prefs.asset);
             boolean unavailable=raw!=null&&(raw.status().equals("DELISTED")||raw.status().equals("PAUSED"));
@@ -952,7 +961,8 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
     private boolean futures() { return tab == Tab.FUTURES; }
 
     private boolean frozenMarket(){return health!=null&&"FROZEN".equals(health.spot());}
-    private boolean staticMarket() { return frozenMarket()||health!=null&&"STATIC".equals(health.spot()); }
+    private boolean disabledMarket() { return health!=null&&"STATIC".equals(health.spot()); }
+    private boolean staticMarket() { return frozenMarket()||disabledMarket(); }
 
     private Component staticMarketLabel() {
         if(frozenMarket())return label("market_frozen");
@@ -1651,9 +1661,13 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
             case MINING_STATS -> miningStats = message.miningStats();
             case SHOP_STATS -> {if(message.shopStats()!=null&&message.shopStats().size()==4)shopStats=List.copyOf(message.shopStats());}
             case QUOTES -> {
-                boolean wasStatic = staticMarket();
+                boolean wasDisabled = disabledMarket();
+                boolean wasFrozen = frozenMarket();
                 health = message.health();
-                if (wasStatic != staticMarket()) {
+                // Explicitly disabled Live Crypto resets its market view. A temporary
+                // provider outage keeps this exact asset/interval's confirmed history
+                // and scroll/scale state, including a currently open futures chart.
+                if (wasDisabled != disabledMarket()) {
                     dismiss();
                     chart.clear();
                     spot.clear();
@@ -1664,12 +1678,18 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
                     axisDrag = null;
                     lastAxisClick = null;
                     lastChart = tick - 20;
-                    if (staticMarket()) {
+                    if (disabledMarket()) {
                         kind = "market";
                         selectedOrder = selectedPosition = null;
                         if (futures()) switchTab(Tab.SPOT);
                         else refreshWidgets();
                     }
+                } else if (wasFrozen != frozenMarket()) {
+                    // No fabricated candles, no clearing a valid chart, no mode
+                    // switch. Request scheduling remains guarded by canLoadCandles.
+                    candlePending = false;
+                    candleState = frozenMarket() ? "OFFLINE" : "WAITING";
+                    lastChart = tick - 20;
                 }
                 var values = message.futures() ? future : spot;
                 values.clear();
@@ -2234,11 +2254,21 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         Area priceBox = new Area(identity.x(), quoteY, half - 2, quoteHeight);
         Area changeBox = new Area(center + 3, quoteY, half - 3, quoteHeight);
         graphics.fill(center, quoteY + 2, center + 1, quoteY + quoteHeight - 2, themed(LINE));
-        numberText(graphics, priceBox, 2, quote == null ? null : quote.price(), USDT_SUFFIX, BLUE, true);
+        var cached = quote == null ? staleMarketDisplay(asset, futures()) : null;
+        numberText(graphics, priceBox, 2, quote != null ? quote.price() : cached == null ? null : cached.price(),
+                USDT_SUFFIX, cached == null ? BLUE : MUTED, true);
         var change = quote == null ? null : quote.change();
-        fitText(graphics, CompactAmounts.money(change) + (change == null ? "" : "%"),
-                changeBox.x() + 4, changeBox.y() + (quoteHeight - 9) / 2, changeBox.width() - 8, signColor(change));
-        hoverExact(changeBox, change, "%");
+        if (cached != null) {
+            text(graphics, staleSpotLabel(cached), changeBox.x() + 4,
+                    changeBox.y() + (quoteHeight - 9) / 2, changeBox.width() - 8, MUTED, false);
+            if (priceBox.contains(mouseX, mouseY) || changeBox.contains(mouseX, mouseY))
+                exactTooltip = Component.literal(CompactAmounts.exact(cached.price()) + USDT_SUFFIX)
+                        .append("\n").append(staleSpotLabel(cached));
+        } else {
+            fitText(graphics, CompactAmounts.money(change) + (change == null ? "" : "%"),
+                    changeBox.x() + 4, changeBox.y() + (quoteHeight - 9) / 2, changeBox.width() - 8, signColor(change));
+            hoverExact(changeBox, change, "%");
+        }
         int cardsY = quoteY + quoteHeight + compactGap;
         String[] names = {"cap", "volume", "high", "low", "supply", "world", "supply_free", "own"};
         BigDecimal[] values = {row == null ? null : row.cap(), quote == null ? null : quote.volume(),
@@ -2305,15 +2335,21 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         long now = System.nanoTime();
         var row = (futuresMode ? future : spot).get(asset);
         long received = futuresMode ? futuresNanos : spotNanos;
-        return received != 0 && row != null && row.price() != null
+        return !(futuresMode && frozenMarket()) && received != 0 && row != null && row.price() != null
                 && now - received + row.ageMillis() * 1_000_000L <= QUOTE_TTL ? row : null;
     }
 
     private ExchangeWire.LastSpotDisplay staleSpotDisplay(MarketAsset asset) {
-        if (futures() || staticMarket() || spotNanos == 0) return null;
-        var raw = spot.get(asset);
+        return staleMarketDisplay(asset, false);
+    }
+
+    // Informational price only; execution always goes through freshRow and the server.
+    private ExchangeWire.LastSpotDisplay staleMarketDisplay(MarketAsset asset, boolean futuresMode) {
+        long received = futuresMode ? futuresNanos : spotNanos;
+        if (disabledMarket() || (!futuresMode && frozenMarket()) || received == 0) return null;
+        var raw = (futuresMode ? future : spot).get(asset);
         if (raw == null || !"TRADING".equals(raw.status())) return null;
-        long elapsed = Math.max(0, (System.nanoTime() - spotNanos) / 1_000_000L);
+        long elapsed = Math.max(0, (System.nanoTime() - received) / 1_000_000L);
         if (raw.price() != null) return new ExchangeWire.LastSpotDisplay(raw.price(), raw.ageMillis() + elapsed);
         var saved = raw.lastSpot();
         if (saved == null || saved.ageMillis() == null) return saved;
@@ -2507,7 +2543,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         var quote = quote();
         Area price = inline ? new Area(inlinePriceX, y - 2, inlinePriceWidth, 17)
                 : new Area(pairX, quoteBar.bottom() - 12, Math.max(0, availableRight - pairX), 12);
-        var stale = quote == null ? staleSpotDisplay(prefs.asset) : null;
+        var stale = quote == null ? staleMarketDisplay(prefs.asset, futures()) : null;
         var displayedPrice = quote != null ? quote.price() : stale == null ? null : stale.price();
         numberText(graphics, price, 0, displayedPrice, USDT_SUFFIX, quote == null ? MUTED : GREEN, false);
         if (stale != null && price.contains(mx, my)) {
@@ -2528,11 +2564,11 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         if (chart.hasData() && chartPlot.height() >= 20) {
             boolean covered = shownDrawer().contains(mx, my) || dialog != null || welcome;
             var markerTooltip = chart.render(graphics, chartText, chartPlot, covered ? -1 : mx, covered ? -1 : my, prefs,
-                    quote == null ? null : quote.price(), tradingLines(), !futures() && account != null && account.markerAsset() == prefs.asset
+                    quote == null || frozenMarket() ? null : quote.price(), tradingLines(), !futures() && account != null && account.markerAsset() == prefs.asset
                             ? account.markers() : List.of());
             if (markerTooltip != null) exactTooltip = markerTooltip;
         }
-        if (quote == null || !chart.hasData()) {
+        if (frozenMarket() || quote == null || !chart.hasData()) {
             var raw = marketRows().get(prefs.asset);
             boolean pairUnavailable = raw != null && (raw.status().equals("DELISTED") || raw.status().equals("PAUSED"));
             Component reason = staticMarket() ? staticMarketLabel() : pairUnavailable ? label("pair_unavailable")
@@ -2971,7 +3007,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
                 CoinAtlas.draw(graphics, asset.name(), body.x() + 17, y + 6, 15);
                 text(graphics, Component.literal(asset.name()), body.x() + 36, y + 4, body.width() - 106, TEXT, true);
                 text(graphics, Component.literal(asset.displayName()), body.x() + 36, y + 15, body.width() - 106, MUTED, false);
-                var stale = quote == null ? staleSpotDisplay(asset) : null;
+                var stale = quote == null ? staleMarketDisplay(asset, futures()) : null;
                 numberText(graphics, new Area(body.right() - 72, y + 2, 70, 12), 2,
                         quote != null ? quote.price() : stale == null ? null : stale.price(), USDT_SUFFIX,
                         stale == null ? TEXT : MUTED, true);
@@ -3044,7 +3080,11 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         if (health == null) return "market_loading";
         boolean connected = trading() ? futures() ? health.futuresFresh() : health.spotFresh()
                 : health.spotFresh() || health.futuresFresh();
-        if (connected) return futures() && quote() == null && canLoadCandles() ? "market_stale" : "connected";
+        if (connected) {
+            var row = marketRows().get(prefs.asset);
+            return trading() && quote() == null && row != null && "TRADING".equals(row.status())
+                    ? "market_stale" : "connected";
+        }
         return healthKey(futures() ? health.futures() : health.spot());
     }
 
