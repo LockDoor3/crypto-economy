@@ -32,6 +32,7 @@ public final class ExchangeWire {
     public record Action(int menu, String command) {}
     public record Notice(int menu, Component text) {}
     public record Activity(MarketAsset asset, String type, Component text) {}
+    /** Informational last observed price; Quote.lastSpot refers to the request's selected market. */
     public record LastSpotDisplay(BigDecimal price, Long ageMillis) {}
     public record Quote(MarketAsset asset, BigDecimal price, BigDecimal mark, BigDecimal change, BigDecimal high,
                         BigDecimal low, BigDecimal volume, BigDecimal supply, BigDecimal cap, String status, long ageMillis,
