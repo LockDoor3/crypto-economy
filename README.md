@@ -115,6 +115,8 @@ The Wallet app opens in **simple mode**. The centre shows the portfolio’s valu
 
 The exchange remembers view, chart periods and trade controls. It does not resubmit transactions or restore entered amounts.
 
+Live Crypto is enabled by default. A brief network interruption does not immediately invalidate a confirmed trading price: the default maximum age is 10 seconds from its last valid provider confirmation, not from the last in-game request. Quiet pairs keep their real last-traded price; failed, stale or contradictory responses cannot extend eligibility. Futures also require a fresh mark price. When confirmation expires, trading pauses and reference prices are informational only. During a temporary freeze, the already-loaded chart stays visible in the same open wallet with its selected market, coin, interval and historical scroll position. See the [Wallet guide](src/main/resources/assets/crypto_economy/guides/crypto_economy/guide/exchange.md) for details.
+
 ### Advanced trading
 
 | Screen | What you do there |

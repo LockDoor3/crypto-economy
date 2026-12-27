@@ -157,16 +157,21 @@ public final class LaptopKeyboardLight implements BlockEntityRenderer<LaptopFini
         pose.translate(8*UNIT,1.3f*UNIT,11.9f*UNIT);
         pose.rotateDegrees(Axis.XP,22.5f);
         pose.translate(-8*UNIT,-1.3f*UNIT,-11.9f*UNIT);
-        float fill=shutdown?1-progress:progress;
-        screenStrip(target,pose.last(),4.1f,11.9f,0x405063,150);
-        if(fill>0)screenStrip(target,pose.last(),4.1f,4.1f+7.8f*fill,shutdown?0xffbd83:0x9deaff,255);
+        // Keep the original baked boot/shutdown artwork entirely untouched.
+        // The opaque fill replaces the left portion of the track. Never draw
+        // two overlapping coplanar rectangles (the visible depth flicker).
+        float split=LaptopDisplayGeometry.barSplit(progress,shutdown);
+        if(split<LaptopDisplayGeometry.BAR_RIGHT)
+            screenStrip(target,pose.last(),split,LaptopDisplayGeometry.BAR_RIGHT,0x405063,150);
+        if(split>LaptopDisplayGeometry.BAR_LEFT)
+            screenStrip(target,pose.last(),LaptopDisplayGeometry.BAR_LEFT,split,shutdown?0xffbd83:0x9deaff,255);
         pose.popPose();
     }
 
     private static void screenStrip(VertexConsumer target,PoseStack.Pose frame,float left,float right,int rgb,int a){
         for(int i=0;i<4;i++){
-            float x=(i==0||i==3)?left:right,y=i<2?3.69f:3.38f;
-            target.addVertex(frame.pose(),x*UNIT,y*UNIT,11.625f*UNIT)
+            float x=(i==0||i==3)?left:right,y=i<2?LaptopDisplayGeometry.BAR_TOP:LaptopDisplayGeometry.BAR_BOTTOM;
+            target.addVertex(frame.pose(),x*UNIT,y*UNIT,LaptopDisplayGeometry.BAR_Z*UNIT)
                     .setColor(rgb>>16&255,rgb>>8&255,rgb&255,a).setUv(.5f,.5f)
                     .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightCoordsUtil.FULL_BRIGHT)
                     .setNormal(frame,0,0,-1);

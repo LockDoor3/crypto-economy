@@ -190,7 +190,7 @@
   "gui.crypto_exchange.chart_refresh": "Chart refresh interval",
   "gui.crypto_exchange.connected": "Connected · Binance",
   "gui.crypto_exchange.unavailable": "Unavailable",
-  "gui.crypto_exchange.market_unavailable": "Market data unavailable",
+  "gui.crypto_exchange.market_unavailable": "Waiting for a fresh quote",
   "gui.crypto_exchange.delisted": "Pair delisted",
   "gui.crypto_exchange.loading_chart": "Loading candles…",
   "gui.crypto_exchange.close": "Close",

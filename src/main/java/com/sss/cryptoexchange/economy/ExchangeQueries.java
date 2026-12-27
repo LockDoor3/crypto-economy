@@ -215,10 +215,12 @@ public final class ExchangeQueries {
         var result = new ArrayList<Quote>();
         for (MarketAsset asset : MarketAsset.values()) {
             var spot = world.markets.quote(asset, now);
-            var lastSpot = !futures && spot == null ? world.markets.lastSpotDisplay(asset, now) : null;
             var daily = futures ? world.markets.futuresStats(asset) : spot;
             if (daily != null && daily.time().isBefore(now.minusSeconds(90))) daily = null;
             var future = futures ? world.markets.futuresQuote(asset, now) : null;
+            // The existing optional lastSpot field is an informational last price for this request's market.
+            var lastSpot = futures ? (future == null ? world.markets.lastFuturesDisplay(asset, now) : null)
+                    : (spot == null ? world.markets.lastSpotDisplay(asset, now) : null);
             var supply = world.markets.supply(asset);
             result.add(new Quote(asset, futures ? future == null ? null : future.price() : spot == null ? null : spot.price(),
                     futures ? world.markets.futuresMark(asset, now) : null, daily == null ? null : daily.changePercent(),

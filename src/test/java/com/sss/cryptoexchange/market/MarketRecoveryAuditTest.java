@@ -108,7 +108,7 @@ public final class MarketRecoveryAuditTest {
         price(market.liveTradeQuote(BTC, now), "120");
         require(events.size() == 1, "Identical timestamp with conflicting price is not new evidence");
         market.acceptSpotQuotes(Map.of(ETH, eth), now);
-        require(market.liveTradeQuote(BTC, now) == null, "Missing pair is unavailable, rather than fabricated");
+        price(market.liveTradeQuote(BTC, now), "120"); // Missing response preserves the same bounded, already confirmed price.
         market.acceptSpotQuotes(Map.of(BTC, tick("99", now.minusSeconds(1)), ETH, eth), now);
         price(market.liveTradeQuote(BTC, now), "120");
         require(Files.readString(cache).contains("\"BTC\":\"120\""), "Missing pair followed by delayed response cannot rewind fallback");
