@@ -36,6 +36,7 @@ apply from: 'gradle/advanced-market-assets.gradle'
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.compilerArgs += ['-Xmaxerrs', '3000'] }
 jar {
     from('LICENSE') { into 'META-INF' }
+    from('NOTICE') { into 'META-INF' }
     from('docs/upstream') { into 'META-INF/third-party/upstream' }
 }
 
