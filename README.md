@@ -329,9 +329,9 @@ Start with [Using the laptop](src/main/resources/assets/crypto_economy/guides/cr
 
 ## License and credits
 
-**Author: SSS_Loc.** The [Crypto Economy license](LICENSE) reserves rights in the project's own code and assets. You may make independent add-ons and include the official, unmodified JAR in modpacks, with credit to **SSS_Loc** and a [link to the official repository](https://github.com/LockDoor3/crypto-economy). These permissions do not extend to reusing project code, sounds or textures in another project, or distributing a modified version, without separate permission. The [full terms](LICENSE) govern; included third-party material retains its own terms.
+**Author: SSS_Loc.** All original Crypto Economy code, documentation and assets that the author has the right to license are distributed under the [MIT License](LICENSE). You may use, modify and redistribute this material, including in add-ons, modpacks and forks, subject to the MIT license notice requirement. [Third-party material](NOTICE) retains its own licenses and permissions.
 
-The [build metadata](src/main/resources/META-INF/mods.toml) refers to bundled component notices. See [upstream notices](docs/upstream) and the [artwork credits by ticker](src/main/resources/META-INF/third-party/coin-artwork.md). The [Web3 Icons notice](src/main/resources/META-INF/third-party/web3icons.LICENCE) covers the listed SHIB, SUI and PEPE artwork, not every coin icon. A component's license is not a blanket license for the whole mod, its textures or its sounds.
+The [build metadata](src/main/resources/META-INF/mods.toml) refers to bundled component notices. See [upstream notices](docs/upstream) and the [artwork credits by ticker](src/main/resources/META-INF/third-party/coin-artwork.md). The [Web3 Icons notice](src/main/resources/META-INF/third-party/web3icons.LICENCE) covers the listed SHIB, SUI and PEPE artwork, not every coin icon. Third-party component notices apply only to the material identified in them.
 
 The three starter schematics (Average house, Barn house and Hitech house) were built by **Reysun** and are included with permission for distribution as part of Crypto Economy. They are not licensed for separate redistribution or reuse without the author's permission.
 

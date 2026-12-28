@@ -93,6 +93,7 @@ tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 jar {
     manifest.attributes('MixinConfigs': 'crypto_economy.mixins.json')
     from('LICENSE') { into 'META-INF' }
+    from('NOTICE') { into 'META-INF' }
     from('docs/upstream') { into 'META-INF/third-party/upstream' }
 }
 jar.finalizedBy('reobfJar')

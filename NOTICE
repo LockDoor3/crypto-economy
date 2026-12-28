@@ -1,0 +1,10 @@
+Third-party material
+
+The MIT License covers all original Crypto Economy code, documentation and
+assets that SSS_Loc has the right to license.
+
+Third-party material retains its own licenses or permissions, including the
+starter schematics by Reysun. See docs/upstream and
+src/main/resources/META-INF/third-party in the source, or
+META-INF/third-party in the JAR. This license does not grant additional rights
+to third-party material or revoke permissions already granted.
