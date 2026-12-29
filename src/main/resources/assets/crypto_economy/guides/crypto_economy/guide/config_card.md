@@ -26,7 +26,7 @@ Set up one machine and use a configuration card to repeat that setup on a compat
 
 | Target | Examples of copied settings |
 | --- | --- |
-| Miner | Coin, recipient, redstone and access modes |
+| Miner | Coin, recipient, redstone and access modes, on/off switch |
 | Market interface | Sample, stock target and Buy/Sell switches |
 
 ## What stays in the source?

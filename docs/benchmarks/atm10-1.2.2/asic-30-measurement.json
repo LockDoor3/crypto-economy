@@ -1,0 +1,35 @@
+{
+  "scenario": "30 enabled powered ASIC Rock units, operator confirmed; CTM enabled",
+  "timestamp": "2026-12-29 19:11:10 UTC+3",
+  "jar_sha256": "1DD74A1D10F2DC6EAB480EB1E1F575D78127F7A871B55C445EBC19E6B41DA75D",
+  "commit": "81123fc14fd1804466e29385d2f35392a4a99a2f",
+  "world": "same natural world, different location/viewpoint; not directly FPS comparable",
+  "rig_count": {
+    "asic_rock": 30
+  },
+  "spark": {
+    "tps_1m": 20.0,
+    "mspt_min_1m": 10.1,
+    "mspt_med_1m": 12.2,
+    "mspt_p95_1m": 16.1,
+    "mspt_max_1m": 189.4,
+    "mc_cpu_1m_pct": 15
+  },
+  "frame_graph_screenshot": {
+    "instant_fps": 213,
+    "note": "Instant value, not one-minute average."
+  },
+  "working_set_gib": {
+    "mean": 11.998351666666666,
+    "min": 11.9469,
+    "max": 12.0106,
+    "samples": 60,
+    "duration_s": 61.03
+  },
+  "os_cpu_sample_pct": 15.33375,
+  "evidence": [
+    "asic-30-spark.png",
+    "asic-30-spark.txt",
+    "asic-30-memory.csv"
+  ]
+}

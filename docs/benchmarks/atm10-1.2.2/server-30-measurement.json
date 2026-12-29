@@ -1,0 +1,37 @@
+{
+  "scenario": "30 powered enabled Server Miner units, operator confirmed; CTM enabled",
+  "timestamp": "2026-12-29 19:19:13 UTC+3",
+  "jar_sha256": "1DD74A1D10F2DC6EAB480EB1E1F575D78127F7A871B55C445EBC19E6B41DA75D",
+  "commit": "81123fc14fd1804466e29385d2f35392a4a99a2f",
+  "rig_count": {
+    "server_mining_rig": 30
+  },
+  "speed_cards_per_rig": null,
+  "speed_cards_note": "Not separately verified.",
+  "spark": {
+    "tps_1m": 20.0,
+    "mspt_min_1m": 9.7,
+    "mspt_med_1m": 11.9,
+    "mspt_p95_1m": 15.4,
+    "mspt_max_1m": 183.2,
+    "mc_cpu_1m_pct": 14
+  },
+  "frame_graph_screenshot": {
+    "instant_fps": 234,
+    "note": "Instant value, not one-minute average."
+  },
+  "working_set_gib": {
+    "mean": 12.181983050847458,
+    "min": 12.1703,
+    "max": 12.1887,
+    "samples": 59,
+    "duration_s": 60.09
+  },
+  "os_cpu_sample_pct": 14.898813559322035,
+  "spark_offset_from_process_window_end_s": 5,
+  "evidence": [
+    "server-30-spark.png",
+    "server-30-spark.txt",
+    "server-30-memory.csv"
+  ]
+}

@@ -26,7 +26,7 @@ Configura una macchina e usa una scheda di configurazione per ripetere l'imposta
 
 | Destinazione | Esempi di impostazioni copiate |
 | --- | --- |
-| Miner | Moneta, destinatario, redstone e modalità di accesso |
+| Miner | Moneta, destinatario, redstone e modalità di accesso, stato acceso/spento |
 | Interfaccia di mercato | Campione, livello scorte e interruttori Compra/Vendi |
 
 ## Cosa rimane all'origine?

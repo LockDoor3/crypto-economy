@@ -1,0 +1,9 @@
+[⚡] TPS from last 5s, 10s, 1m, 5m, 15m:
+[⚡]  20.0, 20.0, 20.0, 20.0, 20.0
+[⚡]
+[⚡] Tick durations (min/med/95%ile/max ms) from last 10s, 1m:
+[⚡]  11.1/12.8/15.9/145.2;  10.4/13.0/15.9/151.9
+[⚡]
+[⚡] CPU usage from last 10s, 1m, 15m:
+[⚡]  26%, 28%, 28%  (system)
+[⚡]  13%, 13%, 15%  (process)

@@ -1,0 +1,35 @@
+{
+  "scenario": "30 powered Basic Mining Rig; ASIC removed, operator confirmed; CTM enabled",
+  "timestamp": "2026-12-29 19:15:44 UTC+3",
+  "jar_sha256": "1DD74A1D10F2DC6EAB480EB1E1F575D78127F7A871B55C445EBC19E6B41DA75D",
+  "commit": "81123fc14fd1804466e29385d2f35392a4a99a2f",
+  "rig_count": {
+    "basic_mining_rig": 30
+  },
+  "spark": {
+    "tps_1m": 20.0,
+    "mspt_min_1m": 10.2,
+    "mspt_med_1m": 12.1,
+    "mspt_p95_1m": 14.6,
+    "mspt_max_1m": 147.9,
+    "mc_cpu_1m_pct": 13
+  },
+  "frame_graph_screenshot": {
+    "instant_fps": 230,
+    "note": "Instant value, not one-minute average."
+  },
+  "working_set_gib": {
+    "mean": 12.135916949152543,
+    "min": 12.1251,
+    "max": 12.1407,
+    "samples": 59,
+    "duration_s": 60.02
+  },
+  "os_cpu_sample_pct": 14.908949152542373,
+  "window_note": "Spark 15 seconds after end of process sample.",
+  "evidence": [
+    "basic-30-spark.png",
+    "basic-30-spark.txt",
+    "basic-30-memory.csv"
+  ]
+}

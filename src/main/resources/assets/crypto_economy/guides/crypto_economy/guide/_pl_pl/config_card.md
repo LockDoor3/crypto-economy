@@ -26,7 +26,7 @@ Skonfiguruj jedno urządzenie i użyj karty konfiguracji, aby powtórzyć ustawi
 
 | Cel | Przykłady kopiowanych ustawień |
 | --- | --- |
-| Koparka | Moneta, odbiorca, tryb redstone i dostępu |
+| Koparka | Moneta, odbiorca, tryb redstone i dostępu, stan włączenia/wyłączenia |
 | Interfejs rynku | Próbka, docelowy zapas i przełączniki kupna/sprzedaży |
 
 ## Co pozostaje w źródle?
