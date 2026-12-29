@@ -2,6 +2,12 @@
 
 ## 1.2.2
 
+- Fixed Basic Mining Rig and ASIC Rock rendering with ConnectedTexturesMod (CTM) by using a pixel-identical static power-socket texture. Geometry, mining, energy transfer, and animations are unchanged; decorative CTM connections on these two sockets are bypassed.
+- Исправлена отрисовка Basic Mining Rig и ASIC Rock с ConnectedTexturesMod (CTM): применяется побайтно идентичная статическая текстура разъёма. Геометрия, майнинг, передача энергии и анимации не изменены; декоративное соединение текстур CTM отключено только на разъёмах этих двух блоков.
+
+- Added the official GitHub project link to the mod metadata shown by Prism Launcher.
+- Добавлена ссылка на официальный GitHub проекта в метаданных мода, отображаемых Prism Launcher.
+
 - Added optional Jade block-price tooltip, using the existing player-specific shop catalogue, exact price formatting and research checkmark/cross. The separate toggle is visible only when Jade is installed.
 - Cleaned up hidden overlapping faces in Basic Mining Rig and ASIC Rock model variants while preserving the original visible geometry, UV coordinates, textures and animations. Added model-surface regression checks to CI.
 

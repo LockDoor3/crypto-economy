@@ -56,9 +56,21 @@ EXPECTED = {'basic_mining_rig0.json': (2110, '8d9767158404d4c919c97209c6e1d8c0ac
 
 if __name__ == "__main__":
     models = Path(__file__).resolve().parents[1] / "src/main/resources/assets/crypto_economy/models/block"
+    # Prevent CTM from subdividing every ordinary atlas face of these models.
+    # The static socket is byte-identical; the original server socket retains CTM.
+    assets = models.parent.parent
+    textures = assets / "textures/block"
+    original_socket = textures / "compat_power_socket.png"
+    plain_socket = textures / "compat_power_socket_plain.png"
+    assert original_socket.read_bytes() == plain_socket.read_bytes()
+    assert not plain_socket.with_suffix(".png.mcmeta").exists()
+    assert original_socket.with_suffix(".png.mcmeta").exists()
+    for server_model in models.glob("server_mining_rig_lower_*.json"):
+        assert json.loads(server_model.read_bytes())["textures"]["socket"] == "crypto_economy:block/compat_power_socket"
     total = 0
     for name, expected in EXPECTED.items():
         model = json.loads((models/name).read_bytes())
+        assert model["textures"]["socket"] == "crypto_economy:block/compat_power_socket_plain"
         actual = exposed_signature(model)
         assert actual == expected, f"Exterior geometry or UV changed in {name}: {actual} != {expected}"
         total += actual[0]

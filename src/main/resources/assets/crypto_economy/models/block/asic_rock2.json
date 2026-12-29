@@ -3,7 +3,7 @@
   "textures": {
     "skin": "crypto_economy:block/asic_rock",
     "particle": "crypto_economy:block/asic_rock",
-    "socket": "crypto_economy:block/compat_power_socket",
+    "socket": "crypto_economy:block/compat_power_socket_plain",
     "basicRear": "crypto_economy:block/basic_mining_rig"
   },
   "elements": [
