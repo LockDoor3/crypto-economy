@@ -206,6 +206,7 @@ def ecoRefactorChecks = [
     'com.sss.cryptoeconomy.ShopScreenComponentsTest',
     'com.sss.cryptoeconomy.ShopSafeServiceMetadataTest',
     'com.sss.cryptoeconomy.JadePriceWiringTest',
+    'com.sss.cryptoeconomy.client.OwnedPanelWidgetsTest',
     'com.sss.cryptoexchange.economy.AchievementSupplyProgressTest',
     'com.sss.cryptoeconomy.AchievementSupplyWireTest',
     'com.sss.cryptoexchange.client.ExchangeTradeFieldsTest',

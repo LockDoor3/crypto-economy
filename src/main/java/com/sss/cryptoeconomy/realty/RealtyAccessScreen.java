@@ -1,5 +1,7 @@
 package com.sss.cryptoeconomy.realty;
 
+import com.sss.cryptoeconomy.client.OwnedPanelWidgets;
+
 import com.sss.cryptoeconomy.CryptoEconomy;
 import com.sss.cryptoeconomy.client.BalanceMotion;
 import com.sss.cryptoeconomy.client.EconomyStyle;
@@ -17,7 +19,10 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
 /** Local-world entry check. Only the dedicated confirmation control can request a payment. */
-public final class RealtyAccessScreen extends Screen {
+public final class RealtyAccessScreen extends Screen implements OwnedPanelWidgets.Owner {
+    private final OwnedPanelWidgets ownedPanelWidgets=new OwnedPanelWidgets();
+    @Override public OwnedPanelWidgets ownedPanelWidgets(){return ownedPanelWidgets;}
+
     private final com.sss.cryptoeconomy.client.MenuNavigationPress menuNavigation = new com.sss.cryptoeconomy.client.MenuNavigationPress(
             () -> minecraft != null && minecraft.gui.screen() == this && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this));
     private static final Identifier HOUSE = Identifier.fromNamespaceAndPath(CryptoEconomy.ID,
@@ -64,33 +69,38 @@ public final class RealtyAccessScreen extends Screen {
     @Override public boolean isPauseScreen(){return false;}
 
     @Override protected void init(){
-        menuNavigation.cancel();
-        layout=Layout.calculate(width,height);
-        if(layout!=null){
-            var l=layout;
-            int pad=l.pad(), left=l.x()+pad, right=l.x()+l.w()-pad, foot=l.footerY(), h=l.buttonH();
-            int half=(right-left-6)/2, actionX=left+half+6, actionW=right-actionX;
-            Component closeLabel=t("back");
-            close=addRenderableWidget(new Button(l.x()+l.w()-EconomyStyle.HEADER_RIGHT-EconomyStyle.HEADER_CLOSE_WIDTH,
-                    l.y()+EconomyStyle.HEADER_TOP,EconomyStyle.HEADER_CLOSE_WIDTH,EconomyStyle.HEADER_HEIGHT,
-                    closeLabel,b->menuNavigation.request("close",()->!confirming,this::onClose),narration->narration.get()){
-                private final EconomyStyle.Motion motion=new EconomyStyle.Motion();
-                @Override public void onPress(net.minecraft.client.input.InputWithModifiers ceInput) {motion.press();super.onPress(ceInput);}
-                @Override protected void extractContents(GuiGraphicsExtractor g,int mx,int my,float partial){
-        try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
-                    motion.update(active&&isHoveredOrFocused());
-                    EconomyStyle.headerClose(g,getX(),getY(),getWidth(),getHeight(),
-                            active,motion.hover(),menuNavigation.pressed("close")?1f:motion.depression());
+        ownedPanelWidgets.begin(children());
+        try{
+            menuNavigation.cancel();
+            layout=Layout.calculate(width,height);
+            if(layout!=null){
+                var l=layout;
+                int pad=l.pad(), left=l.x()+pad, right=l.x()+l.w()-pad, foot=l.footerY(), h=l.buttonH();
+                int half=(right-left-6)/2, actionX=left+half+6, actionW=right-actionX;
+                Component closeLabel=t("back");
+                close=addRenderableWidget(new Button(l.x()+l.w()-EconomyStyle.HEADER_RIGHT-EconomyStyle.HEADER_CLOSE_WIDTH,
+                        l.y()+EconomyStyle.HEADER_TOP,EconomyStyle.HEADER_CLOSE_WIDTH,EconomyStyle.HEADER_HEIGHT,
+                        closeLabel,b->menuNavigation.request("close",()->!confirming,this::onClose),narration->narration.get()){
+                    private final EconomyStyle.Motion motion=new EconomyStyle.Motion();
+                    @Override public void onPress(net.minecraft.client.input.InputWithModifiers ceInput) {motion.press();super.onPress(ceInput);}
+                    @Override protected void extractContents(GuiGraphicsExtractor g,int mx,int my,float partial){
+            try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
+                        motion.update(active&&isHoveredOrFocused());
+                        EconomyStyle.headerClose(g,getX(),getY(),getWidth(),getHeight(),
+                                active,motion.hover(),menuNavigation.pressed("close")?1f:motion.depression());
                 
-        }}
-            });
-            back=addRenderableWidget(EconomyStyle.navigationWidget(left,foot,half,h,t("back"),b->menuNavigation.request("back",()->!confirming,this::onClose),()->menuNavigation.pressed("back")));
-            pay=addRenderableWidget(EconomyStyle.widget(actionX,foot,actionW,h,t("access_pay"),true,b->purchase()));
-            refresh=addRenderableWidget(EconomyStyle.widget(actionX,foot,actionW,h,t("access_refresh"),b->request(false)));
-            orders=addRenderableWidget(EconomyStyle.navigationWidget(left,l.orderY(),right-left,h,t("access_orders"),b->menuNavigation.request("orders",()->!confirming,this::openOrders),()->menuNavigation.pressed("orders")));
-            syncControls();
+            }}
+                });
+                back=addRenderableWidget(EconomyStyle.navigationWidget(left,foot,half,h,t("back"),b->menuNavigation.request("back",()->!confirming,this::onClose),()->menuNavigation.pressed("back")));
+                pay=addRenderableWidget(EconomyStyle.widget(actionX,foot,actionW,h,t("access_pay"),true,b->purchase()));
+                refresh=addRenderableWidget(EconomyStyle.widget(actionX,foot,actionW,h,t("access_refresh"),b->request(false)));
+                orders=addRenderableWidget(EconomyStyle.navigationWidget(left,l.orderY(),right-left,h,t("access_orders"),b->menuNavigation.request("orders",()->!confirming,this::openOrders),()->menuNavigation.pressed("orders")));
+                syncControls();
+            }
+            if(!checking&&!confirming)request(false);
+        }finally{
+            ownedPanelWidgets.finish(children(),layout==null?null:new OwnedPanelWidgets.Bounds(layout.x(),layout.y(),layout.w(),layout.h()));
         }
-        if(!checking&&!confirming)request(false);
     }
 
     private boolean offer(){

@@ -1,5 +1,7 @@
 package com.sss.cryptoexchange.client;
 
+import com.sss.cryptoeconomy.client.OwnedPanelWidgets;
+
 import com.sss.cryptoeconomy.NumericInput;
 import com.sss.cryptoexchange.CryptoExchange;
 import com.sss.cryptoexchange.economy.ExchangeRates;
@@ -49,7 +51,10 @@ import static com.sss.cryptoexchange.client.ExchangePreferences.*;
 import static com.sss.cryptoexchange.client.ExchangeTheme.*;
 import static com.sss.cryptoexchange.network.ExchangeWire.Query;
 
-public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeMenu>, com.sss.cryptoeconomy.client.UiEditBridge.Page, com.sss.cryptoeconomy.client.ShopIconResolution{
+public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeMenu>, com.sss.cryptoeconomy.client.UiEditBridge.Page, com.sss.cryptoeconomy.client.ShopIconResolution, OwnedPanelWidgets.Owner {
+    private final OwnedPanelWidgets ownedPanelWidgets=new OwnedPanelWidgets();
+    @Override public OwnedPanelWidgets ownedPanelWidgets(){return ownedPanelWidgets;}
+
     private enum Lower { POSITIONS, ORDERS }
     private record Choice(Component label, Runnable action, int color, boolean serverChoice) {
         Choice(Component label, Runnable action, int color) { this(label, action, color, false); }
@@ -265,20 +270,25 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
 
     @Override
     protected void init() {
-        navigation.cancel();
-        if (minecraft.player == null) return;
-        welcome = prefs.advancedView && !prefs.welcomed.contains(minecraft.player.getUUID().toString());
-        rememberForm();
-        layout();
-        buildWidgets();
-        if (cashForm != CashForm.NONE) createCashFields(modalInput == null ? "" : modalInput.getValue(),
-                modalSecond == null ? "" : modalSecond.getValue());
-        else if (editingOrder != null || dialog != null && dialog.inputAction() != null) createModalInput();
-        if (modalSlider != null) createLeverageSlider();
-        if (tick == 0) {
-            if (tab == Tab.HISTORY && !historyLoaded && historyRetryAt == 0) requestHistory();
-            request(Query.QUOTES, 0);
-            request(Query.ACCOUNT, 0);
+        ownedPanelWidgets.begin(children());
+        try{
+            navigation.cancel();
+            if (minecraft.player == null) return;
+            welcome = prefs.advancedView && !prefs.welcomed.contains(minecraft.player.getUUID().toString());
+            rememberForm();
+            layout();
+            buildWidgets();
+            if (cashForm != CashForm.NONE) createCashFields(modalInput == null ? "" : modalInput.getValue(),
+                    modalSecond == null ? "" : modalSecond.getValue());
+            else if (editingOrder != null || dialog != null && dialog.inputAction() != null) createModalInput();
+            if (modalSlider != null) createLeverageSlider();
+            if (tick == 0) {
+                if (tab == Tab.HISTORY && !historyLoaded && historyRetryAt == 0) requestHistory();
+                request(Query.QUOTES, 0);
+                request(Query.ACCOUNT, 0);
+            }
+        }finally{
+            ownedPanelWidgets.finish(children(),minecraft.player==null||window==null?null:new OwnedPanelWidgets.Bounds(window.x(),window.y(),window.width(),window.height()));
         }
     }
 

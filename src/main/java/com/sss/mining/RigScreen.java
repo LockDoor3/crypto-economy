@@ -1,5 +1,7 @@
 package com.sss.mining;
 
+import com.sss.cryptoeconomy.client.OwnedPanelWidgets;
+
 import net.minecraft.client.gui.*;
 import net.minecraft.client.gui.components.*;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -10,7 +12,10 @@ import java.util.List;
 import net.minecraft.resources.Identifier;
 import static com.sss.mining.Mining.tr;
 
-final class RigScreen extends AbstractContainerScreen<Panel> implements com.sss.cryptoeconomy.client.ShopIconResolution{
+final class RigScreen extends AbstractContainerScreen<Panel> implements com.sss.cryptoeconomy.client.ShopIconResolution, OwnedPanelWidgets.Owner {
+    private final OwnedPanelWidgets ownedPanelWidgets=new OwnedPanelWidgets();
+    @Override public OwnedPanelWidgets ownedPanelWidgets(){return ownedPanelWidgets;}
+
     final Rig r;
     Button run,coin,mods,red,apply;
     EditBox name;
@@ -256,22 +261,27 @@ final class RigScreen extends AbstractContainerScreen<Panel> implements com.sss.
         if(restoreRecipientFocus&&!r.enabled&&!upgradesOpen()&&!drop)setFocused(name);
     }
     @Override protected void init(){
-        super.init();
-        moveUpgradeWindow(rememberedWindowX,rememberedWindowY);
-        if(name==null){
-            name=new EditBox(font,leftPos+10,topPos+90,104,14,tr("recipient",""));
-            name.setMaxLength(16);name.setHint(tr("recipient",""));
-            name.setResponder(value->{if(!value.isEmpty())initializeRecipient=false;});
-        }else{
-            // Reuse the edit box so resizing keeps the draft, caret and selection.
-            name.setX(leftPos+10);name.setY(topPos+90);
+        ownedPanelWidgets.begin(children());
+        try{
+            super.init();
+            moveUpgradeWindow(rememberedWindowX,rememberedWindowY);
+            if(name==null){
+                name=new EditBox(font,leftPos+10,topPos+90,104,14,tr("recipient",""));
+                name.setMaxLength(16);name.setHint(tr("recipient",""));
+                name.setResponder(value->{if(!value.isEmpty())initializeRecipient=false;});
+            }else{
+                // Reuse the edit box so resizing keeps the draft, caret and selection.
+                name.setX(leftPos+10);name.setY(topPos+90);
+            }
+            addRenderableWidget(name);
+            coin=add(COIN_X,COIN_Y,COIN_WIDTH,-1);run=add(214,88,18,0);
+            mods=add(244,10,18,2);security=add(244,37,18,21);red=add(244,182,18,1);apply=add(117,88,18,12);
+            apply.setMessage(tr("apply"));
+            mods.setMessage(tr("upgrades"));
+            update();
+        }finally{
+            ownedPanelWidgets.finish(children(),leftPos,topPos,imageWidth,imageHeight);
         }
-        addRenderableWidget(name);
-        coin=add(COIN_X,COIN_Y,COIN_WIDTH,-1);run=add(214,88,18,0);
-        mods=add(244,10,18,2);security=add(244,37,18,21);red=add(244,182,18,1);apply=add(117,88,18,12);
-        apply.setMessage(tr("apply"));
-        mods.setMessage(tr("upgrades"));
-        update();
     }
     void update(){
         if(initializeRecipient&&!r.name.isEmpty()){

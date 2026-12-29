@@ -1,5 +1,7 @@
 package com.sss.cryptoeconomy.realty;
 
+import com.sss.cryptoeconomy.client.OwnedPanelWidgets;
+
 import com.sss.cryptoeconomy.DiagnosticProbe;
 
 import com.sss.cryptoeconomy.client.EconomyStyle;
@@ -26,7 +28,10 @@ import java.util.function.Function;
 
 @net.neoforged.fml.common.EventBusSubscriber(modid=com.sss.cryptoeconomy.CryptoEconomy.ID,
         value=net.neoforged.api.distmarker.Dist.CLIENT)
-public final class RealtyPlacementScreen extends Screen implements com.sss.cryptoeconomy.client.UiEditBridge.Page {
+public final class RealtyPlacementScreen extends Screen implements com.sss.cryptoeconomy.client.UiEditBridge.Page, OwnedPanelWidgets.Owner {
+    private final OwnedPanelWidgets ownedPanelWidgets=new OwnedPanelWidgets();
+    @Override public OwnedPanelWidgets ownedPanelWidgets(){return ownedPanelWidgets;}
+
     private final com.sss.cryptoeconomy.client.MenuNavigationPress menuNavigation = new com.sss.cryptoeconomy.client.MenuNavigationPress(
             () -> minecraft != null && minecraft.gui.screen() == this && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this));
     private static final String[] PREVIEW_KEYS={"free","match","occupied"};
@@ -122,56 +127,64 @@ public final class RealtyPlacementScreen extends Screen implements com.sss.crypt
     @Override public boolean isPauseScreen(){return false;}
 
     @Override protected void init(){
-        menuNavigation.cancel();
-        if(minecraft==null||minecraft.player==null)return;
-        if(!insideWorld(origin))origin=offer.range.center();
-        // Keep the preview visible: controls live in one compact panel, clear of the world center.
-        reviewing=false; // resizing or returning from materials invalidates the displayed confirmation
-        positioning.clear();
-        translations.clear();
-        if(!fits()) { submit=null; ++revision; RealtyPreview.clear(); return; }
-        int panelBudget=RealtyPlacementFeedback.panelBudget(height,font.lineHeight+2);
-        var layout=panelLayout=RealtyPanelLayout.forHeight(panelBudget);
-        w=Math.min(194,Math.max(136,width/2-12)); h=layout.height();
-        x=Math.max(4,width-w-8); y=layout.panelTop(panelBudget);
-        diagnosticY=layout.diagnosticY(font.lineHeight);
-        var moves=java.util.stream.IntStream.range(0,9).mapToObj(i->layout.moveCell(x,y,w,i)).toList();
-        addMove(moves.get(0).x(),moves.get(0).y(),moves.get(0).width(),moves.get(0).height(),"↶","rotate_left",()->turn=(turn+3)&3);
-        addTranslation(moves.get(1).x(),moves.get(1).y(),moves.get(1).width(),moves.get(1).height(),"↑","forward",()->facing);
-        addMove(moves.get(2).x(),moves.get(2).y(),moves.get(2).width(),moves.get(2).height(),"↷","rotate_right",()->turn=(turn+1)&3);
-        addTranslation(moves.get(3).x(),moves.get(3).y(),moves.get(3).width(),moves.get(3).height(),"←","left",()->facing.getCounterClockWise());
-        addMove(moves.get(4).x(),moves.get(4).y(),moves.get(4).width(),moves.get(4).height(),"⇄","mirror",()->mirror=!mirror);
-        addTranslation(moves.get(5).x(),moves.get(5).y(),moves.get(5).width(),moves.get(5).height(),"→","right",()->facing.getClockWise());
-        addTranslation(moves.get(6).x(),moves.get(6).y(),moves.get(6).width(),moves.get(6).height(),"−","down",()->Direction.DOWN);
-        addTranslation(moves.get(7).x(),moves.get(7).y(),moves.get(7).width(),moves.get(7).height(),"↓","backward",()->facing.getOpposite());
-        addTranslation(moves.get(8).x(),moves.get(8).y(),moves.get(8).width(),moves.get(8).height(),"+","up",()->Direction.UP);
-        int usable=w-16,bh=layout.buttonHeight();
-        boolean compact=layout.compact();
-        int split=(usable-4)/2, right=compact?x+12+split:x+8;
-        int leftWidth=compact?split:usable, rightWidth=compact?usable-4-split:usable;
-        mode=navigationControl(x+8,y+layout.row(0),leftWidth,bh,t("speed_setup"),null,"speed",this::openSpeed);
-        replace=control(x+8,y+layout.row(1),leftWidth,bh,replaceLabel(),replaceHint(),()->{replaceBlocks=!replaceBlocks;changed();});
-        full=control(right,y+layout.row(2),rightWidth,bh,fullLabel(),t("full_hint"),
-                ()->{fullReplace=!fullReplace;replace.setHint(replaceHint());changed();});
-        back=navigationControl(x+8,y+layout.row(3),40,bh,t("back"),null,"back",this::backToCatalog);
-        submit=control(x+52,y+layout.row(3),usable-44,bh,t("build"),null,this::requestBuild);
-        materials=navigationControl(right,y+layout.row(4),rightWidth,bh,t("materials"),null,"materials",this::openMaterials);
-        int rx=reviewX()+8, rw=reviewW()-16, half=(rw-4)/2, ry=reviewY()+reviewHeight()-25;
-        reviewBack=navigationControl(rx,ry,half,17,t("back"),null,"review-back",this::leaveReview);
-        reviewBuild=control(rx+half+4,ry,rw-half-4,17,t("full_confirm"),null,this::submitBuild);
-        var speedBox = RealtySpeedLayout.of(width,height);
-        speedButtons.clear();
-        for(var choice:RealtySpeed.values()){
-            var card=speedBox.option(choice.ordinal());
-            var button=control(card.x(),card.y(),card.width(),card.height(),modeLabel(choice),null,()->chooseSpeed(choice));
-            button.speedChoice=choice;
-            if(choice==RealtySpeed.INSTANT)button.setHint(t("speed_instant_safety"));
-            speedButtons.put(choice,button);
+        ownedPanelWidgets.begin(children());
+        try{
+            menuNavigation.cancel();
+            if(minecraft==null||minecraft.player==null)return;
+            if(!insideWorld(origin))origin=offer.range.center();
+            // Keep the preview visible: controls live in one compact panel, clear of the world center.
+            reviewing=false; // resizing or returning from materials invalidates the displayed confirmation
+            positioning.clear();
+            translations.clear();
+            if(!fits()) { submit=null; ++revision; RealtyPreview.clear(); return; }
+            int panelBudget=RealtyPlacementFeedback.panelBudget(height,font.lineHeight+2);
+            var layout=panelLayout=RealtyPanelLayout.forHeight(panelBudget);
+            w=Math.min(194,Math.max(136,width/2-12)); h=layout.height();
+            x=Math.max(4,width-w-8); y=layout.panelTop(panelBudget);
+            diagnosticY=layout.diagnosticY(font.lineHeight);
+            var moves=java.util.stream.IntStream.range(0,9).mapToObj(i->layout.moveCell(x,y,w,i)).toList();
+            addMove(moves.get(0).x(),moves.get(0).y(),moves.get(0).width(),moves.get(0).height(),"↶","rotate_left",()->turn=(turn+3)&3);
+            addTranslation(moves.get(1).x(),moves.get(1).y(),moves.get(1).width(),moves.get(1).height(),"↑","forward",()->facing);
+            addMove(moves.get(2).x(),moves.get(2).y(),moves.get(2).width(),moves.get(2).height(),"↷","rotate_right",()->turn=(turn+1)&3);
+            addTranslation(moves.get(3).x(),moves.get(3).y(),moves.get(3).width(),moves.get(3).height(),"←","left",()->facing.getCounterClockWise());
+            addMove(moves.get(4).x(),moves.get(4).y(),moves.get(4).width(),moves.get(4).height(),"⇄","mirror",()->mirror=!mirror);
+            addTranslation(moves.get(5).x(),moves.get(5).y(),moves.get(5).width(),moves.get(5).height(),"→","right",()->facing.getClockWise());
+            addTranslation(moves.get(6).x(),moves.get(6).y(),moves.get(6).width(),moves.get(6).height(),"−","down",()->Direction.DOWN);
+            addTranslation(moves.get(7).x(),moves.get(7).y(),moves.get(7).width(),moves.get(7).height(),"↓","backward",()->facing.getOpposite());
+            addTranslation(moves.get(8).x(),moves.get(8).y(),moves.get(8).width(),moves.get(8).height(),"+","up",()->Direction.UP);
+            int usable=w-16,bh=layout.buttonHeight();
+            boolean compact=layout.compact();
+            int split=(usable-4)/2, right=compact?x+12+split:x+8;
+            int leftWidth=compact?split:usable, rightWidth=compact?usable-4-split:usable;
+            mode=navigationControl(x+8,y+layout.row(0),leftWidth,bh,t("speed_setup"),null,"speed",this::openSpeed);
+            replace=control(x+8,y+layout.row(1),leftWidth,bh,replaceLabel(),replaceHint(),()->{replaceBlocks=!replaceBlocks;changed();});
+            full=control(right,y+layout.row(2),rightWidth,bh,fullLabel(),t("full_hint"),
+                    ()->{fullReplace=!fullReplace;replace.setHint(replaceHint());changed();});
+            back=navigationControl(x+8,y+layout.row(3),40,bh,t("back"),null,"back",this::backToCatalog);
+            submit=control(x+52,y+layout.row(3),usable-44,bh,t("build"),null,this::requestBuild);
+            materials=navigationControl(right,y+layout.row(4),rightWidth,bh,t("materials"),null,"materials",this::openMaterials);
+            int rx=reviewX()+8, rw=reviewW()-16, half=(rw-4)/2, ry=reviewY()+reviewHeight()-25;
+            reviewBack=navigationControl(rx,ry,half,17,t("back"),null,"review-back",this::leaveReview);
+            reviewBuild=control(rx+half+4,ry,rw-half-4,17,t("full_confirm"),null,this::submitBuild);
+            var speedBox = RealtySpeedLayout.of(width,height);
+            speedButtons.clear();
+            for(var choice:RealtySpeed.values()){
+                var card=speedBox.option(choice.ordinal());
+                var button=control(card.x(),card.y(),card.width(),card.height(),modeLabel(choice),null,()->chooseSpeed(choice));
+                button.speedChoice=choice;
+                if(choice==RealtySpeed.INSTANT)button.setHint(t("speed_instant_safety"));
+                speedButtons.put(choice,button);
+            }
+            speedBack=navigationControl(speedBox.innerX(),speedBox.backY(),speedBox.innerWidth(),RealtySpeedLayout.BACK_HEIGHT,
+                    t("back"),null,"speed-back",()->chooseSpeed(speed));
+            showAndQuote();
+            if(selectingSpeed)setFocused(speedButtons.get(speed));
+        }finally{
+            if(minecraft!=null&&minecraft.player!=null&&fits()&&selectingSpeed){
+                var speedPanel=RealtySpeedLayout.of(width,height);
+                ownedPanelWidgets.finish(children(),speedPanel.x(),speedPanel.y(),speedPanel.width(),speedPanel.height());
+            }else ownedPanelWidgets.finish(children(),minecraft==null||minecraft.player==null||!fits()||panelLayout==null?null:new OwnedPanelWidgets.Bounds(x,y,w,h));
         }
-        speedBack=navigationControl(speedBox.innerX(),speedBox.backY(),speedBox.innerWidth(),RealtySpeedLayout.BACK_HEIGHT,
-                t("back"),null,"speed-back",()->chooseSpeed(speed));
-        showAndQuote();
-        if(selectingSpeed)setFocused(speedButtons.get(speed));
     }
 
     private static final int REVIEW_HEIGHT=172;

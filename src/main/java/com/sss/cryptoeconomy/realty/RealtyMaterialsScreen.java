@@ -1,5 +1,7 @@
 package com.sss.cryptoeconomy.realty;
 
+import com.sss.cryptoeconomy.client.OwnedPanelWidgets;
+
 import com.sss.cryptoeconomy.client.EconomyStyle;
 import com.sss.cryptoeconomy.realty.RealtyListPreferences.Sort;
 import com.sss.cryptoeconomy.realty.RealtyListPreferences.Study;
@@ -27,7 +29,10 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
-final class RealtyMaterialsScreen extends Screen implements com.sss.cryptoeconomy.client.ShopIconResolution{
+final class RealtyMaterialsScreen extends Screen implements com.sss.cryptoeconomy.client.ShopIconResolution, OwnedPanelWidgets.Owner {
+    private final OwnedPanelWidgets ownedPanelWidgets=new OwnedPanelWidgets();
+    @Override public OwnedPanelWidgets ownedPanelWidgets(){return ownedPanelWidgets;}
+
     private final com.sss.cryptoeconomy.client.MenuNavigationPress menuNavigation = new com.sss.cryptoeconomy.client.MenuNavigationPress(
             () -> minecraft != null && minecraft.gui.screen() == this && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this));
     private static final int ROW_HEIGHT = 23;
@@ -149,51 +154,56 @@ final class RealtyMaterialsScreen extends Screen implements com.sss.cryptoeconom
     }
 
     @Override protected void init() {
-        menuNavigation.cancel();
-        ru = minecraft.getLanguageManager().getSelected().startsWith("ru");
-        draggingThumb = false;
-        panelWidth = Math.max(1, Math.min(610, width - 18));
-        panelHeight = Math.max(1, Math.min(428, height - 8));
-        panelX = (width - panelWidth) / 2;
-        panelY = (height - panelHeight) / 2;
-        studyFilters.clear();
-        bookmarksButton = bulkButton = null;
-        inlineFilters=!orderView()&&panelHeight<174;
-        layoutTable();
-        boolean actions=!orderView()&&fits();
-        var footer=RealtyMaterialHiding.Footer.of(panelX,panelWidth);
-        int buttonWidth = actions?footer.backWidth():Math.min(126,Math.max(1,panelWidth-2*PADDING));
-        int footerY=panelY+panelHeight-28;
-        int backX=actions?footer.backX():panelX+(panelWidth-buttonWidth)/2;
-        addRenderableWidget(EconomyStyle.navigationWidget(backX,footerY,buttonWidth,20,
-                Component.literal(local("Назад", "Back")), b -> menuNavigation.request("back",this::backToMaterialsParent),()->menuNavigation.pressed("back")));
-        if(actions) {
-            int actionWidth=footer.actionWidth();
-            bulkButton=addRenderableWidget(EconomyStyle.widget(footer.bulkX(),footerY,actionWidth,20,
-                    bulkLabel(actionWidth),b->toggleBulk()));
-            Component bookmarkLabel=materialText("bookmark");
-            if(font.width(bookmarkLabel)>actionWidth-8)bookmarkLabel=Component.literal("JEI");
-            bookmarksButton=addRenderableWidget(EconomyStyle.widget(footer.bookmarkX(),footerY,actionWidth,20,
-                    bookmarkLabel,b->bookmarkUnstudied()));
-            int tabsY=inlineFilters?panelY+5:tableY-FILTER_ROW;
-            int tabsAvailable=Math.min(270,panelWidth-2*PADDING-(inlineFilters?34:0))-2*FOOTER_GAP;
-            int i=0;
-            for(var filter:Study.values()){
-                int x=panelX+PADDING+tabsAvailable*i/3+i*FOOTER_GAP;
-                int w=tabsAvailable*(i+1)/3-tabsAvailable*i/3;
-                studyFilters.put(filter,addRenderableWidget(EconomyStyle.widget(x,tabsY,w,19,
-                        studyLabel(filter),b->setStudy(filter))));
-                i++;
+        ownedPanelWidgets.begin(children());
+        try{
+            menuNavigation.cancel();
+            ru = minecraft.getLanguageManager().getSelected().startsWith("ru");
+            draggingThumb = false;
+            panelWidth = Math.max(1, Math.min(610, width - 18));
+            panelHeight = Math.max(1, Math.min(428, height - 8));
+            panelX = (width - panelWidth) / 2;
+            panelY = (height - panelHeight) / 2;
+            studyFilters.clear();
+            bookmarksButton = bulkButton = null;
+            inlineFilters=!orderView()&&panelHeight<174;
+            layoutTable();
+            boolean actions=!orderView()&&fits();
+            var footer=RealtyMaterialHiding.Footer.of(panelX,panelWidth);
+            int buttonWidth = actions?footer.backWidth():Math.min(126,Math.max(1,panelWidth-2*PADDING));
+            int footerY=panelY+panelHeight-28;
+            int backX=actions?footer.backX():panelX+(panelWidth-buttonWidth)/2;
+            addRenderableWidget(EconomyStyle.navigationWidget(backX,footerY,buttonWidth,20,
+                    Component.literal(local("Назад", "Back")), b -> menuNavigation.request("back",this::backToMaterialsParent),()->menuNavigation.pressed("back")));
+            if(actions) {
+                int actionWidth=footer.actionWidth();
+                bulkButton=addRenderableWidget(EconomyStyle.widget(footer.bulkX(),footerY,actionWidth,20,
+                        bulkLabel(actionWidth),b->toggleBulk()));
+                Component bookmarkLabel=materialText("bookmark");
+                if(font.width(bookmarkLabel)>actionWidth-8)bookmarkLabel=Component.literal("JEI");
+                bookmarksButton=addRenderableWidget(EconomyStyle.widget(footer.bookmarkX(),footerY,actionWidth,20,
+                        bookmarkLabel,b->bookmarkUnstudied()));
+                int tabsY=inlineFilters?panelY+5:tableY-FILTER_ROW;
+                int tabsAvailable=Math.min(270,panelWidth-2*PADDING-(inlineFilters?34:0))-2*FOOTER_GAP;
+                int i=0;
+                for(var filter:Study.values()){
+                    int x=panelX+PADDING+tabsAvailable*i/3+i*FOOTER_GAP;
+                    int w=tabsAvailable*(i+1)/3-tabsAvailable*i/3;
+                    studyFilters.put(filter,addRenderableWidget(EconomyStyle.widget(x,tabsY,w,19,
+                            studyLabel(filter),b->setStudy(filter))));
+                    i++;
+                }
             }
+            if (fits()) addHeaderClose();
+            if (orderView()) refreshOrder();
+            else {
+                placement.refreshMaterials();
+                syncRows();
+                refreshInventory();
+            }
+            resort();
+        }finally{
+            ownedPanelWidgets.finish(children(),panelX,panelY,panelWidth,panelHeight);
         }
-        if (fits()) addHeaderClose();
-        if (orderView()) refreshOrder();
-        else {
-            placement.refreshMaterials();
-            syncRows();
-            refreshInventory();
-        }
-        resort();
     }
 
     private void layoutTable() {

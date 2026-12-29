@@ -1,5 +1,7 @@
 package com.sss.cryptoeconomy;
 
+import com.sss.cryptoeconomy.client.OwnedPanelWidgets;
+
 import com.sss.cryptoeconomy.ShopDialogGeometry.Rect;
 import com.sss.cryptoeconomy.client.EconomyEditBox;
 import com.sss.cryptoeconomy.client.EconomyStyle;
@@ -39,7 +41,10 @@ import net.neoforged.fml.ModList;
 import net.minecraft.core.registries.BuiltInRegistries;
 
 /** The catalogue occupies square tiles; only the quantity overlay can confirm a purchase. */
-final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> implements com.sss.cryptoeconomy.client.UiEditBridge.Page, com.sss.cryptoeconomy.client.ShopIconResolution {
+final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> implements com.sss.cryptoeconomy.client.UiEditBridge.Page, com.sss.cryptoeconomy.client.ShopIconResolution, OwnedPanelWidgets.Owner {
+    private final OwnedPanelWidgets ownedPanelWidgets=new OwnedPanelWidgets();
+    @Override public OwnedPanelWidgets ownedPanelWidgets(){return ownedPanelWidgets;}
+
     private static final int PAD=LaptopLayoutGrid.PAD, TARGET_ROWS=LaptopShopTileGrid.TARGET_ROWS, MIN_TILE=16, MAX_COLUMNS=LaptopShopTileGrid.MAX_COLUMNS;
     private static final int[] PRESETS={1,8,16,32,64};
     private static final ShopDialogGeometry DIALOG=new ShopDialogGeometry(PRESETS.length,GamblingTheme.MINES_SLIDER_HEIGHT);
@@ -129,82 +134,87 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     }
 
     @Override protected void init(){
-        menuNavigation.cancel();
-        int edgeX=height<202?3:Math.min(12,Math.max(3,width/24));
-        int edgeY=Math.min(10,Math.max(3,(height-240)/16+3));
-        panelWidth=Math.max(1,Math.min(566,width-2*edgeX));
-        panelHeight=Math.max(1,Math.min(430,height-2*edgeY));
-        panelX=(width-panelWidth)/2;
-        panelY=(height-panelHeight)/2;
-        super.init();
-        // Vanilla uses these as the fixed coordinates of the real inventory Slots.
-        // Our themed shop panel uses the independent and responsive panel rectangle.
-        leftPos=(width-imageWidth)/2;
-        // Measure joined-pane padding from the decorative border, not the vanilla slot area.
-        int inventoryBottomGap=compactCategoryRail()?(height<202?3:7):
-                JOINED_FRAME_GAP+INVENTORY_JOINED_PAD+ShopInventoryFrame.BOTTOM-LaptopMenu.INVENTORY_HEIGHT;
-        topPos=ShopInventoryFrame.inventoryTop(panelY+panelHeight,inventoryBottomGap);
-        search=null;
-        closeButton=null;
-        studyFilterButton=null;
-        tilePrices=new TilePrice[all.size()];
-        if(!catalogueVisible())return;
-        layoutGrid();
-        Rect input=searchBox();
-        search=new EconomyEditBox(font,input.x(),input.y(),input.w(),input.h(),translate("search"));
-        search.setHint(translate("search"));
-        search.setMaxLength(120);
-        search.setValue(query);
-        search.setResponder(value->{query=value;scrollRow=0;keyboardTile=-1;refilter();});
-        addRenderableWidget(search);
-        Rect filter=studyFilterBox();
-        studyFilterButton=addRenderableWidget(new Button(filter.x(),filter.y(),filter.w(),filter.h(),studyFilterAction(),
-                button->{if(!hasDialog())toggleStudyFilter();},narration->narration.get()){
-            private final EconomyStyle.Motion motion=new EconomyStyle.Motion();
-            @Override public void onPress(net.minecraft.client.input.InputWithModifiers ceInput) {
-                motion.press();
-                super.onPress(ceInput);
-            }
-            @Override protected void extractContents(GuiGraphicsExtractor g,int mx,int my,float partial){
-        try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
-                motion.update(active&&isHoveredOrFocused());
-                float press=active?motion.depression():0;
-                GamblingTheme.economyButton(g,getX(),getY(),getWidth(),getHeight(),true,studiedOnly,
-                        active?motion.hover():0,press,0);
-                var origin=ShopLockRaster.filterOrigin(getX(),getY(),getWidth(),getHeight(),
-                        EconomyStyle.buttonDepth(getWidth(),getHeight()),
-                        GamblingTheme.economyButtonOffset(getWidth(),getHeight(),true,press));
-                boolean light=EconomyStyle.theme().light();
-                g.pose().pushMatrix();
-                try {
-                    // Preserve fractional travel in the rounded raised theme; flat themes already round their face.
-                    g.pose().translate((float)(origin.x()),(float)(origin.y()));
-                    drawShopLock(g,0,0,ShopLockRaster.filterSpans(studiedOnly),studyLockInk(light,studiedOnly),light);
-                } finally {g.pose().popMatrix();}
+        ownedPanelWidgets.begin(children());
+        try{
+            menuNavigation.cancel();
+            int edgeX=height<202?3:Math.min(12,Math.max(3,width/24));
+            int edgeY=Math.min(10,Math.max(3,(height-240)/16+3));
+            panelWidth=Math.max(1,Math.min(566,width-2*edgeX));
+            panelHeight=Math.max(1,Math.min(430,height-2*edgeY));
+            panelX=(width-panelWidth)/2;
+            panelY=(height-panelHeight)/2;
+            super.init();
+            // Vanilla uses these as the fixed coordinates of the real inventory Slots.
+            // Our themed shop panel uses the independent and responsive panel rectangle.
+            leftPos=(width-imageWidth)/2;
+            // Measure joined-pane padding from the decorative border, not the vanilla slot area.
+            int inventoryBottomGap=compactCategoryRail()?(height<202?3:7):
+                    JOINED_FRAME_GAP+INVENTORY_JOINED_PAD+ShopInventoryFrame.BOTTOM-LaptopMenu.INVENTORY_HEIGHT;
+            topPos=ShopInventoryFrame.inventoryTop(panelY+panelHeight,inventoryBottomGap);
+            search=null;
+            closeButton=null;
+            studyFilterButton=null;
+            tilePrices=new TilePrice[all.size()];
+            if(!catalogueVisible())return;
+            layoutGrid();
+            Rect input=searchBox();
+            search=new EconomyEditBox(font,input.x(),input.y(),input.w(),input.h(),translate("search"));
+            search.setHint(translate("search"));
+            search.setMaxLength(120);
+            search.setValue(query);
+            search.setResponder(value->{query=value;scrollRow=0;keyboardTile=-1;refilter();});
+            addRenderableWidget(search);
+            Rect filter=studyFilterBox();
+            studyFilterButton=addRenderableWidget(new Button(filter.x(),filter.y(),filter.w(),filter.h(),studyFilterAction(),
+                    button->{if(!hasDialog())toggleStudyFilter();},narration->narration.get()){
+                private final EconomyStyle.Motion motion=new EconomyStyle.Motion();
+                @Override public void onPress(net.minecraft.client.input.InputWithModifiers ceInput) {
+                    motion.press();
+                    super.onPress(ceInput);
+                }
+                @Override protected void extractContents(GuiGraphicsExtractor g,int mx,int my,float partial){
+            try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
+                    motion.update(active&&isHoveredOrFocused());
+                    float press=active?motion.depression():0;
+                    GamblingTheme.economyButton(g,getX(),getY(),getWidth(),getHeight(),true,studiedOnly,
+                            active?motion.hover():0,press,0);
+                    var origin=ShopLockRaster.filterOrigin(getX(),getY(),getWidth(),getHeight(),
+                            EconomyStyle.buttonDepth(getWidth(),getHeight()),
+                            GamblingTheme.economyButtonOffset(getWidth(),getHeight(),true,press));
+                    boolean light=EconomyStyle.theme().light();
+                    g.pose().pushMatrix();
+                    try {
+                        // Preserve fractional travel in the rounded raised theme; flat themes already round their face.
+                        g.pose().translate((float)(origin.x()),(float)(origin.y()));
+                        drawShopLock(g,0,0,ShopLockRaster.filterSpans(studiedOnly),studyLockInk(light,studiedOnly),light);
+                    } finally {g.pose().popMatrix();}
             
-        }}
-        });
-        studyFilterTooltip=Tooltip.create(studyFilterAction());
-        studyFilterButton.setTooltip(studyFilterTooltip);
-        Rect close=closeBox();
-        Component backLabel=Component.translatable("gui.back");
-        closeButton=addRenderableWidget(new Button(close.x(),close.y(),close.w(),close.h(),backLabel,
-                button->queueBack(),narration->narration.get()){
-            private final EconomyStyle.Motion motion=new EconomyStyle.Motion();
-            @Override public void onPress(net.minecraft.client.input.InputWithModifiers ceInput) {
-                motion.press();
-                super.onPress(ceInput);
-            }
-            @Override protected void extractContents(GuiGraphicsExtractor g,int mx,int my,float partial){
-        try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
-                motion.update(active&&isHoveredOrFocused());
-                EconomyStyle.headerClose(g,getX(),getY(),getWidth(),getHeight(),menu.getCarried().isEmpty(),
-                        active?motion.hover():0,active?(menuNavigation.pressed("back")||backWaiting()?1f:motion.depression()):0);
+            }}
+            });
+            studyFilterTooltip=Tooltip.create(studyFilterAction());
+            studyFilterButton.setTooltip(studyFilterTooltip);
+            Rect close=closeBox();
+            Component backLabel=Component.translatable("gui.back");
+            closeButton=addRenderableWidget(new Button(close.x(),close.y(),close.w(),close.h(),backLabel,
+                    button->queueBack(),narration->narration.get()){
+                private final EconomyStyle.Motion motion=new EconomyStyle.Motion();
+                @Override public void onPress(net.minecraft.client.input.InputWithModifiers ceInput) {
+                    motion.press();
+                    super.onPress(ceInput);
+                }
+                @Override protected void extractContents(GuiGraphicsExtractor g,int mx,int my,float partial){
+            try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
+                    motion.update(active&&isHoveredOrFocused());
+                    EconomyStyle.headerClose(g,getX(),getY(),getWidth(),getHeight(),menu.getCarried().isEmpty(),
+                            active?motion.hover():0,active?(menuNavigation.pressed("back")||backWaiting()?1f:motion.depression()):0);
             
-        }}
-        });
-        closeTooltip=Tooltip.create(backLabel);
-        closeButton.setTooltip(closeTooltip);
+            }}
+            });
+            closeTooltip=Tooltip.create(backLabel);
+            closeButton.setTooltip(closeTooltip);
+        }finally{
+            ownedPanelWidgets.finish(children(),outerLeft(),panelY,right()-outerLeft(),panelHeight);
+        }
     }
 
     private void layoutGrid(){

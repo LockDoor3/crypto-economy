@@ -1,5 +1,7 @@
 package com.sss.cryptoeconomy.realty;
 
+import com.sss.cryptoeconomy.client.OwnedPanelWidgets;
+
 import com.sss.cryptoeconomy.SmoothScrollPosition;
 import com.sss.cryptoeconomy.realty.RealtyOrdersCodec.Op;
 import com.sss.cryptoeconomy.client.EconomyStyle;
@@ -14,7 +16,10 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 /** The game server alone owns the order history and cancellation/refund state. */
-public final class RealtyOrdersScreen extends Screen {
+public final class RealtyOrdersScreen extends Screen implements OwnedPanelWidgets.Owner {
+    private final OwnedPanelWidgets ownedPanelWidgets=new OwnedPanelWidgets();
+    @Override public OwnedPanelWidgets ownedPanelWidgets(){return ownedPanelWidgets;}
+
     private final com.sss.cryptoeconomy.client.MenuNavigationPress menuNavigation = new com.sss.cryptoeconomy.client.MenuNavigationPress(
             () -> minecraft != null && minecraft.gui.screen() == this && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this));
     private static final int PAD = RealtyBrowserLayout.INSET, ROW_GAP = 4, ROW_HEIGHT = 32, ROW_STEP = ROW_HEIGHT + ROW_GAP;
@@ -69,14 +74,22 @@ public final class RealtyOrdersScreen extends Screen {
     @Override public boolean isPauseScreen() { return false; }
 
     @Override protected void init() {
-        menuNavigation.cancel();
-        russian = minecraft.getLanguageManager().getSelected().startsWith("ru");
-        layout = RealtyBrowserLayout.fit(width, height);
-        x = layout.x(); y = layout.y(); w = layout.width(); h = layout.height();
-        draggingOrders = draggingDetail = false;
-        orderPosition.snap(Math.min(firstRow, maxOrderScroll()));
-        rebuild();
-        refresh();
+        ownedPanelWidgets.begin(children());
+        try{
+            menuNavigation.cancel();
+            russian = minecraft.getLanguageManager().getSelected().startsWith("ru");
+            layout = RealtyBrowserLayout.fit(width, height);
+            x = layout.x(); y = layout.y(); w = layout.width(); h = layout.height();
+            draggingOrders = draggingDetail = false;
+            orderPosition.snap(Math.min(firstRow, maxOrderScroll()));
+            rebuild();
+            refresh();
+        }finally{
+            if(fits()&&speedDialog&&speedTarget==null){
+                var speedPanel=RealtySpeedLayout.of(width,height);
+                ownedPanelWidgets.finish(children(),speedPanel.x(),speedPanel.y(),speedPanel.width(),speedPanel.height());
+            }else ownedPanelWidgets.finish(children(),!fits()?null:new OwnedPanelWidgets.Bounds(x,y,w,h));
+        }
     }
 
     private boolean fits() { return w >= 151 && h >= 145; }

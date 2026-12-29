@@ -1,5 +1,7 @@
 package com.sss.cryptoeconomy.realty;
 
+import com.sss.cryptoeconomy.client.OwnedPanelWidgets;
+
 import com.sss.cryptoeconomy.DiagnosticProbe;
 
 import com.sss.cryptoeconomy.LaptopOrigin;
@@ -42,7 +44,10 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.EmptyBlockGetter;
 
 /** The local file catalogue never sends a purchase request or changes the world. */
-public final class RealtyCatalogScreen extends Screen {
+public final class RealtyCatalogScreen extends Screen implements OwnedPanelWidgets.Owner {
+    private final OwnedPanelWidgets ownedPanelWidgets=new OwnedPanelWidgets();
+    @Override public OwnedPanelWidgets ownedPanelWidgets(){return ownedPanelWidgets;}
+
     private final com.sss.cryptoeconomy.client.MenuNavigationPress menuNavigation = new com.sss.cryptoeconomy.client.MenuNavigationPress(
             () -> minecraft != null && minecraft.gui.screen() == this && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this));
     private static final String SCHEMATICS = "schematics/crypto_economy";
@@ -128,60 +133,65 @@ public final class RealtyCatalogScreen extends Screen {
     }
 
     @Override protected void init() {
-        menuNavigation.cancel();
-        if(catalogCenter==null&&minecraft!=null&&minecraft.player!=null)catalogCenter=minecraft.player.position();
-        russian = minecraft.getLanguageManager().getSelected().startsWith("ru");
-        refreshImportPolicy();
-        cards.clear();
-        controlTips.clear();
-        search = null;
-        draggingScroll = false;
-        layout = RealtyBrowserLayout.fit(width, height);
-        x = layout.x(); y = layout.y(); w = layout.width(); h = layout.height();
-        if (w < 148 || h < 128) return;
-        int end = x + w - INSET;
-        Component closeTip = words("Назад", "Back");
-        var close = new Button(x + w - EconomyStyle.HEADER_RIGHT - EconomyStyle.HEADER_CLOSE_WIDTH,
-                y + EconomyStyle.HEADER_TOP, EconomyStyle.HEADER_CLOSE_WIDTH, EconomyStyle.HEADER_HEIGHT,
-                closeTip, button -> queueClose(), text -> text.get()) {
-            private final EconomyStyle.Motion motion = new EconomyStyle.Motion();
-            @Override public void onPress(net.minecraft.client.input.InputWithModifiers ceInput) { motion.press(); super.onPress(ceInput); }
-            @Override protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float partial) {
-        try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
-                motion.update(active && isHoveredOrFocused());
-                EconomyStyle.headerClose(g, getX(), getY(), getWidth(), getHeight(), active, motion.hover(), menuNavigation.pressed("close")?1f:motion.depression());
+        ownedPanelWidgets.begin(children());
+        try{
+            menuNavigation.cancel();
+            if(catalogCenter==null&&minecraft!=null&&minecraft.player!=null)catalogCenter=minecraft.player.position();
+            russian = minecraft.getLanguageManager().getSelected().startsWith("ru");
+            refreshImportPolicy();
+            cards.clear();
+            controlTips.clear();
+            search = null;
+            draggingScroll = false;
+            layout = RealtyBrowserLayout.fit(width, height);
+            x = layout.x(); y = layout.y(); w = layout.width(); h = layout.height();
+            if (w < 148 || h < 128) return;
+            int end = x + w - INSET;
+            Component closeTip = words("Назад", "Back");
+            var close = new Button(x + w - EconomyStyle.HEADER_RIGHT - EconomyStyle.HEADER_CLOSE_WIDTH,
+                    y + EconomyStyle.HEADER_TOP, EconomyStyle.HEADER_CLOSE_WIDTH, EconomyStyle.HEADER_HEIGHT,
+                    closeTip, button -> queueClose(), text -> text.get()) {
+                private final EconomyStyle.Motion motion = new EconomyStyle.Motion();
+                @Override public void onPress(net.minecraft.client.input.InputWithModifiers ceInput) { motion.press(); super.onPress(ceInput); }
+                @Override protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float partial) {
+            try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
+                    motion.update(active && isHoveredOrFocused());
+                    EconomyStyle.headerClose(g, getX(), getY(), getWidth(), getHeight(), active, motion.hover(), menuNavigation.pressed("close")?1f:motion.depression());
             
-        }}
-        };
-        controlTips.put(close, closeTip);
-        addRenderableWidget(close);
-        int searchY = y + 31, controlH = 18;
-        int reloadW = Math.min(82, Math.max(46, font.width(words("Обновить", "Refresh")) + 13));
-        int folderW = Math.min(70, Math.max(38, font.width(words("Папка", "Folder")) + 13));
-        int folderX=end-reloadW-com.sss.cryptoeconomy.LaptopLayoutGrid.GAP-folderW;
-        int searchW=folderX-com.sss.cryptoeconomy.LaptopLayoutGrid.GAP-x-INSET;
-        if (searchW >= 34) {
-            search = new EconomyEditBox(font, x + INSET, searchY, searchW, controlH, words("Поиск по файлам", "Search files"));
-            search.setMaxLength(120);
-            search.setHint(words("Поиск по файлам", "Search files"));
-            search.setValue(filter);
-            search.setResponder(value -> { filter = value; scrollPixels = 0; draggingScroll = false; rebuildCards(); });
-            addRenderableWidget(search);
-        }
-        control(folderX, searchY, folderW, controlH, words("Папка", "Folder"),
-                words("Открыть папку схем", "Open the schematic folder"), this::openFolder);
-        control(end - reloadW, searchY, reloadW, controlH, words("Обновить", "Refresh"),
-                words("Найти добавленные файлы", "Find newly added files"), this::reload);
+            }}
+            };
+            controlTips.put(close, closeTip);
+            addRenderableWidget(close);
+            int searchY = y + 31, controlH = 18;
+            int reloadW = Math.min(82, Math.max(46, font.width(words("Обновить", "Refresh")) + 13));
+            int folderW = Math.min(70, Math.max(38, font.width(words("Папка", "Folder")) + 13));
+            int folderX=end-reloadW-com.sss.cryptoeconomy.LaptopLayoutGrid.GAP-folderW;
+            int searchW=folderX-com.sss.cryptoeconomy.LaptopLayoutGrid.GAP-x-INSET;
+            if (searchW >= 34) {
+                search = new EconomyEditBox(font, x + INSET, searchY, searchW, controlH, words("Поиск по файлам", "Search files"));
+                search.setMaxLength(120);
+                search.setHint(words("Поиск по файлам", "Search files"));
+                search.setValue(filter);
+                search.setResponder(value -> { filter = value; scrollPixels = 0; draggingScroll = false; rebuildCards(); });
+                addRenderableWidget(search);
+            }
+            control(folderX, searchY, folderW, controlH, words("Папка", "Folder"),
+                    words("Открыть папку схем", "Open the schematic folder"), this::openFolder);
+            control(end - reloadW, searchY, reloadW, controlH, words("Обновить", "Refresh"),
+                    words("Найти добавленные файлы", "Find newly added files"), this::reload);
 
-        control(layout.footerX(), layout.footerY(), RealtyBrowserLayout.FOOTER_BUTTON_WIDTH, RealtyBrowserLayout.FOOTER_BUTTON_HEIGHT, words("Мои постройки", "My builds"),
-                words("История строительства", "Build history"), () -> minecraft.gui.setScreen(new RealtyOrdersScreen(this)),"orders");
-        gridTop = layout.bodyTop();
-        gridHeight = layout.bodyBottom() - gridTop;
-        columns = w >= 410 ? 3 : w >= 206 ? 2 : 1;
-        // Height is based on the full grid, so reserving a rail never shifts the scroll threshold.
-        cardHeight = cardHeight(viewportHeight(),cardGrid(false).columnWidth(0));
-        rebuildCards();
-        if (!started) reload();
+            control(layout.footerX(), layout.footerY(), RealtyBrowserLayout.FOOTER_BUTTON_WIDTH, RealtyBrowserLayout.FOOTER_BUTTON_HEIGHT, words("Мои постройки", "My builds"),
+                    words("История строительства", "Build history"), () -> minecraft.gui.setScreen(new RealtyOrdersScreen(this)),"orders");
+            gridTop = layout.bodyTop();
+            gridHeight = layout.bodyBottom() - gridTop;
+            columns = w >= 410 ? 3 : w >= 206 ? 2 : 1;
+            // Height is based on the full grid, so reserving a rail never shifts the scroll threshold.
+            cardHeight = cardHeight(viewportHeight(),cardGrid(false).columnWidth(0));
+            rebuildCards();
+            if (!started) reload();
+        }finally{
+            ownedPanelWidgets.finish(children(),w<148||h<128?null:new OwnedPanelWidgets.Bounds(x,y,w,h));
+        }
     }
 
     // Background is submitted explicitly before foreground. Never request a second blur.

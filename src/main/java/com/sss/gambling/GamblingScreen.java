@@ -1,5 +1,7 @@
 package com.sss.gambling;
 
+import com.sss.cryptoeconomy.client.OwnedPanelWidgets;
+
 import com.sss.cryptoeconomy.LaptopGamblingMenu;
 import com.sss.cryptoeconomy.LaptopOrigin;
 import com.sss.cryptoeconomy.LaptopLayoutGrid;
@@ -34,7 +36,10 @@ import static com.sss.gambling.GamblingScreenText.multiple;
 import static com.sss.gambling.GamblingScreenText.percent;
 import static com.sss.gambling.GamblingScreenText.t;
 
-class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEditBridge.Page, com.sss.cryptoeconomy.client.ShopIconResolution{
+class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEditBridge.Page, com.sss.cryptoeconomy.client.ShopIconResolution, OwnedPanelWidgets.Owner {
+    private final OwnedPanelWidgets ownedPanelWidgets=new OwnedPanelWidgets();
+    @Override public OwnedPanelWidgets ownedPanelWidgets(){return ownedPanelWidgets;}
+
     private final com.sss.cryptoeconomy.client.MenuNavigationPress menuNavigation = new com.sss.cryptoeconomy.client.MenuNavigationPress(
             () -> minecraft != null && minecraft.gui.screen() == this && menuPresent() && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this));
     private int rouletteDuration = SpinAnimation.NORMAL_MS;
@@ -272,13 +277,18 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
 
     @Override
     protected void init() {
-        menuNavigation.cancel();
-        resizeTransition = null;
-        applyLayout(GamblingLayout.target(width, height, fullscreen()));
-        rebuild();
-        if (!initialized) {
-            initialized = true;
-            request(STATUS);
+        ownedPanelWidgets.begin(children());
+        try{
+            menuNavigation.cancel();
+            resizeTransition = null;
+            applyLayout(GamblingLayout.target(width, height, fullscreen()));
+            rebuild();
+            if (!initialized) {
+                initialized = true;
+                request(STATUS);
+            }
+        }finally{
+            ownedPanelWidgets.finish(children(),layout==null?null:new OwnedPanelWidgets.Bounds(layout.x(),layout.y(),layout.width(),layout.height()));
         }
     }
 

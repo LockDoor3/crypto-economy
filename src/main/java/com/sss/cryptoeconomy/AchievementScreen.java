@@ -1,5 +1,7 @@
 package com.sss.cryptoeconomy;
 
+import com.sss.cryptoeconomy.client.OwnedPanelWidgets;
+
 import com.sss.cryptoeconomy.achievement.AchievementLayout;
 import com.sss.cryptoeconomy.achievement.AchievementRules;
 import com.sss.cryptoeconomy.achievement.AchievementDisplayProgress;
@@ -26,7 +28,10 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.input.MouseButtonEvent;
 
 /** The overview and its category sheet share native, focusable controls. Only the server awards a tier. */
-final class AchievementScreen extends Screen {
+final class AchievementScreen extends Screen implements OwnedPanelWidgets.Owner {
+    private final OwnedPanelWidgets ownedPanelWidgets=new OwnedPanelWidgets();
+    @Override public OwnedPanelWidgets ownedPanelWidgets(){return ownedPanelWidgets;}
+
     private static final String PREFIX="crypto_economy.achievement.";
     private static final Category[] CATEGORIES=Category.values();
     private static final Tier[] TIERS=Tier.values();
@@ -93,44 +98,50 @@ final class AchievementScreen extends Screen {
     }
     private void request(){if(sessionOpen()){nonce=AchievementClientState.expect(nonce);requestedAt=ticks;AchievementWire.request(menu,nonce);}}
     @Override protected void init(){
-        closeNavigation.cancel();
-        visible=AchievementClientState.visible();
-        if(selected!=null&&!shown(selected)){selected=null;pinned=null;first=overviewFirst;}
-        visibleCategories.clear();
-        for(Category c:CATEGORIES)if(shown(c))visibleCategories.add(c);
-        layout=selected==null?AchievementLayout.overview(width,height,visibleCategories.size(),first):AchievementLayout.category(width,height,first);
-        first=layout.first();cards.clear();shownTier=-1;pointerAt=-1;pointerX=0;
-        var panel=layout.panel();
-        fits=panel.width()>=160&&panel.height()>=106&&(selected==null&&visibleCategories.isEmpty()||!layout.cards().isEmpty());
-        heading=selected==null?ALL_TITLE:category(selected);
-        earnedMask=readMask();
-        // Keep X and Escape operational even when the remaining content cannot fit.
-        close=addRenderableWidget(new Button(panel.right()-EconomyStyle.HEADER_RIGHT-EconomyStyle.HEADER_CLOSE_WIDTH,
-                panel.y()+EconomyStyle.HEADER_TOP,EconomyStyle.HEADER_CLOSE_WIDTH,EconomyStyle.HEADER_HEIGHT,CLOSE,b->queueClose(),n->n.get()){
-            final EconomyStyle.Motion motion=new EconomyStyle.Motion();
-            @Override public void onPress(InputWithModifiers input){
-                motion.press();super.onPress(input);
+        ownedPanelWidgets.begin(children());
+        try{
+            closeNavigation.cancel();
+            visible=AchievementClientState.visible();
+            if(selected!=null&&!shown(selected)){selected=null;pinned=null;first=overviewFirst;}
+            visibleCategories.clear();
+            for(Category c:CATEGORIES)if(shown(c))visibleCategories.add(c);
+            layout=selected==null?AchievementLayout.overview(width,height,visibleCategories.size(),first):AchievementLayout.category(width,height,first);
+            first=layout.first();cards.clear();shownTier=-1;pointerAt=-1;pointerX=0;
+            var panel=layout.panel();
+            fits=panel.width()>=160&&panel.height()>=106&&(selected==null&&visibleCategories.isEmpty()||!layout.cards().isEmpty());
+            heading=selected==null?ALL_TITLE:category(selected);
+            earnedMask=readMask();
+            // Keep X and Escape operational even when the remaining content cannot fit.
+            close=addRenderableWidget(new Button(panel.right()-EconomyStyle.HEADER_RIGHT-EconomyStyle.HEADER_CLOSE_WIDTH,
+                    panel.y()+EconomyStyle.HEADER_TOP,EconomyStyle.HEADER_CLOSE_WIDTH,EconomyStyle.HEADER_HEIGHT,CLOSE,b->queueClose(),n->n.get()){
+                final EconomyStyle.Motion motion=new EconomyStyle.Motion();
+                @Override public void onPress(InputWithModifiers input){
+                    motion.press();super.onPress(input);
+                }
+                @Override protected void extractContents(GuiGraphicsExtractor g,int mx,int my,float partial){
+                    motion.update(isHoveredOrFocused());EconomyStyle.headerClose(g,getX(),getY(),getWidth(),getHeight(),true,motion.hover(),
+                        closeNavigation.pressed("close")?1f:motion.depression());
+                }
+            });
+            // Keep the five icon, material and progress baselines identical. Only reserve a second
+            // caption line when this locale actually needs it, and only on a tall enough card.
+            boolean twoLineTitles=false;
+            if(fits&&selected!=null&&!layout.cards().isEmpty()&&layout.cards().get(0).height()>=116){
+                int room=layout.cards().get(0).width()-12;
+                for(Tier tier:TIERS)if(titleBreak(title(selected,tier),room)>0){twoLineTitles=true;break;}
             }
-            @Override protected void extractContents(GuiGraphicsExtractor g,int mx,int my,float partial){
-                motion.update(isHoveredOrFocused());EconomyStyle.headerClose(g,getX(),getY(),getWidth(),getHeight(),true,motion.hover(),
-                    closeNavigation.pressed("close")?1f:motion.depression());
+            if(fits)for(var b:layout.cards()){
+                int i=b.index();
+                var card=new CardButton(i,b.x(),b.y(),b.width(),b.height(),
+                    selected==null?visibleCategories.get(i):selected,selected==null?null:TIERS[i],twoLineTitles);
+                cards.add(addRenderableWidget(card));
             }
-        });
-        // Keep the five icon, material and progress baselines identical. Only reserve a second
-        // caption line when this locale actually needs it, and only on a tall enough card.
-        boolean twoLineTitles=false;
-        if(fits&&selected!=null&&!layout.cards().isEmpty()&&layout.cards().get(0).height()>=116){
-            int room=layout.cards().get(0).width()-12;
-            for(Tier tier:TIERS)if(titleBreak(title(selected,tier),room)>0){twoLineTitles=true;break;}
+            refresh();
+            if(nonce==null&&snapshot==null)request();
+        }finally{
+            var ownedPanel=layout==null?null:layout.panel();
+            ownedPanelWidgets.finish(children(),ownedPanel==null?null:new OwnedPanelWidgets.Bounds(ownedPanel.x(),ownedPanel.y(),ownedPanel.width(),ownedPanel.height()));
         }
-        if(fits)for(var b:layout.cards()){
-            int i=b.index();
-            var card=new CardButton(i,b.x(),b.y(),b.width(),b.height(),
-                selected==null?visibleCategories.get(i):selected,selected==null?null:TIERS[i],twoLineTitles);
-            cards.add(addRenderableWidget(card));
-        }
-        refresh();
-        if(nonce==null&&snapshot==null)request();
     }
     private int readMask(){return AchievementRules.sequentialMask(AchievementClientState.earnedMask()|(snapshot==null?0:snapshot.mask()));}
     private void refresh(){
