@@ -230,6 +230,24 @@ public final class ShopRecovery {
                 &&wallet==ShopWallet.ReceiptState.ABSENT)return Reconciliation.ABORT_UNTOUCHED;
         return Reconciliation.KEEP;
     }
+    /** Sale intent alone does NOT prove removal. For new team pins an unchanged authoritative
+     * save with the previous checkpoint and no escrow proves the pre-removal crash boundary.
+     * Legacy sales, unavailable storage, and ambiguous native/host evidence remain held. */
+    private static boolean untouchedTeamSale(ServerPlayer player,ShopRecoveryJournal.Entry e,UUID mark,
+                                             ShopWallet.ReceiptState wallet)throws IOException{
+        if(e.phase()!=Phase.INTENT||e.kind()!=ShopRecoveryJournal.Kind.SALE||wallet!=ShopWallet.ReceiptState.ABSENT
+                ||!Objects.equals(e.previous(),mark)||ShopDeposit.hasPending(player))return false;
+        var server=player.level().getServer();
+        Path pd=server.getWorldPath(LevelResource.PLAYER_DATA_DIR);
+        if(!Files.isDirectory(pd,LinkOption.NOFOLLOW_LINKS))return false;
+        CompoundTag nativeTag=readNative(pd.resolve(player.getUUID()+".dat"),PLAYER_LIMIT);
+        if(!proof(nativeTag,player.getUUID(),mark,tag->!tag.getCompoundOrEmpty("NeoForgeData")
+                .getCompoundOrEmpty(Player.PERSISTED_NBT_TAG).getCompoundOrEmpty(ShopSaleRemovalProof.DEPOSIT).contains("Pending")))
+            return false;
+        if(server.isSingleplayerOwner(new net.minecraft.server.players.NameAndId(player.getGameProfile()))&&!hostMetadataMatches(player))
+            return false;
+        return com.sss.cryptoexchange.economy.TeamWallet.releaseProvenUntouchedSale(server,player.getUUID(),e.id(),e.cents());
+    }
     @SubscribeEvent public static void onLogin(PlayerEvent.PlayerLoggedInEvent event){
         if(!(event.getEntity() instanceof ServerPlayer p))return;
         checked(p,()->{
@@ -240,9 +258,11 @@ public final class ShopRecovery {
                     var j=journal(p);
                     if(!e.equals(j.read()))return false; // another task already progressed this receipt
                     UUID mark=loaded(p);
+                    if(untouchedTeamSale(p,e,mark,status))return j.abortUntouched(mark,e.id());
                     return switch(decision(e,mark,status)){
                         case FINISH->{
                             boolean done=j.finish(mark,e.id());
+                            if(done&&p.level().getServer().getPlayerList().getPlayer(p.getUUID())==p)ShopResearch.publishCommitted(p);
                             if(done&&e.kind()==ShopRecoveryJournal.Kind.BUY){
                                 var key=net.minecraft.resources.Identifier.tryParse(e.item());
                                 var registry=net.minecraft.core.registries.BuiltInRegistries.ITEM;
@@ -254,7 +274,11 @@ public final class ShopRecovery {
                             }
                             yield done;
                         }
-                        case ABORT_UNTOUCHED->j.abortUntouched(mark,e.id());
+                        case ABORT_UNTOUCHED->{
+                            boolean done=j.abortUntouched(mark,e.id());
+                            if(done&&p.level().getServer().getPlayerList().getPlayer(p.getUUID())==p)ShopResearch.publishCommitted(p);
+                            yield done;
+                        }
                         case KEEP->{
                             reject("shop","recovery","checkpoint_review_required");
                             LOG.warn("Shop checkpoint requires review: player={}, receipt={}, kind={}, phase={}, journal={}, loaded={}",

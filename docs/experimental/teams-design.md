@@ -1,0 +1,23 @@
+# Teams 26.3 — prototype design
+
+Baseline: Crypto Economy Release 1.2.2 (d1326ced0d61a7ab378678139627b7936c86a40f). This is an independent experimental checkout; not part of the stable release. No external team mod is required. The concept is inspired by the group/invitation model of [FTB Teams](https://github.com/FTBTeam/docs/blob/main/mod-docs/mods/suite/Teams/index.md), not copied code or assets.
+
+## User experience
+- One compact Friends symbol alongside Achievements, same button size, palette, hover/press animation, and 4-pixel layout rhythm. The symbol is visible but disabled in ordinary private singleplayer (with explanation); a published LAN world or dedicated multiplayer server enables it. Private-world operations use personal accounts/study while stored groups and pending pinned obligations are retained.
+- Friends, Online, and Invitations views use existing panel, row, scrollbar, typography, and instant-close navigation. Online entries show the player's head, name, and Invite action.
+- The player who initiates the first successful invitation becomes the owner. Invitees must explicitly accept. A private in-game chat notice includes green clickable Accept and red clickable Decline, with current sharing settings; stale consent is re-confirmed if the founder changes settings. Invitations can also be answered in the laptop. One group per player; founder manages settings and membership. Research sharing defaults ON; balance sharing defaults OFF.
+- Show currently effective settings and what the invited player is joining. Use existing localized controls and the existing search/keyboard behavior where applicable.
+- No silent migration or merging of individual accounts. Team USDT treasury is distinct from personal holdings, but when enabled it is the player's primary displayed and operational USDT balance in the mod (shop buy/sell, crypto exchange, and other USDT operations). Explicit transfers handle personal-to-team funding, and the active account must be visible. Crypto assets, positions, individual achievement basis, and personal study are not silently merged. Disabled sharing returns the personal primary balance. Every existing or new deferred transaction retains the account associated at its authorization.
+
+## Authority and data
+- Server UUIDs identify users and teams; never trust display names or client-supplied actor/permissions. Invite requests use authenticated active laptop session; persistent team and invite state is world-scoped.
+- Reject self/duplicate/cross-group invitations, stale/replayed requests, unauthorized settings, and membership races. Expire invitations and bound packet/list sizes. No real-time polling that scales with number of miners.
+- Founder's toggles affect the group; invite accept must be explicit. A member can leave without erasing personal progress or funds. Team disband cannot discard shared funds or pending obligations.
+- Shared study is effective union of verified personal research of current members, not permanent cloning. Personal achievements and historical research remain individual. Turning off/leaving must invalidate snapshots, including cached shop/Jade and ME eligibility.
+- Separate funding-account identity in journal records preserves real actor, stable team identity, exact amounts and idempotent receipt IDs. All direct USDT routes must resolve active account server-side; settlement/refund of long-lived orders and asynchronous receipts uses their pinned account, never the current switch. Existing personal records remain personal. Reserve/settle pending operations against the original account even if membership or switch changes. No partial personal-to-team transfer, no new balance creation, no duplicate sale proceeds. Personal funds and existing transactions retain previous semantics.
+
+## Verification targets
+- Native 26.3 minimum-loader full build/check; server fixture with multiple authenticated in-memory players (invitations/accept/reject/settings/unauthorized membership, personal-vs-shared research, equal account balance, direct Shop and exchange transaction/replay, and persisted member/ledger reload if feasible).
+- Test on a throwaway world, not any user save. No graphical client, profile replacement, or push without user's request.
+- Stress invariants: stale sessions, offline members, repeated operations, toggles with pending sale, leaving/kicking with pending sale, full treasury, corrupted/missing data, reservation and restart behavior. UI bounds and translation keys checked; actual graphical review remains a separate manual step.
+- Preserve all three stable release repositories/JARs unchanged.

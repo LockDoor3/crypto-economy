@@ -89,7 +89,8 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     private final boolean[] tileLearned=new boolean[MAX_VISIBLE];
     private final ShopStudyLock[] tileLocks=new ShopStudyLock[MAX_VISIBLE];
     private final int[] tilePriceInk=new int[MAX_VISIBLE];
-    private int scrollRow,columns=1,rows=1,tile=28,sort=2,keyboardTile=-1,quantity=1,learnedSeen=-1;
+    private int scrollRow,columns=1,rows=1,tile=28,sort=2,keyboardTile=-1,quantity=1;
+    private long learnedSeen=-1;
     private final SmoothScrollPosition gridPosition=new SmoothScrollPosition(), categoryPosition=new SmoothScrollPosition();
     private int panelX,panelY,panelWidth,panelHeight;
     private int gridGap=6;
@@ -490,7 +491,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         tilePrices=new TilePrice[all.size()];
         rebuildCategories();
         layoutGrid();
-        learnedSeen=menu.learnedCount();
+        learnedSeen=menu.learnedRevision();
         refilter();
     }
 
@@ -511,7 +512,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     }
 
     private void refreshLearnedOrder(){
-        int learned=menu.learnedCount();
+        long learned=menu.learnedRevision();
         if(!menu.offersReady()||learnedSeen==learned)return;
         int focused=keyboardTile>=0&&keyboardTile<shown()?entry(keyboardTile).serverId():-1;
         learnedSeen=learned;

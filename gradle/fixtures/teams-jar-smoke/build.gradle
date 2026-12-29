@@ -1,0 +1,32 @@
+plugins { id 'java-library'; id 'net.neoforged.moddev' version '2.0.151' }
+group='com.sss.fixture'; version='1.0'; java.toolchain.languageVersion=JavaLanguageVersion.of(25)
+def modRoot = new File(projectDir,'../../..').canonicalFile
+def loader = providers.gradleProperty('neoForgeVersion').getOrElse('26.3.0.76')
+def serverDir = new File(modRoot,'build/teams-jar-smoke-'+loader)
+def inputJar = new File(modRoot,'build/libs/crypto-economy-1.2.2.jar')
+layout.buildDirectory.set(new File(modRoot,'build/teams-jar-smoke-output'))
+neoForge {
+    version = loader
+    runs { gameTestServer {
+        type = 'gameTestServer'; gameDirectory = serverDir
+        systemProperty 'jdk.net.hosts.file',project.file('localhost.hosts').absolutePath
+        systemProperty 'http.proxyHost','127.0.0.1'; systemProperty 'http.proxyPort','9'
+        systemProperty 'https.proxyHost','127.0.0.1'; systemProperty 'https.proxyPort','9'
+        systemProperty 'neoforge.enabledGameTestNamespaces','minecraft'
+    }}
+}
+tasks.register('preparePackagedJar') {
+    inputs.file(inputJar)
+    doLast {
+        if (!inputJar.isFile()) throw new GradleException('Build the experimental JAR first')
+        serverDir.mkdirs()
+        def mods=new File(serverDir,'mods'); mods.mkdirs()
+        def other=mods.listFiles().findAll { it.name.endsWith('.jar') && it.name!='crypto-economy-1.2.2.jar' }
+        if(!other.isEmpty()) throw new GradleException('Isolated smoke mods directory must contain only the experimental JAR')
+        java.nio.file.Files.copy(inputJar.toPath(),new File(mods,'crypto-economy-1.2.2.jar').toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        new File(serverDir,'server.properties').text='server-ip=127.0.0.1\nserver-port=0\nonline-mode=false\n'
+        def defaults=new File(serverDir,'defaultconfigs/crypto_economy');defaults.mkdirs()
+        new File(defaults,'crypto_economy-server.toml').text='[market_data]\nliveCrypto=false\n'
+    }
+}
+tasks.matching {it.name=='runGameTestServer'}.configureEach { dependsOn 'preparePackagedJar' }

@@ -38,7 +38,7 @@ public final class ShopDeposit extends SimpleContainer {
     private static final Map<MinecraftServer,Set<UUID>> IN_FLIGHT=new WeakHashMap<>();
     private final ServerPlayer owner;
     enum Sale{ACCEPTED,REJECTED,PENDING}
-    private record Reserved(UUID id,ItemStack stack,BigInteger cents,UUID origin){}
+    private record Reserved(UUID id,ItemStack stack,BigInteger cents,UUID origin,UUID team){}
 
     ShopDeposit(ServerPlayer owner){
         super(1);
@@ -63,7 +63,7 @@ public final class ShopDeposit extends SimpleContainer {
     }
 
     private boolean valid(BigInteger cents,UUID origin){
-        return live(owner)&&origin!=null&&cents!=null&&cents.signum()>0&&cents.compareTo(MAX_CENTS)<=0;
+        return live(owner)&&com.sss.cryptoexchange.economy.TeamWallet.routingAvailable(owner.level().getServer())&&origin!=null&&cents!=null&&cents.signum()>0&&cents.compareTo(MAX_CENTS)<=0;
     }
 
     Sale sell(int count,BigInteger cents,UUID origin){
@@ -73,7 +73,8 @@ public final class ShopDeposit extends SimpleContainer {
             reject("shop","deposit_sale","quantity_or_wear_invalid");return Sale.REJECTED;
         }
         if(hasPending(owner)){reject("shop","sale","recovery_pending");return Sale.PENDING;}
-        var held=new Reserved(UUID.randomUUID(),before.copyWithCount(count),cents,origin);
+        var team=com.sss.cryptoexchange.economy.TeamWallet.activeShopTeam(owner.level().getServer(),owner.getUUID());
+        var held=new Reserved(UUID.randomUUID(),before.copyWithCount(count),cents,origin,team);
         int remainder=before.getCount()-count;
         var pending=describe(held,remainder,null);
         if(!open(held)){reject("shop","sale","checkpoint_begin_refused");return Sale.PENDING;}
@@ -117,7 +118,8 @@ public final class ShopDeposit extends SimpleContainer {
             total+=count;
         }
         if(total!=stack.getCount()){reject("shop","inventory_sale","count_mismatch");return Sale.REJECTED;}
-        var held=new Reserved(UUID.randomUUID(),stack.copy(),cents,origin);
+        var team=com.sss.cryptoexchange.economy.TeamWallet.activeShopTeam(owner.level().getServer(),owner.getUUID());
+        var held=new Reserved(UUID.randomUUID(),stack.copy(),cents,origin,team);
         var pending=describe(held,-1,counts);
         if(witness!=null)com.sss.cryptoeconomy.PortNbt.putUuid(pending,"CursorWitness",witness.token());
         if(!open(held,witness)){reject("shop","sale","checkpoint_begin_refused");return Sale.PENDING;}
@@ -132,9 +134,18 @@ public final class ShopDeposit extends SimpleContainer {
         var item=BuiltInRegistries.ITEM.getKey(held.stack().getItem());
         // Before taking ownership only; records already in escrow must still settle.
         if(item==null||MiningEquipmentTrade.blocked(held.stack()))return false;
-        return witness==null?ShopRecovery.begin(owner,receipt(owner,held),ShopRecovery.Kind.SALE,
+        UUID ticket=receipt(owner,held);
+        boolean begun=witness==null?ShopRecovery.begin(owner,ticket,ShopRecovery.Kind.SALE,
                 held.cents(),item.toString(),held.stack().getCount()):
-                ShopRecovery.beginHeldInventorySale(owner,receipt(owner,held),held.cents(),item.toString(),held.stack().getCount(),witness);
+                ShopRecovery.beginHeldInventorySale(owner,ticket,held.cents(),item.toString(),held.stack().getCount(),witness);
+        if(!begun)return false;
+        if(held.team()==null)return true;
+        // A durable, capacity-reserving team pin must exist before touching any inventory.
+        var result=com.sss.cryptoexchange.economy.TeamWallet.pinShopSale(owner.level().getServer(),owner.getUUID(),held.team(),ticket,held.cents());
+        if(result==com.sss.cryptoexchange.economy.TeamWallet.Result.APPLIED)return true;
+        if(result==com.sss.cryptoexchange.economy.TeamWallet.Result.REJECTED)ShopRecovery.abortUntouched(owner,ticket);
+        // Ambiguous storage failure leaves intent/possible pin in place, never removes items.
+        return false;
     }
 
     private Sale sealAndSubmit(Reserved held,CompoundTag proof){return sealAndSubmit(held,proof,null);}
@@ -155,6 +166,7 @@ public final class ShopDeposit extends SimpleContainer {
         com.sss.cryptoeconomy.PortNbt.putUuid(pending,"Owner",owner.getUUID());
         com.sss.cryptoeconomy.PortNbt.putUuid(pending,"Id",held.id());
         com.sss.cryptoeconomy.PortNbt.putUuid(pending,"ShopSession",held.origin());
+        if(held.team()!=null)com.sss.cryptoeconomy.PortNbt.putUuid(pending,"TeamAccount",held.team());
         pending.put(STACK,PortItemStacks.save(owner.registryAccess(),held.stack().copyWithCount(1)));
         pending.putInt("Count",held.stack().getCount());
         pending.putString("Cents",held.cents().toString());
@@ -208,7 +220,7 @@ public final class ShopDeposit extends SimpleContainer {
                 ||!ShopRecovery.sealed(player,ticket)||!sameTerms(player,held))return;
         if(!claim(server,ticket))return;
         // Exact wallet receipt is reused only with the proven inventory checkpoint. No worker touches slots.
-        ShopWallet.creditReservedAsync(server,actor,held.id(),held.cents()).whenComplete((result,failure)->
+        ShopWallet.creditReservedAsync(server,actor,held.id(),held.cents(),held.team()).whenComplete((result,failure)->
             server.execute(()->{
                 release(server,ticket);
                 if(!live(player)||!state(player).getCompoundOrEmpty(PENDING).equals(expected)||!ShopRecovery.sealed(player,ticket)||!sameTerms(player,held))return;
@@ -315,7 +327,13 @@ public final class ShopDeposit extends SimpleContainer {
         try{
             BigInteger cents=new BigInteger(digits);
             UUID origin=com.sss.cryptoeconomy.PortNbt.hasUuid(pending,"ShopSession")?com.sss.cryptoeconomy.PortNbt.uuid(pending,"ShopSession"):null;
-            return cents.signum()>0?new Reserved(com.sss.cryptoeconomy.PortNbt.uuid(pending,"Id"),stack,cents,origin):null;
+            UUID team=null;
+            if(pending.contains("TeamAccount")){
+                if(!PortNbt.hasUuid(pending,"TeamAccount"))return null;
+                team=PortNbt.uuid(pending,"TeamAccount");
+                if(team.version()!=8)return null;
+            }
+            return cents.signum()>0?new Reserved(com.sss.cryptoeconomy.PortNbt.uuid(pending,"Id"),stack,cents,origin,team):null;
         }catch(NumberFormatException invalid){return null;}
     }
 

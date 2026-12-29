@@ -1,0 +1,295 @@
+package com.sss.cryptoeconomy;
+
+import com.sss.cryptoeconomy.ShopDialogGeometry.Rect;
+import com.sss.cryptoeconomy.TeamWire.Action;
+import com.sss.cryptoeconomy.TeamLayout.Tab;
+import com.sss.cryptoeconomy.TeamWire.Snapshot;
+import com.sss.cryptoeconomy.client.*;
+import com.sss.cryptoexchange.client.ShopHistoryWalletStyle;
+import com.mojang.blaze3d.platform.InputConstants;
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.PlayerFaceExtractor;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.InputWithModifiers;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.resources.DefaultPlayerSkin;
+import net.minecraft.network.chat.Component;
+
+/** A laptop-owned screen. Every membership change is a revision-checked server request. */
+final class TeamScreen extends Screen implements OwnedPanelWidgets.Owner {
+    private static final String PREFIX="gui.crypto_economy.teams.";
+    private static final String[] FRIEND_GLYPH={".###.....","#####....","#####..#.",".###...#.",".....####",".###...#.","#####..#.","#####....","#####...."};
+    private final LaptopScreen parent;
+    private final LaptopMenu menu;
+    private final OwnedPanelWidgets owned=new OwnedPanelWidgets();
+    private final MenuNavigationPress closeNav=new MenuNavigationPress(()->sessionOpen()&&minecraft.gui.screen()==this,()->GuiInput.held(0));
+    private final SmoothScrollPosition position=new SmoothScrollPosition();
+    private final List<Row> rows=new ArrayList<>();
+    private final List<RowButton> rowButtons=new ArrayList<>();
+    private Snapshot snapshot;
+    private TeamLayout layout;
+    private Tab tab=Tab.FRIENDS;
+    private Button close,deposit,withdraw;
+    private EconomyEditBox amount;
+    private int offset,ticks,lastRequest=-100,lastAction=-100;
+    private boolean dragging,confirmLeave,initialTabChosen;
+    private double grab;
+    private String amountText="";
+    private record Command(Action action,UUID subject,UUID invite,boolean value,Component label){}
+    private record Row(UUID id,String name,Component detail,List<Command> commands){}
+    TeamScreen(LaptopScreen parent,LaptopMenu menu){super(t("title"));this.parent=parent;this.menu=menu;}
+    static Component t(String key,Object... values){return Component.translatable(PREFIX+key,values);}
+    static void glyph(GuiGraphicsExtractor g,int x,int y,int size,int color){
+        for(int j=0;j<FRIEND_GLYPH.length;j++)for(int i=0;i<9;i++)if(FRIEND_GLYPH[j].charAt(i)=='#')
+            g.fill(x+i*size/9,y+j*size/9,x+(i+1)*size/9,y+(j+1)*size/9,color);
+    }
+    @Override public OwnedPanelWidgets ownedPanelWidgets(){return owned;}
+    @Override public boolean isPauseScreen(){return false;}
+    private boolean multiplayerScope(){return minecraft!=null&&minecraft.isMultiplayerServer();}
+    private boolean sessionOpen(){return minecraft!=null&&minecraft.player!=null&&minecraft.player.containerMenu==menu;}
+    private boolean owner(){return snapshot!=null&&snapshot.team()!=null&&snapshot.owner().equals(snapshot.team().owner());}
+    private boolean inTeam(){return snapshot!=null&&snapshot.team()!=null;}
+    private boolean treasury(){return inTeam()&&snapshot.treasuryCents()!=null&&snapshot.personalCents()!=null;}
+    private boolean canTransfer(boolean out){return treasury()&&(snapshot.team().sharedBalance()||(out&&owner()));}
+    @Override public void removed(){closeNav.cancel();super.removed();}
+    @Override public void onClose(){closeNav.cancel();if(minecraft!=null)minecraft.gui.setScreen(sessionOpen()?parent:null);}
+    private void closeNow(){closeNav.closeNow("close",this::onClose);}
+    private void request(){if(sessionOpen()&&multiplayerScope()){lastRequest=ticks;TeamWire.request(menu);}}
+    private void send(Command cmd){
+        if(snapshot==null||!sessionOpen()||!multiplayerScope()||ticks-lastAction<5)return;
+        lastAction=ticks;confirmLeave=false;
+        TeamWire.action(menu,cmd.action(),cmd.subject(),cmd.invite(),snapshot.revision(),cmd.value());
+    }
+    private void transfer(boolean out){
+        BigInteger cents=parsedAmount();
+        if(!sessionOpen()||!multiplayerScope()||!canTransfer(out)||cents==null||cents.compareTo(out?snapshot.treasuryCents():snapshot.personalCents())>0||ticks-lastAction<5)return;
+        lastAction=ticks;
+        TeamWire.transfer(menu,UUID.randomUUID(),cents,out,snapshot.revision());
+        amountText="";if(amount!=null)amount.setValue("");
+    }
+    private BigInteger parsedAmount(){
+        BigDecimal value=NumericInput.parse(amountText,false);
+        if(value==null||value.signum()<=0)return null;
+        try{return value.movePointRight(2).toBigIntegerExact();}catch(ArithmeticException ignored){return null;}
+    }
+    private Command cmd(Action type,UUID subject,UUID invite,boolean value,String label){return new Command(type,subject,invite,value,t(label));}
+    private boolean settingsFits(){return layout.panel.h()>=164;}
+    private void populate(){
+        rows.clear();if(snapshot==null)return;
+        switch(tab){
+            case FRIENDS -> {for(var m:snapshot.members()){
+                boolean self=m.id().equals(snapshot.owner()),founder=inTeam()&&m.id().equals(snapshot.team().owner());
+                Component info=founder?t("founder"):self?t("you"):t(m.online()?"online":"offline");
+                rows.add(new Row(m.id(),m.name(),info,owner()&&!self?List.of(cmd(Action.KICK,m.id(),null,false,"kick")):List.of()));
+            }}
+            case ONLINE -> {for(var m:snapshot.players())if(!m.id().equals(snapshot.owner())){
+                rows.add(new Row(m.id(),m.name(),t(m.eligible()?"online":"unavailable"),m.eligible()?List.of(cmd(Action.INVITE,m.id(),null,false,"invite")):List.of()));
+            }}
+            case SETTINGS -> {}
+            case INVITES -> {
+                for(var i:snapshot.incoming())rows.add(new Row(i.inviter(),i.inviterName(),inviteInfo(i,true),List.of(cmd(Action.ACCEPT,null,i.id(),false,"accept"),cmd(Action.DECLINE,null,i.id(),false,"decline"))));
+                for(var i:snapshot.outgoing())rows.add(new Row(i.target(),i.targetName(),inviteInfo(i,false),List.of(cmd(Action.CANCEL,null,i.id(),false,"cancel"))));
+            }
+        }
+    }
+    private Component inviteInfo(TeamWire.InviteView i,boolean incoming){
+        return t(incoming?"incoming":"outgoing").copy().append(" | ").append(t("research_short")).append(": ").append(t(i.sharedResearch()?"on":"off"))
+                .append(" / ").append(t("balance_short")).append(": ").append(t(i.sharedBalance()?"on":"off"));
+    }
+    private void changeTab(Tab next){initialTabChosen=true;if(tab==next)return;tab=next;offset=0;position.snap(0);dragging=false;confirmLeave=false;rebuildWidgets();}
+    private Button widget(Rect b,Component label,boolean selected,Button.OnPress action){return addRenderableWidget(EconomyStyle.widget(b.x(),b.y(),b.w(),b.h(),label,selected,action));}
+    private Button toggle(Rect b,String key,boolean flag,Action action){
+        Button btn=widget(b,t(flag?"on":"off"),flag,v->send(cmd(action,null,null,!flag,key)));
+        btn.active=owner();return btn;
+    }
+    @Override protected void init(){
+        owned.begin(children());
+        try{
+            closeNav.cancel();dragging=false;deposit=null;withdraw=null;amount=null;
+            snapshot=TeamWire.snapshot(menu);
+            if(snapshot!=null&&!initialTabChosen){initialTabChosen=true;tab=TeamLayout.initialTab(inTeam(),!snapshot.incoming().isEmpty());}
+            if(tab==Tab.SETTINGS&&!inTeam())tab=Tab.FRIENDS;populate();layout=new TeamLayout(width,height,0,rows.size());
+            var p=layout.panel;rowButtons.clear();
+            close=addRenderableWidget(new Button(p.right()-EconomyStyle.HEADER_RIGHT-EconomyStyle.HEADER_CLOSE_WIDTH,
+                    p.y()+EconomyStyle.HEADER_TOP,EconomyStyle.HEADER_CLOSE_WIDTH,EconomyStyle.HEADER_HEIGHT,t("close"),b->{},n->n.get()){
+                private final EconomyStyle.Motion motion=new EconomyStyle.Motion();
+                @Override public void onPress(InputWithModifiers input){
+                    if(input instanceof MouseButtonEvent mouse){if(GuiInput.legacyButton(mouse.button())==0&&closeNav.requestClose("close",TeamScreen.this::onClose))motion.press();}
+                    else if(input instanceof KeyEvent key&&key.isSelection())closeNow();
+                }
+                @Override protected void extractContents(GuiGraphicsExtractor g,int mx,int my,float partial){motion.update(active&&isHoveredOrFocused());EconomyStyle.headerClose(g,getX(),getY(),getWidth(),getHeight(),true,motion.hover(),closeNav.closeDepression("close",motion.depression()));}
+            });
+            close.setTooltip(Tooltip.create(t("close")));
+            if(!layout.fits){if(lastRequest<0)request();return;}
+            for(var item:Tab.values())if(item!=Tab.SETTINGS||inTeam()){
+                Component caption=t(item.name().toLowerCase(java.util.Locale.ROOT));
+                widget(layout.tab(item.ordinal(),inTeam()?4:3),caption,tab==item,b->changeTab(item)).setTooltip(Tooltip.create(caption));
+            }
+            if(tab==Tab.SETTINGS){if(settingsFits())settingsWidgets();return;}
+            if(tab==Tab.FRIENDS&&inTeam())leaveWidget();
+            // Virtualize the native buttons: at most two per visible row plus partial edge.
+            for(int i=0;i<=layout.visible;i++)for(int j=0;j<2;j++)rowButtons.add(addRenderableWidget(new RowButton(i,j)));
+            offset=Math.clamp(offset,0,layout.maximum);position.update(offset,layout.maximum,System.nanoTime());placeRows();
+            if(lastRequest<0)request();
+        }finally{var p=layout.panel;owned.finish(children(),new OwnedPanelWidgets.Bounds(p.x(),p.y(),p.w(),p.h()));}
+    }
+    private int settingTop(){return layout.tabs.y()+layout.tabs.h()+TeamLayout.GAP;}
+    private void settingsWidgets(){
+        var p=layout.panel;int x=layout.list.x()+TeamLayout.GAP,right=layout.list.right()-TeamLayout.GAP,y=settingTop()+TeamLayout.GAP;int w=62;
+        toggle(new Rect(right-w,y,w,18),"research",snapshot.team().sharedResearch(),Action.SHARE_RESEARCH).setTooltip(Tooltip.create(t("research_help")));
+        toggle(new Rect(right-w,y+22,w,18),"balance",snapshot.team().sharedBalance(),Action.SHARE_BALANCE).setTooltip(Tooltip.create(t("balance_help")));
+        if(treasury()){
+            int a=y+60,buttonW=Math.min(70,(layout.list.w()-TeamLayout.GAP*2)/3);
+            amount=new EconomyEditBox(font,x,a,Math.max(1,right-x-2*(buttonW+TeamLayout.GAP)),18,t("amount"));
+            amount.setHint(t("amount"));amount.setMaxLength(80);amount.setFilter(value->NumericInput.accepts(value,false));amount.setValue(amountText);amount.setResponder(value->amountText=value);
+            addRenderableWidget(amount);
+            deposit=widget(new Rect(right-2*buttonW-TeamLayout.GAP,a,buttonW,18),t("deposit"),false,b->transfer(false));
+            withdraw=widget(new Rect(right-buttonW,a,buttonW,18),t("withdraw"),false,b->transfer(true));
+            deposit.setTooltip(Tooltip.create(t("balance_help")));withdraw.setTooltip(Tooltip.create(t("balance_help")));
+        }
+    }
+    private void leaveWidget(){int right=layout.list.right();
+        int fw=92,fy=layout.footerY+2;Button leave=widget(new Rect(right-fw,fy,fw,18),t(confirmLeave?"confirm":owner()?"disband":"leave"),false,b->{
+            if(!confirmLeave){confirmLeave=true;b.setMessage(t("confirm"));return;}
+            send(cmd(owner()?Action.DISBAND:Action.LEAVE,null,null,false,"leave"));
+        });
+        leave.setTooltip(Tooltip.create(t(owner()?"disband_help":"leave_help")));
+    }
+    private void placeRows(){
+        int first=position.first(),shift=position.displacement(TeamLayout.STEP);
+        for(RowButton b:rowButtons){int index=first+b.local;
+            if(index>=rows.size()||b.index>=rows.get(index).commands().size()){
+                b.visible=false;b.active=false;b.full=false;b.bind(null,null,null);if(getFocused()==b)setFocused(null);continue;
+            }
+            b.bind(rows.get(index).commands().get(b.index),rows.get(index).name(),rows.get(index).detail());
+            Rect r=layout.row(b.local,shift);Rect a=TeamLayout.action(r,b.index,rows.get(index).commands().size());
+            if(b.getX()!=a.x()||b.getY()!=a.y()||b.getWidth()!=a.w())b.presented=false;
+            b.setX(a.x());b.setY(a.y());b.setWidth(a.w());
+            b.visible=a.y()+a.h()>layout.body.y()&&a.y()<layout.body.y()+layout.body.h();
+            b.full=b.visible&&a.y()>=layout.body.y()&&a.y()+a.h()<=layout.body.y()+layout.body.h();
+            b.active=b.full&&b.presented&&ticks-lastAction>=5;
+            if(!b.active&&getFocused()==b)setFocused(null);
+        }
+        if(deposit!=null&&withdraw!=null){BigInteger cents=parsedAmount();boolean allowed=cents!=null&&ticks-lastAction>=5;
+            deposit.active=allowed&&canTransfer(false)&&cents.compareTo(snapshot.personalCents())<=0;
+            withdraw.active=allowed&&canTransfer(true)&&cents.compareTo(snapshot.treasuryCents())<=0;
+            amount.setEditable(canTransfer(false)||canTransfer(true));
+        }
+    }
+    private final class RowButton extends Button{
+        final int local,index;private final EconomyStyle.Motion motion=new EconomyStyle.Motion();
+        private Command command;private Component detail;private String nickname;
+        private boolean presented,full;
+        RowButton(int local,int index){super(0,0,42,18,Component.empty(),b->((RowButton)b).perform(),n->n.get());this.local=local;this.index=index;}
+        void bind(Command cmd,String name,Component info){
+            if(Objects.equals(command,cmd)&&Objects.equals(nickname,name)&&Objects.equals(detail,info))return;
+            command=cmd;nickname=name;detail=info;presented=false;active=false;
+            if(TeamScreen.this.getFocused()==this)TeamScreen.this.setFocused(null);
+            setMessage(cmd==null?Component.empty():cmd.label());
+            setTooltip(cmd==null?null:Tooltip.create(cmd.label().copy().append("\n").append(name).append("\n").append(info)));
+        }
+        void perform(){if(command!=null&&presented&&full&&active)send(command);}
+        @Override public void onPress(InputWithModifiers input){if(!active||!presented||!full)return;motion.press();super.onPress(input);}
+        @Override protected void extractTooltipForNextRenderPass(GuiGraphicsExtractor g,int mx,int my){if(full&&presented&&layout.body.has(mx,my)&&isMouseOver(mx,my))super.extractTooltipForNextRenderPass(g,mx,my);}
+        @Override protected void extractContents(GuiGraphicsExtractor g,int mx,int my,float partial){
+            var body=layout.body;g.enableScissor(body.x(),body.y(),body.right(),body.y()+body.h());
+            try{if(!full)isHovered=false;boolean enabled=full&&ticks-lastAction>=5;motion.update(enabled&&isHoveredOrFocused());int color=EconomyStyle.button(g,getX(),getY(),getWidth(),getHeight(),false,enabled,motion);
+                var label=getMessage();String cut=font.plainSubstrByWidth(label.getString(),Math.max(0,getWidth()-6));
+                EconomyStyle.label(g,font,Component.literal(cut),getX()+(getWidth()-font.width(cut))/2,getY()+(getHeight()-EconomyStyle.buttonDepth(getWidth(),getHeight())-8)/2+Math.round(motion.depression()*2f),color);
+            }finally{g.disableScissor();}
+            // Never make an asynchronously rebound action clickable before its new row is painted.
+            presented=full;active=full&&ticks-lastAction>=5;
+        }
+    }
+    private boolean sameLayout(Snapshot a,Snapshot b){return a!=null&&b!=null&&Objects.equals(a.team(),b.team())&&a.members().equals(b.members())&&a.players().equals(b.players())&&a.incoming().equals(b.incoming())&&a.outgoing().equals(b.outgoing())&&(a.personalCents()!=null)==(b.personalCents()!=null)&&(a.treasuryCents()!=null)==(b.treasuryCents()!=null);}
+    @Override public void tick(){
+        ticks++;if(!sessionOpen()||!multiplayerScope()){onClose();return;}
+        Snapshot next=TeamWire.snapshot(menu);
+        if(next!=null&&!closeNav.pending()){boolean rebuild=!sameLayout(snapshot,next);snapshot=next;if(rebuild)rebuildWidgets();}
+        if(ticks-lastRequest>=40)request();closeNav.tick();
+    }
+    private void scroll(int amount){dragging=false;offset=Math.clamp(offset+amount,0,layout.maximum);}
+    private void drag(double y){var thumb=layout.thumb(rows.size(),position.position());int travel=Math.max(1,layout.track.h()-thumb.h());double ratio=Math.clamp((y-layout.track.y()-grab)/travel,0,1);double at=ratio*layout.maximum;offset=(int)Math.round(at);position.drag(at,layout.maximum,System.nanoTime());placeRows();}
+    @Override public boolean mouseClicked(MouseButtonEvent event,boolean doubled){
+        if(closeNav.pending())return true;
+        if(layout.fits&&layout.maximum>0&&GuiInput.legacyButton(event.button())==0&&layout.track.has(event.x(),event.y())){
+            var thumb=layout.thumb(rows.size(),position.position());grab=thumb.has(event.x(),event.y())?event.y()-thumb.y():thumb.h()*.5;dragging=true;drag(event.y());return true;
+        }
+        return super.mouseClicked(event,doubled);
+    }
+    @Override public boolean mouseDragged(MouseButtonEvent event,double dx,double dy){if(dragging&&GuiInput.legacyButton(event.button())==0){drag(event.y());return true;}return super.mouseDragged(event,dx,dy);}
+    @Override public boolean mouseReleased(MouseButtonEvent event){
+        if(GuiInput.legacyButton(event.button())==0){if(closeNav.releaseClose(close!=null&&close.isMouseOver(event.x(),event.y()))){setDragging(false);return true;}if(dragging){dragging=false;return true;}}
+        return super.mouseReleased(event);
+    }
+    @Override public boolean mouseScrolled(double mx,double my,double horizontal,double vertical){
+        if(closeNav.pending())return true;double amount=vertical!=0?vertical:horizontal;
+        if(layout.fits&&layout.list.has(mx,my)&&amount!=0){scroll(-(int)Math.signum(amount));return true;}return super.mouseScrolled(mx,my,horizontal,vertical);
+    }
+    @Override public boolean keyPressed(KeyEvent event){
+        int k=event.key();if(k==InputConstants.KEY_ESCAPE||(MenuCloseKeys.inventory(minecraft,event)&&!MenuCloseKeys.textFocused(this))){if(MenuCloseKeys.accept(k))closeNow();return true;}
+        if(closeNav.pending())return true;
+        if(layout.fits&&!MenuCloseKeys.textFocused(this)&&(k==InputConstants.KEY_PAGEUP||k==InputConstants.KEY_PAGEDOWN)){scroll((k==InputConstants.KEY_PAGEUP?-1:1)*Math.max(1,layout.visible));return true;}
+        return super.keyPressed(event);
+    }
+    @Override public void extractBackground(GuiGraphicsExtractor g,int mx,int my,float partial){}
+    private void text(GuiGraphicsExtractor g,Component message,int x,int y,int room,int color){
+        if(room<=0)return;String s=message.getString(),cut=font.plainSubstrByWidth(s,room);
+        if(!cut.equals(s)&&room>font.width("..."))cut=font.plainSubstrByWidth(s,room-font.width("..."))+"...";
+        EconomyStyle.label(g,font,Component.literal(cut),x,y,color);
+    }
+    private void head(GuiGraphicsExtractor g,UUID id,int x,int y){
+        var connection=minecraft.getConnection();var info=connection==null?null:connection.getPlayerInfo(id);
+        PlayerFaceExtractor.extractRenderState(g,info==null?DefaultPlayerSkin.get(id):info.getSkin(),x,y,20);
+    }
+    private String money(BigInteger cents){return cents==null?"-":new BigDecimal(cents,2).toPlainString()+" USDT";}
+    @Override public void extractRenderState(GuiGraphicsExtractor g,int mx,int my,float partial){
+        extractBlurredBackground(g);EconomyStyle.worldBackdrop(g,width,height);var theme=EconomyStyle.theme();var p=layout.panel;EconomyStyle.window(g,p.x(),p.y(),p.w(),p.h());
+        text(g,t("title"),p.x()+TeamLayout.PAD,p.y()+12,Math.max(0,close.getX()-p.x()-TeamLayout.PAD*2),theme.text());
+        if(!layout.fits){text(g,t("reduce_scale"),p.x()+TeamLayout.PAD,p.y()+35,p.w()-TeamLayout.PAD*2,theme.muted());super.extractRenderState(g,mx,my,partial);return;}
+        var list=layout.list;var body=layout.body;EconomyStyle.panel(g,list.x(),list.y(),list.w(),list.h(),theme.panel(),theme.border());
+        if(tab==Tab.SETTINGS&&inTeam()){
+            if(!settingsFits()){text(g,t("reduce_scale"),body.x(),body.y(),body.w(),theme.muted());super.extractRenderState(g,mx,my,partial);return;}
+            int x=layout.list.x()+TeamLayout.GAP,y=settingTop()+TeamLayout.GAP,room=layout.list.w()-78;
+            text(g,t("research"),x,y+5,room,theme.text());text(g,t("balance"),x,y+27,room,theme.text());
+            if(treasury()){
+                text(g,t("treasury",money(snapshot.treasuryCents())),x,y+40,layout.list.w()-8,theme.text());
+                text(g,t("personal",money(snapshot.personalCents())),x,y+50,layout.list.w()-8,theme.muted());
+            }
+            placeRows();renderResult(g,theme);super.extractRenderState(g,mx,my,partial);closeNav.rendered();return;
+        }
+        if(!dragging)position.update(offset,layout.maximum,System.nanoTime());placeRows();
+        Component rowTooltip=null;
+        if(rows.isEmpty())text(g,t(snapshot==null?"loading":switch(tab){case FRIENDS->"empty_friends";case ONLINE->"empty_online";case INVITES->"empty_invites";case SETTINGS->"loading";}),body.x()+4,body.y()+5,body.w()-8,theme.muted());
+        else{
+            int first=position.first(),shift=position.displacement(TeamLayout.STEP);g.enableScissor(body.x(),body.y(),body.right(),body.y()+body.h());
+            try{for(int local=0;local<layout.shown(first,shift,rows.size());local++){
+                int index=first+local;Row row=rows.get(index);Rect r=layout.row(local,shift);
+                ShopHistoryWalletStyle.row(g,r.x(),r.y(),r.w(),r.h(),index%2!=0,r.has(mx,my)&&body.has(mx,my));
+                head(g,row.id(),r.x()+TeamLayout.GAP,r.y()+7);
+                int left=r.x()+28,right=row.commands().isEmpty()?r.right()-TeamLayout.GAP:TeamLayout.action(r,0,row.commands().size()).x()-TeamLayout.GAP;
+                text(g,Component.literal(row.name()),left,r.y()+6,right-left,theme.text());text(g,row.detail(),left,r.y()+24,r.right()-TeamLayout.GAP-left,theme.muted());
+                if(body.has(mx,my)&&r.has(mx,my)){
+                    boolean onAction=false;for(int a=0;a<row.commands().size();a++)if(TeamLayout.action(r,a,row.commands().size()).has(mx,my))onAction=true;
+                    if(!onAction)rowTooltip=Component.literal(row.name()).append("\n").append(row.detail());
+                }
+            }}finally{g.disableScissor();}
+        }
+        if(layout.maximum>0){Rect track=layout.track,thumb=layout.thumb(rows.size(),position.position());EconomyScrollbar.draw(g,theme,track.x(),track.y(),track.w(),track.h(),thumb.y(),thumb.h(),dragging||thumb.has(mx,my));}
+        renderResult(g,theme);super.extractRenderState(g,mx,my,partial);
+        if(rowTooltip!=null)g.setTooltipForNextFrame(font,rowTooltip,mx,my);
+        closeNav.rendered();
+    }
+    private void renderResult(GuiGraphicsExtractor g,EconomyStyle.Palette theme){
+        if(snapshot!=null&&snapshot.result()!=null&&!snapshot.result().isEmpty())text(g,t("result."+snapshot.result()),layout.list.x(),layout.footerY+6,layout.list.w()-(tab==Tab.FRIENDS&&inTeam()?96:0),theme.muted());
+    }
+}

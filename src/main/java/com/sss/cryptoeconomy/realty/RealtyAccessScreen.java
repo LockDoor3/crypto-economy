@@ -146,6 +146,7 @@ public final class RealtyAccessScreen extends Screen implements OwnedPanelWidget
         }
         var owner=client.player.getUUID();
         long confirmedCents=buy?view.status().priceCents():0;
+        java.util.UUID confirmedTeam=buy?view.status().fundingTeam():null;
         int at=++revision;
         checking=!buy;
         confirming=buy;
@@ -153,8 +154,8 @@ public final class RealtyAccessScreen extends Screen implements OwnedPanelWidget
         if(buy)notice=null;
         syncControls();
         if(RealtyRemoteClient.multiplayer()){
-            RealtyRemoteClient.request(RealtyMultiplayer.Op.ACCESS,b->{b.writeBoolean(buy);b.writeLong(confirmedCents);},b->{
-                var st=new RealtyAccess.Status(b.readBoolean(),b.readBoolean(),new BigInteger(b.readUtf(64)),b.readLong());
+            RealtyRemoteClient.request(RealtyMultiplayer.Op.ACCESS,b->{b.writeBoolean(buy);b.writeLong(confirmedCents);b.writeBoolean(confirmedTeam!=null);if(confirmedTeam!=null)b.writeUUID(confirmedTeam);},b->{
+                var st=new RealtyAccess.Status(b.readBoolean(),b.readBoolean(),new BigInteger(b.readUtf(64)),b.readLong(),b.readBoolean()?b.readUUID():null);
                 var v=new View(st,b.readBoolean());var code=b.readUtf(64);RealtyRemoteClient.limits=RealtyMultiplayer.limits(b);return new Reply(v,code);
             }).whenComplete((v,e)->{if(at==revision&&client.gui.screen()==this&&client.player!=null&&client.player.getUUID().equals(owner))
                 apply(e==null?v:new Reply(null,"unavailable"),client);});return;
@@ -165,7 +166,7 @@ public final class RealtyAccessScreen extends Screen implements OwnedPanelWidget
                 var player=server.getPlayerList().getPlayer(owner);
                 if(player==null)reply=new Reply(null,"unavailable");
                 else if(buy){
-                    var result=RealtyAccess.confirm(player,confirmedCents);
+                    var result=RealtyAccess.confirm(player,confirmedCents,confirmedTeam);
                     reply=new Reply(snapshot(player,result.status()),result.code());
                 }else reply=new Reply(snapshot(player,RealtyAccess.status(player)),null);
             }catch(RuntimeException failure){

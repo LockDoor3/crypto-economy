@@ -35,7 +35,7 @@ final class FuturesCommands {
     private static final SimpleCommandExceptionType INVALID = new SimpleCommandExceptionType(
             Component.translatable(PREFIX + "invalid"));
 
-    record Draft(UUID token, long expiresAt, FuturesPosition position, BigDecimal limit, boolean closing, FuturesProtection protection) {}
+    record Draft(UUID token, long expiresAt, FuturesPosition position, BigDecimal limit, boolean closing, FuturesProtection protection, UUID fundingTeam) {}
     private record Session(CommandSourceStack source, ServerPlayer player, WorldEconomy economy) {
         UUID owner() { return player.getUUID(); }
         boolean online() { return source.getServer().getPlayerList().getPlayer(owner()) == player; }
@@ -142,7 +142,8 @@ final class FuturesCommands {
                               MarketData.FuturesQuote quote, FuturesProtection protection) {
         UUID token = UUID.randomUUID();
         session.economy().futuresDrafts.put(session.owner(), new Draft(token,
-                System.nanoTime() + TimeUnit.SECONDS.toNanos(30), position, limit, closing, protection));
+                System.nanoTime() + TimeUnit.SECONDS.toNanos(30), position, limit, closing, protection,
+                closing ? null : TeamWallet.activeShopTeam(session.source().getServer(),session.owner())));
         Component message = Component.translatable(PREFIX + (closing ? "close_preview" : limit == null
                         ? "open_preview" : "limit_preview"), summary(position));
         if (closing) {
@@ -178,6 +179,7 @@ final class FuturesCommands {
             session.source().sendSuccess(() -> Component.translatable(PREFIX + "declined"), false);
             return 1;
         }
+        if(!draft.closing() && !java.util.Objects.equals(draft.fundingTeam(),TeamWallet.activeShopTeam(session.source().getServer(),session.owner()))) throw INVALID.create();
         return submit(session, ledger -> executeDraft(session, ledger, draft),
                 message -> session.source().sendSuccess(() -> message, false));
     }
@@ -202,7 +204,7 @@ final class FuturesCommands {
             throw new IllegalArgumentException("Leverage reward unavailable");
         if (draft.limit() != null) {
             ledger.saveFutureLimit(new FuturesBook.Limit(expected.id(), session.owner(), expected.asset(), expected.side(),
-                    expected.leverage(), expected.margin(), draft.limit(), draft.protection()));
+                    expected.leverage(), expected.margin(), draft.limit(), draft.protection()),draft.fundingTeam());
             session.economy().processFutures(ledger, expected.asset());
             return Component.translatable(PREFIX + "limit_saved", expected.id().toString());
         }
@@ -213,7 +215,7 @@ final class FuturesCommands {
         }
         var opened = ledger.openFuture(session.owner(), expected.id(), expected.asset(), expected.side(),
                 expected.leverage(), expected.margin(), quote.price(), preview.protection().stop(),
-                preview.protection().take());
+                preview.protection().take(),draft.fundingTeam());
         LOG.info("Crypto Exchange FUT_OPEN player={} position={} asset={}", session.owner(), opened.id(), opened.asset());
         return Component.translatable(PREFIX + "opened", summary(opened));
     }
@@ -229,6 +231,7 @@ final class FuturesCommands {
         Session session = session(context);
         UUID id = id(context, "id");
         BigDecimal amount = EconomyCommands.readDecimal(context, "amount");
+        UUID fundingTeam=TeamWallet.activeShopTeam(session.source().getServer(),session.owner());
         return submit(session, ledger -> {
             var current = ledger.futuresPosition(session.owner(), id);
             var mark = session.economy().markets.futuresMark(current.asset(), Instant.now());
@@ -236,7 +239,7 @@ final class FuturesCommands {
                 throw new IllegalArgumentException("Position has reached liquidation");
             }
             if (!increase) {
-                return ledger.addFutureMargin(session.owner(), id, amount);
+                return ledger.addFutureMargin(session.owner(), id, amount,fundingTeam);
             }
             if(current.leverage()>125&&!com.sss.cryptoeconomy.AchievementProgress.hasNetherite(session.source().getServer(),session.owner(),com.sss.cryptoeconomy.achievement.AchievementRules.Category.EXCHANGE))
                 throw new IllegalArgumentException("Leverage reward unavailable");
@@ -244,7 +247,7 @@ final class FuturesCommands {
             if (current.increase(amount, quote.price()).liquidatable(quote.markPrice())) {
                 throw new IllegalArgumentException("Increase would immediately liquidate the position");
             }
-            return ledger.increaseFuture(session.owner(), id, amount, quote.price());
+            return ledger.increaseFuture(session.owner(), id, amount, quote.price(),fundingTeam);
         }, position -> session.source().sendSuccess(() -> summary(position), false));
     }
 
@@ -287,13 +290,14 @@ final class FuturesCommands {
         UUID id = id(context, "id");
         var amount = EconomyCommands.readDecimal(context, "amount");
         var price = price(context, false);
+        UUID fundingTeam=TeamWallet.activeShopTeam(session.source().getServer(),session.owner());
         return submit(session, ledger -> {
             var previous = ledger.futuresLimit(session.owner(), id);
             if(previous.leverage()>125&&!com.sss.cryptoeconomy.AchievementProgress.hasNetherite(session.source().getServer(),session.owner(),com.sss.cryptoeconomy.achievement.AchievementRules.Category.EXCHANGE))
                 throw new IllegalArgumentException("Leverage reward unavailable");
             quote(session.economy(), previous.asset());
             ledger.saveFutureLimit(new FuturesBook.Limit(id, session.owner(), previous.asset(), previous.side(),
-                    previous.leverage(), amount, price, previous.protection()));
+                    previous.leverage(), amount, price, previous.protection()),fundingTeam);
             session.economy().processFutures(ledger, previous.asset());
             return Component.translatable(PREFIX + "limit_saved", id.toString());
         }, message -> session.source().sendSuccess(() -> message, false));

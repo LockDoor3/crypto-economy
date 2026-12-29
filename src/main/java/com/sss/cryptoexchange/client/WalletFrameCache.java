@@ -54,7 +54,7 @@ final class WalletFrameCache {
         }
         var value=mode==0 && next!=null?WalletPortfolioValue.known(next.total(),next.holdings(),next.positions(),
                 asset->{var q=fresh.get(asset);return q==null?null:q.price();}):new WalletPortfolioValue(null,false);
-        var change=mode==0 && next!=null && !value.partial()?ExchangeWalletHour.change(value.amount(),next.series(),wallMillis):null;
+        var change=mode==0 && next!=null && !next.sharedBalance() && !value.partial()?ExchangeWalletHour.change(value.amount(),next.series(),wallMillis):null;
         var layout=WalletAssetOrder.layout(assets,h,text,pad,showHeaders);
         account=next;quoteStamp=received;minute=currentMinute;picker=mode;row=h;line=text;gap=pad;headers=showHeaders;
         pins.clear();pins.addAll(favorites);

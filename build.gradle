@@ -54,6 +54,17 @@ tasks.register("writePortTestClasspath") {
 // fixture separate (it requires an isolated world and mod-loading context).
 tasks.named('test', Test) { failOnNoDiscoveredTests = false }
 def portSmokeTests = [
+    'com.sss.cryptoexchange.economy.TeamLegacyJournalFixtureTest',
+    'com.sss.cryptoexchange.economy.TeamTreasuryStressTest',
+    'com.sss.cryptoeconomy.teams.TeamAccessPolicyTest',
+    'com.sss.cryptoexchange.economy.TeamExchangeFundingTest',
+    'com.sss.cryptoeconomy.TeamLayoutTest',
+    'com.sss.cryptoexchange.economy.TeamServicesLedgerTest',
+    'com.sss.cryptoexchange.economy.TeamWalletLedgerTest',
+    'com.sss.cryptoeconomy.teams.TeamRegistryTest',
+    'com.sss.cryptoeconomy.TeamResearchPolicyTest',
+    'com.sss.cryptoeconomy.TeamSnapshotFlightTest',
+    'com.sss.cryptoexchange.economy.TeamExchangeHudTest',
     'com.sss.cryptoeconomy.achievement.AchievementRulesTest',
     'com.sss.cryptoeconomy.achievement.AchievementRulesExhaustiveTest',
     'com.sss.cryptoexchange.economy.AchievementEconomyAuditTest',

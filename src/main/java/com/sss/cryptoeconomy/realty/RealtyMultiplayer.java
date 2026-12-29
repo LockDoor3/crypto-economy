@@ -100,11 +100,11 @@ public final class RealtyMultiplayer {
             var existing=ACTIVE.get(p);
             switch(m.op){
             case ACCESS->{
-                if(!mayUseOrders(p))throw new IllegalStateException();boolean buy=b.readBoolean();long price=b.readLong();
-                var result=buy?RealtyAccess.confirm(p,price):new RealtyAccess.Result("",RealtyAccess.status(p));var s=result.status();
+                if(!mayUseOrders(p))throw new IllegalStateException();boolean buy=b.readBoolean();long price=b.readLong();UUID displayedTeam=b.readBoolean()?b.readUUID():null;
+                var result=buy?RealtyAccess.confirm(p,price,displayedTeam):new RealtyAccess.Result("",RealtyAccess.status(p));var s=result.status();
                 boolean orders=!s.unlocked()&&!RealtyBuild.orders(p).isEmpty();
                 send(p,m.id,o->{o.writeBoolean(s.available());o.writeBoolean(s.unlocked());o.writeUtf(s.balanceCents().toString(),64);
-                    o.writeLong(s.priceCents());o.writeBoolean(orders);o.writeUtf(result.code(),64);limits(o,RealtyLimits.snapshot());});}
+                    o.writeLong(s.priceCents());o.writeBoolean(s.fundingTeam()!=null);if(s.fundingTeam()!=null)o.writeUUID(s.fundingTeam());o.writeBoolean(orders);o.writeUtf(result.code(),64);limits(o,RealtyLimits.snapshot());});}
             case BALANCE->{if(!mayUseOrders(p))throw new IllegalStateException();if(existing!=null)existing.expires=p.level().getServer().getTickCount()+2400;var v=GameWallet.balance(p.level().getServer(),p.getUUID());send(p,m.id,o->{o.writeUtf(v.toString(),64);limits(o,RealtyLimits.snapshot());});}
             case HOME->{if(existing!=null){remove(p);existing.laptop.reopenAfterRealty(p);}send(p,m.id,o->{});}
             case BEGIN->{

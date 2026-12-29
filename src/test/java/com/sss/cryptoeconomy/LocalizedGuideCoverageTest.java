@@ -102,16 +102,20 @@ public final class LocalizedGuideCoverageTest {
         }
         for(String module:MODULES){
             var en=language(module,"en_us");
-            int expected=Map.of("crypto_economy",974,"crypto_exchange",437,"crypto_mining",87,"gambling",448).get(module);
+            int expected=Map.of("crypto_economy",1034,"crypto_exchange",437,"crypto_mining",87,"gambling",448).get(module);
             must(en.size()==expected,"Incorrect native EN key count "+module+": "+en.size());
+            String teamsPrefix="gui.crypto_economy.teams.";
+            var teams=en.keySet().stream().filter(k->k.startsWith(teamsPrefix)).collect(java.util.stream.Collectors.toUnmodifiableSet());
+            if("crypto_economy".equals(module))must(teams.size()==60,"Incorrect native Teams key count: "+teams.size());
             for(String locale:locales){
                 var tr=language(module,locale);
                 must(tr.keySet().containsAll(en.keySet()),"Missing native language keys "+module+"/"+locale);
+                if("crypto_economy".equals(module))must(tr.keySet().stream().filter(k->k.startsWith(teamsPrefix)).collect(java.util.stream.Collectors.toUnmodifiableSet()).equals(teams),"Incorrect native Teams key set "+locale);
                 if(!"ru_ru".equals(locale)) must(tr.keySet().equals(en.keySet()) && tr.size()==expected,"Incorrect native locale key set "+module+"/"+locale);
                 for(var entry:en.entrySet()){
                     String k=entry.getKey(),value=tr.get(k);
                     must(!value.isBlank(),"Blank "+module+"/"+locale+"/"+k);
-                    if(!"ru_ru".equals(locale)){
+                    if(!"ru_ru".equals(locale)||k.startsWith(teamsPrefix)){
                         must(matches(FORMAT,entry.getValue()).equals(matches(FORMAT,value)),"Format mismatch "+module+"/"+locale+"/"+k);
                         must(matches(STYLE,entry.getValue()).equals(matches(STYLE,value)),"Style mismatch "+module+"/"+locale+"/"+k);
                     }

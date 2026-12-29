@@ -84,6 +84,7 @@ public final class RealtyBuild {
         final net.minecraft.world.phys.Vec3 previewCenter;
         com.sss.cryptoeconomy.LaptopOrigin remoteOrigin;
         private final RealtyLabor labor;
+        private UUID fundingTeam; // quote follows the account selected before the preview opens
         private Offer(RealtyPlacementRange range, ResourceKey<Level> dimension, RealtyLimits limits, RealtyLabor labor,
                       net.minecraft.world.phys.Vec3 previewCenter) {
             this.range = range;
@@ -105,6 +106,8 @@ public final class RealtyBuild {
         RealtyLimits limits = RealtyLimits.snapshot();
         Offer offer = new Offer(new RealtyPlacementRange(player.blockPosition(), limits.radius()),
                 player.level().dimension(), limits, null,previewCenter);
+        try{offer.fundingTeam=RealtyWallet.activeTeam(player.level().getServer(),player.getUUID());}
+        catch(RuntimeException unavailable){return null;}
         OFFERS.put(player, offer); // a new Buy selection supersedes the older preview, even in the same place
         return offer;
     }
@@ -116,6 +119,7 @@ public final class RealtyBuild {
         var labor = RealtyLabor.forOriginalBlocks(original.cells().size());
         Offer bound = new Offer(pending.range, pending.dimension, pending.limits, labor,pending.previewCenter);
         bound.remoteOrigin=pending.remoteOrigin;
+        bound.fundingTeam=pending.fundingTeam;
         OFFERS.put(player, bound);
         return bound;
     }
@@ -128,8 +132,12 @@ public final class RealtyBuild {
         return ownsOffer(player, offer) && offer.labor != null;
     }
 
+    private static boolean fundingCurrent(ServerPlayer player,Offer offer){
+        try{return offer!=null&&java.util.Objects.equals(offer.fundingTeam,RealtyWallet.activeTeam(player.level().getServer(),player.getUUID()));}
+        catch(RuntimeException unavailable){return false;}
+    }
     private static boolean ownsOffer(ServerPlayer player, Offer offer) {
-        return eligible(player) && RealtyAccessSettings.appEnabled() && offer != null && OFFERS.get(player) == offer
+        return eligible(player)&&fundingCurrent(player,offer) && RealtyAccessSettings.appEnabled() && offer != null && OFFERS.get(player) == offer
                 && (offer.remoteOrigin==null || (offer.remoteOrigin.previewValid(player) && (player.containerMenu==player.inventoryMenu || com.sss.cryptoeconomy.LaptopOrigin.captureRealty(player)==offer.remoteOrigin)))
                 && player.level().dimension().equals(offer.dimension)
                 && RealtyPlacementRange.withinPreviewTravel(offer.previewCenter,player.position());
@@ -139,7 +147,7 @@ public final class RealtyBuild {
     private static final int SAVE_FAILURE_RETRY = 100;
     private static final Logger LOG = LogUtils.getLogger();
     private static final WeakHashMap<MinecraftServer, Store> STORES = new WeakHashMap<>();
-    private static final String DEFAULT_NAME = "Р СџР С•РЎРѓРЎвЂљРЎР‚Р С•Р в„–Р С”Р В°";
+    private static final String DEFAULT_NAME = "Р В РЎСџР В РЎвЂўР РЋР С“Р РЋРІР‚С™Р РЋР вЂљР В РЎвЂўР В РІвЂћвЂ“Р В РЎвЂќР В Р’В°";
     private static final int NAME_UNITS = 96; // BEGIN uses FriendlyByteBuf.writeUtf(..., 96).
     // Only the exact broken fallback from early 26.3 orders, including its on-load truncated form.
     private static final String OLD_DEFAULT_NAME = oldDefaultName();
@@ -196,6 +204,7 @@ public final class RealtyBuild {
     }
     private static final int MAX_RETUNES=128;
     private static final class Job {
+        UUID fundingTeam; // immutable once an order is admitted; absent means legacy/personal
         long nextSoundTick;
         SpeedUpgrade upgrade;
         boolean speedValidated;
@@ -731,6 +740,7 @@ public final class RealtyBuild {
         if(actual.labor()!=Math.multiplyExact((long)actual.placementCount(),frozenRate))return reject("quote_changed");
         var job = new Job(request, player.getUUID(), player.level().dimension(), initialFastFlag(speed), actual.baseTotal(), plan,
                  cleanName(name), System.currentTimeMillis(), frozenRate, full, true, offer.range, actual.orderFee(), true, speed);
+        job.fundingTeam=offer.fundingTeam;
         job.deferPistons=pistonPlan(plan);
         job.useStock(actual.stockBlocks());
         job.research=RealtyResearchQueue.grouped(plan.size(),lockedCounts);
@@ -755,9 +765,13 @@ public final class RealtyBuild {
             return reject("settings_changed");
         }
         UUID debit = receipt(request, "debit");
+        if(!RealtyWallet.pinOrder(server,job.owner,job.request,job.fundingTeam)) {
+            reconcile(server,store); // only a confirmed absent debit can discard the intent
+            return reject("funds_or_wallet");
+        }
         boolean paid = job.orderFee == 0
-                ? RealtyWallet.debit(server, job.owner, debit, BigInteger.valueOf(job.total))
-                : RealtyWallet.fundOrder(server, job.owner, job.request, debit, BigInteger.valueOf(job.total));
+                ? RealtyWallet.debit(server, job.owner, debit, BigInteger.valueOf(job.total),job.fundingTeam)
+                : RealtyWallet.fundOrder(server, job.owner, job.request, debit, BigInteger.valueOf(job.total),job.fundingTeam);
         if (!paid) {
             // Ambiguous ledger failures must leave the intent for read-only receipt reconciliation.
             if (reconcile(server, store)) return purchased(job, actual);
@@ -1145,7 +1159,8 @@ public final class RealtyBuild {
         long difference = quick - ordinary;
         try {
             Math.addExact(Math.addExact(job.total, job.orderFee), difference);
-            var funds = GameWallet.availableAsync(player.level().getServer(), job.owner).join();
+            var funds = RealtyWallet.mayDebit(player.level().getServer(),job.owner,job.fundingTeam)
+                    ?GameWallet.availableAsync(player.level().getServer(),job.owner,job.fundingTeam).join():java.math.BigDecimal.ZERO;
             if (funds == null) return null;
             boolean affordable = funds.compareTo(java.math.BigDecimal.valueOf(difference, 2)) >= 0;
             return new AccelerationQuote(ordinary, quick, difference, affordable);
@@ -1167,6 +1182,7 @@ public final class RealtyBuild {
         if (!job.canAccelerate()||(job.placementSpeed==RealtySpeed.NORMAL&&job.laborRate==RealtySpeed.NORMAL.cents(true)&&!RealtySpeed.perk(player))) return reject("unavailable");
         long surcharge = (long)job.remainingSolids() * job.speedDelta();
         if (surcharge != quotedExtraCents) return reject("quote_changed");
+        if(!RealtyWallet.mayDebit(player.level().getServer(),job.owner,job.fundingTeam))return reject("funds_or_wallet");
         try {
             Math.addExact(Math.addExact(job.total, job.orderFee), surcharge);
             job.upgrade = new SpeedUpgrade(job.cursor, job.processedSolids(), false);
@@ -1177,7 +1193,7 @@ public final class RealtyBuild {
             LOG.warn("Cannot save realty acceleration intent", failure);
             return reject("unavailable");
         }
-        var state=RealtyWallet.applyUpgradeDebit(player.level().getServer(), job.owner, receipt(request, "speed_upgrade"), surcharge);
+        var state=RealtyWallet.adjustSpeed(player.level().getServer(), job.owner, receipt(request, "speed_upgrade"), surcharge,true,job.fundingTeam);
         String code=resolveUpgrade(player.level().getServer(), store, job, state);
         return "speed_upgraded".equals(code) ? result(job, code) : reject(code);
     }
@@ -1199,7 +1215,11 @@ public final class RealtyBuild {
 
     static RealtySpeedSnapshot speedPickerSnapshot(ServerPlayer player,UUID request){
         var job=speedOrder(player,request);if(job==null)return null;
-        try {var paused=job.order("paused_by_player");return RealtySpeedSnapshot.order(job.steps.size()-job.cursor,job.remainingSolids(),job.currentMode(),job.currentRate(),paused.refund(),paused.orderFee()-paused.orderFeeSpent(),paused.charged(),RealtySpeedSnapshot.balance(player),RealtySpeed.perk(player));}
+        try {var paused=job.order("paused_by_player");
+            var funds=RealtyWallet.mayDebit(player.level().getServer(),job.owner,job.fundingTeam)
+                    ?GameWallet.availableAsync(player.level().getServer(),job.owner,job.fundingTeam).join():java.math.BigDecimal.ZERO;
+            return RealtySpeedSnapshot.order(job.steps.size()-job.cursor,job.remainingSolids(),job.currentMode(),job.currentRate(),paused.refund(),paused.orderFee()-paused.orderFeeSpent(),paused.charged(),
+                    funds==null?null:funds.max(java.math.BigDecimal.ZERO).movePointRight(2).toBigInteger(),RealtySpeed.perk(player));}
         catch(RuntimeException unavailable){return null;}
     }
 
@@ -1215,7 +1235,8 @@ public final class RealtyBuild {
             adjustedChargeWithFee(paused,delta);
             boolean affordable=delta<=0;
             if(!affordable){
-                var funds=GameWallet.availableAsync(player.level().getServer(),job.owner).join();
+                var funds=RealtyWallet.mayDebit(player.level().getServer(),job.owner,job.fundingTeam)
+                        ?GameWallet.availableAsync(player.level().getServer(),job.owner,job.fundingTeam).join():java.math.BigDecimal.ZERO;
                 if(funds==null)return null;
                 affordable=funds.compareTo(java.math.BigDecimal.valueOf(delta,2))>=0;
             }
@@ -1251,7 +1272,7 @@ public final class RealtyBuild {
 
     private static RealtyWallet.UpgradePayment retunePayment(MinecraftServer server,Job job,Retune change,boolean apply){
         return change.delta()==0?RealtyWallet.UpgradePayment.APPLIED:RealtyWallet.adjustSpeed(server,job.owner,
-                receipt(job.request,"speed_change:"+change.token()),change.delta(),apply);
+                receipt(job.request,"speed_change:"+change.token()),change.delta(),apply,job.fundingTeam);
     }
 
     private static boolean resolveRetune(MinecraftServer server,Store store,Job job,RealtyWallet.UpgradePayment payment){
@@ -1284,7 +1305,7 @@ public final class RealtyBuild {
 
     private static boolean reconcileLegacySpeed(MinecraftServer server,Store store,Job job){
         if (!job.legacySpeedPending()) return true;
-        var state=RealtyWallet.inspectUpgradeDebit(server, job.owner, receipt(job.request, "speed_upgrade"), job.speedTotal());
+        var state=RealtyWallet.adjustSpeed(server, job.owner, receipt(job.request, "speed_upgrade"), job.speedTotal(),false,job.fundingTeam);
         return !"speed_pending".equals(resolveUpgrade(server, store, job, state));
     }
 
@@ -2028,6 +2049,7 @@ public final class RealtyBuild {
         var debit=GameWallet.receiptStatus(server,job.owner,receipt(job.request,"debit"));
         if(debit==GameWallet.ReceiptStatus.UNAVAILABLE)return false;
         boolean paid=debit==GameWallet.ReceiptStatus.APPLIED;
+        if(paid&&!RealtyWallet.verifiedOrderFunding(server,job.owner,receipt(job.request,"debit"),job.fundingTeam))return false;
         if (job.orderFee > 0) {
             var fee = RealtyWallet.orderFeeState(server, job.owner, job.request);
             if (fee == RealtyWallet.FeeState.UNAVAILABLE) return false;
@@ -2043,7 +2065,7 @@ public final class RealtyBuild {
             if (paid) return false;
         } else if (paid) {
             // Decorate a legacy debit with its typed history entry; the matching receipt remains unchanged.
-            RealtyWallet.debit(server, job.owner, receipt(job.request, "debit"), BigInteger.valueOf(job.total));
+            RealtyWallet.debit(server, job.owner, receipt(job.request, "debit"), BigInteger.valueOf(job.total),job.fundingTeam);
             job.funded = true;
             return true;
         }
@@ -2053,6 +2075,7 @@ public final class RealtyBuild {
             // The ledger authoritatively answered ABSENT above; UNAVAILABLE never discards an intent.
             // A valid empty piston header belongs to the unpaid admission, not a placed block.
             if(job.deferPistons&&store.pistons!=null&&!store.pistons.discardUnfunded(job.request))return false;
+            if(!RealtyWallet.releaseOrder(server,job.owner,job.request,job.fundingTeam))return false;
             store.clear();
         } catch (IOException | RuntimeException unavailable) {
             LOG.debug("Realty purchase intent awaiting ledger recovery", unavailable);
@@ -2164,7 +2187,7 @@ public final class RealtyBuild {
             String status = job.abort ? "cancelled" : job.skippedCount > 0 ? "completed_partial" : "completed";
             long refund = job.order(status).refund();
             if (refund > 0 && !RealtyWallet.refund(server, job.owner, receipt(job.request, "refund"),
-                    BigInteger.valueOf(refund))) return false;
+                    BigInteger.valueOf(refund),job.fundingTeam)) return false;
             // After a crash, the same refund receipt and order UUID replay without double credit or rows.
             var terminal = job.order(status);
             var history = store.history(job.owner);
@@ -2173,6 +2196,7 @@ public final class RealtyBuild {
             try{var achieved=history.achievementTotals();com.sss.cryptoeconomy.AchievementProgress.realtyCompleted(server,job.owner,achieved.completed(),achieved.spent());}
             catch(RuntimeException error){LOG.debug("Achievement update failed",error);}
             if(job.deferPistons&&store.pistons!=null)store.pistons.release(job.request);
+            if(!RealtyWallet.releaseOrder(server,job.owner,job.request,job.fundingTeam))return false;
             store.clear();
             if (notifyCompletion) {
                 var player = server.getPlayerList().getPlayer(job.owner);
@@ -2541,6 +2565,10 @@ public final class RealtyBuild {
                 Job loaded = new Job(PortNbt.uuid(tag,"request"), PortNbt.uuid(tag,"owner"), dimension,
                         tag.getBooleanOr("fast",false), total, plan, cleanName(tag.getStringOr("name","")), time, laborRate, full, breakdown,
                         range, orderFee, exact, placementSpeed);
+                if(tag.contains("fundingTeam")){
+                    if(!PortNbt.hasUuid(tag,"fundingTeam"))throw new IOException("Malformed Realty funding account");
+                    loaded.fundingTeam=PortNbt.uuid(tag,"fundingTeam");
+                }
                 if(deferPistons&&(!exact||!pistonPlan(plan)))throw new IOException("Invalid piston deferral plan");
                 loaded.deferPistons=deferPistons;
                 if (inventory) {
@@ -2853,6 +2881,7 @@ public final class RealtyBuild {
             tag.putLong("time", job.timeMs);
             PortNbt.putUuid(tag,"request", job.request);
             PortNbt.putUuid(tag,"owner", job.owner);
+            if(job.fundingTeam!=null)PortNbt.putUuid(tag,"fundingTeam",job.fundingTeam);
             tag.putString("dimension", job.dimension.identifier().toString());
             tag.putLong("total", job.total);
             if (job.laborRate > 0) tag.putLong("laborRate", job.laborRate);

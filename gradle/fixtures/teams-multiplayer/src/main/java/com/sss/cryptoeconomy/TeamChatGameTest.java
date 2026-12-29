@@ -1,0 +1,63 @@
+package com.sss.cryptoeconomy;
+
+import com.sss.cryptoeconomy.teams.TeamData;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import net.minecraft.ChatFormatting;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+
+public final class TeamChatGameTest {
+    private static final UUID NONE=new UUID(0,0);
+    private static void must(boolean ok,String message){if(!ok)throw new AssertionError(message);}
+    private static String action(ServerPlayer p,TeamData.Command command,UUID subject,boolean value){
+        var server=p.level().getServer();
+        return TeamData.apply(server,p,command,subject,NONE,TeamData.revision(server),value);
+    }
+    private static void collect(Component c,List<Component> clickable){
+        if(c.getStyle().getClickEvent() instanceof ClickEvent.RunCommand)clickable.add(c);
+        for(var child:c.getSiblings())collect(child,clickable);
+    }
+    private static void execute(ServerPlayer p,String cmd){
+        p.level().getServer().getCommands().performPrefixedCommand(p.createCommandSourceStack(),cmd.startsWith("/")?cmd.substring(1):cmd);
+    }
+    public static void nativeChatInvite(GameTestHelper h)throws Exception{
+        var a=TeamFixturePeer.peer(h,"TeamChatFounder");
+        var b=TeamFixturePeer.peer(h,"TeamChatPeer");
+        var outsider=TeamFixturePeer.peer(h,"TeamChatOutsider");
+        var d=TeamFixturePeer.peer(h,"TeamChatDecliner");
+        var server=a.level().getServer();
+        must(TeamData.multiplayer(server),"Native server allows multiplayer");
+        must(!(b.containerMenu instanceof LaptopMenu),"Recipient has no laptop open");
+        must("ok".equals(action(a,TeamData.Command.INVITE,b.getUUID(),false)),"Invite");
+        var i=TeamData.invites(server,b.getUUID(),true).getFirst();
+        var buttons=new ArrayList<Component>();collect(TeamChatCommands.invitationMessage(i),buttons);
+        must(buttons.size()==2,"Exactly two clickable chat buttons");
+        var accept=buttons.getFirst();var decline=buttons.getLast();
+        var acceptCmd=((ClickEvent.RunCommand)accept.getStyle().getClickEvent()).command();
+        var declineCmd=((ClickEvent.RunCommand)decline.getStyle().getClickEvent()).command();
+        must(acceptCmd.equals("/crypto_economy_team accept "+i.id()+" true false"),"Accept exact consent");
+        must(declineCmd.equals("/crypto_economy_team decline "+i.id()),"Decline exact invitation");
+        must(accept.getStyle().getColor().getValue()==net.minecraft.network.chat.TextColor.fromLegacyFormat(ChatFormatting.GREEN).getValue(),"Accept green");
+        must(decline.getStyle().getColor().getValue()==net.minecraft.network.chat.TextColor.fromLegacyFormat(ChatFormatting.RED).getValue(),"Decline red");
+        execute(outsider,acceptCmd);
+        must(TeamData.team(server,outsider.getUUID())==null&&TeamData.invites(server,b.getUUID(),true).size()==1,"Outsider cannot accept");
+        must("ok".equals(action(a,TeamData.Command.SHARE_BALANCE,NONE,true)),"Founder changed settings");
+        execute(b,acceptCmd);
+        must(TeamData.team(server,b.getUUID())==null&&TeamData.invites(server,b.getUUID(),true).size()==1,"Outdated chat consent cannot accept");
+        execute(b,"/crypto_economy_team accept "+i.id()+" true true");
+        must(TeamData.team(server,b.getUUID())!=null&&TeamData.team(server,b.getUUID()).sharedBalance(),"Updated chat consent accepts with no laptop");
+        long rev=TeamData.revision(server);execute(b,"/crypto_economy_team accept "+i.id()+" true true");
+        must(TeamData.revision(server)==rev,"Replay cannot mutate");
+        must("ok".equals(action(outsider,TeamData.Command.INVITE,d.getUUID(),false)),"Second team invite");
+        var second=TeamData.invites(server,d.getUUID(),true).getFirst();
+        execute(b,"/crypto_economy_team decline "+second.id());
+        must(TeamData.invites(server,d.getUUID(),true).size()==1,"Outsider cannot decline");
+        execute(d,"/crypto_economy_team decline "+second.id());
+        must(TeamData.invites(server,d.getUUID(),true).isEmpty()&&TeamData.team(server,d.getUUID())==null,"Authenticated recipient declines without laptop");
+        h.succeed();
+    }
+}

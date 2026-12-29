@@ -43,6 +43,7 @@ final class LaptopMenu extends AbstractContainerMenu {
     private final BlockPos laptop;
     private final UUID session;
     private final ServerPlayer viewer;
+    private final UUID shopFundingTeam;
     private final LaptopOrigin origin;
     private final DataSlot gamblingApp=DataSlot.standalone(), realtyApp=DataSlot.standalone();
     // Keep the offer IDs fixed; hide mining-only offers on clients until the server confirms the setting.
@@ -52,6 +53,7 @@ final class LaptopMenu extends AbstractContainerMenu {
     private final List<LaptopCatalog.Offer> receiving=new ArrayList<>();
     private List<LaptopCatalog.Offer> displayOffers=List.of();
     private final BitSet studied=new BitSet();
+    private long learnedRevision;
     private final Inventory inventory;
     private final ShopDeposit deposit;
     private final Map<FireworkPrices.Key,Integer> offerIndex=new java.util.HashMap<>();
@@ -114,6 +116,7 @@ final class LaptopMenu extends AbstractContainerMenu {
         this.shop=shop;
         this.startup=startup&&!shop;
         this.viewer=viewer;
+        this.shopFundingTeam=viewer!=null&&shop?com.sss.cryptoexchange.economy.TeamWallet.activeShopTeam(viewer.level().getServer(),viewer.getUUID()):null;
         this.origin=viewer==null?null:new LaptopOrigin(viewer.level(),this.laptop);
         this.catalogue=catalogue;
         this.inventory=inventory;
@@ -671,6 +674,7 @@ final class LaptopMenu extends AbstractContainerMenu {
     boolean isPriceOfferStudied(int id){return offersReady()&&id>=0&&id<displayOffers.size()&&studied.get(id);}
 
     int learnedCount(){return studied.cardinality();}
+    long learnedRevision(){return learnedRevision;}
 
     int studyRequired(int id){return validDisplayOffer(id)&&!isCashStudyOffer(id)?1:0;}
 
@@ -790,9 +794,9 @@ final class LaptopMenu extends AbstractContainerMenu {
     }
 
     private static void open(ServerPlayer player,BlockPos pos,List<LaptopCatalog.Offer> catalogue,boolean shop,boolean startup){
-        if(!canUse(player,pos))return;
+        if(!canUse(player,pos)||shop&&!com.sss.cryptoexchange.economy.TeamWallet.routingAvailable(player.level().getServer()))return;
         UUID token=UUID.randomUUID();
-        var balance=shop?GameWallet.balance(player.level().getServer(),player.getUUID()):BigInteger.ZERO;
+        var balance=shop?com.sss.cryptoexchange.economy.TeamWallet.shopBalance(player.level().getServer(),player.getUUID()):BigInteger.ZERO;
         player.openMenu(LaptopMenuProvider.forLaptop(player,true,
                 (id,inventory,ignored)->new LaptopMenu(id,pos,token,shop,startup,player,inventory,catalogue,catalogue.size(),balance),
                 Component.translatable(shop?"crypto_economy.shop.title":"crypto_economy.laptop.title")),
@@ -835,7 +839,7 @@ final class LaptopMenu extends AbstractContainerMenu {
         if(viewer!=null||offersReady()||!session.equals(token)||start!=receiving.size()
                 ||rows.size()>expectedOffers-start)return;
         receiving.addAll(rows);
-        for(int i=0;i<rows.size();i++)if((learnedMask&(1L<<i))!=0L)studied.set(start+i);
+        if(applyResearchMask(studied,start,rows.size(),learnedMask))learnedRevision++;
         if(receiving.size()==expectedOffers){
             displayOffers=List.copyOf(receiving);
             indexOffers(displayOffers);
@@ -879,7 +883,35 @@ final class LaptopMenu extends AbstractContainerMenu {
         if(viewer==null&&session.equals(token)&&validDisplayOffer(id)){
             // Research remains item-based, including all lengths of the same plain rocket.
             Item item=displayOffers.get(id).stack().getItem();
-            for(int i=0;i<displayOffers.size();i++)if(displayOffers.get(i).stack().is(item))studied.set(i);
+            boolean changed=false;
+            for(int i=0;i<displayOffers.size();i++)if(displayOffers.get(i).stack().is(item)&&!studied.get(i)){studied.set(i);changed=true;}
+            if(changed)learnedRevision++;
+        }
+    }
+
+    void acceptResearchMask(UUID token,int start,int count,long mask){
+        if(viewer!=null||!shop||!session.equals(token)||!offersReady()||start<0||count<1||count>ShopWire.CHUNK
+                || start>displayOffers.size()-count)return;
+        if(applyResearchMask(studied,start,count,mask))learnedRevision++;
+    }
+
+    /** Return true for any changed offer, even when total cardinality is unchanged. */
+    static boolean applyResearchMask(BitSet target,int start,int count,long mask){
+        boolean changed=false;
+        for(int i=0;i<count;i++){
+            boolean next=(mask&(1L<<i))!=0;
+            if(target.get(start+i)!=next){target.set(start+i,next);changed=true;}
+        }
+        return changed;
+    }
+
+    void syncResearchMask(ServerPlayer player){
+        if(viewer!=player||!shop||player.containerMenu!=this)return;
+        for(int start=0;start<catalogue.size();start+=ShopWire.CHUNK){
+            int count=Math.min(ShopWire.CHUNK,catalogue.size()-start);
+            long mask=0;
+            for(int i=0;i<count;i++)if(ShopResearch.knows(player,catalogue.get(start+i).stack()))mask|=1L<<i;
+            ShopWire.researchMask(player,containerId,session,start,count,mask);
         }
     }
 
@@ -936,8 +968,19 @@ final class LaptopMenu extends AbstractContainerMenu {
 
 
 
+    static void refreshShopAccounts(net.minecraft.server.MinecraftServer server){
+        if(server==null||!server.isSameThread())return;
+        for(var player:server.getPlayerList().getPlayers())
+            if(player.containerMenu instanceof LaptopMenu menu&&menu.staleShopFunding(player))player.closeContainer();
+    }
+    boolean staleShopFunding(ServerPlayer player){
+        if(!shop||player!=viewer)return false;
+        var server=player.level().getServer();
+        return !com.sss.cryptoexchange.economy.TeamWallet.routingAvailable(server)||
+                !java.util.Objects.equals(shopFundingTeam,com.sss.cryptoexchange.economy.TeamWallet.activeShopTeam(server,player.getUUID()));
+    }
     @Override public boolean stillValid(Player player){
-        return player instanceof ServerPlayer server?server==viewer&&origin!=null&&origin.valid(server)
+        return player instanceof ServerPlayer server?server==viewer&&origin!=null&&origin.valid(server)&&!staleShopFunding(server)
                 :viewer==null&&player.isAlive();
     }
 
@@ -1112,6 +1155,7 @@ final class LaptopMenu extends AbstractContainerMenu {
             if(!applyPaid(buyer,sequence,canonical,1,fee,true,proof,()->ShopResearch.mark(buyer,canonical)))return;
             // Unlocking via the catalogue must not trigger sale of a GPU left in the manual slot.
             if(ItemStack.isSameItemSameComponents(queuedAuto,canonical))queuedAuto=ItemStack.EMPTY;
+            ShopResearch.publishCommitted(buyer);
             finishStudy(buyer,id,canonical,false);
             return;
         }
@@ -1137,6 +1181,7 @@ final class LaptopMenu extends AbstractContainerMenu {
                 depositGeneration++;
             }
             ShopResearch.mark(buyer,canonical);
+            ShopResearch.publishStackStudy(buyer,canonical,quote.deposit()?deposited():null);
             finishStudy(buyer,id,canonical,quote.deposit());
             return;
         }
@@ -1173,6 +1218,7 @@ final class LaptopMenu extends AbstractContainerMenu {
             }
             ShopResearch.mark(buyer,canonical);
         }))return;
+        ShopResearch.publishCommitted(buyer);
         finishStudy(buyer,id,canonical,quote.deposit());
     }
 
@@ -1263,7 +1309,7 @@ final class LaptopMenu extends AbstractContainerMenu {
         Inventory inv=buyer.getInventory();
         int quantity=1;
         if(intoInventory){
-            BigInteger available=GameWallet.balance(buyer.level().getServer(),buyer.getUUID());
+            BigInteger available=com.sss.cryptoexchange.economy.TeamWallet.shopBalance(buyer.level().getServer(),buyer.getUUID());
             quantity=quickInventoryQuantity(offer,inv,available);
             if(quantity==0){
                 BigInteger minimum=ShopPurchasePreview.quickLotPrice(offer.cents(),item.getCount());
@@ -1334,8 +1380,7 @@ final class LaptopMenu extends AbstractContainerMenu {
             notify(buyer,"recovery_pending");return false;
         }
         try{
-            var charge=study?ShopWallet.studyDebitOnceAsync(buyer.level().getServer(),owner,session,sequence,cents).join()
-                    :ShopWallet.marketDebitOnceAsync(buyer.level().getServer(),owner,session,sequence,cents).join();
+            var charge=ShopWallet.laptopDebitOnceAsync(buyer.level().getServer(),owner,session,sequence,cents,study).join();
             if(charge==ShopWallet.MarketDebit.REJECTED&&ShopRecovery.abortUntouched(buyer,receipt)){
                 refreshBalance(buyer);
                 notify(buyer,study?"study_fee_failed":balance.compareTo(cents)<0?"insufficient":"debit_failed");
@@ -1427,13 +1472,13 @@ final class LaptopMenu extends AbstractContainerMenu {
     private void refreshBalance(ServerPlayer buyer){
         lastBalanceTick=buyer.tickCount;
         balanceRefreshSequence++;
-        syncBalance(buyer,GameWallet.balance(buyer.level().getServer(),buyer.getUUID()));
+        syncBalance(buyer,com.sss.cryptoexchange.economy.TeamWallet.shopBalance(buyer.level().getServer(),buyer.getUUID()));
     }
 
     private void refreshBalanceAsync(ServerPlayer buyer){
         lastBalanceTick=buyer.tickCount;
         int sequence=++balanceRefreshSequence;
-        GameWallet.availableAsync(buyer.level().getServer(),buyer.getUUID()).thenAccept(value->{
+        com.sss.cryptoexchange.economy.TeamWallet.shopBalanceAsync(buyer.level().getServer(),buyer.getUUID()).thenAccept(value->{
             if(value==null)return;
             BigInteger cents=value.movePointRight(2).toBigInteger();
             buyer.level().getServer().execute(()->{

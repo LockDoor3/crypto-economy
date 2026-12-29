@@ -34,6 +34,14 @@ public final class ExchangeQueries {
     public static void action(ServerPlayer player, Action action) {
         if (!active(player, action.menu())) {reject("exchange","action","stale_menu");return;}
         if (!PLAYER_ACTION.matcher(action.command()).matches()) {reject("exchange","action","invalid_command");return;}
+        var server=player.level().getServer();
+        if(!com.sss.cryptoeconomy.teams.TeamData.effectiveAvailable(server))return;
+        var activeTeam=TeamWallet.activeShopTeam(server,player.getUUID());
+        if((!action.accountBound()&&activeTeam!=null)||!java.util.Objects.equals(activeTeam,action.fundingTeam())){
+            reject("exchange","action","funding_account_changed");
+            notice(player,new Notice(action.menu(),Component.translatableWithFallback("gui.crypto_economy.teams.balance_changed","Shared balance changed; try again")));
+            return;
+        }
         long now = System.nanoTime();
         ActionWindow last = ACTIONS.get(player);
         if (last != null && now - last.started() < TimeUnit.MILLISECONDS.toNanos(ACTION_COOLDOWN_MS)) {
@@ -96,9 +104,15 @@ public final class ExchangeQueries {
             }
             case ACCOUNT -> {
                 var uuid = player.getUUID();
-                world.submit(ledger -> account(world, ledger, uuid, (int) Math.min(request.offset(), PortfolioSnapshots.WALLET_HOUR), request.asset(),
+                if(!com.sss.cryptoeconomy.teams.TeamData.effectiveAvailable(player.level().getServer()))return;
+                var fundingTeam=TeamWallet.activeShopTeam(player.level().getServer(),uuid);
+                world.submit(ledger -> account(world, ledger, uuid,fundingTeam, (int) Math.min(request.offset(), PortfolioSnapshots.WALLET_HOUR), request.asset(),
                         request.futures())).whenComplete((account, error) ->
-                        player.level().getServer().execute(() -> respond(player, menu, reply(request, null, account, null, null))));
+                        player.level().getServer().execute(() -> {
+                            if(!com.sss.cryptoeconomy.teams.TeamData.effectiveAvailable(player.level().getServer()))return;
+                            if(java.util.Objects.equals(fundingTeam,TeamWallet.activeShopTeam(player.level().getServer(),uuid)))
+                                respond(player, menu, reply(request, null, account, null, null));
+                        }));
             }
             case CANDLES -> world.markets.candles(request.asset(), request.interval(), request.offset(), request.futures())
                     .whenComplete((data, error) -> {
@@ -234,7 +248,7 @@ public final class ExchangeQueries {
         return result;
     }
 
-    private static Account account(WorldEconomy world, UsdtLedger ledger, java.util.UUID uuid,
+    private static Account account(WorldEconomy world, UsdtLedger ledger, java.util.UUID uuid,java.util.UUID fundingTeam,
                                    int period, MarketAsset asset, boolean futuresMode) {
         // This runs on the serial ledger worker. Reuse this request's order snapshot
         // both for reserved token counts and the rows sent to the client.
@@ -259,9 +273,9 @@ public final class ExchangeQueries {
                 order.kind().name(), order.buy() ? "BUY" : "SELL", order.quantity(), order.trigger())).toList();
         var futures = ledger.futuresLimits(uuid).stream().map(order -> new Order(order.id().toString(), order.asset(),
                 "LIMIT", order.side().name(), order.margin(), order.price())).toList();
-        var balance = ledger.balance(uuid);
+        var balance = ledger.fundedBalance(uuid,fundingTeam);
         BigDecimal equity = balance.available();
-        BigDecimal free = ledger.freeUsdt(uuid);
+        BigDecimal free = ledger.freeUsdt(uuid,fundingTeam);
         BigDecimal reserved = balance.available().subtract(free);
         var allocation = new ArrayList<Allocation>();
         allocation.add(new Allocation("USDT", free));
@@ -296,7 +310,7 @@ public final class ExchangeQueries {
         var stats = ledger.stats(uuid);
         Stats view = new Stats(stats.trades(), stats.wins(), stats.exits(), stats.liquidations(), stats.turnover(),
                 stats.realized(), partial ? null : unrealized, stats.deposits(), stats.withdrawals(), stats.fees(), stats.legacyFees(), stats.losses());
-        var series = world.portfolio.update(uuid, now.toEpochMilli(), equity, !partial, period);
+        var series = world.portfolio.update(uuid, now.toEpochMilli(), equity.subtract(balance.available()).add(ledger.balance(uuid).available()), !partial, period);
         var markers = futuresMode ? List.<TradeMarker>of() : ledger.history(uuid, 0, 75, entry ->
                 (entry.operation() == UsdtLedger.Operation.SPOT_BUY || entry.operation() == UsdtLedger.Operation.SPOT_SELL)
                         && entry.details().startsWith(asset.name() + ":")).stream().map(entry -> {
@@ -308,6 +322,6 @@ public final class ExchangeQueries {
                 holdings, positions, spot, futures, view, series, asset, markers,
                 null, List.copyOf(allocation),
                 new PortfolioValues(spotPartial ? null : spotValue, futuresPartial ? null : futuresValue, spotPartial ? null : reserved),
-                new FuturesCapacity(free.min(ExchangeRates.MAX_FUTURES_MARGIN_USDT), ledger.hasFuturePositionSpace(uuid), ledger.freeOrderSlots(uuid)));
+                new FuturesCapacity(free.min(ExchangeRates.MAX_FUTURES_MARGIN_USDT), ledger.hasFuturePositionSpace(uuid), ledger.freeOrderSlots(uuid)),fundingTeam);
     }
 }
