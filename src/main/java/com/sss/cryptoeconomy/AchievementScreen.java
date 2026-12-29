@@ -55,7 +55,7 @@ final class AchievementScreen extends Screen implements OwnedPanelWidgets.Owner 
     private AchievementProgress.Snapshot snapshot;
     private List<AchievementRules.Card> evaluated=AchievementRules.evaluate(AchievementRules.Stats.empty());
     private Button close;
-    private final MenuNavigationPress closeNavigation=new MenuNavigationPress(this::closeContext);
+    private final MenuNavigationPress closeNavigation=new MenuNavigationPress(this::closeContext,()->org.lwjgl.glfw.GLFW.glfwGetMouseButton(net.minecraft.client.Minecraft.getInstance().getWindow().getWindow(),org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT)==org.lwjgl.glfw.GLFW.GLFW_PRESS);
     private boolean fits;
     private Component heading=ALL_TITLE,completion=LOADING;
 
@@ -74,6 +74,10 @@ final class AchievementScreen extends Screen implements OwnedPanelWidgets.Owner 
     private void queueClose(){
         final Category from=selected;
         closeNavigation.requestClose("close",()->selected==from,this::onClose);
+    }
+    private void closeNow(){
+        final Category from=selected;
+        closeNavigation.closeNow("close",()->selected==from,this::onClose);
     }
     @Override public void removed(){closeNavigation.cancel();super.removed();}
     private void leave(){closeNavigation.cancel();if(minecraft!=null)minecraft.setScreen(sessionOpen()?parent:null);}
@@ -111,12 +115,11 @@ final class AchievementScreen extends Screen implements OwnedPanelWidgets.Owner 
             close=addRenderableWidget(new Button(panel.right()-EconomyStyle.HEADER_RIGHT-EconomyStyle.HEADER_CLOSE_WIDTH,
                     panel.y()+EconomyStyle.HEADER_TOP,EconomyStyle.HEADER_CLOSE_WIDTH,EconomyStyle.HEADER_HEIGHT,CLOSE,b->queueClose(),n->n.get()){
                 final EconomyStyle.Motion motion=new EconomyStyle.Motion();
-                @Override public void onPress(){
-                    motion.press();super.onPress();
-                }
+                @Override public void onClick(double x,double y){motion.press();super.onPress();}
+                @Override public void onPress(){closeNow();}
                 @Override public void renderWidget(GuiGraphics g,int mx,int my,float partial){
                     motion.update(isHoveredOrFocused());EconomyStyle.headerClose(g,getX(),getY(),getWidth(),getHeight(),true,motion.hover(),
-                        closeNavigation.closeDepression("close",motion.depression()));
+                        closeNavigation.closeDepression("close",0f));
                 }
             });
             // Keep the five icon, material and progress baselines identical. Only reserve a second
@@ -177,12 +180,17 @@ final class AchievementScreen extends Screen implements OwnedPanelWidgets.Owner 
         }
         return super.mouseScrolled(mx,my,horizontal,vertical);
     }
+    @Override public boolean mouseReleased(double x,double y,int button){
+        if(button==0&&closeNavigation.releaseClose(close!=null&&close.isMouseOver(x,y)))return true;
+        return super.mouseReleased(x,y,button);
+    }
+
     @Override public boolean keyPressed(int k,int scan,int mods){
-        if(closeNavigation.pending()){if((k==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,k,scan)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this))))com.sss.cryptoeconomy.client.MenuCloseKeys.accept(k);return true;}
         if(k==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,k,scan)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this))){
-            if(com.sss.cryptoeconomy.client.MenuCloseKeys.accept(k))queueClose();return true;
+            if(com.sss.cryptoeconomy.client.MenuCloseKeys.accept(k))closeNow();return true;
         }
         
+        if(closeNavigation.pending())return true;
         if(layout!=null&&layout.maxFirst()>0){
             if(k==InputConstants.KEY_PAGEUP||k==InputConstants.KEY_PAGEDOWN){
                 boolean changed=page(k==InputConstants.KEY_PAGEUP?-1:1);

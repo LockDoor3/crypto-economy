@@ -37,7 +37,7 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
     private static final int[] APP_COLORS={0xff469cdb,0xff8a70ce,0xff43a484,0xffba8550,0xffdfbd57};
     private final List<Button> apps=new ArrayList<>(4);
     private final MenuNavigationPress navigation=new MenuNavigationPress(()->minecraft!=null&&minecraft.screen==this
-            &&!com.sss.cryptoeconomy.client.UiEditBridge.previewing(this));
+            &&!com.sss.cryptoeconomy.client.UiEditBridge.previewing(this),()->org.lwjgl.glfw.GLFW.glfwGetMouseButton(net.minecraft.client.Minecraft.getInstance().getWindow().getWindow(),org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT)==org.lwjgl.glfw.GLFW.GLFW_PRESS);
     private long nextActionAt;
     private int headerHeight,pad;
     private boolean compact, themesOpen;
@@ -105,7 +105,7 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
                         }
                     });
                 achievementButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(awardTitle));
-                themePicker=new LaptopThemePicker(font,leftPos,topPos,imageWidth,imageHeight,()->requestTheme(false),this::requestBalancePosition,navigation);
+                themePicker=new LaptopThemePicker(font,leftPos,topPos,imageWidth,imageHeight,()->requestTheme(false),this::closeThemeNow,this::requestBalancePosition,navigation);
                 for(var control:themePicker.widgets())addRenderableWidget(control);
             }else{
                 themesOpen=false;
@@ -148,6 +148,9 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
         String key=open?LaptopThemePicker.OPEN_SETTINGS:LaptopThemePicker.BACK;
         if(open)navigation.request(key,()->menuAvailable()&&themesOpen!=open&&themePicker!=null,()->setThemesOpen(open));
         else navigation.requestClose(key,()->menuAvailable()&&themesOpen&&themePicker!=null,()->setThemesOpen(false));
+    }
+    private void closeThemeNow(){
+        if(themesOpen&&themePicker!=null)navigation.closeNow(LaptopThemePicker.BACK,()->menuAvailable()&&themesOpen&&themePicker!=null,()->setThemesOpen(false));
     }
     private void requestBalancePosition(){
         if(!ready()||!themesOpen)return;
@@ -214,12 +217,18 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
         if(themePicker!=null)themePicker.show(themesOpen,interactive);
     }
 
+    @Override public boolean mouseReleased(double x,double y,int button){
+        if(button==0&&navigation.releaseClose(themesOpen&&themePicker!=null&&themePicker.closeHit(x,y)))return true;
+        return super.mouseReleased(x,y,button);
+    }
+
     @Override public boolean keyPressed(int key,int scanCode,int modifiers){
         boolean closeKey=(key==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,key,scanCode)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this)));
-        if(navigation.pending()){if(navigation.pressed(LaptopThemePicker.BACK)){if(closeKey)com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key);return true;}if(closeKey)navigation.cancel();else return true;}
+        if(navigation.pending()&&!closeKey)return true;
         if(closeKey){
             if(!com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key))return true;
-            if(themesOpen&&themePicker!=null){requestTheme(false);return true;}
+            if(themesOpen&&themePicker!=null){closeThemeNow();return true;}
+            navigation.cancel();
         }
         return super.keyPressed(key,scanCode,modifiers);
     }

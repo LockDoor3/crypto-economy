@@ -437,6 +437,8 @@ final class CasesView {
         return GamblingCards.cell(new GamblingCards.Box(b.x() + 8, b.y() + 25, b.w() - 16, 18), 3, 1, 4, i);
     }
 
+    boolean dropCloseHit(double mx,double my,int width,int height){return dropClose(dropBounds(width,height)).contains(mx,my);}
+
     boolean clickDrops(double mx, double my, int width, int height) {
         var b = dropBounds(width, height);
         if (dropClose(b).contains(mx, my)) return true;

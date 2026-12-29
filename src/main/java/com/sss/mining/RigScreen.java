@@ -39,19 +39,20 @@ final class RigScreen extends AbstractContainerScreen<Panel> implements OwnedPan
     private static final ResourceLocation INVENTORY_SLOTS=ResourceLocation.fromNamespaceAndPath("minecraft","textures/gui/container/inventory.png");
     private boolean upgradesOpen(){return menu.upgrades;}
     private final EconomyStyle.Motion upgradeCloseMotion=new EconomyStyle.Motion();
-    private final MenuNavigationPress upgradeCloseNavigation=new MenuNavigationPress(()->minecraft!=null&&minecraft.player!=null&&minecraft.player.containerMenu==menu&&minecraft.screen==this);
+    private final MenuNavigationPress upgradeCloseNavigation=new MenuNavigationPress(()->minecraft!=null&&minecraft.player!=null&&minecraft.player.containerMenu==menu&&minecraft.screen==this,()->org.lwjgl.glfw.GLFW.glfwGetMouseButton(net.minecraft.client.Minecraft.getInstance().getWindow().getWindow(),org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT)==org.lwjgl.glfw.GLFW.GLFW_PRESS);
     private boolean upgradeCloseSent;
     private boolean closingUpgrade(){return upgradesOpen()&&(upgradeCloseNavigation.pending()||upgradeCloseSent);}
     private void queueUpgradeClose(){
-        if(upgradeCloseNavigation.requestClose("close",this::upgradesOpen,this::sendUpgradeClose))upgradeCloseMotion.press();
+        upgradeCloseNavigation.requestClose("close",this::upgradesOpen,this::sendUpgradeClose);
     }
+    private void closeUpgradeNow(){upgradeCloseNavigation.closeNow("close",this::upgradesOpen,this::sendUpgradeClose);}
     private void sendUpgradeClose(){
         if(!upgradesOpen()||upgradeCloseSent)return;
         upgradeCloseSent=true;movingWindow=false;request(2);
     }
     private void tickUpgradeClose(){
         if(!upgradesOpen()){upgradeCloseNavigation.cancel();upgradeCloseSent=false;}
-        else upgradeCloseNavigation.tick();
+        else if(minecraft==null||!minecraft.isWindowActive())upgradeCloseNavigation.cancel();
     }
     private static final int WINDOW_W=156, WINDOW_H=100;
     private static int rememberedWindowX=42,rememberedWindowY=24;
@@ -89,6 +90,7 @@ final class RigScreen extends AbstractContainerScreen<Panel> implements OwnedPan
         finally{menu.popupHitTest=false;}
     }
     @Override public boolean mouseReleased(double x,double y,int button){
+        if(upgradeCloseNavigation.pending()){if(button==0)upgradeCloseNavigation.releaseClose(closeButton(x-leftPos-windowX,y-topPos-windowY));return true;}
         if(closingUpgrade())return true;
         if(movingWindow&&button==0){movingWindow=false;return true;}
         menu.popupHitTest=overUpgradeWindow(x,y);
@@ -165,7 +167,7 @@ final class RigScreen extends AbstractContainerScreen<Panel> implements OwnedPan
         RenderSystem.enableBlend();
         panel(g,WINDOW_W,WINDOW_H);
         upgradeCloseMotion.update(closeButton(mx,my));
-        float push=upgradeCloseSent?1f:upgradeCloseNavigation.closeDepression("close",upgradeCloseMotion.depression());
+        float push=upgradeCloseNavigation.closeDepression("close",0f);
         popupButton(g,BUTTON,CLOSE_X,CLOSE_Y,CLOSE_SIZE,CLOSE_SIZE,upgradeCloseMotion.hover()>.45f||push>.45f?2:1);
         RenderSystem.disableBlend();
         closeGlyph(g,CLOSE_X+4,CLOSE_Y+3+Math.round(push),0xff23303c);
@@ -351,11 +353,12 @@ final class RigScreen extends AbstractContainerScreen<Panel> implements OwnedPan
         boolean escape=key==256;
         boolean inventory=MenuCloseKeys.inventory(minecraft,key,scan);
         boolean focusedText=name!=null&&name.isFocused()||MenuCloseKeys.textFocused(this);
-        if(closingUpgrade()){if(escape||inventory)MenuCloseKeys.accept(key);return true;}
+        if(upgradesOpen()&&upgradeCloseSent){if(escape||inventory)MenuCloseKeys.accept(key);return true;}
         if(upgradesOpen()&&(escape||inventory&&!focusedText)){
-            if(MenuCloseKeys.accept(key))queueUpgradeClose();
+            if(MenuCloseKeys.accept(key))closeUpgradeNow();
             return true;
         }
+        if(closingUpgrade())return true;
         if(drop){
             // Do not pass inventory hotkeys through the dropdown to covered slots.
             if(escape&&MenuCloseKeys.accept(key))drop=false;
@@ -508,6 +511,5 @@ final class RigScreen extends AbstractContainerScreen<Panel> implements OwnedPan
             int cap=r.capacity(),e=r.io.energy;
             g.renderComponentTooltip(font,List.of(Component.literal(e+" / "+cap+" FE"),Component.literal((r.status==5?r.power:0)+" FE/t"),Component.literal(100L*e/cap+"%")),mx,my);
         }else renderTooltip(g,mx,my);
-        if(upgradesOpen()&&upgradeCloseNavigation.pressed("close"))upgradeCloseNavigation.rendered();
     }
 }

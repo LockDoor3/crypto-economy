@@ -53,7 +53,7 @@ public final class RealtyCatalogScreen extends Screen implements OwnedPanelWidge
     @Override public OwnedPanelWidgets ownedPanelWidgets(){return ownedPanelWidgets;}
 
     private final com.sss.cryptoeconomy.client.MenuNavigationPress menuNavigation = new com.sss.cryptoeconomy.client.MenuNavigationPress(
-            () -> minecraft != null && minecraft.screen == this && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this));
+            () -> minecraft != null && minecraft.screen == this && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this),()->org.lwjgl.glfw.GLFW.glfwGetMouseButton(net.minecraft.client.Minecraft.getInstance().getWindow().getWindow(),org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT)==org.lwjgl.glfw.GLFW.GLFW_PRESS);
     private static final String SCHEMATICS = "schematics/crypto_economy";
     private static final int MAX_FILES = 512;
     private static final long PRICE_DWELL_MS = 140, FILE_RECHECK_MS = 1250;
@@ -87,6 +87,7 @@ public final class RealtyCatalogScreen extends Screen implements OwnedPanelWidge
     private int x, y, w, h, gridTop, gridHeight, columns, cardHeight;
     private RealtyBrowserLayout layout;
     private double scrollPixels, scrollbarGrab;
+    private Button headerCloseButton;
     private final com.sss.cryptoeconomy.SmoothScrollPosition cardMotion=new com.sss.cryptoeconomy.SmoothScrollPosition();
     private double scrollTarget;
     private int firstVisible = -1, lastVisible = -1;
@@ -147,7 +148,7 @@ public final class RealtyCatalogScreen extends Screen implements OwnedPanelWidge
             refreshImportPolicy();
             cards.clear();
             controlTips.clear();
-            search = null;
+            search = null;headerCloseButton=null;
             draggingScroll = false;
             layout = RealtyBrowserLayout.fit(width, height);
             x = layout.x(); y = layout.y(); w = layout.width(); h = layout.height();
@@ -158,16 +159,17 @@ public final class RealtyCatalogScreen extends Screen implements OwnedPanelWidge
                     y + EconomyStyle.HEADER_TOP, EconomyStyle.HEADER_CLOSE_WIDTH, EconomyStyle.HEADER_HEIGHT,
                     closeTip, button -> queueClose(), text -> text.get()) {
                 private final EconomyStyle.Motion motion = new EconomyStyle.Motion();
-                @Override public void onPress() { motion.press(); super.onPress(); }
+                @Override public void onClick(double x,double y){motion.press();super.onPress();}
+                @Override public void onPress(){menuNavigation.closeNow("close",RealtyCatalogScreen.this::returnHome);}
                 @Override protected void renderWidget(GuiGraphics g, int mx, int my, float partial) {
             try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
                     motion.update(active && isHoveredOrFocused());
-                    EconomyStyle.headerClose(g, getX(), getY(), getWidth(), getHeight(), active, motion.hover(), menuNavigation.closeDepression("close",motion.depression()));
+                    EconomyStyle.headerClose(g, getX(), getY(), getWidth(), getHeight(), active, motion.hover(), menuNavigation.closeDepression("close",0f));
             
             }}
             };
             controlTips.put(close, closeTip);
-            addRenderableWidget(close);
+            headerCloseButton=addRenderableWidget(close);
             int searchY = y + 31, controlH = 18;
             int reloadW = Math.min(82, Math.max(46, font.width(words("Обновить", "Refresh")) + 13));
             int folderW = Math.min(70, Math.max(38, font.width(words("Папка", "Folder")) + 13));
@@ -503,9 +505,7 @@ public final class RealtyCatalogScreen extends Screen implements OwnedPanelWidge
         menuNavigation.cancel(); returnHome(); }
 
     private void queueClose(){
-        if(menuNavigation.requestClose("close",this::returnHome)){
-            ++selectionVersion;selecting=false; // cancel only a still-loading schematic preview
-        }
+        menuNavigation.requestClose("close",this::returnHome);
     }
 
     void returnHome() {
@@ -557,6 +557,7 @@ public final class RealtyCatalogScreen extends Screen implements OwnedPanelWidge
     }
 
     @Override public boolean mouseReleased(double mx, double my, int button) {
+        if(button==0&&menuNavigation.releaseClose(headerCloseButton!=null&&headerCloseButton.isMouseOver(mx,my)))return true;
         if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && draggingScroll) {
             draggingScroll = false;
             return true;
@@ -573,11 +574,11 @@ public final class RealtyCatalogScreen extends Screen implements OwnedPanelWidge
     }
 
     @Override public boolean keyPressed(int key, int scan, int modifiers) {
-        if(menuNavigation.pressed("close")){if((key==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,key,scan)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this))))com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key);return true;}
         if((key==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,key,scan)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this)))){
-            if(com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key)){if(fits())queueClose();else onClose();}
+            if(com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key)){if(fits())menuNavigation.closeNow("close",this::returnHome);else onClose();}
             return true;
         }
+        if(menuNavigation.pressed("close"))return true;
         if(w>=148&&h>=128&&!selecting&&header.copyHovered(minecraft,this,key))return true;
         if (key == GLFW.GLFW_KEY_F5) { reload(); return true; }
         if (key == GLFW.GLFW_KEY_PAGE_UP || key == GLFW.GLFW_KEY_PAGE_DOWN) {

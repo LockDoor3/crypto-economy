@@ -55,7 +55,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     private static final BigDecimal COMPACT_PRICE=BigDecimal.valueOf(1_000_000);
     static{for(int i=0;i<MAX_VISIBLE;i++)TILE_CONTROLS[i]="tile"+i;}
     private final Inventory inventory;
-    private final MenuNavigationPress menuNavigation=new MenuNavigationPress(this::currentBackContext);
+    private final MenuNavigationPress menuNavigation=new MenuNavigationPress(this::currentBackContext,()->org.lwjgl.glfw.GLFW.glfwGetMouseButton(net.minecraft.client.Minecraft.getInstance().getWindow().getWindow(),org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT)==org.lwjgl.glfw.GLFW.GLFW_PRESS);
     private long nextBackAt;
     private final GamblingTheme.UsdtBadge balanceBadge=GamblingTheme.UsdtBadge.shopGambling();
     private final HashMap<String,EconomyStyle.Motion> motionByControl=new HashMap<>();
@@ -215,17 +215,15 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
             Rect close=closeBox();
             Component backLabel=Component.translatable("gui.back");
             closeButton=addRenderableWidget(new Button(close.x(),close.y(),close.w(),close.h(),backLabel,
-                    button->queueClose(false),narration->narration.get()){
+                    button->{},narration->narration.get()){
                 private final EconomyStyle.Motion motion=new EconomyStyle.Motion();
-                @Override public void onPress(){
-                    motion.press();
-                    super.onPress();
-                }
+                @Override public void onClick(double x,double y){queueClose(false,true);}
+                @Override public void onPress(){queueClose(false,false);}
                 @Override protected void renderWidget(GuiGraphics g,int mx,int my,float partial){
             try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
                     motion.update(active&&isHoveredOrFocused());
                     EconomyStyle.headerClose(g,getX(),getY(),getWidth(),getHeight(),menu.getCarried().isEmpty(),
-                            active?motion.hover():0,active?(backWaiting()?1f:menuNavigation.closeDepression("back",motion.depression())):0);
+                            active?motion.hover():0,active?(menuNavigation.closeDepression("back",0f)):0);
             
             }}
             });
@@ -316,7 +314,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     }
 
     private void historyClick(double x,double y){
-        if(closeBox().has(x,y)){queueClose(true);return;}
+        if(closeBox().has(x,y)){queueClose(true,true);return;}
         for(HistoryTab tab:HISTORY_TABS)if(historyTab(tab).has(x,y)){
             if(tab!=selectedHistoryTab){selectedHistoryTab=tab;resetHistoryScroll();playShopClick();}
             else if(menu.shopHistoryReceived()){resetHistoryScroll();menu.requestShopHistory();}
@@ -336,7 +334,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
 
     private void historyKey(ShopHistoryKeys.Action action){
         switch(action){
-            case CLOSE -> queueClose(true);
+            case CLOSE -> queueClose(true,false);
             case DOWN -> historyScroll(1);
             case UP -> historyScroll(-1);
             case PAGE_UP -> historyScroll(-Math.max(1,historyVisible()));
@@ -993,13 +991,14 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     private boolean backWaiting(){return Util.getMillis()<nextBackAt;}
     private boolean backInputBlocked(){return menuNavigation.pending()||backWaiting();}
 
-    private void queueClose(boolean sound){
+    private void queueClose(boolean sound,boolean pointer){
         if(hasDialog()||!menu.getCarried().isEmpty()||backWaiting())return;
         boolean wasHistory=historyOpen;
-        // A very small viewport has no native X to paint; keep its former keyboard exit usable.
-        if(!wasHistory&&closeButton==null){back();return;}
-        if(menuNavigation.requestClose("back",()->historyOpen==wasHistory&&!hasDialog()&&menu.getCarried().isEmpty()&&!backWaiting(),
-                wasHistory?this::closeHistory:this::back)&&sound)playShopClick();
+        java.util.function.BooleanSupplier valid=()->historyOpen==wasHistory&&!hasDialog()&&menu.getCarried().isEmpty()&&!backWaiting();
+        Runnable action=wasHistory?this::closeHistory:this::back;
+        if(!pointer)menuNavigation.cancel();
+        boolean accepted=pointer?menuNavigation.requestClose("back",valid,action):menuNavigation.closeNow("back",valid,action);
+        if(accepted&&sound)playShopClick();
     }
 
     private void back(){
@@ -1283,6 +1282,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     }
 
     @Override public boolean mouseReleased(double x,double y,int button){
+        if(button==0&&menuNavigation.releaseClose(closeBox().has(x,y)))return true;
         if(historyOpen){if(button==0)historyDragging=false;return true;}
         if(backInputBlocked()){
             if(button==GLFW.GLFW_MOUSE_BUTTON_LEFT){bulkRelease=false;dragging=draggingScroll=draggingCategories=false;}
@@ -1327,12 +1327,14 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         var historyAction=historyKeys.press(historyOpen,key,historyOpen&&inventoryClose);
         if(historyAction!=ShopHistoryKeys.Action.PASS){
             boolean accepted=historyAction!=ShopHistoryKeys.Action.CLOSE||MenuCloseKeys.accept(key);
-            if(!menuNavigation.pending()&&accepted)historyKey(historyAction);
+            if(accepted&&(historyAction==ShopHistoryKeys.Action.CLOSE||!menuNavigation.pending()))historyKey(historyAction);
             return true;
         }
         if(backInputBlocked()){
-            // Consume a second physical close key held across a subsequent parent screen.
-            if(key==GLFW.GLFW_KEY_ESCAPE||(inventoryClose&&(search==null||!search.isFocused())))MenuCloseKeys.accept(key);
+            // Keyboard close takes effect immediately even if the pointer was armed.
+            if(key==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE||(inventoryClose&&(search==null||!search.isFocused()))){
+                if(MenuCloseKeys.accept(key)&&menuNavigation.pressed("back"))queueClose(true,false);
+            }
             return true;
         }
         if(miningVisibilityChanged())return true;
@@ -1351,7 +1353,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
             return true;
         }
         if(key==GLFW.GLFW_KEY_ESCAPE||(inventoryClose&&(search==null||!search.isFocused()))){
-            if(MenuCloseKeys.accept(key))queueClose(true);
+            if(MenuCloseKeys.accept(key))queueClose(true,false);
             return true;
         }
         if(compactCategoryRail()&&categoryDrawer){
@@ -1966,7 +1968,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     }
 
     @Override public void render(GuiGraphics g,int x,int y,float partial){
-        if(historyOpen){g.flush();renderBlurredBackground(partial);renderHistory(g,x,y,partial);if(menuNavigation.pressed("back")&&menu.getCarried().isEmpty())menuNavigation.rendered();return;}
+        if(historyOpen){g.flush();renderBlurredBackground(partial);renderHistory(g,x,y,partial);return;}
         if(bulkCandidate>=0&&Util.getMillis()-bulkStarted>=BULK_CLICK_MS)clearBulkGesture();
         updateOffers();
         refreshMiningVisibility();
@@ -1991,9 +1993,6 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         EconomyStyle.worldBackdrop(g,width,height);
         super.render(g,x,y,partial);
         var balanceBounds=drawHeader(g);
-        // super.render just drew the actual native close widget. Never mark a hidden/modal button as shown.
-        if(closeButton!=null&&closeButton.visible&&closeButton.active&&menuNavigation.pressed("back"))
-            menuNavigation.rendered();
         if(minecraft==null||minecraft.screen!=this)return;
         if(modal){
             // The title and balance belong to the background, not the modal layer.

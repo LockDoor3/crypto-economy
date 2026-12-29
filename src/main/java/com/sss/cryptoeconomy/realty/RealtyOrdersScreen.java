@@ -22,7 +22,7 @@ public final class RealtyOrdersScreen extends Screen implements OwnedPanelWidget
     @Override public OwnedPanelWidgets ownedPanelWidgets(){return ownedPanelWidgets;}
 
     private final com.sss.cryptoeconomy.client.MenuNavigationPress menuNavigation = new com.sss.cryptoeconomy.client.MenuNavigationPress(
-            () -> minecraft != null && minecraft.screen == this && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this));
+            () -> minecraft != null && minecraft.screen == this && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this),()->org.lwjgl.glfw.GLFW.glfwGetMouseButton(net.minecraft.client.Minecraft.getInstance().getWindow().getWindow(),org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT)==org.lwjgl.glfw.GLFW.GLFW_PRESS);
     private static final int PAD = RealtyBrowserLayout.INSET, ROW_GAP = 4, ROW_HEIGHT = 32, ROW_STEP = ROW_HEIGHT + ROW_GAP;
     private static final int LIST_INSET = 4;
     private static final int SCROLLBAR_WIDTH = RealtyScrollbar.WIDTH, SCROLLBAR_GAP = 2;
@@ -668,9 +668,8 @@ public final class RealtyOrdersScreen extends Screen implements OwnedPanelWidget
     }
 
     @Override public boolean keyPressed(int key, int scan, int mods) {
-        if(menuNavigation.pressed("close")){if((key==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,key,scan)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this))))com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key);return true;}
         if((key==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,key,scan)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this)))){
-            if(com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key)){if(!fits()||speedDialog||deleteDialog)onClose();else if(closeButton!=null&&closeButton.visible&&closeButton.active)queueOrderNavigation("close",this::onClose);}
+            if(com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key)){if(!fits()||speedDialog||deleteDialog)onClose();else if(closeButton!=null&&closeButton.visible&&closeButton.active)menuNavigation.closeNow("close",()->!cancelling&&!changingPause,this::onClose);}
             return true;
         }
         if(fits()&&!speedDialog&&!deleteDialog&&!confirm&&header.copyHovered(minecraft,this,key))return true;
@@ -746,6 +745,7 @@ public final class RealtyOrdersScreen extends Screen implements OwnedPanelWidget
     }
 
     @Override public boolean mouseReleased(double mx, double my, int button) {
+        if(button==0&&menuNavigation.releaseClose(closeButton!=null&&closeButton.isMouseOver(mx,my)))return true;
         if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && (draggingOrders || draggingDetail)) {
             long now=System.nanoTime();
             if(draggingOrders) orderPosition.drag(orderPosition.position(),maxOrderScroll(),now);
@@ -1245,12 +1245,13 @@ public final class RealtyOrdersScreen extends Screen implements OwnedPanelWidget
                 y + EconomyStyle.HEADER_TOP, EconomyStyle.HEADER_CLOSE_WIDTH, EconomyStyle.HEADER_HEIGHT,
                 caption, button -> queueOrderNavigation("close",this::onClose), narration -> narration.get()) {
             private final EconomyStyle.Motion motion = new EconomyStyle.Motion();
-            @Override public void onPress() { motion.press(); super.onPress(); }
+            @Override public void onClick(double x,double y){motion.press();super.onPress();}
+            @Override public void onPress(){menuNavigation.closeNow("close",()->!cancelling&&!changingPause,RealtyOrdersScreen.this::onClose);}
             @Override protected void renderWidget(GuiGraphics g, int mx, int my, float partialTick) {
         try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
                 motion.update(active && isHoveredOrFocused());
                 EconomyStyle.headerClose(g, getX(), getY(), getWidth(), getHeight(),
-                        active, motion.hover(), menuNavigation.closeDepression("close",motion.depression()));
+                        active, motion.hover(), menuNavigation.closeDepression("close",0f));
             
         }}
         };

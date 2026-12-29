@@ -28,7 +28,7 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
     @Override public OwnedPanelWidgets ownedPanelWidgets(){return ownedPanelWidgets;}
 
     private final com.sss.cryptoeconomy.client.MenuNavigationPress menuNavigation = new com.sss.cryptoeconomy.client.MenuNavigationPress(
-            () -> minecraft != null && minecraft.screen == this && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this));
+            () -> minecraft != null && minecraft.screen == this && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this),()->org.lwjgl.glfw.GLFW.glfwGetMouseButton(net.minecraft.client.Minecraft.getInstance().getWindow().getWindow(),org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT)==org.lwjgl.glfw.GLFW.GLFW_PRESS);
     private static final int FIRST_ROW=FIRST_TEXT_Y,WINDOW_WIDTH=WIDTH;
     private static final int HEADER_X = 11, HEADER_Y = EconomyStyle.HEADER_TOP,
             HEADER_SIZE = EconomyStyle.HEADER_HEIGHT, HEADER_GAP = EconomyStyle.HEADER_GAP;
@@ -41,6 +41,7 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
     private static final int SCROLL_TOP=ROW_TOP;
     private boolean historyOpen, draggingHistory;
     private int offset, dragAnchor;
+    private Button backButton;
     private final SmoothScrollPosition historyMotion=new SmoothScrollPosition();
 
     MiningPayoutScreen(MiningPayoutMenu menu, Inventory inventory, Component title) {
@@ -58,7 +59,7 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
         try{
             menuNavigation.cancel();
             super.init();
-            addRenderableWidget(backIcon());
+            backButton=addRenderableWidget(backIcon());
             addRenderableWidget(EconomyStyle.navigationWidget(leftPos+LEFT_CARD,topPos+FOOTER_Y, 84, 18,
                 historyButtonLabel(), b -> menuNavigation.request("history",()->{historyOpen = !historyOpen; draggingHistory = false; b.setMessage(historyButtonLabel()); scroll(0); historyMotion.snap(offset);}),()->menuNavigation.pressed("history")));
             updateHistory();
@@ -73,16 +74,14 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
                 HEADER_SIZE, back, ignored -> menuNavigation.requestClose("back",()->request(MiningPayoutMenu.BACK)), name -> name.get()) {
             private final EconomyStyle.Motion motion = new EconomyStyle.Motion();
 
-            @Override public void onPress() {
-                motion.press();
-                super.onPress();
-            }
+            @Override public void onClick(double x,double y){motion.press();super.onPress();}
+            @Override public void onPress(){menuNavigation.closeNow("back",()->request(MiningPayoutMenu.BACK));}
 
             @Override protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
                 motion.update(active && isHoveredOrFocused());
                 EconomyStyle.headerClose(g,getX(),getY(),width,height,active,
-                        motion.hover(),menuNavigation.closeDepression("back",motion.depression()));
+                        motion.hover(),menuNavigation.closeDepression("back",0f));
             
         }}
         };
@@ -122,11 +121,11 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
     }
 
     @Override public boolean keyPressed(int key,int scan,int mods){
-        if(menuNavigation.pressed("back")){if((key==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,key,scan)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this))))com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key);return true;}
         if((key==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,key,scan)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this)))){
-            if(com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key))menuNavigation.requestClose("back",()->request(MiningPayoutMenu.BACK));
+            if(com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key))menuNavigation.closeNow("back",()->request(MiningPayoutMenu.BACK));
             return true;
         }
+        if(menuNavigation.pressed("back"))return true;
         return super.keyPressed(key,scan,mods);
     }
 
@@ -193,6 +192,7 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
     }
 
     @Override public boolean mouseReleased(double x,double y,int button) {
+        if(button==0&&menuNavigation.releaseClose(backButton!=null&&backButton.isMouseOver(x,y)))return true;
         if(button==0&&draggingHistory){
             draggingHistory=false;
             return true;
