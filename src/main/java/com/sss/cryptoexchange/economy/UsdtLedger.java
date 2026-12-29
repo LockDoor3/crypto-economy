@@ -150,51 +150,11 @@ public final class UsdtLedger implements AutoCloseable {
                       BigDecimal profit) {
         HistoryRow withStripe(boolean stripe){return new HistoryRow(entry,stripe,asset,turnover,signedQuantity,profit);}
     }
-    private enum HistoryCategory { TRN, SPT, FUT, MIN, SHOP, REALTY, OTHER }
-    private final Map<UUID,EnumMap<HistoryCategory,ArrayDeque<HistoryRow>>> displayHistory = new HashMap<>();
+    private final LedgerDisplayHistory displayHistory = new LedgerDisplayHistory();
 
-    private static HistoryCategory displayCategory(Operation operation){
-        return switch(operation){
-            case TRANSFER, SPOT_TRANSFER -> HistoryCategory.TRN;
-            case MINING_CREDIT -> HistoryCategory.MIN;
-            case SHOP_PURCHASE, SHOP_SALE -> HistoryCategory.SHOP;
-            case REALTY_PURCHASE, REALTY_REFUND -> HistoryCategory.REALTY;
-            default -> operation.name().startsWith("SPOT_")?HistoryCategory.SPT
-                    :operation.name().startsWith("FUT_")?HistoryCategory.FUT:HistoryCategory.OTHER;
-        };
-    }
-
-    private void indexDisplayHistory(UUID player,HistoryRow row,boolean recovered){
-        var category=displayCategory(row.entry().operation());
-        var categories=displayHistory.computeIfAbsent(player,k->new EnumMap<>(HistoryCategory.class));
-        var entries=categories.computeIfAbsent(category,k->new ArrayDeque<>());
-        entries.addFirst(row);
-        if(recovered){
-            var ordered=new ArrayList<>(entries);
-            ordered.sort(Comparator.comparing((HistoryRow r)->r.entry().time()).reversed());
-            entries.clear();
-            entries.addAll(ordered);
-        }
-        while(entries.size()>DISPLAY_CATEGORY_LIMIT)entries.removeLast();
-    }
-
-    synchronized List<HistoryRow> displayHistory(UUID player,String category,int offset){
+    synchronized List<HistoryRow> displayHistory(UUID player, String category, int offset) {
         ensureReadable();
-        var categories=displayHistory.get(player);
-        if(categories==null)return List.of();
-        var rows=new ArrayList<HistoryRow>();
-        if(category.equals("ALL_UI")){
-            categories.values().forEach(rows::addAll);
-            rows.sort(Comparator.comparing((HistoryRow row)->row.entry().time()).reversed());
-        }else{
-            var entries=categories.get(HistoryCategory.valueOf(category));
-            if(entries!=null)rows.addAll(entries);
-        }
-        int limit=category.equals("ALL_UI")?HISTORY_LIMIT:DISPLAY_CATEGORY_LIMIT;
-        var striped=new ArrayList<HistoryRow>();
-        for(int i=offset;i<rows.size()&&striped.size()<limit;i++)
-            striped.add(rows.get(i).withStripe((striped.size()&1)==1));
-        return List.copyOf(striped);
+        return displayHistory.page(player, category, offset);
     }
 
     private final Map<UUID, ArrayDeque<HistoryRow>> history = new HashMap<>();
@@ -1766,7 +1726,7 @@ public final class UsdtLedger implements AutoCloseable {
         var newest = recent.peekFirst();
         var row=new HistoryRow(entry,newest!=null&&!newest.alternate(),asset,turnover,signedQuantity,historyProfit.get(entry.id()));
         recent.addFirst(row);
-        indexDisplayHistory(player,row,false);
+        displayHistory.add(player, row, false);
         if (recent.size() > HISTORY_LIMIT) {
             historyProfit.remove(recent.removeLast().entry().id());
         }
@@ -1777,7 +1737,7 @@ public final class UsdtLedger implements AutoCloseable {
         var rows=new ArrayList<>(recent);
         var restored=new HistoryRow(entry,false,null,null,null,null);
         rows.add(restored);
-        indexDisplayHistory(entry.player(),restored,true);
+        displayHistory.add(entry.player(), restored, true);
         rows.sort(Comparator.comparing((HistoryRow row)->row.entry().time()).reversed());
         if(rows.size()>HISTORY_LIMIT)historyProfit.remove(rows.remove(HISTORY_LIMIT).entry().id());
         recent.clear();

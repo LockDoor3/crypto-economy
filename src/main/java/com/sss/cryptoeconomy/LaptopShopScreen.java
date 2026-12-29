@@ -1,5 +1,6 @@
 package com.sss.cryptoeconomy;
 
+import com.sss.cryptoeconomy.ShopDialogGeometry.Rect;
 import com.sss.cryptoeconomy.client.EconomyEditBox;
 import com.sss.cryptoeconomy.client.EconomyStyle;
 import com.sss.cryptoeconomy.client.HoverPressPulse;
@@ -41,8 +42,8 @@ import org.lwjgl.glfw.GLFW;
 /** The catalogue occupies square tiles; only the quantity overlay can confirm a purchase. */
 final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> implements com.sss.cryptoeconomy.client.UiEditBridge.Page {
     private static final int PAD=LaptopLayoutGrid.PAD, TARGET_ROWS=LaptopShopTileGrid.TARGET_ROWS, MIN_TILE=16, MAX_COLUMNS=LaptopShopTileGrid.MAX_COLUMNS;
-    private static final int SALE_HOLD_MS=775, SALE_FADE_MS=575;
     private static final int[] PRESETS={1,8,16,32,64};
+    private static final ShopDialogGeometry DIALOG=new ShopDialogGeometry(PRESETS.length,GamblingTheme.MINES_SLIDER_HEIGHT);
     private static final int MAX_VISIBLE=MAX_COLUMNS*(TARGET_ROWS+1);
     private static final String[] TILE_CONTROLS=new String[MAX_VISIBLE];
     private static final BigDecimal COMPACT_PRICE=BigDecimal.valueOf(1_000_000);
@@ -97,13 +98,9 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     private long bulkStarted;
     private ItemStack bulkSample=ItemStack.EMPTY;
     private boolean bulkRelease;
-    private long studyRequested=Long.MIN_VALUE,saleShownAt=-1;
-    private BigInteger saleCredits=BigInteger.ZERO,pendingSaleCredits=BigInteger.ZERO;
+    private long studyRequested=Long.MIN_VALUE;
+    private final ShopSaleFeedback saleFeedback=new ShopSaleFeedback();
 
-    private record Rect(int x,int y,int w,int h){
-        boolean has(double mx,double my){return mx>=x&&mx<x+w&&my>=y&&my<y+h;}
-        int right(){return x+w;}
-    }
     private record Entry(int serverId,LaptopCatalog.Offer offer,ShopSearch.Fields fields,BigInteger unitCents){
         BigInteger cardCents(){return unitCents.signum()>0?unitCents:offer.cents();}
         int cardUnits(){return unitCents.signum()>0?1:offer.stack().getCount();}
@@ -631,74 +628,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     }
 
     private Rect detailBox(){
-        int dw=Math.min(294,Math.max(102,width-12));
-        int safeTop=headerY()+12,safeBottom=inventoryFrameTop()-3;
-        int available=safeBottom-safeTop;
-        if(isStudyDialog()){
-            int studyWidth=Math.min(354,Math.max(102,width-12));
-            int h=Math.min(230,Math.max(1,height-12));
-            int y=(height-h)/2;
-            return new Rect((width-studyWidth)/2,y,studyWidth,h);
-        }
-        int dh=Math.min(153,Math.max(90,available));
-        return new Rect((width-dw)/2,safeTop+Math.max(0,(available-dh)/2),dw,dh);
-    }
-    private static final int DETAIL_INSET=12, DETAIL_COLUMN_GAP=4;
-    private static ShopStudyPriceLayout.PurchaseRows purchaseRows(Rect p){
-        return ShopStudyPriceLayout.purchaseRows(p.h(), GamblingTheme.MINES_SLIDER_HEIGHT);
-    }
-    private Rect sliderBox(Rect p){
-        var rows=purchaseRows(p);
-        return new Rect(p.x()+DETAIL_INSET,p.y()+rows.sliderY(),p.w()-2*DETAIL_INSET,rows.sliderH());
-    }
-    private Rect detailCell(Rect p,int count,int index,int y,int h){
-        int span=p.w()-2*DETAIL_INSET;
-        int left=ShopStudyPriceLayout.cellStart(span,DETAIL_COLUMN_GAP,count,index);
-        int right=ShopStudyPriceLayout.cellStart(span,DETAIL_COLUMN_GAP,count,index+1)-DETAIL_COLUMN_GAP;
-        return new Rect(p.x()+DETAIL_INSET+left,p.y()+y,right-left,h);
-    }
-    private Rect presetBox(Rect p,int i){
-        var rows=purchaseRows(p);
-        return detailCell(p,PRESETS.length,i,rows.presetY(),rows.presetH());
-    }
-    private Rect cancelBox(Rect p){
-        var rows=purchaseRows(p);
-        return detailCell(p,2,0,rows.actionY(),rows.actionH());
-    }
-    private static boolean compactStudy(Rect p){return p.h()<164;}
-    private int studyItemIconSize(Rect p){
-        boolean compact=compactStudy(p);
-        int start=compact?17:21, labelRoom=18, method=compact?47:49, price=compact?22:24;
-        int contentRoom=studyCancelBox(p).y()-p.y()-start-labelRoom-4-method-4-price;
-        int min=compact?11:16;
-        int preferred=Math.round(p.h()/3f);
-        return Math.max(min,Math.min(preferred,Math.min(p.w()-36,contentRoom)));
-    }
-    private Rect studyItemBox(Rect p){
-        int w=Math.min(p.w()-24,206);
-        return new Rect(p.x()+(p.w()-w)/2,p.y()+(compactStudy(p)?17:21),w,studyItemIconSize(p)+18);
-    }
-    private Rect studyMethodBox(Rect p,boolean withStack){
-        Rect item=studyItemBox(p);
-        int width=(p.w()-29)/2;
-        return new Rect(withStack?p.right()-12-width:p.x()+12,item.y()+item.h()+4,width,compactStudy(p)?47:49);
-    }
-    private Rect studyPriceBox(Rect p){
-        Rect method=studyMethodBox(p,false);
-        int y=method.y()+method.h()+4;
-        return new Rect(p.x()+12,y,p.w()-24,compactStudy(p)?22:24);
-    }
-    private Rect videoCardPaymentBox(Rect p){
-        Rect base=studyMethodBox(p,false);
-        return new Rect(base.x(),base.y(),p.w()-24,base.h());
-    }
-    private Rect studyCancelBox(Rect p){
-        boolean compact=p.h()<113;
-        return new Rect(p.x()+12,p.y()+p.h()-(compact?16:24),p.w()-24,compact?13:16);
-    }
-    private Rect buyBox(Rect p){
-        var rows=purchaseRows(p);
-        return detailCell(p,2,1,rows.actionY(),rows.actionH());
+        return DIALOG.detailBox(width,height,headerY(),inventoryFrameTop(),isStudyDialog());
     }
 
     private BigInteger cost(Entry entry,int amount){
@@ -998,10 +928,10 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     private Rect dialogActionBox(Rect p,ShopDialogFocus action){
         return switch(action){
             case NONE->null;
-            case CANCEL->isStudyDialog()?studyCancelBox(p):cancelBox(p);
-            case PRIMARY->!isStudyDialog()?buyBox(p)
-                    :cashOnlyStudy(studyQuote)?videoCardPaymentBox(p):studyMethodBox(p,false);
-            case STACK->isStudyDialog()&&!cashOnlyStudy(studyQuote)?studyMethodBox(p,true):null;
+            case CANCEL->isStudyDialog()?DIALOG.studyCancelBox(p):DIALOG.cancelBox(p);
+            case PRIMARY->!isStudyDialog()?DIALOG.buyBox(p)
+                    :cashOnlyStudy(studyQuote)?DIALOG.videoCardPaymentBox(p):DIALOG.studyMethodBox(p,false);
+            case STACK->isStudyDialog()&&!cashOnlyStudy(studyQuote)?DIALOG.studyMethodBox(p,true):null;
         };
     }
 
@@ -1024,11 +954,11 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
                 }else if(isStudyDialog()){
                     Rect stack=dialogActionBox(p,ShopDialogFocus.STACK);
                     if(stack!=null&&stack.has(x,y))activateDialogAction(ShopDialogFocus.STACK);
-                }else if(sliderBox(p).has(x,y)){
+                }else if(DIALOG.sliderBox(p).has(x,y)){
                     dragging=true;
-                    setQuantity(x,sliderBox(p));
+                    setQuantity(x,DIALOG.sliderBox(p));
                 }else for(int i=0;i<PRESETS.length;i++){
-                    if(presetBox(p,i).has(x,y)&&available(detail,PRESETS[i])){quantity=PRESETS[i];break;}
+                    if(DIALOG.presetBox(p,i).has(x,y)&&available(detail,PRESETS[i])){quantity=PRESETS[i];break;}
                 }
             }
             return true;
@@ -1107,7 +1037,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     @Override public boolean mouseDragged(double x,double y,int button,double dx,double dy){
         if(backInputBlocked()||miningVisibilityChanged())return true;
         if(hasDialog()){
-            if(!isStudyDialog()&&dragging&&button==GLFW.GLFW_MOUSE_BUTTON_LEFT)setQuantity(x,sliderBox(detailBox()));
+            if(!isStudyDialog()&&dragging&&button==GLFW.GLFW_MOUSE_BUTTON_LEFT)setQuantity(x,DIALOG.sliderBox(detailBox()));
             return true;
         }
         if(draggingCategories&&button==GLFW.GLFW_MOUSE_BUTTON_LEFT){dragCategoryScroll(y);return true;}
@@ -1453,29 +1383,18 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     }
 
     private void collectCreditedSales(){
-        for(BigInteger amount;(amount=menu.takeCreditedSale())!=null;){
-            if(amount.signum()>0)pendingSaleCredits=pendingSaleCredits.add(amount);
-        }
-        // Keep a settled receipt visible even if a purchase dialog briefly covers the slot.
-        if(pendingSaleCredits.signum()==0||hasDialog())return;
-        long now=Util.getMillis();
-        if(saleShownAt<0||now-saleShownAt>=SALE_HOLD_MS+SALE_FADE_MS)saleCredits=BigInteger.ZERO;
-        saleCredits=saleCredits.add(pendingSaleCredits);
-        pendingSaleCredits=BigInteger.ZERO;
-        saleShownAt=now;
+        for(BigInteger amount;(amount=menu.takeCreditedSale())!=null;)saleFeedback.record(amount);
+        if(saleFeedback.hasPending()&&!hasDialog())saleFeedback.present(Util.getMillis());
     }
 
     private void drawSaleFeedback(GuiGraphics g,EconomyStyle.Palette theme){
-        if(saleShownAt<0||hasDialog())return;
-        long elapsed=Util.getMillis()-saleShownAt;
-        if(elapsed>=SALE_HOLD_MS+SALE_FADE_MS)return;
-        double fade=1-EconomyStyle.ease((elapsed-SALE_HOLD_MS)/(double)SALE_FADE_MS);
-        int alpha=(int)Math.round(255*fade);
+        if(hasDialog())return;
+        int alpha=saleFeedback.alpha(Util.getMillis(),EconomyStyle::ease);
         if(alpha<8)return;
         Rect slot=depositBox();
         int center=slot.x()+slot.w()/2;
         int radius=Math.min(84,Math.min(center-panelX-PAD,right()-PAD-center));
-        fitHeight(g,Component.literal("+"+dollars(saleCredits)),center-radius,center+radius,
+        fitHeight(g,Component.literal("+"+dollars(saleFeedback.amount())),center-radius,center+radius,
                 saleFeedbackY(),7,EconomyStyle.alpha(theme.positive(),alpha),1);
     }
 
@@ -1554,20 +1473,20 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     private void renderStudy(GuiGraphics g,Rect p,EconomyStyle.Palette theme,int mx,int my){
         var quote=studyQuote;
         ItemStack sample=quote==null?detail.offer().stack():quote.deposit()?menu.deposited():menu.offers().get(quote.offerId()).stack();
-        boolean compact=compactStudy(p),pending=studyPending();
+        boolean compact=DIALOG.compactStudy(p),pending=studyPending();
         boolean cash=menu.canConfirmStudy(quote);
         int labelX=p.x()+12,labelRight=p.right()-12;
         fit(g,translate("study_title"),labelX,labelRight,p.y()+(compact?5:8),theme.text(),1);
-        Rect item=studyItemBox(p);
+        Rect item=DIALOG.studyItemBox(p);
         EconomyStyle.panel(g,item.x(),item.y(),item.w(),item.h(),theme.inset(),theme.border());
-        int iconSize=studyItemIconSize(p);
+        int iconSize=DIALOG.studyItemIconSize(p);
         renderIcon(g,sample,item.x()+(item.w()-iconSize)/2,item.y()+3,iconSize);
         int nameWidth=Math.min(162,item.w()-10),nameLeft=item.x()+(item.w()-nameWidth)/2;
         drawStudyValue(g,sample.getHoverName(),nameLeft,nameLeft+nameWidth,item.y()+iconSize+5,theme.text());
         int researchId=quote!=null?quote.offerId():detail!=null?detail.serverId():-1;
         ItemStack prerequisite=menu.missingStudyPrerequisite(researchId);
         if(!prerequisite.isEmpty()){
-            Rect notice=videoCardPaymentBox(p);
+            Rect notice=DIALOG.videoCardPaymentBox(p);
             GamblingTheme.economyNoticePanel(g,notice.x(),notice.y(),notice.w(),notice.h());
             int icon=16, iconX=notice.right()-icon-7, left=notice.x()+6;
             var message=LaptopMenu.studyPrerequisiteMessage(prerequisite,false);
@@ -1580,11 +1499,11 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
             for(int i=0;i<shown;i++)com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,lines.get(i),left,y+i*line,theme.muted(),false);
             renderIcon(g,prerequisite,iconX,notice.y()+(notice.h()-icon)/2,icon);
             var price=translate("study_gpu_cost",dollars(menu.studyFee(researchId)));
-            int start=notice.y()+notice.h(),end=studyCancelBox(p).y();
+            int start=notice.y()+notice.h(),end=DIALOG.studyCancelBox(p).y();
             int priceY=ShopStudyPriceLayout.center(start,end,GamblingTheme.AMOUNT_FRAME_HEIGHT);
             if(priceY>=start&&priceY+GamblingTheme.AMOUNT_FRAME_HEIGHT<=end)
                 drawStudyAmountChip(g,notice,priceY,price,theme.text());
-            button(g,"cancel",studyCancelBox(p),Component.translatable("gui.cancel"),mx,my,false,true);
+            button(g,"cancel",DIALOG.studyCancelBox(p),Component.translatable("gui.cancel"),mx,my,false,true);
             if(notice.has(mx,my))g.renderTooltip(font,message,mx,my);
             return;
         }
@@ -1595,11 +1514,11 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
             Component status=quote==null?Component.empty():translate(insufficient
                     ?"insufficient":cash?"study_method_ready":"study_price_unavailable");
             int statusInk=insufficient?theme.negative():cash?theme.positive():theme.muted();
-            drawFramedStudyMethod(g,videoCardPaymentBox(p),translate("study_gpu_button"),
+            drawFramedStudyMethod(g,DIALOG.videoCardPaymentBox(p),translate("study_gpu_button"),
                     cost,status,statusInk,cash&&!pending,mx,my,theme);
-            fitHeight(g,translate("study_gpu_no_item"),labelX,labelRight,studyPriceBox(p).y(),
+            fitHeight(g,translate("study_gpu_no_item"),labelX,labelRight,DIALOG.studyPriceBox(p).y(),
                     8,theme.muted(),1);
-            button(g,"cancel",studyCancelBox(p),pending?translate("study_wait"):Component.translatable("gui.cancel"),mx,my,false,!pending);
+            button(g,"cancel",DIALOG.studyCancelBox(p),pending?translate("study_wait"):Component.translatable("gui.cancel"),mx,my,false,!pending);
             return;
         }
         boolean stack=menu.canConfirmStackStudy(quote);
@@ -1608,25 +1527,25 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         boolean insufficient=quote!=null&&menu.balance().compareTo(quote.fee())<0;
         Component cashStatus=quote==null?Component.empty():translate(insufficient?"insufficient":cash?"study_method_ready":"study_one_missing");
         int cashInk=insufficient?theme.negative():cash?theme.positive():theme.muted();
-        drawStudyMethod(g,studyMethodBox(p,false),"study_cash",translate("study_method_cash"),cashCost,cashStatus,cashInk,cash&&!pending,mx,my,theme);
+        drawStudyMethod(g,DIALOG.studyMethodBox(p,false),"study_cash",translate("study_method_cash"),cashCost,cashStatus,cashInk,cash&&!pending,mx,my,theme);
         Component stackCost=max>1?translate("study_stack_price",max):translate("study_stack_unavailable");
         Component stock=max>1?translate("study_owned",Math.min(owned,max),max):Component.empty();
         int stockInk=max<=1?theme.muted():owned>=max?theme.positive():theme.negative();
-        drawStudyMethod(g,studyMethodBox(p,true),"study_stack",translate("study_method_stack"),stackCost,stock,stockInk,stack&&!pending,mx,my,theme);
+        drawStudyMethod(g,DIALOG.studyMethodBox(p,true),"study_stack",translate("study_method_stack"),stackCost,stock,stockInk,stack&&!pending,mx,my,theme);
         int offerId=quote==null?detail.serverId():quote.offerId();
         if(offerId>=0&&offerId<menu.offers().size()){
             var offer=menu.offers().get(offerId);
             String nextPrice=dollars(offer.cents());
             Component price=offer.stack().getCount()==1?translate("study_future_price",nextPrice):
                     translate("study_future_bundle",offer.stack().getCount(),nextPrice);
-            Rect priceCard=studyPriceBox(p);
-            if(priceCard.y()+priceCard.h()<=studyCancelBox(p).y()){
+            Rect priceCard=DIALOG.studyPriceBox(p);
+            if(priceCard.y()+priceCard.h()<=DIALOG.studyCancelBox(p).y()){
                 EconomyStyle.panel(g,priceCard.x(),priceCard.y(),priceCard.w(),priceCard.h(),theme.inset(),theme.border());
                 drawStudyValue(g,price,priceCard.x()+8,priceCard.right()-8,
                         priceCard.y()+(priceCard.h()-font.lineHeight)/2,theme.text());
             }
         }
-        button(g,"cancel",studyCancelBox(p),pending?translate("study_wait"):Component.translatable("gui.cancel"),mx,my,false,!pending);
+        button(g,"cancel",DIALOG.studyCancelBox(p),pending?translate("study_wait"):Component.translatable("gui.cancel"),mx,my,false,!pending);
     }
 
     private void drawStudyValue(GuiGraphics g,Component text,int left,int right,int y,int ink){
@@ -1715,7 +1634,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
 
     private void renderDetails(GuiGraphics g,int mx,int my){
         var palette=EconomyStyle.theme();
-        Rect p=detailBox(),bar=sliderBox(p);
+        Rect p=detailBox(),bar=DIALOG.sliderBox(p);
         g.pose().pushPose();
         g.pose().translate(0,0,400);
         if(isStudyDialog()){
@@ -1747,14 +1666,14 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         // All presets share this frame's inventory. Click handlers still validate live capacity.
         int capacity=LaptopMenu.inventoryCapacity(inventory,stack);
         for(int i=0;i<PRESETS.length;i++)
-            button(g,"preset"+i,presetBox(p,i),Component.literal(Integer.toString(PRESETS[i])),
+            button(g,"preset"+i,DIALOG.presetBox(p,i),Component.literal(Integer.toString(PRESETS[i])),
                     mx,my,quantity==PRESETS[i],affordable(detail,PRESETS[i])&&capacity>=stack.getCount()*PRESETS[i]);
         BigInteger exactTotal=cost(detail,quantity);
         var totalTone=ShopPurchasePreview.tone(true,menu.balance(),exactTotal);
         boolean money=totalTone==ShopPurchasePreview.Tone.AFFORDABLE,space=capacity>=units;
         var total=translate("total",dollars(exactTotal));
-        var rows=purchaseRows(p);
-        int pillW=Math.min(p.w()-2*DETAIL_INSET,Math.max(108,font.width(total)+20));
+        var rows=DIALOG.purchaseRows(p);
+        int pillW=Math.min(p.w()-2*ShopDialogGeometry.DETAIL_INSET,Math.max(108,font.width(total)+20));
         boolean warning=!money||!space;
         int groupY=rows.totalY(warning?font.lineHeight:0);
         Rect pill=new Rect(p.x()+(p.w()-pillW)/2,p.y()+groupY,pillW,rows.totalH());
@@ -1767,11 +1686,11 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
                 },1);
         if(warning){
             int warnY=pill.y()+pill.h()+1;
-            fitHeight(g,translate(money?"no_space":"insufficient"),p.x()+DETAIL_INSET,p.right()-DETAIL_INSET,
+            fitHeight(g,translate(money?"no_space":"insufficient"),p.x()+ShopDialogGeometry.DETAIL_INSET,p.right()-ShopDialogGeometry.DETAIL_INSET,
                     warnY,font.lineHeight,palette.negative(),1);
         }
-        button(g,"cancel",cancelBox(p),Component.translatable("gui.cancel"),mx,my,false,true);
-        button(g,"buy",buyBox(p),translate("buy"),mx,my,true,money&&space);
+        button(g,"cancel",DIALOG.cancelBox(p),Component.translatable("gui.cancel"),mx,my,false,true);
+        button(g,"buy",DIALOG.buyBox(p),translate("buy"),mx,my,true,money&&space);
         renderDialogFocus(g,p,palette);
         g.pose().popPose();
     }

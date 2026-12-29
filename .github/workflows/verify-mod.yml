@@ -1,0 +1,57 @@
+name: Crypto Economy 1.21.1 compatibility
+'on':
+  push:
+    branches: ['1.21.1', 'refactor/95-plus-1.21.1']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eco-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        loader: ['21.1.1', '21.1.148']
+    name: NeoForge ${{ matrix.loader }} / Java 21
+    env:
+      LOADER: ${{ matrix.loader }}
+    steps:
+      - name: Checkout submitted revision
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Install Temurin 21
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Check shared sources and synchronizer
+        if: matrix.loader == '21.1.1'
+        shell: bash
+        run: |
+          test -f tools/tests/test_shared_core.py
+          python3 tools/shared_core.py check-local --compile
+          python3 -m unittest discover -s tools/tests -p 'test_shared_core.py'
+
+      - name: Build and verify, including localized guides and amounts
+        shell: bash
+        run: |
+          ./gradlew --no-daemon --max-workers=2 --stacktrace --console=plain "-PneoForgeVersion=$LOADER" build verifyLocalizedGuideCoverage verifyLocalizedBalanceDenominationsTest
+
+      - name: Run isolated GameTests and check the number of required tests
+        shell: bash
+        run: |
+          ./gradlew --no-daemon --max-workers=2 --stacktrace --console=plain -p gradle/fixtures/realty-multiplayer "-PneoForgeVersion=$LOADER" runGameTestServer
+          world=build/realty-mp-fixture-server
+          if [[ "$LOADER" != '21.1.1' ]]; then world="$world-$LOADER"; fi
+          python3 .github/ci/require-gametests.py "$world/logs/latest.log" 29
