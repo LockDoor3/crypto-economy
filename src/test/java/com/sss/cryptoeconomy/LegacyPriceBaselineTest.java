@@ -25,7 +25,9 @@ public final class LegacyPriceBaselineTest {
         try(var in=LegacyPriceBaselineTest.class.getResourceAsStream("/data/crypto_economy/shop_legacy_1211_prices.json")){
             check(in!=null,"bundled baseline exists");
             String hash=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(in.readAllBytes()));
-            check(hash.equals("3e0e8278c2bb38934c6d7ed4abef6d11f1c6edf721c0209d2e1594471f3fe1d9"),"all default prices equal native captured values");
+            // Git text checkout changes only CRLF/LF; both exact byte encodings are independently pinned.
+            check(hash.equals("3e0e8278c2bb38934c6d7ed4abef6d11f1c6edf721c0209d2e1594471f3fe1d9")
+                    ||hash.equals("c266a6aa805533cb8cf6ce81c77a3f7d0b051d485ae6c3cca3170087d0536725"),"all default prices equal native captured values");
         }
         var approved=RecipePrices.approved263Prices();
         check(java.util.Collections.disjoint(approved.keySet(),prices.keySet())&&

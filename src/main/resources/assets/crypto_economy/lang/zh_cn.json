@@ -244,6 +244,7 @@
   "block.crypto_economy.market_interface": "市场接口",
   "crypto_economy.market.owner_denied": "无访问权限。所有者：%s",
   "crypto_economy.market.owner_label": "所有者：%s",
+  "config.jade.plugin_crypto_economy.block_price": "Jade 方块价格",
   "config.jade.plugin_crypto_economy.device_owner": "设备所有者",
   "crypto_economy.market.owner_unassigned": "未分配",
   "crypto_economy.market.owner_unknown": "未知",

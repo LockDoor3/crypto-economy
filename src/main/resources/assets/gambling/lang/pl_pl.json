@@ -443,6 +443,7 @@
   "gambling.config.reset_failed": "Nie udało się zapisać ustawień domyślnych.",
   "gambling.config.client_hud": "Saldo na HUD",
   "gambling.config.client_style": "Styl salda",
+  "gambling.config.client_jade_prices": "Ceny bloków w Jade",
   "gambling.config.client_prices": "Ceny poza sklepem",
   "gambling.config.reset_client_row": "Zresetuj ustawienia klienta",
   "gambling.config.reset_server_row": "Zresetuj ustawienia serwera"

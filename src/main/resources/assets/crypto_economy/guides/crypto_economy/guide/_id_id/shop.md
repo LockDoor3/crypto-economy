@@ -12,6 +12,8 @@ navigation:
 
 Harga menunjukkan biaya satu barang. Tanda penelitian menunjukkan apakah Anda dapat membelinya. Keduanya adalah pemeriksaan terpisah.
 
+Jika Jade terpasang di klien, saat melihat blok, harga toko dan status riset milikmu (centang hijau atau silang merah) akan muncul tepat di bawah namanya. Blok tanpa harga tidak menampilkan baris harga. Di pengaturan klien, harga blok di Jade dapat diaktifkan atau dinonaktifkan secara terpisah dari harga di luar toko.
+
 Saldo USDT ditampilkan penuh dengan pengelompokan digit hingga satu triliun USDT (10^12) termasuk batas; disingkat hanya di atas ambang itu. Ini hanya format tampilan.
 
 ## Dari pencarian ke pembelian

@@ -443,6 +443,7 @@
   "gambling.config.reset_failed": "Výchozí nastavení se nepodařilo uložit.",
   "gambling.config.client_hud": "Zůstatek na HUD",
   "gambling.config.client_style": "Styl zůstatku",
+  "gambling.config.client_jade_prices": "Ceny bloků v Jade",
   "gambling.config.client_prices": "Ceny mimo obchod",
   "gambling.config.reset_client_row": "Obnovit nastavení klienta",
   "gambling.config.reset_server_row": "Obnovit nastavení serveru"

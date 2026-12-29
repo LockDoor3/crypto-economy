@@ -12,6 +12,8 @@ navigation:
 
 Cena mówi, ile kosztuje jedna sztuka. Znacznik badania informuje, czy możesz ją kupić. To dwa oddzielne warunki.
 
+Jeśli Jade jest zainstalowany na kliencie, spojrzenie na blok pokaże tuż pod jego nazwą wartość w sklepie i twój stan badań (zielony ptaszek lub czerwony krzyżyk). Bloki bez ceny nie mają wiersza z ceną. W ustawieniach klienta możesz włączyć lub wyłączyć ceny bloków w Jade niezależnie od cen poza sklepem.
+
 Saldo USDT jest wyświetlane w całości z grupowaniem cyfr do jednego biliona USDT (10^12) włącznie; skracane jest dopiero powyżej tego progu. Dotyczy to wyłącznie formatu wyświetlania.
 
 ## Od wyszukiwania do zakupu

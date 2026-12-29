@@ -12,6 +12,8 @@ navigation:
 
 Een prijs vertelt wat één voorwerp kost. Het onderzoeksteken vertelt of je het kunt kopen. Dit zijn afzonderlijke controles.
 
+Als Jade op de client is geïnstalleerd, verschijnen bij het bekijken van een blok direct onder de naam de winkelwaarde en je eigen onderzoeksstatus (groen vinkje of rood kruis). Blokken zonder prijs hebben geen prijsregel. In de clientinstellingen kun je blokprijzen in Jade onafhankelijk van prijzen buiten de winkel in- en uitschakelen.
+
 Het USDT-saldo wordt volledig getoond met cijfergroepering tot en met één biljoen USDT (10^12); pas boven die drempel wordt het afgekort. Dit betreft uitsluitend de weergave.
 
 ## Van zoeken tot aankoop

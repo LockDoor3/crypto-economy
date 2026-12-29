@@ -12,6 +12,8 @@ navigation:
 
 A price tells you what one item costs. The study mark tells you whether you can buy it. Those are two separate checks.
 
+With Jade installed on the client, looking at a block shows its Shop value and your own research mark (green check or red cross) directly below its name. Unpriced blocks have no price line. In client settings, you can turn Block prices in Jade on or off independently of Prices outside Shop.
+
 The USDT balance is displayed in full with digit grouping through one trillion USDT (10^12) inclusive; it is abbreviated only above that threshold. This is display formatting only.
 
 ## From search to purchase

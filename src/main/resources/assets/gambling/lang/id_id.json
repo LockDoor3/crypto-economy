@@ -443,6 +443,7 @@
   "gambling.config.reset_failed": "Tidak dapat menyimpan pengaturan bawaan.",
   "gambling.config.client_hud": "Saldo di HUD",
   "gambling.config.client_style": "Gaya tampilan saldo",
+  "gambling.config.client_jade_prices": "Harga blok di Jade",
   "gambling.config.client_prices": "Harga di luar toko",
   "gambling.config.reset_client_row": "Atur ulang pengaturan klien",
   "gambling.config.reset_server_row": "Atur ulang pengaturan server"

@@ -2,6 +2,18 @@
 
 ## 1.2.2
 
+- Fixed Basic Mining Rig and ASIC Rock rendering with ConnectedTexturesMod (CTM) by using a pixel-identical static power-socket texture. Geometry, mining, energy transfer, and animations are unchanged; decorative CTM connections on these two sockets are bypassed.
+- Исправлена отрисовка Basic Mining Rig и ASIC Rock с ConnectedTexturesMod (CTM): применяется побайтно идентичная статическая текстура разъёма. Геометрия, майнинг, передача энергии и анимации не изменены; декоративное соединение текстур CTM отключено только на разъёмах этих двух блоков.
+
+- Added the official GitHub project link to the mod metadata shown by Prism Launcher.
+- Добавлена ссылка на официальный GitHub проекта в метаданных мода, отображаемых Prism Launcher.
+
+- Added optional Jade block-price tooltip, using the existing player-specific shop catalogue, exact price formatting and research checkmark/cross. The separate toggle is visible only when Jade is installed.
+- Cleaned up hidden overlapping faces in Basic Mining Rig and ASIC Rock model variants while preserving the original visible geometry, UV coordinates, textures and animations. Added model-surface regression checks to CI.
+
+- Добавлена необязательная подсказка стоимости блока в Jade: существующая цена магазина и личный статус изучения (галочка или крестик). Отдельный переключатель показывается только при установленном Jade.
+- Удалены скрытые пересечения граней в моделях Basic Mining Rig и ASIC Rock с сохранением внешней геометрии, UV, текстур и анимаций. Добавлена проверка поверхности моделей в CI.
+
 - Improved achievement progress: equal-weight condition percentages, a completed-condition counter, and per-condition progress including the next tier. Clarified the requirement to own the entire circulating supply of one cryptocurrency and display its current ownership percentage.
 - Recognize strictly harmless service metadata on shop sales, including empty vanilla storage data, empty ForgeCaps, valid tooltip visibility flags and the exact (+NBT) marker. Damage, stored contents, unknown metadata and explicitly priced variants retain their existing checks; items and economic rules are not modified.
 

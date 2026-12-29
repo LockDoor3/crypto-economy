@@ -12,6 +12,8 @@ navigation:
 
 Ein Preis zeigt, was ein Gegenstand kostet. Die Forschungsmarkierung zeigt, ob du ihn kaufen kannst. Das sind zwei getrennte Prüfungen.
 
+Ist Jade auf dem Client installiert, erscheinen beim Ansehen eines Blocks sein Shopwert und dein eigener Forschungsstatus (grüner Haken oder rotes Kreuz) direkt unter seinem Namen. Blöcke ohne Preis haben keine Preiszeile. In den Client-Einstellungen lassen sich die Blockpreise in Jade unabhängig von den Preisen außerhalb des Shops ein- und ausschalten.
+
 Das USDT-Guthaben wird bis einschließlich einer Billion USDT (10^12) vollständig mit Zifferngruppierung angezeigt; erst oberhalb dieser Grenze wird es abgekürzt. Dies betrifft nur das Anzeigeformat.
 
 ## Von der Suche zum Kauf

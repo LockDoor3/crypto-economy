@@ -443,6 +443,7 @@
   "gambling.config.reset_failed": "Kon de standaardinstellingen niet opslaan.",
   "gambling.config.client_hud": "Saldo op HUD",
   "gambling.config.client_style": "Saldostijl",
+  "gambling.config.client_jade_prices": "Blokprijzen in Jade",
   "gambling.config.client_prices": "Prijzen buiten de winkel",
   "gambling.config.reset_client_row": "Clientinstellingen herstellen",
   "gambling.config.reset_server_row": "Serverinstellingen herstellen"
