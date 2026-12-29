@@ -149,8 +149,12 @@ public final class EconomyStyle {
         return new Button(x,y,w,h,message,b->{},narration->narration.get()) {
             private final Motion motion = new Motion();
             @Override public void onPress(net.minecraft.client.input.InputWithModifiers ceInput) {
-                motion.press();
-                super.onPress(ceInput);
+                if (!active || !visible) return;
+                if (ceInput instanceof net.minecraft.client.input.MouseButtonEvent mouse) {
+                    if (GuiInput.legacyButton(mouse.button()) == 0 && nav.requestClose(key,valid,action)) motion.press();
+                } else if (ceInput instanceof net.minecraft.client.input.KeyEvent keyEvent && keyEvent.isSelection()) {
+                    nav.closeNow(key,valid,action);
+                }
             }
             @Override protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float partialTick) {
         try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {

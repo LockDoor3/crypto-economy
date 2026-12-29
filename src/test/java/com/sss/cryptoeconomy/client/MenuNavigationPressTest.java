@@ -70,6 +70,27 @@ public final class MenuNavigationPressTest {
         check(MenuCloseKeys.accept(256)&&!MenuCloseKeys.accept(256),"escape shares close latch");
         MenuCloseKeys.release(69);check(MenuCloseKeys.accept(69),"fresh remapped/inventory key release re-arms");
         MenuCloseKeys.release(69);MenuCloseKeys.release(256);
+        // 26.3 AbstractButton.onClick forwards the actual MouseButtonEvent to onPress;
+        // native keyPressed forwards its KeyEvent after selection validation.
+        // Exercise the real themed widget rather than only the state machine.
+        int[] widgetCalls={0};
+        var widgetNav=new MenuNavigationPress(()->true,()->time[0]);
+        var back=EconomyStyle.closeNavigationWidget(0,0,60,20,net.minecraft.network.chat.Component.literal("Back"),
+                widgetNav,"back",()->valid[0],()->widgetCalls[0]++);
+        back.onClick(GuiInput.leftClick(8,8),false);
+        check(widgetNav.pressed("back")&&widgetCalls[0]==0,"native mouse callback arms Back without closing");
+        time[0]+=500_000_000;widgetNav.rendered();widgetNav.tick();
+        check(widgetCalls[0]==0&&widgetNav.closeDepression("back",0f)==1f,"Back remains visibly held with no time-based close");
+        check(widgetNav.releaseClose(back.isMouseOver(8,8))&&widgetCalls[0]==1,"Back release inside closes immediately");
+        back.onClick(GuiInput.leftClick(8,8),false);
+        check(widgetNav.releaseClose(back.isMouseOver(70,8))&&widgetCalls[0]==1,"Back release outside cancels");
+        var enter=new net.minecraft.client.input.KeyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_RETURN,0,0);
+        back.onPress(enter);
+        check(widgetCalls[0]==2&&!widgetNav.pending(),"native Back keyboard selection closes immediately");
+        valid[0]=false;back.onClick(GuiInput.leftClick(8,8),false);back.onPress(enter);
+        check(widgetCalls[0]==2&&!widgetNav.pending(),"invalid Back never arms or executes");
+        valid[0]=true;back.active=false;back.onClick(GuiInput.leftClick(8,8),false);back.onPress(enter);
+        check(widgetCalls[0]==2&&!widgetNav.pending(),"disabled Back never arms or executes");
         System.out.println("MenuNavigationPressTest PASS: "+checks+" checks; frame guarantee, elapsed press, replay, stale context, cancellation.");
     }
 }
