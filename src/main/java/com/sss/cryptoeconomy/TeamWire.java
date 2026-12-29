@@ -195,6 +195,8 @@ public final class TeamWire {
     private static void sendSnapshot(ServerPlayer p,LaptopMenu m,TeamSnapshotFlight.Scope expected,TeamWallet.Snapshot wallet,String result){
         if(menu(p,m.containerId,m.achievementSession())!=m)return;
         var server=p.level().getServer();UUID owner=p.getUUID();
+        // An unpublished merge or unreadable team store is unavailable, not an empty team.
+        if(!TeamData.available(server)&&result.isEmpty())result="busy";
         // A poll may itself prune an expired invite. Capture both lists at one
         // revision, with a bounded retry rather than pairing old consent data with a new revision.
         for(int attempt=0;attempt<2;attempt++){

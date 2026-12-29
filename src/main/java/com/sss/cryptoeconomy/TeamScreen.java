@@ -27,7 +27,7 @@ import net.minecraft.network.chat.Component;
 /** A laptop-owned screen. Every membership change is a revision-checked server request. */
 final class TeamScreen extends Screen implements OwnedPanelWidgets.Owner {
     private static final String PREFIX="gui.crypto_economy.teams.";
-    private static final String[] FRIEND_GLYPH={".###.....","#####....","#####..#.",".###...#.",".....####",".###...#.","#####..#.","#####....","#####...."};
+    private static final String[] FRIEND_GLYPH={"...###...","..#####..","..#####..","...###...","....#....","..#####..",".#######.","#########","#########"};
     private final LaptopScreen parent;
     private final LaptopMenu menu;
     private final OwnedPanelWidgets owned=new OwnedPanelWidgets();
@@ -38,10 +38,14 @@ final class TeamScreen extends Screen implements OwnedPanelWidgets.Owner {
     private Snapshot snapshot;
     private TeamLayout layout;
     private Tab tab=Tab.FRIENDS;
-    private Button close,deposit,withdraw;
+    private Button close,deposit,withdraw,consentYes;
     private EconomyEditBox amount;
     private int offset,ticks,lastRequest=-100,lastAction=-100;
     private boolean dragging,confirmLeave,initialTabChosen;
+    private Command pendingConsent;
+    private long consentRevision;
+    private Component consentContext;
+    private boolean consentPresented;
     private double grab;
     private String amountText="";
     private record Command(Action action,UUID subject,UUID invite,boolean value,Component label){}
@@ -61,7 +65,7 @@ final class TeamScreen extends Screen implements OwnedPanelWidgets.Owner {
     private boolean treasury(){return inTeam()&&snapshot.treasuryCents()!=null&&snapshot.personalCents()!=null;}
     private boolean canTransfer(boolean out){return treasury()&&(snapshot.team().sharedBalance()||(out&&owner()));}
     @Override public void removed(){closeNav.cancel();super.removed();}
-    @Override public void onClose(){closeNav.cancel();if(minecraft!=null)minecraft.gui.setScreen(sessionOpen()?parent:null);}
+    @Override public void onClose(){closeNav.cancel();if(pendingConsent!=null&&sessionOpen()&&multiplayerScope()){clearConsent();rebuildWidgets();return;}if(minecraft!=null)minecraft.gui.setScreen(sessionOpen()?parent:null);}
     private void closeNow(){closeNav.closeNow("close",this::onClose);}
     private void request(){if(sessionOpen()&&multiplayerScope()){lastRequest=ticks;TeamWire.request(menu);}}
     private void send(Command cmd){
@@ -105,17 +109,22 @@ final class TeamScreen extends Screen implements OwnedPanelWidgets.Owner {
         return t(incoming?"incoming":"outgoing").copy().append(" | ").append(t("research_short")).append(": ").append(t(i.sharedResearch()?"on":"off"))
                 .append(" / ").append(t("balance_short")).append(": ").append(t(i.sharedBalance()?"on":"off"));
     }
-    private void changeTab(Tab next){initialTabChosen=true;if(tab==next)return;tab=next;offset=0;position.snap(0);dragging=false;confirmLeave=false;rebuildWidgets();}
+    private void changeTab(Tab next){initialTabChosen=true;if(tab==next)return;clearConsent();tab=next;offset=0;position.snap(0);dragging=false;confirmLeave=false;rebuildWidgets();}
     private Button widget(Rect b,Component label,boolean selected,Button.OnPress action){return addRenderableWidget(EconomyStyle.widget(b.x(),b.y(),b.w(),b.h(),label,selected,action));}
     private Button toggle(Rect b,String key,boolean flag,Action action){
-        Button btn=widget(b,t(flag?"on":"off"),flag,v->send(cmd(action,null,null,!flag,key)));
+        Button btn=widget(b,t(flag?"on":"off"),flag,v->{
+            Command c=cmd(action,null,null,!flag,key);
+            if(action==Action.SHARE_BALANCE&&!flag)askConsent(c,null);else send(c);
+        });
         btn.active=owner();return btn;
     }
     @Override protected void init(){
         owned.begin(children());
         try{
-            closeNav.cancel();dragging=false;deposit=null;withdraw=null;amount=null;
+            closeNav.cancel();dragging=false;deposit=null;withdraw=null;amount=null;consentYes=null;consentPresented=false;
             snapshot=TeamWire.snapshot(menu);
+            if(pendingConsent!=null&&(snapshot==null||snapshot.revision()!=consentRevision||
+                    pendingConsent.action()==Action.SHARE_BALANCE&&(!owner()||snapshot.team().sharedBalance())))clearConsent();
             if(snapshot!=null&&!initialTabChosen){initialTabChosen=true;tab=TeamLayout.initialTab(inTeam(),!snapshot.incoming().isEmpty());}
             if(tab==Tab.SETTINGS&&!inTeam())tab=Tab.FRIENDS;populate();layout=new TeamLayout(width,height,0,rows.size());
             var p=layout.panel;rowButtons.clear();
@@ -134,6 +143,7 @@ final class TeamScreen extends Screen implements OwnedPanelWidgets.Owner {
                 Component caption=t(item.name().toLowerCase(java.util.Locale.ROOT));
                 widget(layout.tab(item.ordinal(),inTeam()?4:3),caption,tab==item,b->changeTab(item)).setTooltip(Tooltip.create(caption));
             }
+            if(pendingConsent!=null){consentWidgets();return;}
             if(tab==Tab.SETTINGS){if(settingsFits())settingsWidgets();return;}
             if(tab==Tab.FRIENDS&&inTeam())leaveWidget();
             // Virtualize the native buttons: at most two per visible row plus partial edge.
@@ -141,6 +151,37 @@ final class TeamScreen extends Screen implements OwnedPanelWidgets.Owner {
             offset=Math.clamp(offset,0,layout.maximum);position.update(offset,layout.maximum,System.nanoTime());placeRows();
             if(lastRequest<0)request();
         }finally{var p=layout.panel;owned.finish(children(),new OwnedPanelWidgets.Bounds(p.x(),p.y(),p.w(),p.h()));}
+    }
+    private void clearConsent(){pendingConsent=null;consentContext=null;consentPresented=false;}
+    private void askConsent(Command command,Component context){
+        if(snapshot==null||!sessionOpen()||!multiplayerScope()||ticks-lastAction<5)return;
+        pendingConsent=command;consentRevision=snapshot.revision();consentContext=context;rebuildWidgets();
+    }
+    private void consentWidgets(){
+        var list=layout.list;int w=(list.w()-3*TeamLayout.GAP)/2,y=list.y()+list.h()-TeamLayout.GAP-18;
+        consentYes=widget(new Rect(list.x()+TeamLayout.GAP,y,w,18),t("confirm"),false,b->{
+            Command command=pendingConsent;
+            if(!consentPresented||command==null||snapshot==null||snapshot.revision()!=consentRevision)return;
+            clearConsent();send(command);rebuildWidgets();
+        });
+        consentYes.active=false;consentYes.setTooltip(Tooltip.create(t("balance_help")));
+        widget(new Rect(list.x()+2*TeamLayout.GAP+w,y,w,18),t("cancel"),false,b->{clearConsent();rebuildWidgets();});
+    }
+    private void renderConsent(GuiGraphicsExtractor g,EconomyStyle.Palette theme){
+        var list=layout.list;
+        int x=list.x()+TeamLayout.GAP,y=list.y()+TeamLayout.GAP,room=list.w()-2*TeamLayout.GAP;
+        if(!settingsFits()){consentPresented=false;consentYes.active=false;text(g,t("reduce_scale"),x,y,room,theme.muted());return;}
+        Component message=(consentContext==null?t("balance"):consentContext).copy().append("\n").append(t(pendingConsent.action()==Action.SHARE_BALANCE?"balance_help":"balance_note"));
+        int available=Math.max(1,list.h()-18-3*TeamLayout.GAP);float scale=1f;
+        var lines=font.split(message,room);
+        while(lines.size()*font.lineHeight*scale>available&&scale>.72f){scale-=.05f;lines=font.split(message,Math.max(1,(int)(room/scale)));}
+        // If a translated disclosure still cannot fit, refuse the action rather than hiding the warning.
+        if(lines.size()*font.lineHeight*scale>available){consentPresented=false;consentYes.active=false;
+            text(g,t("reduce_scale"),x,y,room,theme.muted());return;}
+        g.pose().pushMatrix();g.pose().translate((float)x,(float)y);g.pose().scale(scale,scale);
+        try{int lineY=0;for(var line:lines){UiEditBridge.drawString(g,font,line,0,lineY,theme.text(),!theme.light());lineY+=font.lineHeight;}}
+        finally{g.pose().popMatrix();}
+        consentPresented=true;consentYes.active=true;
     }
     private int settingTop(){return layout.tabs.y()+layout.tabs.h()+TeamLayout.GAP;}
     private void settingsWidgets(){
@@ -195,9 +236,12 @@ final class TeamScreen extends Screen implements OwnedPanelWidgets.Owner {
             command=cmd;nickname=name;detail=info;presented=false;active=false;
             if(TeamScreen.this.getFocused()==this)TeamScreen.this.setFocused(null);
             setMessage(cmd==null?Component.empty():cmd.label());
-            setTooltip(cmd==null?null:Tooltip.create(cmd.label().copy().append("\n").append(name).append("\n").append(info)));
+            setTooltip(cmd==null?null:Tooltip.create(cmd.label().copy().append("\n").append(name).append("\n").append(info)
+                    .append(cmd.action()==Action.ACCEPT?Component.literal("\n").append(t("balance_help")):Component.empty())));
         }
-        void perform(){if(command!=null&&presented&&full&&active)send(command);}
+        void perform(){if(command!=null&&presented&&full&&active){
+            if(command.action()==Action.ACCEPT)askConsent(command,Component.literal(nickname).append("\n").append(detail));else send(command);
+        }}
         @Override public void onPress(InputWithModifiers input){if(!active||!presented||!full)return;motion.press();super.onPress(input);}
         @Override protected void extractTooltipForNextRenderPass(GuiGraphicsExtractor g,int mx,int my){if(full&&presented&&layout.body.has(mx,my)&&isMouseOver(mx,my))super.extractTooltipForNextRenderPass(g,mx,my);}
         @Override protected void extractContents(GuiGraphicsExtractor g,int mx,int my,float partial){
@@ -214,14 +258,15 @@ final class TeamScreen extends Screen implements OwnedPanelWidgets.Owner {
     @Override public void tick(){
         ticks++;if(!sessionOpen()||!multiplayerScope()){onClose();return;}
         Snapshot next=TeamWire.snapshot(menu);
-        if(next!=null&&!closeNav.pending()){boolean rebuild=!sameLayout(snapshot,next);snapshot=next;if(rebuild)rebuildWidgets();}
+        if(next!=null&&!closeNav.pending()){boolean changedConsent=pendingConsent!=null&&next.revision()!=consentRevision;
+            boolean rebuild=changedConsent||!sameLayout(snapshot,next);snapshot=next;if(changedConsent)clearConsent();if(rebuild)rebuildWidgets();}
         if(ticks-lastRequest>=40)request();closeNav.tick();
     }
     private void scroll(int amount){dragging=false;offset=Math.clamp(offset+amount,0,layout.maximum);}
     private void drag(double y){var thumb=layout.thumb(rows.size(),position.position());int travel=Math.max(1,layout.track.h()-thumb.h());double ratio=Math.clamp((y-layout.track.y()-grab)/travel,0,1);double at=ratio*layout.maximum;offset=(int)Math.round(at);position.drag(at,layout.maximum,System.nanoTime());placeRows();}
     @Override public boolean mouseClicked(MouseButtonEvent event,boolean doubled){
         if(closeNav.pending())return true;
-        if(layout.fits&&layout.maximum>0&&GuiInput.legacyButton(event.button())==0&&layout.track.has(event.x(),event.y())){
+        if(pendingConsent==null&&layout.fits&&layout.maximum>0&&GuiInput.legacyButton(event.button())==0&&layout.track.has(event.x(),event.y())){
             var thumb=layout.thumb(rows.size(),position.position());grab=thumb.has(event.x(),event.y())?event.y()-thumb.y():thumb.h()*.5;dragging=true;drag(event.y());return true;
         }
         return super.mouseClicked(event,doubled);
@@ -232,13 +277,13 @@ final class TeamScreen extends Screen implements OwnedPanelWidgets.Owner {
         return super.mouseReleased(event);
     }
     @Override public boolean mouseScrolled(double mx,double my,double horizontal,double vertical){
-        if(closeNav.pending())return true;double amount=vertical!=0?vertical:horizontal;
+        if(closeNav.pending()||pendingConsent!=null)return true;double amount=vertical!=0?vertical:horizontal;
         if(layout.fits&&layout.list.has(mx,my)&&amount!=0){scroll(-(int)Math.signum(amount));return true;}return super.mouseScrolled(mx,my,horizontal,vertical);
     }
     @Override public boolean keyPressed(KeyEvent event){
         int k=event.key();if(k==InputConstants.KEY_ESCAPE||(MenuCloseKeys.inventory(minecraft,event)&&!MenuCloseKeys.textFocused(this))){if(MenuCloseKeys.accept(k))closeNow();return true;}
         if(closeNav.pending())return true;
-        if(layout.fits&&!MenuCloseKeys.textFocused(this)&&(k==InputConstants.KEY_PAGEUP||k==InputConstants.KEY_PAGEDOWN)){scroll((k==InputConstants.KEY_PAGEUP?-1:1)*Math.max(1,layout.visible));return true;}
+        if(pendingConsent==null&&layout.fits&&!MenuCloseKeys.textFocused(this)&&(k==InputConstants.KEY_PAGEUP||k==InputConstants.KEY_PAGEDOWN)){scroll((k==InputConstants.KEY_PAGEUP?-1:1)*Math.max(1,layout.visible));return true;}
         return super.keyPressed(event);
     }
     @Override public void extractBackground(GuiGraphicsExtractor g,int mx,int my,float partial){}
@@ -257,6 +302,7 @@ final class TeamScreen extends Screen implements OwnedPanelWidgets.Owner {
         text(g,t("title"),p.x()+TeamLayout.PAD,p.y()+12,Math.max(0,close.getX()-p.x()-TeamLayout.PAD*2),theme.text());
         if(!layout.fits){text(g,t("reduce_scale"),p.x()+TeamLayout.PAD,p.y()+35,p.w()-TeamLayout.PAD*2,theme.muted());super.extractRenderState(g,mx,my,partial);return;}
         var list=layout.list;var body=layout.body;EconomyStyle.panel(g,list.x(),list.y(),list.w(),list.h(),theme.panel(),theme.border());
+        if(pendingConsent!=null){renderConsent(g,theme);renderResult(g,theme);super.extractRenderState(g,mx,my,partial);closeNav.rendered();return;}
         if(tab==Tab.SETTINGS&&inTeam()){
             if(!settingsFits()){text(g,t("reduce_scale"),body.x(),body.y(),body.w(),theme.muted());super.extractRenderState(g,mx,my,partial);return;}
             int x=layout.list.x()+TeamLayout.GAP,y=settingTop()+TeamLayout.GAP,room=layout.list.w()-78;

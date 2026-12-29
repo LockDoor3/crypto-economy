@@ -32,12 +32,13 @@ public final class TeamRecoveryGameTest {
     public static void nativeInterruptedMembershipWrite(GameTestHelper h)throws Exception{
         var a=TeamFixturePeer.peer(h,"TeamRecoverA");var b=TeamFixturePeer.peer(h,"TeamRecoverB");
         var server=h.getLevel().getServer();UUID owner=a.getUUID(),member=b.getUUID();
-        must(GameWallet.change(server,owner,UUID.randomUUID(),BigInteger.ZERO,cents(1000)),"Personal seed");
+        must(GameWallet.change(server,owner,UUID.randomUUID(),BigInteger.ZERO,cents(500)),"Personal seed");
         must("ok".equals(action(server,a,TeamData.Command.INVITE,member,NONE,false)),"Invite");
         must("ok".equals(action(server,b,TeamData.Command.ACCEPT,NONE,TeamData.invites(server,member,true).getFirst().id(),false)),"Accept");
         var team=TeamData.team(server,owner).id();
         must("ok".equals(action(server,a,TeamData.Command.SHARE_BALANCE,NONE,NONE,true)),"Enable shared wallet");
-        must(TeamWallet.transfer(server,owner,UUID.randomUUID(),cents(500),false)==TeamWallet.Result.APPLIED,"Fund treasury");
+        must(GameWallet.balance(server,owner).equals(cents(500)),"Treasury auto-funded");
+        must(GameWallet.change(server,owner,UUID.randomUUID(),BigInteger.ZERO,cents(500),null),"Previously pinned personal settlement");
         var file=WorldDataPaths.directory(server.getWorldPath(LevelResource.ROOT)).resolve("teams.dat");
         var incomplete=file.resolveSibling(file.getFileName()+".tmp");
         byte[] before=Files.readAllBytes(file);
@@ -51,9 +52,10 @@ public final class TeamRecoveryGameTest {
             must(GameWallet.balance(server,owner,null).equals(cents(500)),"Personal account undamaged");
             must(GameWallet.balance(server,owner,team).equals(cents(500)),"Treasury undamaged");
             server.setSingleplayerProfile(a.getGameProfile());
-            must(!TeamData.multiplayer(server)&&TeamWallet.routingAvailable(server),"Private world can safely route ordinary personal actions");
-            must(GameWallet.change(server,owner,UUID.randomUUID(),cents(50),BigInteger.ZERO),"Private personal spend still works");
-            must(GameWallet.balance(server,owner).equals(cents(450)),"Exact personal debit only");
+            must(!TeamData.multiplayer(server)&&!TeamWallet.routingAvailable(server),"Ambiguous interrupted file may contain merge; no new private wallet routing");
+            must(!GameWallet.change(server,owner,UUID.randomUUID(),cents(50),BigInteger.ZERO),"Cannot guess new private debit while merge outcome unknown");
+            must(GameWallet.change(server,owner,UUID.randomUUID(),cents(50),BigInteger.ZERO,null),"An already pinned personal settlement remains independent");
+            must(GameWallet.balance(server,owner,null).equals(cents(450)),"Exact pinned personal debit only");
             must(GameWallet.balance(server,owner,team).equals(cents(500)),"Team parked intact");
         }finally{
             server.setSingleplayerProfile(null);

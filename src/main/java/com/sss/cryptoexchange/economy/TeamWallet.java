@@ -25,7 +25,7 @@ public final class TeamWallet {
     }
     /** Private integrated worlds operate personally even if a disabled old LAN file exists. */
     public static boolean routingAvailable(MinecraftServer server){
-        return server!=null&&server.isSameThread()&&(!TeamData.multiplayer(server)||TeamData.available(server));
+        return server!=null&&server.isSameThread()&&TeamData.effectiveAvailable(server);
     }
     /** Capture new operations only; replay never uses current membership. */
     public static UUID activeShopTeam(MinecraftServer server,UUID actor){
@@ -53,6 +53,28 @@ public final class TeamWallet {
         UUID receipt=UUID.nameUUIDFromBytes(("crypto_economy:team-transfer:"+actor+":"+requestId).getBytes(StandardCharsets.UTF_8));
         return world.submit(ledger->{
             try{ledger.teamTransfer(receipt,actor,team.id(),withdraw,new BigDecimal(cents,2));return Result.APPLIED;}
+            catch(IllegalArgumentException rejected){return Result.REJECTED;}
+        }).exceptionally(error->Result.UNAVAILABLE).join();
+    }
+    /** TeamData owns the durable membership transition. Never consult its published
+     * routing here: on restart the registry remains unpublished until merge commits. */
+    public static Result mergePreflight(MinecraftServer server,UUID team,java.util.List<UUID> members){
+        if(!valid(server,team)||members==null)return Result.REJECTED;
+        var world=EconomyLifecycle.get(server);
+        if(world==null)return Result.UNAVAILABLE;
+        var captured=java.util.List.copyOf(members);
+        return world.submit(ledger->{
+            try{return ledger.teamMergePreflight(team,captured)?Result.APPLIED:Result.REJECTED;}
+            catch(IllegalArgumentException rejected){return Result.REJECTED;}
+        }).exceptionally(error->Result.UNAVAILABLE).join();
+    }
+    public static Result merge(MinecraftServer server,UUID transition,UUID team,java.util.List<UUID> members){
+        if(!valid(server,team)||transition==null||members==null)return Result.REJECTED;
+        var world=EconomyLifecycle.get(server);
+        if(world==null)return Result.UNAVAILABLE;
+        var captured=java.util.List.copyOf(members);
+        return world.submit(ledger->{
+            try{return ledger.teamMerge(transition,team,captured);}
             catch(IllegalArgumentException rejected){return Result.REJECTED;}
         }).exceptionally(error->Result.UNAVAILABLE).join();
     }

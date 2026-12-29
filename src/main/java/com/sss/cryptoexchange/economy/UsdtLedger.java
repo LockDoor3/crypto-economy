@@ -34,7 +34,8 @@ import static java.nio.file.StandardOpenOption.WRITE;
 public final class UsdtLedger implements AutoCloseable {
     private static final int MAGIC = 0x50454331; // PEC1
     private static final int HEADER_SIZE = 3 * Integer.BYTES;
-    private static final int MAX_RECORD_SIZE = 512;
+    private static final int LEGACY_RECORD_SIZE = 512;
+    private static final int MAX_RECORD_SIZE = 2048; // bounded batch of at most 32 member UUIDs
     static final int HISTORY_LIMIT = 1000;
     static final int DISPLAY_CATEGORY_LIMIT = 200;
     private static final String WALLET_ZERO="0.00000000";
@@ -48,7 +49,7 @@ public final class UsdtLedger implements AutoCloseable {
         SHOP_PURCHASE, SHOP_SALE, REALTY_PURCHASE, REALTY_REFUND,
         REALTY_FUND_ORDER, REALTY_CAPTURE_FEE, REALTY_RELEASE_FEE,
         ME_RESERVE, ME_CAPTURE, ME_RELEASE,
-        TEAM_DEPOSIT, TEAM_WITHDRAW, TEAM_SHOP_BUY, TEAM_STUDY, TEAM_SALE_PIN, TEAM_SHOP_SALE, TEAM_OBLIGATION_PIN, TEAM_OBLIGATION_RELEASE, TEAM_SALE_RELEASE }
+        TEAM_DEPOSIT, TEAM_WITHDRAW, TEAM_SHOP_BUY, TEAM_STUDY, TEAM_SALE_PIN, TEAM_SHOP_SALE, TEAM_OBLIGATION_PIN, TEAM_OBLIGATION_RELEASE, TEAM_SALE_RELEASE, TEAM_MERGE }
 
     public record Balance(BigDecimal available, BigDecimal pending) {
         private static final Balance EMPTY = new Balance(BigDecimal.ZERO, BigDecimal.ZERO);
@@ -87,10 +88,9 @@ public final class UsdtLedger implements AutoCloseable {
         }
     }
 
-    private record Change(Entry entry, Balance first, Balance second, FuturesBook.Update futures) {
-        Change(Entry entry, Balance first, Balance second) {
-            this(entry, first, second, null);
-        }
+    private record Change(Entry entry, Balance first, Balance second, FuturesBook.Update futures,Map<UUID,Balance> merged) {
+        Change(Entry entry, Balance first, Balance second) {this(entry,first,second,null,null);}
+        Change(Entry entry, Balance first, Balance second,FuturesBook.Update futures){this(entry,first,second,futures,null);}
     }
 
     private final FileChannel journal;
@@ -565,7 +565,7 @@ public final class UsdtLedger implements AutoCloseable {
 
     private static boolean teamOperation(Operation op){
         return op==Operation.TEAM_DEPOSIT||op==Operation.TEAM_WITHDRAW||op==Operation.TEAM_SHOP_BUY
-                ||op==Operation.TEAM_STUDY||op==Operation.TEAM_SALE_PIN||op==Operation.TEAM_SHOP_SALE||op==Operation.TEAM_OBLIGATION_PIN||op==Operation.TEAM_OBLIGATION_RELEASE||op==Operation.TEAM_SALE_RELEASE;
+                ||op==Operation.TEAM_STUDY||op==Operation.TEAM_SALE_PIN||op==Operation.TEAM_SHOP_SALE||op==Operation.TEAM_OBLIGATION_PIN||op==Operation.TEAM_OBLIGATION_RELEASE||op==Operation.TEAM_SALE_RELEASE||op==Operation.TEAM_MERGE;
     }
 
     synchronized BigDecimal teamUsdt(UUID team){
@@ -585,6 +585,67 @@ public final class UsdtLedger implements AutoCloseable {
         var op=withdraw?Operation.TEAM_WITHDRAW:Operation.TEAM_DEPOSIT;
         record(new Entry(id,clock.instant(),op,actor,team,normalize(op,value)));
     }
+    /** Membership transition IDs live in the mod-owned durable team file; UUIDs are sorted
+     * so exact retries are stable independent of roster/map iteration order. */
+    private static List<UUID> mergeMembers(UUID team,List<UUID> members){
+        if(team==null||team.version()!=8||members==null||members.isEmpty()||members.size()>32)
+            throw new IllegalArgumentException("Invalid merge roster");
+        var sorted=new java.util.TreeSet<UUID>();
+        for(UUID member:members)if(member==null||member.equals(team)||member.equals(new UUID(0,0))||!sorted.add(member))
+            throw new IllegalArgumentException("Invalid merge member");
+        return List.copyOf(sorted);
+    }
+    private static String mergeDetails(List<UUID> members){
+        return String.join(",",members.stream().map(UUID::toString).toList());
+    }
+    private static List<UUID> mergeMembers(Entry e){
+        if(e.details()==null||e.amount().signum()!=0||e.fundingTeam()!=null||e.recipientTeam()!=null)
+            throw new IllegalArgumentException("Invalid merge receipt");
+        var members=mergeMembers(e.other(),java.util.Arrays.stream(e.details().split(",",-1)).map(UUID::fromString).toList());
+        if(!mergeDetails(members).equals(e.details())||!members.getFirst().equals(e.player()))
+            throw new IllegalArgumentException("Noncanonical merge roster");
+        return members;
+    }
+    synchronized boolean teamMergePreflight(UUID team,List<UUID> members){
+        ensureReadable();
+        return mergeMembers(team,members).stream().noneMatch(prepared::containsKey);
+    }
+    synchronized TeamWallet.Result teamMerge(UUID transition,UUID team,List<UUID> members)throws IOException{
+        ensureReadable();
+        if(transition==null||transition.equals(new UUID(0,0)))return TeamWallet.Result.REJECTED;
+        var sorted=mergeMembers(team,members);
+        UUID id=UUID.nameUUIDFromBytes(("crypto_economy:team-merge:"+transition).getBytes(StandardCharsets.UTF_8));
+        var entry=new Entry(id,clock.instant(),Operation.TEAM_MERGE,sorted.getFirst(),team,normalize(Operation.TEAM_MERGE,BigDecimal.ZERO),mergeDetails(sorted));
+        Entry previous=entries.get(id);
+        if(previous!=null){
+            return previous.operation()==entry.operation()&&previous.player().equals(entry.player())
+                    &&Objects.equals(previous.other(),entry.other())&&Objects.equals(previous.details(),entry.details())
+                    &&previous.amount().signum()==0?TeamWallet.Result.APPLIED:TeamWallet.Result.CONFLICT;
+        }
+        if(!teamMergePreflight(team,sorted))return TeamWallet.Result.REJECTED;
+        record(entry);
+        return TeamWallet.Result.APPLIED;
+    }
+    private Change evaluateMerge(Entry e){
+        var members=mergeMembers(e);
+        var balancesAfter=new LinkedHashMap<UUID,Balance>();
+        BigDecimal transferred=BigDecimal.ZERO;
+        for(UUID member:members){
+            if(prepared.containsKey(member))throw new IllegalArgumentException("Personal wallet recovery pending");
+            var personal=balance(member);
+            BigDecimal reserved=reservedUsdt(member,null);
+            // Old commitments remain entirely personal. Settled overflow is real money,
+            // not a reservation: merge that too, without truncating to cents or MAX.
+            if(reserved.signum()<0||personal.available().compareTo(reserved)<0)
+                throw new IllegalArgumentException("Invalid personal reservation");
+            transferred=transferred.add(personal.available().subtract(reserved)).add(personal.pending());
+            balancesAfter.put(member,new Balance(reserved,BigDecimal.ZERO));
+        }
+        var shared=fundedBalance(e.player(),e.other());
+        var next=clipTeamBalance(new Balance(shared.available(),shared.pending().add(transferred)),teamIncoming.getOrDefault(e.other(),BigDecimal.ZERO));
+        return new Change(e,null,next,null,Map.copyOf(balancesAfter));
+    }
+
     static UUID teamSalePinId(UUID receipt){
         return UUID.nameUUIDFromBytes(("crypto_economy:team-sale-pin:"+receipt).getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
@@ -716,6 +777,7 @@ public final class UsdtLedger implements AutoCloseable {
         else teamBalances.put(team,clipTeamBalance(balance,teamIncoming.getOrDefault(team,BigDecimal.ZERO)));
     }
     private Change evaluateTeam(Entry e){
+        if(e.operation()==Operation.TEAM_MERGE)return evaluateMerge(e);
         UUID actor=e.player(),team=e.other();
         BigDecimal value=e.amount();
         if(team==null||team.version()!=8||value.signum()<=0||value.stripTrailingZeros().scale()>2
@@ -776,6 +838,7 @@ public final class UsdtLedger implements AutoCloseable {
         Entry e=change.entry();
         UUID team=e.other();
         switch(e.operation()){
+            case TEAM_MERGE -> balances.putAll(change.merged());
             case TEAM_DEPOSIT,TEAM_WITHDRAW -> {
                 balances.put(e.player(),change.first());
                 ArrayDeque<Instant> times=teamTransfers.computeIfAbsent(e.player(),unused->new ArrayDeque<>());
@@ -1622,6 +1685,7 @@ public final class UsdtLedger implements AutoCloseable {
             throw new IOException("Exchange journal is unavailable");
         }
         byte[] bytes = encode(entry);
+        if(bytes.length>(entry.operation()==Operation.TEAM_MERGE?MAX_RECORD_SIZE:LEGACY_RECORD_SIZE))throw new IOException("Journal record exceeds bounded encoding");
         ByteBuffer record = ByteBuffer.allocate(HEADER_SIZE + bytes.length);
         record.putInt(MAGIC).putInt(bytes.length).putInt(checksum(bytes)).put(bytes).flip();
         try {
@@ -1970,6 +2034,11 @@ public final class UsdtLedger implements AutoCloseable {
         }
         if(teamOperation(change.entry().operation())){
             // Only explicit transfers change personal holdings; team receipts do not grant personal achievements.
+            if(change.entry().operation()==Operation.TEAM_MERGE){
+                if(hudFeed!=null)for(UUID member:change.merged().keySet())hudFeed.sample(this,member);
+                // Membership publication refreshes the active balance; do not grant any
+                // personal achievements merely because another member deposited funds.
+            }
             if(change.entry().operation()==Operation.TEAM_DEPOSIT||change.entry().operation()==Operation.TEAM_WITHDRAW){
                 if(hudFeed!=null)hudFeed.sample(this,change.entry().player());
                 if(achievementObserver!=null){try{achievementObserver.accept(this,change.entry().player());}
@@ -2309,6 +2378,7 @@ public final class UsdtLedger implements AutoCloseable {
             }
             try {
                 Entry entry = decode(payload.array());
+                if(length>LEGACY_RECORD_SIZE&&entry.operation()!=Operation.TEAM_MERGE)throw new IllegalArgumentException("Oversized legacy journal record");
                 if (entry.operation() == Operation.CHAT_DELIVERED) {
                     removeUnread(entry);
                 } else if (entry.operation() == Operation.COMMIT_EMC || entry.operation() == Operation.ABORT_EMC) {
@@ -2361,7 +2431,7 @@ public final class UsdtLedger implements AutoCloseable {
                 && operation != Operation.SPOT_CANCEL && operation != Operation.FUT_CLOSE
                 && operation != Operation.FUT_AUTO_CLOSE && operation != Operation.FUT_LIQUIDATE
                 && operation != Operation.FUT_PROTECT && operation != Operation.FUT_TRAIL
-                && operation != Operation.FUT_CANCEL_LIMIT && operation != Operation.GAME_WALLET) || canonical.scale() > 8
+                && operation != Operation.FUT_CANCEL_LIMIT && operation != Operation.GAME_WALLET && operation != Operation.TEAM_MERGE) || canonical.scale() > 8
                 || canonical.compareTo(maximum) > 0) {
             throw new IllegalArgumentException("Invalid USDT amount");
         }
@@ -2421,6 +2491,7 @@ public final class UsdtLedger implements AutoCloseable {
                 && !(operation == Operation.SHOP_SALE && details.matches("[0-9a-f-]{36}"))
                 && !((operation==Operation.TEAM_SALE_PIN||operation==Operation.TEAM_OBLIGATION_PIN||operation==Operation.TEAM_OBLIGATION_RELEASE||operation==Operation.TEAM_SALE_RELEASE)&&details.matches("[0-9a-f-]{36}"))
                 && !(isSpotTrade(operation) && details.matches("[A-Z]+:[0-9]+(\\.[0-9]{1,8})?(:[0-9a-f-]{36})?"))
+                && operation!=Operation.TEAM_MERGE
                 && !(operation == Operation.SPOT_LIMIT && details.matches("[A-Z]+"))
                 && !(operation == Operation.SELL_USDT && details.matches("fee:[0-9]+(\\.[0-9]+)?"))
                 && operation != Operation.SPOT_ORDER && operation != Operation.SPOT_PEAK && operation != Operation.SPOT_CANCEL

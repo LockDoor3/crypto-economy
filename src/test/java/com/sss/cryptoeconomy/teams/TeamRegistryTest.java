@@ -70,6 +70,21 @@ public final class TeamRegistryTest {
         for(int i=0;i<TeamRegistry.MAX_INCOMING;i++)eq("ok",inCap.invite(UUID.randomUUID(),"Owner"+i,b,"Bob",t));
         eq("full",inCap.invite(UUID.randomUUID(),"Extra",b,"Bob",t));
 
+        // A preflight candidate must not alter committed settings, invitation or throttle state.
+        var provisional=new TeamRegistry();
+        eq("ok",provisional.invite(a,"Alice",b,"Bob",t));
+        var pendingId=provisional.invites().get(0).id();
+        var candidate=provisional.copy();
+        eq("ok",candidate.settings(a,false,true));
+        eq("ok",candidate.accept(b,"Bob",pendingId,t+1));
+        yes(candidate.team(a).balance()&&candidate.team(b)!=null);
+        yes(!provisional.team(a).balance()&&provisional.team(b)==null);
+        eq(1,provisional.invites().size());
+        eq("ok",provisional.decline(b,pendingId,false));
+        var cooldownCopy=provisional.copy();
+        eq("rate_limited",cooldownCopy.invite(a,"Alice",b,"Bob",t+2));
+        eq("rate_limited",provisional.invite(a,"Alice",b,"Bob",t+2));
+
         // Corrupt persisted state must not create duplicate invitations or an overflowing revision.
         var dirty=new TeamRegistry();
         eq("ok",dirty.invite(a,"Alice",b,"Bob",t));

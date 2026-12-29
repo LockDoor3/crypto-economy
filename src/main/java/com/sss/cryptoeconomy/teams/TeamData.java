@@ -2,6 +2,7 @@ package com.sss.cryptoeconomy.teams;
 
 import com.sss.cryptoeconomy.WorldDataPaths;
 import com.sss.cryptoeconomy.CryptoEconomy;
+import com.sss.cryptoexchange.economy.TeamWallet;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import java.io.*;
@@ -31,7 +32,14 @@ public final class TeamData {
     public record PlayerRow(UUID id,String name,boolean online,boolean eligible){}
     public record InviteView(UUID id,UUID teamId,UUID inviter,UUID target,String inviterName,String targetName,boolean sharedResearch,boolean sharedBalance,long expiresAt){}
     public enum Command{INVITE,ACCEPT,DECLINE,CANCEL,LEAVE,KICK,SHARE_RESEARCH,SHARE_BALANCE,DISBAND}
-    private record Published(long revision,boolean multiplayer,boolean available,Map<UUID,TeamView> teams){}
+    private record Published(long revision,boolean multiplayer,boolean available,boolean merging,Map<UUID,TeamView> teams){}
+    private record MergeIntent(UUID id,UUID team,List<UUID> members){
+        MergeIntent{
+            members=List.copyOf(members);
+            if(id==null||id.version()!=4||team==null||team.version()!=8||members.isEmpty()||members.size()>TeamRegistry.MAX_MEMBERS
+                    ||new HashSet<>(members).size()!=members.size()||members.contains(TeamRegistry.NONE))throw new IllegalArgumentException("Invalid merge intent");
+        }
+    }
     private static final Map<MinecraftServer,Published> PUBLISHED=Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<MinecraftServer,TeamData> DATA=new WeakHashMap<>();
     private static final long MAX_DATA_BYTES=64L*1024*1024;
@@ -40,14 +48,18 @@ public final class TeamData {
     private static volatile Consumer<MinecraftServer> balanceHook=server->{};
     // Refuse to destroy money or obligations even if the wallet integration fails to initialize.
     private static volatile BiPredicate<MinecraftServer,UUID> disbandGuard=(server,team)->false;
-    private static final int SCHEMA=1;
-    private final TeamRegistry registry;
+    private static final int SCHEMA=2;
+    private TeamRegistry registry;
     private final Path file;
-    private boolean disabled;
+    private boolean disabled,mergeUncertain;
+    private MergeIntent pending;
+    private int lastMergeAttempt=Integer.MIN_VALUE;
+    private TeamWallet.Result lastMergeResult;
     private TeamData(Path file){this.file=file;registry=new TeamRegistry();}
     private TeamData(Path file,CompoundTag nbt){
         this.file=file;
-        if(nbt.getIntOr("Schema",0)!=SCHEMA||!PortNbt.contains(nbt,"Revision",Tag.TAG_LONG)||!PortNbt.contains(nbt,"Teams",Tag.TAG_LIST)||!PortNbt.contains(nbt,"Invites",Tag.TAG_LIST))throw new IllegalArgumentException("Invalid team data schema");
+        int schema=nbt.getIntOr("Schema",0);
+        if((schema!=SCHEMA&&schema!=1)||(schema==1&&nbt.contains("Merge"))||!PortNbt.contains(nbt,"Revision",Tag.TAG_LONG)||!PortNbt.contains(nbt,"Teams",Tag.TAG_LIST)||!PortNbt.contains(nbt,"Invites",Tag.TAG_LIST))throw new IllegalArgumentException("Invalid team data schema");
         var groups=new ArrayList<TeamRegistry.Group>();
         var invites=new ArrayList<TeamRegistry.Invite>();
         var groupTags=PortNbt.list(nbt,"Teams",Tag.TAG_COMPOUND);
@@ -70,6 +82,18 @@ public final class TeamData {
             invites.add(new TeamRegistry.Invite(PortNbt.uuid(t,"Id"),PortNbt.uuid(t,"Team"),PortNbt.uuid(t,"Inviter"),PortNbt.uuid(t,"Target"),t.getStringOr("InviterName",""),t.getStringOr("TargetName",""),t.getLongOr("Created",-1),t.getLongOr("Expires",-1)));
         }
         registry=new TeamRegistry(nbt.getLongOr("Revision",-1),groups,invites);
+        if(nbt.contains("Merge")){
+            if(!PortNbt.contains(nbt,"Merge",Tag.TAG_COMPOUND))throw new IllegalArgumentException("Malformed merge intent");
+            var merge=nbt.getCompoundOrEmpty("Merge");
+            if(!PortNbt.contains(merge,"Members",Tag.TAG_LIST))throw new IllegalArgumentException("Malformed merge members");
+            var list=PortNbt.list(merge,"Members",Tag.TAG_COMPOUND);
+            if(list.size()!=merge.getListOrEmpty("Members").size())throw new IllegalArgumentException("Malformed merge member list");
+            var members=new ArrayList<UUID>();
+            for(Tag item:list)members.add(PortNbt.uuid((CompoundTag)item,"Id"));
+            pending=new MergeIntent(PortNbt.uuid(merge,"Id"),PortNbt.uuid(merge,"Team"),members);
+            var proposed=registry.group(pending.team());
+            if(proposed==null||!proposed.balance()||!proposed.members().keySet().containsAll(pending.members()))throw new IllegalArgumentException("Merge intent does not match proposed team");
+        }
     }
     private static boolean booleanField(CompoundTag t,String key){
         return PortNbt.contains(t,key,Tag.TAG_BYTE)&&(t.getByteOr(key,(byte)-1)==0||t.getByteOr(key,(byte)-1)==1);
@@ -88,7 +112,14 @@ public final class TeamData {
         for(var i:registry.invites()){
             var t=new CompoundTag();PortNbt.putUuid(t,"Id",i.id());PortNbt.putUuid(t,"Team",i.team());PortNbt.putUuid(t,"Inviter",i.inviter());PortNbt.putUuid(t,"Target",i.target());t.putString("InviterName",i.inviterName());t.putString("TargetName",i.targetName());t.putLong("Created",i.createdAt());t.putLong("Expires",i.expiresAt());invites.add(t);
         }
-        nbt.put("Invites",invites);return nbt;
+        nbt.put("Invites",invites);
+        if(pending!=null){
+            var merge=new CompoundTag();PortNbt.putUuid(merge,"Id",pending.id());PortNbt.putUuid(merge,"Team",pending.team());
+            var members=new ListTag();
+            for(var id:pending.members()){var member=new CompoundTag();PortNbt.putUuid(member,"Id",id);members.add(member);}
+            merge.put("Members",members);nbt.put("Merge",merge);
+        }
+        return nbt;
     }
     private static Path temp(Path file){return file.resolveSibling(file.getFileName()+".tmp");}
     private static boolean present(Path file)throws IOException{
@@ -99,16 +130,21 @@ public final class TeamData {
     private static TeamData load(MinecraftServer server){
         Path directory=WorldDataPaths.directory(server.getWorldPath(LevelResource.ROOT));
         Path file=directory.resolve("teams.dat");
+        boolean uncertain=false;
         try{
-            if(!Files.isDirectory(directory,LinkOption.NOFOLLOW_LINKS)||present(temp(file)))throw new IOException("Invalid or unfinished team data directory");
+            if(!Files.isDirectory(directory,LinkOption.NOFOLLOW_LINKS)){uncertain=!Files.notExists(file,LinkOption.NOFOLLOW_LINKS);throw new IOException("Invalid team data directory");}
+            if(present(temp(file))){uncertain=true;throw new IOException("Unfinished team data write");}
             if(!present(file))return new TeamData(file);
+            // An unreadable established file may be hiding a durable merge marker. Never assume solo is safe.
+            uncertain=true;
             if(!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS)||Files.size(file)>MAX_DATA_BYTES)throw new IOException("Invalid team file");
             try(var in=Files.newInputStream(file,LinkOption.NOFOLLOW_LINKS)){
-                return new TeamData(file,NbtIo.readCompressed(in,NbtAccounter.create(MAX_DATA_BYTES)));
+                var nbt=NbtIo.readCompressed(in,NbtAccounter.create(MAX_DATA_BYTES));
+                return new TeamData(file,nbt);
             }
         }catch(IOException|RuntimeException ex){
             LOG.error("Crypto Economy team data unavailable; refusing team operations, original files retained",ex);
-            var data=new TeamData(file);data.disabled=true;return data;
+            var data=new TeamData(file);data.disabled=true;data.mergeUncertain=uncertain;return data;
         }
     }
     private void persist()throws IOException{
@@ -134,32 +170,41 @@ public final class TeamData {
         return data;
     }
     public static boolean multiplayer(MinecraftServer server){return server!=null&&TeamAccessPolicy.multiplayer(server.isSingleplayer(),server.isPublished());}
-    public static boolean available(MinecraftServer server){return !get(server).disabled;}
-    public static boolean effectiveAvailable(MinecraftServer server){var d=get(server);return TeamAccessPolicy.effectiveAvailable(multiplayer(server),!d.disabled);}
+    private boolean usable(){return !disabled&&pending==null&&!mergeUncertain;}
+    private boolean merging(){return pending!=null||mergeUncertain;}
+    public static boolean available(MinecraftServer server){return get(server).usable();}
+    public static boolean mergePending(MinecraftServer server){return get(server).merging();}
+    public static boolean effectiveAvailable(MinecraftServer server){var d=get(server);return TeamAccessPolicy.effectiveAvailable(multiplayer(server),!d.disabled,d.merging());}
     public static boolean publishedAvailable(MinecraftServer server){var p=PUBLISHED.get(server);return p!=null&&p.available();}
     public static boolean publishedMultiplayer(MinecraftServer server){var p=PUBLISHED.get(server);return p!=null&&p.multiplayer();}
-    public static boolean publishedEffectiveAvailable(MinecraftServer server){var p=PUBLISHED.get(server);return p!=null&&TeamAccessPolicy.effectiveAvailable(p.multiplayer(),p.available());}
+    public static boolean publishedMergePending(MinecraftServer server){var p=PUBLISHED.get(server);return p!=null&&p.merging();}
+    public static boolean publishedEffectiveAvailable(MinecraftServer server){var p=PUBLISHED.get(server);return p!=null&&TeamAccessPolicy.effectiveAvailable(p.multiplayer(),p.available(),p.merging());}
     /** First tick initializes after world startup; LAN transitions are cheap in-memory checks.
      * Stored membership is retained even while its shared privileges are inactive. */
     @SubscribeEvent public static void detectMode(ServerTickEvent.Post event){
         var server=event.getServer();var p=PUBLISHED.get(server);
         if(p==null||p.multiplayer()!=multiplayer(server))get(server);
+        var d=DATA.get(server);
+        if(d!=null&&d.pending!=null&&!d.disabled){
+            int tick=server.getTickCount();
+            if(d.lastMergeAttempt==Integer.MIN_VALUE||tick-d.lastMergeAttempt<0||tick-d.lastMergeAttempt>=100)d.retryMerge(server);
+        }
     }
     private void publish(MinecraftServer server){
         var index=new HashMap<UUID,TeamView>();
-        if(!disabled&&multiplayer(server))for(var g:registry.groups()){
+        if(usable()&&multiplayer(server))for(var g:registry.groups()){
             var view=view(g);
             for(UUID member:view.members())index.put(member,view);
         }
-        PUBLISHED.put(server,new Published(registry.revision(),multiplayer(server),!disabled,Map.copyOf(index)));
+        PUBLISHED.put(server,new Published(registry.revision(),multiplayer(server),usable(),merging(),Map.copyOf(index)));
     }
     private boolean changed(MinecraftServer server,boolean research){return changed(server,research,false);}
     private boolean changed(MinecraftServer server,boolean research,boolean balance){
-        if(disabled)return false;
+        if(!usable())return false;
         if(registry.revision()==Long.MAX_VALUE){disabled=true;publish(server);refresh(server,true,true);return false;}
         try{persist();}
         catch(IOException|RuntimeException ex){
-            disabled=true;publish(server);refresh(server,true,true);
+            disabled=true;mergeUncertain=true;publish(server);refresh(server,true,true);
             LOG.error("Crypto Economy team mutation failed to persist; refusing further team operations",ex);
             return false;
         }
@@ -174,8 +219,8 @@ public final class TeamData {
     private static TeamView view(TeamRegistry.Group group){
         return group==null?null:new TeamView(group.id(),group.owner(),group.research(),group.balance(),List.copyOf(group.members().keySet()));
     }
-    public static TeamView team(MinecraftServer server,UUID player){var d=get(server);return d.disabled?null:view(d.registry.team(player));}
-    public static TeamView effectiveTeam(MinecraftServer server,UUID player){var d=get(server);return multiplayer(server)&&!d.disabled?view(d.registry.team(player)):null;}
+    public static TeamView team(MinecraftServer server,UUID player){var d=get(server);return !d.usable()?null:view(d.registry.team(player));}
+    public static TeamView effectiveTeam(MinecraftServer server,UUID player){var d=get(server);return multiplayer(server)&&d.usable()?view(d.registry.team(player)):null;}
     public static TeamView publishedEffectiveTeam(MinecraftServer server,UUID player){
         var p=PUBLISHED.get(server);return p==null||!p.multiplayer()||!p.available()?null:p.teams().get(player);
     }
@@ -183,43 +228,97 @@ public final class TeamData {
     public static List<UUID> researchMembers(MinecraftServer server,UUID player){
         var g=effectiveTeam(server,player);return g!=null&&g.sharedResearch()?g.members():List.of(player);
     }
-    public static long researchRevision(MinecraftServer server){var d=get(server);return TeamAccessPolicy.researchRevision(d.registry.revision(),multiplayer(server)&&!d.disabled);}
+    public static long researchRevision(MinecraftServer server){var d=get(server);return TeamAccessPolicy.researchRevision(d.registry.revision(),multiplayer(server)&&d.usable());}
     public static void setResearchChangedHook(Consumer<MinecraftServer> hook){researchHook=Objects.requireNonNull(hook);}
     public static void setBalanceChangedHook(Consumer<MinecraftServer> hook){balanceHook=Objects.requireNonNull(hook);}
     public static void setDisbandGuard(BiPredicate<MinecraftServer,UUID> guard){disbandGuard=Objects.requireNonNull(guard);}
     public static boolean eligiblePlayer(ServerPlayer p){return p!=null&&!p.isSpectator()&&!(p instanceof FakePlayer)&&TeamRegistry.validName(p.getGameProfile().name());}
     public static long revision(MinecraftServer server){
-        var d=get(server);if(!d.disabled&&d.registry.expire(System.currentTimeMillis()))d.changed(server,false);return d.registry.revision();
+        var d=get(server);if(d.usable()&&d.registry.expire(System.currentTimeMillis()))d.changed(server,false);return d.registry.revision();
+    }
+    /** Publish no proposed membership or funding route until both durable stores agree.
+     * The persisted after-state includes the exact merge receipt so recovery never sweeps twice. */
+    private boolean beginMerge(MinecraftServer server,TeamRegistry proposed,UUID team,List<UUID> members){
+        TeamWallet.Result checked;
+        try{checked=TeamWallet.mergePreflight(server,team,members);}
+        catch(RuntimeException failure){LOG.debug("Team merge preflight failed",failure);return false;}
+        if(checked!=TeamWallet.Result.APPLIED)return false;
+        if(proposed.revision()==Long.MAX_VALUE)return false;
+        var intent=new MergeIntent(UUID.randomUUID(),team,members);
+        registry=proposed;pending=intent;lastMergeAttempt=Integer.MIN_VALUE;lastMergeResult=null;
+        try{persist();}
+        catch(IOException|RuntimeException failure){
+            disabled=true;mergeUncertain=true;publish(server);refresh(server,true,true);
+            LOG.error("Unable to persist team merge intent; no wallet merge was submitted",failure);
+            return false;
+        }
+        publish(server);refresh(server,true,true);
+        return retryMerge(server);
+    }
+    private boolean retryMerge(MinecraftServer server){
+        if(pending==null||disabled)return false;
+        lastMergeAttempt=server.getTickCount();
+        var intent=pending;
+        // TeamWallet only consults the ledger here, not TeamData, so it remains callable for recovery.
+        TeamWallet.Result result;
+        try{result=TeamWallet.merge(server,intent.id(),intent.team(),intent.members());}
+        catch(RuntimeException failure){result=TeamWallet.Result.UNAVAILABLE;LOG.debug("Team merge ledger unavailable",failure);}
+        if(result!=TeamWallet.Result.APPLIED){
+            if(result!=lastMergeResult)LOG.warn("Pending team merge {} remains blocked: {}",intent.id(),result);
+            lastMergeResult=result;
+            if(result==TeamWallet.Result.CONFLICT){disabled=true;mergeUncertain=true;publish(server);refresh(server,true,true);}
+            return false;
+        }
+        pending=null;
+        try{persist();}
+        catch(IOException|RuntimeException failure){
+            pending=intent;disabled=true;mergeUncertain=true;publish(server);refresh(server,true,true);
+            LOG.error("Wallet merge committed but team publication failed; replay exact merge after recovery",failure);
+            return false;
+        }
+        lastMergeResult=null;mergeUncertain=false;
+        publish(server);refresh(server,true,true);
+        return true;
     }
     public static String apply(MinecraftServer server,ServerPlayer actor,Command action,UUID subject,UUID invitation,long expectedRevision,boolean enabled){
         if(!multiplayer(server)||!eligiblePlayer(actor)||actor.level().getServer()!=server||server.getPlayerList().getPlayer(actor.getUUID())!=actor)return "denied";
         var d=get(server);
-        if(d.disabled)return "busy";
+        if(!d.usable())return "busy";
         long now=System.currentTimeMillis();
         if(d.registry.expire(now)&&!d.changed(server,false))return "busy";
         if(expectedRevision!=d.registry.revision())return "stale";
         UUID player=actor.getUUID();
         var before=d.registry.team(player);
         long rev=d.registry.revision();
+        boolean enableMerge=action==Command.SHARE_BALANCE&&enabled&&before!=null&&!before.balance()&&before.owner().equals(player);
+        boolean joinMerge=action==Command.ACCEPT&&before==null&&d.registry.invites().stream()
+            .filter(i->i.id().equals(invitation)&&i.target().equals(player)).map(i->d.registry.group(i.team())).anyMatch(g->g!=null&&g.balance());
+        var candidate=enableMerge||joinMerge?d.registry.copy():d.registry;
         String result=switch(action){
             case INVITE->{
                 var target=server.getPlayerList().getPlayer(subject);
                 if(!eligiblePlayer(target))yield "offline";
-                yield d.registry.invite(player,actor.getGameProfile().name(),subject,target.getGameProfile().name(),now);
+                yield candidate.invite(player,actor.getGameProfile().name(),subject,target.getGameProfile().name(),now);
             }
-            case ACCEPT->d.registry.accept(player,actor.getGameProfile().name(),invitation,now);
-            case DECLINE->d.registry.decline(player,invitation,false);
-            case CANCEL->d.registry.decline(player,invitation,true);
-            case LEAVE->d.registry.leave(player);
-            case KICK->d.registry.kick(player,subject);
-            case SHARE_RESEARCH->d.registry.settings(player,true,enabled);
-            case SHARE_BALANCE->d.registry.settings(player,false,enabled);
+            case ACCEPT->candidate.accept(player,actor.getGameProfile().name(),invitation,now);
+            case DECLINE->candidate.decline(player,invitation,false);
+            case CANCEL->candidate.decline(player,invitation,true);
+            case LEAVE->candidate.leave(player);
+            case KICK->candidate.kick(player,subject);
+            case SHARE_RESEARCH->candidate.settings(player,true,enabled);
+            case SHARE_BALANCE->candidate.settings(player,false,enabled);
             case DISBAND->{
                 boolean safe=before!=null&&before.owner().equals(player)&&before.members().size()==1&&disbandGuard.test(server,before.id());
-                yield d.registry.disband(player,safe);
+                yield candidate.disband(player,safe);
             }
         };
-        if(rev!=d.registry.revision()){
+        if(rev!=candidate.revision()){
+            if(enableMerge||joinMerge){
+                var after=candidate.team(player);
+                if(!"ok".equals(result)||after==null||!after.balance())return "busy";
+                var members=enableMerge?List.copyOf(after.members().keySet()):List.of(player);
+                return d.beginMerge(server,candidate,after.id(),members)?"ok":"busy";
+            }
             boolean research=switch(action){case ACCEPT,LEAVE,KICK,SHARE_RESEARCH,DISBAND->true;case INVITE->before==null;default->false;};
             boolean balance=switch(action){case ACCEPT,LEAVE,KICK,SHARE_BALANCE,DISBAND->true;case INVITE->before==null;default->false;};
             if(!d.changed(server,research,balance))return "busy";
@@ -227,7 +326,7 @@ public final class TeamData {
         return result;
     }
     public static List<PlayerRow> members(MinecraftServer server,UUID actor){
-        if(!multiplayer(server))return List.of();var d=get(server);var g=d.registry.team(actor);if(d.disabled||g==null)return List.of();
+        if(!multiplayer(server))return List.of();var d=get(server);var g=d.registry.team(actor);if(!d.usable()||g==null)return List.of();
         var rows=new ArrayList<PlayerRow>();
         g.members().forEach((id,savedName)->{
             var online=server.getPlayerList().getPlayer(id);
@@ -236,14 +335,14 @@ public final class TeamData {
         return List.copyOf(rows);
     }
     public static List<PlayerRow> players(MinecraftServer server,UUID actor){
-        if(!multiplayer(server))return List.of();var d=get(server);if(d.disabled)return List.of();var g=d.registry.team(actor);
+        if(!multiplayer(server))return List.of();var d=get(server);if(!d.usable())return List.of();var g=d.registry.team(actor);
         boolean canInvite=g==null||g.owner().equals(actor)&&g.members().size()<TeamRegistry.MAX_MEMBERS;
         return server.getPlayerList().getPlayers().stream().filter(TeamData::eligiblePlayer).filter(p->!p.getUUID().equals(actor))
             .map(p->new PlayerRow(p.getUUID(),p.getGameProfile().name(),true,canInvite&&d.registry.team(p.getUUID())==null))
             .sorted(Comparator.comparing(PlayerRow::name,String.CASE_INSENSITIVE_ORDER).thenComparing(PlayerRow::id)).limit(1024).toList();
     }
     public static List<InviteView> invites(MinecraftServer server,UUID actor,boolean incoming){
-        if(!multiplayer(server))return List.of();var d=get(server);if(d.disabled)return List.of();if(d.registry.expire(System.currentTimeMillis())&&!d.changed(server,false))return List.of();
+        if(!multiplayer(server))return List.of();var d=get(server);if(!d.usable())return List.of();if(d.registry.expire(System.currentTimeMillis())&&!d.changed(server,false))return List.of();
         return d.registry.invites().stream().filter(i->(incoming?i.target():i.inviter()).equals(actor)).map(i->{
             var g=d.registry.group(i.team());
             return new InviteView(i.id(),i.team(),i.inviter(),i.target(),i.inviterName(),i.targetName(),g.research(),g.balance(),i.expiresAt());

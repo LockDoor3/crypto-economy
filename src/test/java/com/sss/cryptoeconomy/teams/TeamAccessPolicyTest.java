@@ -11,6 +11,9 @@ public final class TeamAccessPolicyTest {
         must(TeamAccessPolicy.effectiveAvailable(false,false)); // corrupt saved teams never blocks solo personal play
         must(TeamAccessPolicy.effectiveAvailable(false,true));
         must(!TeamAccessPolicy.effectiveAvailable(true,false));
+        must(!TeamAccessPolicy.effectiveAvailable(false,true,true)); // unresolved merge freezes even private personal funds
+        must(!TeamAccessPolicy.effectiveAvailable(false,false,true));
+        must(!TeamAccessPolicy.effectiveAvailable(true,true,true));
         must(TeamAccessPolicy.effectiveAvailable(true,true));
         must(TeamAccessPolicy.researchRevision(47,false)!=TeamAccessPolicy.researchRevision(47,true));
         must(TeamAccessPolicy.researchRevision(47,false)!=TeamAccessPolicy.researchRevision(48,false));

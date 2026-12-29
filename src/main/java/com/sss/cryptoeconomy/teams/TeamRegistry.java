@@ -32,6 +32,12 @@ final class TeamRegistry {
     private long lastThrottlePrune=Long.MIN_VALUE;
     private long revision;
     TeamRegistry(){}
+    TeamRegistry copy(){
+        var next=new TeamRegistry();
+        next.groups.putAll(groups);next.membership.putAll(membership);next.invitations.putAll(invitations);
+        next.targetCooldown.putAll(targetCooldown);invitationBurst.forEach((id,times)->next.invitationBurst.put(id,new ArrayList<>(times)));
+        next.lastThrottlePrune=lastThrottlePrune;next.revision=revision;return next;
+    }
     TeamRegistry(long revision,List<Group> groups,List<Invite> invites){
         if(revision<0||revision==Long.MAX_VALUE)throw new IllegalArgumentException("Invalid revision");
         this.revision=revision;

@@ -28,8 +28,8 @@ public final class TeamSoloGameTest {
         must("ok".equals(action(server,b,TeamData.Command.ACCEPT,NONE,TeamData.invites(server,member,true).getFirst().id(),false)),"Accept");
         var team=TeamData.team(server,owner).id();
         must("ok".equals(action(server,a,TeamData.Command.SHARE_BALANCE,NONE,NONE,true)),"Enable balance");
-        must(TeamWallet.transfer(server,owner,UUID.randomUUID(),cents(1000),false)==TeamWallet.Result.APPLIED,"Fund treasury");
-        must(GameWallet.balance(server,owner).equals(cents(1000))&&GameWallet.balance(server,member).equals(cents(1000)),"Both use shared account on server");
+        must(GameWallet.balance(server,owner).equals(cents(7000))&&GameWallet.balance(server,member).equals(cents(7000)),"Enable automatically merges all free personal amounts");
+        must(TeamWallet.snapshot(server,owner).personalCents().signum()==0&&TeamWallet.snapshot(server,member).personalCents().signum()==0,"No personal duplicate after merge");
         try {
             // GameTestServer is unpublished: setting the actual native host profile creates private-singleplayer policy.
             server.setSingleplayerProfile(a.getGameProfile());
@@ -39,7 +39,9 @@ public final class TeamSoloGameTest {
             must(TeamData.team(server,owner).id().equals(team)&&TeamData.effectiveTeam(server,owner)==null,"Persisted team preserved but inactive");
             must(TeamData.researchMembers(server,member).equals(java.util.List.of(member)),"Private study is personal");
             must(!"ok".equals(action(server,a,TeamData.Command.SHARE_BALANCE,NONE,NONE,false)),"Cannot mutate Teams in private mode");
-            must(GameWallet.balance(server,owner).equals(cents(4000))&&GameWallet.balance(server,member).equals(cents(2000)),"Private main account is personal");
+            must(GameWallet.balance(server,owner).signum()==0&&GameWallet.balance(server,member).signum()==0,"Private main account is personal, no automatic team payout");
+            must(GameWallet.change(server,owner,UUID.randomUUID(),BigInteger.ZERO,cents(4000)),"Private founder earns personal funds");
+            must(GameWallet.change(server,member,UUID.randomUUID(),BigInteger.ZERO,cents(2000)),"Private peer earns personal funds");
             must(GameWallet.change(server,owner,UUID.randomUUID(),cents(100),BigInteger.ZERO),"Personal gameplay during private mode");
             must(GameWallet.balance(server,owner).equals(cents(3900)),"Only personal money spent");
         } finally {
@@ -48,7 +50,7 @@ public final class TeamSoloGameTest {
         }
         must(TeamData.multiplayer(server)&&TeamData.team(server,owner).id().equals(team),"Shared state resumes without migration");
         must(TeamData.researchMembers(server,member).contains(owner),"Group study restored");
-        must(GameWallet.balance(server,owner).equals(cents(1000))&&GameWallet.balance(server,member).equals(cents(1000)),"Treasury parked intact on private world");
+        must(GameWallet.balance(server,owner).equals(cents(7000))&&GameWallet.balance(server,member).equals(cents(7000)),"Treasury parked intact on private world");
         must(TeamWallet.snapshot(server,owner).personalCents().equals(cents(3900))&&TeamWallet.snapshot(server,member).personalCents().equals(cents(2000)),"Individual money retained");
         h.succeed();
     }

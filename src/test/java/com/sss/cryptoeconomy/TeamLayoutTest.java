@@ -48,6 +48,15 @@ public final class TeamLayoutTest {
         check(TeamLayout.initialTab(true,true)==TeamLayout.Tab.INVITES,"incoming invitations win over membership");
         check(screen.contains("if(snapshot!=null&&!initialTabChosen){initialTabChosen=true;tab=TeamLayout.initialTab"),"choose only after first snapshot");
         check(screen.contains("changeTab(Tab next){initialTabChosen=true;if(tab==next)return;"),"even deliberate click on current tab before snapshot prevents auto-switch");
+        check(screen.contains("if(action==Action.SHARE_BALANCE&&!flag)askConsent(c,null)")&&screen.contains("if(command.action()==Action.ACCEPT)askConsent"),"merge opt-in and invitations use visible confirmation");
+        check(screen.contains("consentYes.active=false;")&&screen.contains("consentPresented=true;consentYes.active=true;")&&screen.contains("if(!consentPresented||command==null"),"confirmation waits for full visible disclosure");
+        check(screen.contains("snapshot.revision()!=consentRevision")&&screen.contains("if(changedConsent)clearConsent()"),"changed consent revision cancels confirmation");
+        check(screen.contains("pendingConsent!=null&&sessionOpen()&&multiplayerScope()")&&screen.contains("clearConsent();rebuildWidgets();return;"),"close returns to current team tab only while session remains valid");
+        // The launcher follows the exact trophy geometry, native press and rendering, not a bespoke button.
+        check(launcher.contains("teamButton=addRenderableWidget(new Button(achievementButton.getX()-EconomyStyle.HEADER_GAP-EconomyStyle.HEADER_CLOSE_WIDTH,")&&launcher.contains("themeSettings.getY(),EconomyStyle.HEADER_CLOSE_WIDTH,EconomyStyle.HEADER_HEIGHT,teamTitle"),"same header dimensions and inter-button gap");
+        check(launcher.contains("TeamScreen.glyph(g,getX()+(getWidth()-9)/2,getY()+(getHeight()-11)/2+shift,9,color)")&&launcher.contains("AchievementScreen.trophy(g,getX()+(getWidth()-9)/2,getY()+(getHeight()-11)/2+shift,9,color)"),"single centered icon same envelope and depression");
+        check(screen.contains("FRIEND_GLYPH={\"...###...\",\"..#####..\",\"..#####..\",\"...###...\",\"....#....\",\"..#####..\",\".#######.\",\"#########\",\"#########\"}"),"one recognizable symmetric person glyph");
+        check(TeamLayout.PAD==LaptopLayoutGrid.PAD&&TeamLayout.GAP==LaptopLayoutGrid.GAP&&screen.contains("EconomyStyle.widget(")&&screen.contains("EconomyStyle.window(")&&screen.contains("EconomyStyle.panel(")&&screen.contains("ShopHistoryWalletStyle.row(")&&screen.contains("EconomyScrollbar.draw(")&&screen.contains("new SmoothScrollPosition()"),"shared catalogue style and smooth scroll, no bespoke frame");
         System.out.println("Team layout: "+checks+" checks passed");
     }
 }

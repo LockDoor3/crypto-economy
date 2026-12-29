@@ -35,6 +35,7 @@ public final class TeamFixtureTests {
             register.register(key("teams_chat"),run(TeamChatGameTest::nativeChatInvite));
             register.register(key("teams_solo"),run(TeamSoloGameTest::nativePrivateMode));
             register.register(key("teams_recovery"),run(TeamRecoveryGameTest::nativeInterruptedMembershipWrite));
+            register.register(key("teams_merge_recovery"),run(TeamMergeRecoveryGameTest::nativeInterruptedMerge));
         });
     }
     @SubscribeEvent public static void tests(RegisterGameTestsEvent event){
@@ -49,5 +50,8 @@ public final class TeamFixtureTests {
         Holder<TestEnvironmentDefinition<?>> recovery=event.registerEnvironment(Identifier.fromNamespaceAndPath(CryptoEconomy.ID,"teams_recovery_fixture"),new TestEnvironmentDefinition.AllOf());
         event.registerTest(Identifier.fromNamespaceAndPath(CryptoEconomy.ID,"teams_recovery"),
             new FunctionGameTestInstance(key("teams_recovery"),new TestData<>(recovery,Identifier.fromNamespaceAndPath(CryptoEconomy.ID,"empty"),600,1,true)));
+        Holder<TestEnvironmentDefinition<?>> mergeRecovery=event.registerEnvironment(Identifier.fromNamespaceAndPath(CryptoEconomy.ID,"teams_merge_recovery_fixture"),new TestEnvironmentDefinition.AllOf());
+        event.registerTest(Identifier.fromNamespaceAndPath(CryptoEconomy.ID,"teams_merge_recovery"),
+            new FunctionGameTestInstance(key("teams_merge_recovery"),new TestData<>(mergeRecovery,Identifier.fromNamespaceAndPath(CryptoEconomy.ID,"empty"),600,1,true)));
     }
 }

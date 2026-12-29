@@ -25,19 +25,17 @@ public final class TeamServicesGameTest {
         var b=TeamFixturePeer.peer(h,"EcoServicePeer");
         var server=a.level().getServer();UUID owner=a.getUUID(),member=b.getUUID();
         must(server.isSameThread(),"Native server-thread authorization");
-        must(GameWallet.change(server,owner,UUID.randomUUID(),BigInteger.ZERO,cents(100000)),"Founder personal seed");
-        must(GameWallet.change(server,member,UUID.randomUUID(),BigInteger.ZERO,cents(50000)),"Member personal seed");
+        must(GameWallet.change(server,owner,UUID.randomUUID(),BigInteger.ZERO,cents(40000)),"Founder personal seed");
+        must(GameWallet.change(server,member,UUID.randomUUID(),BigInteger.ZERO,cents(20000)),"Member personal seed");
         must("ok".equals(action(server,a,TeamData.Command.INVITE,member,NONE,false)),"Invite native peer");
         var invite=TeamData.invites(server,member,true).getFirst().id();
         must("ok".equals(action(server,b,TeamData.Command.ACCEPT,NONE,invite,false)),"Accept invite");
         must("ok".equals(action(server,a,TeamData.Command.SHARE_BALANCE,NONE,NONE,true)),"Enable common balance");
         var team=TeamWallet.activeShopTeam(server,member);
         must(team!=null&&team.equals(TeamWallet.activeShopTeam(server,owner)),"Same authorized treasury");
-        shared(server,owner,member,0);
-        must(TeamWallet.transfer(server,owner,UUID.randomUUID(),cents(60000),false)==TeamWallet.Result.APPLIED,"Fund treasury");
         shared(server,owner,member,60000);
-        must(TeamWallet.snapshot(server,owner).personalCents().equals(cents(40000))
-                &&TeamWallet.snapshot(server,member).personalCents().equals(cents(50000)),"Personal funds remain independent");
+        must(TeamWallet.snapshot(server,owner).personalCents().signum()==0
+                &&TeamWallet.snapshot(server,member).personalCents().signum()==0,"Enabling sharing merges both free personal balances once");
 
         UUID order=UUID.randomUUID(),base=UUID.randomUUID(),refund=UUID.randomUUID();
         must(RealtyWallet.pinOrder(server,member,order,team),"Pin native Realty obligation");
@@ -67,7 +65,7 @@ public final class TeamServicesGameTest {
 
         must("ok".equals(action(server,a,TeamData.Command.SHARE_BALANCE,NONE,NONE,false)),"Disable sharing with all operations pending");
         must("ok".equals(action(server,b,TeamData.Command.LEAVE,NONE,NONE,false)),"Member leaves before settlements");
-        must(GameWallet.balance(server,owner).equals(cents(40000))&&GameWallet.balance(server,member).equals(cents(50000)),"Primary personal balances unchanged");
+        must(GameWallet.balance(server,owner).signum()==0&&GameWallet.balance(server,member).signum()==0,"Disabling/leaving never automatically pays out shared funds");
         must(!RealtyWallet.mayDebit(server,member,team),"Former member cannot make new Realty debit");
         must(!RealtyWallet.pinOrder(server,member,UUID.randomUUID(),team),"Former member cannot open team-funded order");
         must(!TeamWallet.canDisband(server,team),"Pending obligations prevent disband");
@@ -87,9 +85,9 @@ public final class TeamServicesGameTest {
         must(MarketSettlementWallet.credit(server,member,new MarketSettlementWallet.Sale(sale,cents(3000),true,team)).join()==MarketSettlementWallet.Credit.RETIRED,"Restored exact receipt retires without second credit");
         must(TeamWallet.pendingSalePins(server,team).join().isEmpty(),"Exact market payment cleared its capacity pin");
         must(TeamWallet.snapshot(server,owner).treasuryCents().equals(cents(40000)),"All service receipts completed on original treasury exactly once");
-        must(GameWallet.balance(server,owner).equals(cents(40000))&&GameWallet.balance(server,member).equals(cents(50000)),"Settlements never touched personal wallets");
+        must(GameWallet.balance(server,owner).signum()==0&&GameWallet.balance(server,member).signum()==0,"Settlements never touched personal wallets");
         must(TeamWallet.transfer(server,owner,UUID.randomUUID(),cents(40000),true)==TeamWallet.Result.APPLIED,"Founder recovers treasury with sharing off");
-        must(GameWallet.balance(server,owner).equals(cents(80000))&&GameWallet.balance(server,member).equals(cents(50000)),"Conserved expected funds after costs and payout");
+        must(GameWallet.balance(server,owner).equals(cents(40000))&&GameWallet.balance(server,member).signum()==0,"Conserved expected funds after costs and payout");
         must(TeamWallet.canDisband(server,team),"No residual obligations or money");
         must("ok".equals(action(server,a,TeamData.Command.DISBAND,NONE,NONE,false)),"Owner can disband fully settled team");
         h.succeed();

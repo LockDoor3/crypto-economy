@@ -21,16 +21,23 @@ public final class TeamExchangeGameTest {
     }
     public static void nativeSharedExchange(GameTestHelper h)throws Exception{
         var a=TeamFixturePeer.peer(h,"EcoExchangeOwner");var b=TeamFixturePeer.peer(h,"EcoExchangePeer");
-        var server=a.level().getServer();UUID owner=a.getUUID(),member=b.getUUID();
+        var c=TeamFixturePeer.peer(h,"EcoExchangeNew");
+        var server=a.level().getServer();UUID owner=a.getUUID(),member=b.getUUID(),newcomer=c.getUUID();
         must(GameWallet.change(server,owner,UUID.randomUUID(),BigInteger.ZERO,cents(10000)),"Founder personal seed");
         must(GameWallet.change(server,member,UUID.randomUUID(),BigInteger.ZERO,cents(5000)),"Member personal seed");
+        must(GameWallet.change(server,newcomer,UUID.randomUUID(),BigInteger.ZERO,cents(2500)),"Newcomer personal seed");
         must("ok".equals(action(server,a,TeamData.Command.INVITE,member,NONE,false)),"Invite native peer");
         var invite=TeamData.invites(server,member,true).getFirst().id();
         must("ok".equals(action(server,b,TeamData.Command.ACCEPT,NONE,invite,false)),"Accept invite");
         must("ok".equals(action(server,a,TeamData.Command.SHARE_BALANCE,NONE,NONE,true)),"Enable common balance");
         var team=TeamWallet.activeShopTeam(server,member);
         must(team!=null&&team.equals(TeamWallet.activeShopTeam(server,owner)),"Both authorize same treasury");
-        must(TeamWallet.transfer(server,owner,UUID.randomUUID(),cents(5000),false)==TeamWallet.Result.APPLIED,"Fund treasury");
+        must(GameWallet.balance(server,owner).equals(cents(15000))&&GameWallet.balance(server,member).equals(cents(15000)),"Enable merges both accumulated free personal balances");
+        must(TeamWallet.snapshot(server,owner).personalCents().signum()==0&&TeamWallet.snapshot(server,member).personalCents().signum()==0,"Merged personal balances no longer duplicated");
+        must("ok".equals(action(server,a,TeamData.Command.INVITE,newcomer,NONE,false)),"Invite while shared balance ON");
+        must("ok".equals(action(server,c,TeamData.Command.ACCEPT,NONE,TeamData.invites(server,newcomer,true).getFirst().id(),false)),"Newcomer accepts active shared balance");
+        must(GameWallet.balance(server,owner).equals(cents(17500))&&GameWallet.balance(server,newcomer).equals(cents(17500)),"Newcomer free funds merge on acceptance");
+        must(TeamWallet.snapshot(server,newcomer).personalCents().signum()==0,"No duplicate newcomer free balance");
         var world=EconomyLifecycle.get(server);must(world!=null,"Native world ledger");
         var receipt=UUID.randomUUID();var orderId=UUID.randomUUID();
         // Quotes are deterministic local inputs; no provider/network or external prices.
@@ -39,24 +46,26 @@ public final class TeamExchangeGameTest {
             amount("20",ledger.spotTrade(receipt,member,asset,true,d("2"),d("10"),d("100000"),team));
             amount("20",ledger.spotTrade(receipt,member,asset,true,d("2"),d("10"),d("100000"),team));
             amount("2",ledger.spotBalance(member,asset));amount("0",ledger.spotBalance(owner,asset));
-            amount("30",ledger.freeUsdt(owner,team));amount("50",ledger.freeUsdt(member));
+            amount("155",ledger.freeUsdt(owner,team));amount("0",ledger.freeUsdt(member));
             amount("15",ledger.spotTrade(UUID.randomUUID(),member,asset,false,d("1"),d("15"),null,team));
-            amount("1",ledger.spotBalance(member,asset));amount("45",ledger.freeUsdt(owner,team));
+            amount("1",ledger.spotBalance(member,asset));amount("170",ledger.freeUsdt(owner,team));
             ledger.saveSpotOrder(new SpotOrder(orderId,member,asset,SpotOrder.Kind.LIMIT,true,d("1"),d("10"),d("12")),team);
-            amount("35",ledger.freeUsdt(owner,team));return null;
+            amount("160",ledger.freeUsdt(owner,team));return null;
         }).join();
-        must(GameWallet.balance(server,owner).equals(cents(3500))&&GameWallet.balance(server,member).equals(cents(3500)),"Shared primary spendable account includes shared order reservation");
+        must(GameWallet.balance(server,owner).equals(cents(16000))&&GameWallet.balance(server,member).equals(cents(16000))&&GameWallet.balance(server,newcomer).equals(cents(16000)),"Shared primary spendable account includes shared order reservation");
         must("ok".equals(action(server,a,TeamData.Command.SHARE_BALANCE,NONE,NONE,false)),"Disable sharing after order authorized");
-        must(GameWallet.balance(server,owner).equals(cents(5000))&&GameWallet.balance(server,member).equals(cents(5000)),"Original personal amounts restored");
+        must(GameWallet.balance(server,owner).signum()==0&&GameWallet.balance(server,member).signum()==0&&GameWallet.balance(server,newcomer).signum()==0,"Turning sharing OFF exposes personal balance without automatic payout");
+        must("ok".equals(action(server,b,TeamData.Command.LEAVE,NONE,NONE,false)),"Member leaves before pending order settlement");
+        must(GameWallet.balance(server,member).signum()==0,"Leave does not withdraw shared treasury");
         world.submit(ledger->{
             ledger.processSpotOrders(asset,d("10"),d("100000"));
             ledger.processSpotOrders(asset,d("10"),d("100000"));
             must(ledger.spotOrders(member).isEmpty(),"Pinned order filled exactly once");
             amount("2",ledger.spotBalance(member,asset));amount("0",ledger.spotBalance(owner,asset));
-            amount("50",ledger.freeUsdt(member));amount("50",ledger.freeUsdt(owner));
-            amount("35",ledger.freeUsdt(owner,team));return null;
+            amount("0",ledger.freeUsdt(member));amount("0",ledger.freeUsdt(owner));amount("0",ledger.freeUsdt(newcomer));
+            amount("160",ledger.freeUsdt(owner,team));return null;
         }).join();
-        must(TeamWallet.snapshot(server,owner).treasuryCents().equals(cents(3500)),"Pending order used original team, not personal balance");
+        must(TeamWallet.snapshot(server,owner).treasuryCents().equals(cents(16000)),"Pending order used original team after sharing OFF and member leave, without auto payout");
         h.succeed();
     }
 }

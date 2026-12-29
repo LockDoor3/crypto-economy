@@ -49,12 +49,13 @@ public final class TeamChatCommands {
         var decline=COMMAND+" decline "+i.id();
         var consent=Component.empty().append(t("accept","Accept"));
         if(i.sharedResearch())consent.append("\n").append(t("research_help","Share team discoveries while preserving personal research."));
-        if(i.sharedBalance())consent.append("\n").append(t("balance_help","Shared USDT allows team members to use the same balance. Personal funds stay separate; transfer them explicitly."));
-        else consent.append("\n").append(t("balance_note","Personal funds are kept separate."));
+        var warning=t("balance_note","The founder may enable sharing later. Enabling or joining an enabled team moves all available personal USDT to the team. No refund on disabling or leaving; pending operations stay on original accounts.");
+        consent.append("\n").append(t("balance_help","The founder controls sharing. Enabling sharing moves all members' available personal USDT into the team balance; joining an enabled team moves your available USDT too. Disabling sharing or leaving does not refund the team balance. Pending operations settle on their original accounts."));
         return Component.empty()
             .append(t("invited_notice","%s invited you to Crypto Economy Teams.",i.inviterName()))
             .append(" ").append(t("invited_options","Research: %s · Balance: %s",mode(i.sharedResearch()),mode(i.sharedBalance())))
-            .append(" ").append(button("accept","Accept",ChatFormatting.GREEN,accept,consent))
+            .append("\n").append(warning.copy().withStyle(ChatFormatting.YELLOW))
+            .append("\n").append(button("accept","Accept",ChatFormatting.GREEN,accept,consent))
             .append(" ").append(button("decline","Decline",ChatFormatting.RED,decline,t("decline","Decline")));
     }
     static void sendInvitation(ServerPlayer player,TeamData.InviteView invite){
