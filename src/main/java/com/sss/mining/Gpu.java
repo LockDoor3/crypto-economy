@@ -50,7 +50,8 @@ final class Gpu extends Item {
     @Override public int getBarColor(ItemStack s){return net.minecraft.util.Mth.hsvToRgb(getBarWidth(s)/39f,1,1);}
     @Override public boolean isEnchantable(ItemStack s){return false;}
     @Override public boolean isBookEnchantable(ItemStack s,ItemStack book){return false;}
-    @Override public boolean supportsEnchantment(ItemStack s,net.minecraft.core.Holder<net.minecraft.world.item.enchantment.Enchantment> e){return false;}
+    // This method is an override on later NeoForge builds; 21.1.1 has no such hook.
+    public boolean supportsEnchantment(ItemStack s,net.minecraft.core.Holder<net.minecraft.world.item.enchantment.Enchantment> e){return false;}
     @Override public void appendHoverText(ItemStack s,Item.TooltipContext context,List<Component> out,TooltipFlag f){
         Level level=context.level();
         if(level==null||!Rules.configLoaded())return;

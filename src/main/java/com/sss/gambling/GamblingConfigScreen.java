@@ -314,7 +314,7 @@ public final class GamblingConfigScreen extends Screen {
     }
 
     private static Component toggleName(int index) {
-        if (index == MASTER_INDEX) return Component.literal("Gambling");
+        if (index == MASTER_INDEX) return Component.translatable("gambling.open");
         if (index == PUBLIC_INDEX) return label("public");
         if (index == LIVE_CRYPTO_INDEX) return label("live_crypto");
         if(index==ACHIEVEMENT_INDEX)return label("achievements_enabled");

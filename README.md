@@ -11,10 +11,12 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Minecraft-1.21.1-4D7C36?style=flat-square" alt="Minecraft 1.21.1">
-  <img src="https://img.shields.io/badge/NeoForge-21.1.148%2B-E09542?style=flat-square" alt="NeoForge 21.1.148+">
+  <img src="https://img.shields.io/badge/NeoForge-21.1.1%2B-E09542?style=flat-square" alt="NeoForge 21.1.1+">
   <img src="https://img.shields.io/badge/Java-21-C55530?style=flat-square" alt="Java 21">
-  <img src="https://img.shields.io/badge/Version-1.2.0-8652C7?style=flat-square" alt="1.2.0">
+  <img src="https://img.shields.io/badge/Version-1.2.1-8652C7?style=flat-square" alt="1.2.1">
 </p>
+
+**Languages:** English, Russian, German, Spanish, French, Italian, Japanese, Korean, Dutch, Polish, Brazilian Portuguese, Turkish, Ukrainian, Simplified Chinese, Traditional Chinese, Czech and Indonesian. The interface and in-game GuideME follow Minecraft's language setting.
 
 > [!IMPORTANT]
 > USDT and coins are **virtual balances inside the Minecraft world**. Live quotes, when enabled, are reference data. The mod does not place real trades or provide real deposits or withdrawals.
@@ -54,8 +56,8 @@ Download the matching Minecraft version from [CurseForge](https://www.curseforge
 
 To produce a JAR from this checkout, see [Build from source](#build-from-source).
 
-1. Use **Minecraft Java Edition 1.21.1**, **Java 21** and **NeoForge 21.1.148 or later in the 21.1.x series**.
-2. Put `crypto-economy-1.2.0.jar` in the profile’s `mods/` directory.
+1. Use **Minecraft Java Edition 1.21.1**, **Java 21** and **NeoForge 21.1.1 or later in the 21.1.x series**.
+2. Put `crypto-economy-1.2.1.jar` in the profile’s `mods/` directory.
 3. For multiplayer, install the **same JAR** on the server and every client. Two development builds can show the same version but use different network protocols.
 
 ### Configuration files
@@ -335,6 +337,6 @@ Use JDK 21 and the checked-in Gradle Wrapper. The first build needs internet acc
 ./gradlew build
 ```
 
-On Windows, run `gradlew.bat build`. The build runs the configured checks and produces `build/libs/crypto-economy-1.2.0.jar`. To run just the checks, use `./gradlew check` (Windows: `gradlew.bat check`).
+On Windows, run `gradlew.bat build`. The build runs the configured checks and produces `build/libs/crypto-economy-1.2.1.jar`. To run just the checks, use `./gradlew check` (Windows: `gradlew.bat check`).
 
 See [Issues](https://github.com/LockDoor3/crypto-economy/issues) to report bugs. Include the mod and NeoForge versions, the expected result and the shortest steps to reproduce it, but remove any private details from logs.

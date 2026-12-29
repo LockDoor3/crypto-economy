@@ -118,7 +118,7 @@ final class RealtyMaterialsScreen extends Screen {
     }
 
     RealtyMaterialsScreen(RealtyPlacementScreen back) {
-        super(Component.literal("Materials"));
+        super(Component.translatable("crypto_economy.realty.catalog_materials_label"));
         this.back = this.placement = back;
         this.header=back.materialsHeader();
         orderId = null;
@@ -447,7 +447,7 @@ final class RealtyMaterialsScreen extends Screen {
     }
 
     private void resort() {
-        Collator names = Collator.getInstance(ru ? Locale.forLanguageTag("ru-RU") : Locale.ENGLISH);
+        Collator names = Collator.getInstance(Locale.forLanguageTag(minecraft.getLanguageManager().getSelected().replace('_','-')));
         Comparator<RealtyPlacementData.MaterialRow> byName =
                 Comparator.comparing(row -> row.name().getString(), names);
         Comparator<RealtyPlacementData.MaterialRow> numeric = switch (sort) {
@@ -1011,5 +1011,5 @@ final class RealtyMaterialsScreen extends Screen {
         return super.keyPressed(key, scan, modifiers);
     }
 
-    private String local(String russian, String english) { return ru ? russian : english; }
+    private String local(String russian, String english) { return net.minecraft.locale.Language.getInstance().getOrDefault("crypto_economy.realty.localized."+Integer.toUnsignedString((russian+"|"+english).hashCode(),16),ru ? russian : english); }
 }

@@ -123,7 +123,7 @@ public final class RealtyCatalogScreen extends Screen {
     public RealtyCatalogScreen() { this(null); }
 
     public RealtyCatalogScreen(Screen back) {
-        super(Component.literal("Realty"));
+        super(Component.translatable("crypto_economy.achievement.category.realty"));
         this.back = back;
     }
 
@@ -986,7 +986,7 @@ public final class RealtyCatalogScreen extends Screen {
         return addRenderableWidget(control);
     }
 
-    private String word(String ru, String en) { return russian ? ru : en; }
+    private String word(String ru, String en) { return net.minecraft.locale.Language.getInstance().getOrDefault("crypto_economy.realty.localized."+Integer.toUnsignedString((ru+"|"+en).hashCode(),16),russian ? ru : en); }
     private Component words(String ru, String en) { return Component.literal(word(ru, en)); }
 
     private void drawClipped(GuiGraphics g, String value, int sx, int sy, int maxWidth, int color, boolean centered) {

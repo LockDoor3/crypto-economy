@@ -49,9 +49,20 @@ public class RealtyServerGameTest {
         var regs=(Map<net.minecraft.network.ConnectionProtocol,Map<net.minecraft.resources.ResourceLocation,net.neoforged.neoforge.network.registration.PayloadRegistration<?>>>)f.get(null);
         var negotiated=new HashMap<net.minecraft.resources.ResourceLocation,net.neoforged.neoforge.network.registration.NetworkChannel>();
         for(var e:regs.get(net.minecraft.network.ConnectionProtocol.PLAY).entrySet()) negotiated.put(e.getKey(),new net.neoforged.neoforge.network.registration.NetworkChannel(e.getKey(),e.getValue().version()));
-        net.neoforged.neoforge.network.registration.ChannelAttributes.setPayloadSetup(connection,new net.neoforged.neoforge.network.registration.NetworkPayloadSetup(Map.of(net.minecraft.network.ConnectionProtocol.PLAY,negotiated)));
+        var setup=new net.neoforged.neoforge.network.registration.NetworkPayloadSetup(Map.of(net.minecraft.network.ConnectionProtocol.PLAY,negotiated));
         var type=net.neoforged.neoforge.network.connection.ConnectionType.NEOFORGE;
-        net.neoforged.neoforge.network.registration.ChannelAttributes.setConnectionType(connection,type);
+        // NeoForge moved these channel attributes out of NetworkRegistry after 21.1.1.
+        try {
+            var attrs=Class.forName("net.neoforged.neoforge.network.registration.ChannelAttributes");
+            attrs.getMethod("setPayloadSetup",net.minecraft.network.Connection.class,net.neoforged.neoforge.network.registration.NetworkPayloadSetup.class).invoke(null,connection,setup);
+            attrs.getMethod("setConnectionType",net.minecraft.network.Connection.class,net.neoforged.neoforge.network.connection.ConnectionType.class).invoke(null,connection,type);
+        } catch (ClassNotFoundException oldLoader) {
+            var registry=net.neoforged.neoforge.network.registration.NetworkRegistry.class;
+            var setupAttr=registry.getDeclaredField("ATTRIBUTE_PAYLOAD_SETUP"); setupAttr.setAccessible(true);
+            var typeAttr=registry.getDeclaredField("ATTRIBUTE_CONNECTION_TYPE"); typeAttr.setAccessible(true);
+            embedded.attr((io.netty.util.AttributeKey<net.neoforged.neoforge.network.registration.NetworkPayloadSetup>)setupAttr.get(null)).set(setup);
+            embedded.attr((io.netty.util.AttributeKey<net.neoforged.neoforge.network.connection.ConnectionType>)typeAttr.get(null)).set(type);
+        }
         connection.setupOutboundProtocol(net.minecraft.network.protocol.game.GameProtocols.CLIENTBOUND_TEMPLATE.bind(net.minecraft.network.RegistryFriendlyByteBuf.decorator(server.registryAccess(),type)));
         server.getPlayerList().placeNewPlayer(connection,p,new net.minecraft.server.network.CommonListenerCookie(profile,0,info,false,type));return p;
     }

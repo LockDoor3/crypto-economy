@@ -966,7 +966,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
 
     private Component staticMarketLabel() {
         if(frozenMarket())return label("market_frozen");
-        return Component.literal("Offline mode");
+        return Component.translatable("crypto_economy.exchange.offline_mode");
     }
 
     private void switchTab(Tab next) {
@@ -3119,7 +3119,8 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
             Area card = gridCard(grid, index, 4, portfolioCardHeight());
             if(index==0 || index==1){
                 String full=index==0?CompactAmounts.portfolioMoney(values[index]):values[index]==null?CompactAmounts.moneyFull(null):
-                        com.sss.cryptoeconomy.BalanceAmounts.badge(values[index],minecraft.getLanguageManager().getSelected());
+                        com.sss.cryptoeconomy.BalanceAmounts.badge(values[index],minecraft.getLanguageManager().getSelected(),
+                                (key, value) -> net.minecraft.network.chat.Component.translatable(key, value).getString());
                 metricValue(graphics,card,label(labels[index]),values[index],TEXT,USDT_SUFFIX,full);
             } else metric(graphics, card, label(labels[index]), values[index], index == 4 || index == 7 ? signColor(values[index]) : TEXT);
         }

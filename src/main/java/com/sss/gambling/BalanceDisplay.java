@@ -82,8 +82,12 @@ final class BalanceDisplay {
     }
 
     private static String shown(BigDecimal amount, String languageTag, boolean shopGambling) {
-        return shopGambling ? BalanceAmounts.shopGamblingBadge(amount,languageTag)
-                : BalanceAmounts.badge(amount,languageTag);
+        return shopGambling ? BalanceAmounts.shopGamblingBadge(amount, languageTag, BalanceDisplay::translate)
+                : BalanceAmounts.badge(amount, languageTag, BalanceDisplay::translate);
+    }
+
+    private static String translate(String key, String value) {
+        return net.minecraft.network.chat.Component.translatable(key, value).getString();
     }
 
     String exact() { return exact; }

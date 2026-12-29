@@ -3,11 +3,11 @@ plugins {
     id 'net.neoforged.moddev' version '2.0.149'
 }
 group = 'com.sss.cryptoeconomy'
-version = '1.2.0'
+version = '1.2.1'
 base { archivesName = 'crypto-economy' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 neoForge {
-    version = '21.1.148'
+    version = providers.gradleProperty('neoForgeVersion').getOrElse('21.1.1')
     runs {
         client { client(); gameDirectory = project.file('run') }
         server { server(); gameDirectory = project.file('run-server'); programArgument '--nogui' }
@@ -154,4 +154,29 @@ ceBackportChecks.each { entrypoint ->
         jvmArgs '-ea', '-XX:-UsePerfData'
     }
     tasks.named('check') { dependsOn verification }
+}
+
+// Explicit localization release gate. Kept separate from the existing EN/RU regression check.
+tasks.register('verifyLocalizedGuideCoverage', JavaExec) {
+    group = 'verification'
+    description = 'Checks 15 new locale resource sets with native guide and language readers.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.sss.cryptoeconomy.LocalizedGuideCoverageTest'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+    maxHeapSize = '1g'
+    jvmArgs '-ea', '-XX:-UsePerfData'
+}
+
+
+// Explicit display-only amount denomination regression, separate from ordinary check.
+tasks.register('verifyLocalizedBalanceDenominationsTest', JavaExec) {
+    group = 'verification'
+    description = 'Checks exact/compact balance thresholds and localized denomination selection.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.sss.cryptoeconomy.LocalizedBalanceDenominationsTest'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+    maxHeapSize = '1g'
+    jvmArgs '-ea', '-XX:-UsePerfData'
 }
