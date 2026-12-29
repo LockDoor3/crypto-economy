@@ -1,5 +1,7 @@
 package com.sss.cryptoeconomy;
 
+import com.sss.cryptoeconomy.client.OwnedPanelWidgets;
+
 import com.mojang.math.Axis;
 import com.sss.cryptoeconomy.client.EconomyStyle;
 import com.sss.cryptoeconomy.client.MenuNavigationPress;
@@ -20,7 +22,10 @@ import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 import org.lwjgl.glfw.GLFW;
 
 @Mod.EventBusSubscriber(modid=CryptoEconomy.ID,bus=Mod.EventBusSubscriber.Bus.MOD,value=Dist.CLIENT)
-public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> implements com.sss.cryptoeconomy.client.UiEditBridge.Page {
+public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> implements com.sss.cryptoeconomy.client.UiEditBridge.Page, OwnedPanelWidgets.Owner {
+    private final OwnedPanelWidgets ownedPanelWidgets=new OwnedPanelWidgets();
+    @Override public OwnedPanelWidgets ownedPanelWidgets(){return ownedPanelWidgets;}
+
     private static final net.minecraft.resources.ResourceLocation[] APP_ICONS={
         new net.minecraft.resources.ResourceLocation(CryptoEconomy.ID,"textures/gui/laptop_apps/exchange.png"),
         new net.minecraft.resources.ResourceLocation(CryptoEconomy.ID,"textures/gui/laptop_apps/gambling.png"),
@@ -60,87 +65,92 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
     }
 
     @Override protected void init(){
-        navigation.cancel();
-        if(returnedFromRealty){
-            returnedFromRealty=false;
-            if(minecraft!=null&&minecraft.gameMode!=null&&minecraft.player!=null&&minecraft.player.containerMenu==menu)
-                minecraft.gameMode.handleInventoryButtonClick(menu.containerId,LaptopMenu.DESKTOP_DISPLAY);
+        ownedPanelWidgets.begin(children());
+        try{
+            navigation.cancel();
+            if(returnedFromRealty){
+                returnedFromRealty=false;
+                if(minecraft!=null&&minecraft.gameMode!=null&&minecraft.player!=null&&minecraft.player.containerMenu==menu)
+                    minecraft.gameMode.handleInventoryButtonClick(menu.containerId,LaptopMenu.DESKTOP_DISPLAY);
+            }
+            int margin=Math.min(12,Math.max(0,Math.min(width,height)/20));
+            imageWidth=Math.max(1,Math.min(PANEL_WIDTH,width-2*margin));
+            imageHeight=Math.max(1,Math.min(PANEL_HEIGHT,height-2*margin));
+            super.init();
+            apps.clear();
+            for(var glow:appGlows)glow.reset();
+            expandedExchange=null;
+            realty=null;
+            compact=imageWidth<338||imageHeight<191;
+            pad=LaptopLayoutGrid.fitGap(Math.max(0,imageWidth/20),compact?LaptopLayoutGrid.PAD:2*LaptopLayoutGrid.PAD);
+            if(pad>=LaptopLayoutGrid.UNIT)pad=LaptopLayoutGrid.floorToUnit(pad);
+            headerHeight=compact?Math.min(40,Math.max(16,LaptopLayoutGrid.floorToUnit(imageHeight/4))):64;
+            themeSettings=null;achievementButton=null;
+            generalAchievement=AchievementClientState.hasNetherite(com.sss.cryptoeconomy.achievement.AchievementRules.Category.GENERAL);
+            themePicker=null;
+            if(imageWidth>=118&&imageHeight>=110){
+                themeSettings=addRenderableWidget(LaptopThemePicker.settingsButton(
+                        leftPos+imageWidth-EconomyStyle.HEADER_RIGHT-EconomyStyle.HEADER_CLOSE_WIDTH,
+                        topPos+EconomyStyle.HEADER_TOP,()->requestTheme(true),()->navigation.pressed(LaptopThemePicker.OPEN_SETTINGS)));
+                var awardTitle=AchievementScreen.t("title");
+                achievementButton=addRenderableWidget(new Button(themeSettings.getX()-EconomyStyle.HEADER_GAP-EconomyStyle.HEADER_CLOSE_WIDTH,
+                    themeSettings.getY(),EconomyStyle.HEADER_CLOSE_WIDTH,EconomyStyle.HEADER_HEIGHT,awardTitle,b->{
+                        if(ready()&&menuAvailable()&&AchievementClientState.enabled()&&!themesOpen)
+                            navigation.request("laptop.achievement",()->menuAvailable()&&AchievementClientState.enabled(),()->minecraft.setScreen(new AchievementScreen(this,menu)));
+                    },n->n.get()){
+                        private final EconomyStyle.Motion motion=new EconomyStyle.Motion();
+                        @Override public void onPress(){motion.press();super.onPress();}
+                        @Override public void renderWidget(GuiGraphics g,int mx,int my,float partial){
+                            motion.update(active&&isHoveredOrFocused());int color=EconomyStyle.button(g,getX(),getY(),getWidth(),getHeight(),false,active,motion);
+                            int shift=Math.round(motion.depression()*2f);AchievementScreen.trophy(g,getX()+(getWidth()-9)/2,getY()+(getHeight()-11)/2+shift,9,color);
+                        }
+                    });
+                achievementButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(awardTitle));
+                themePicker=new LaptopThemePicker(font,leftPos,topPos,imageWidth,imageHeight,()->requestTheme(false),this::requestBalancePosition,navigation);
+                for(var control:themePicker.widgets())addRenderableWidget(control);
+            }else{
+                themesOpen=false;
+            }
+            syncControls();
+            int y=topPos+headerHeight+(compact?LaptopLayoutGrid.GAP:LaptopLayoutGrid.PAD+LaptopLayoutGrid.GAP);
+            int heightForApps=topPos+imageHeight-pad-y;
+            int roomW=imageWidth-2*pad;
+            int gap=compact?LaptopLayoutGrid.GAP:2*LaptopLayoutGrid.GAP;
+            int columns=roomW<135&&heightForApps>=5*12+4*gap?1:2;
+            int rows=4/columns;
+            int unitW=(roomW-(columns-1)*gap)/columns,unitH=(heightForApps-rows*gap)/(rows+1);
+            int roomH=rows*unitH+(rows-1)*gap;
+            int realtyHeight=heightForApps-roomH-gap;
+            if(unitW<26||unitH<12)return;
+            appIconCellHeight=unitH;
+            appIconCellWidth=unitW;
+            int[] actions={LaptopMenu.EXCHANGE,LaptopMenu.GAMES,LaptopMenu.PAYOUT,LaptopMenu.SHOP};
+            String[] keys={"exchange","gambling","payout","shop"};
+            for(int i=0;i<actions.length;i++){
+                int col=i%columns,row=i/columns;
+                int xOffset=col*(unitW+gap),yOffset=row*(unitH+gap);
+                int w=col==columns-1?roomW-xOffset:unitW;
+                int h=row==rows-1?roomH-yOffset:unitH;
+                apps.add(addRenderableWidget(app(leftPos+pad+xOffset,y+yOffset,w,h,
+                        actions[i],APP_COLORS[i],i,Component.translatable("crypto_economy.laptop."+keys[i]))));
+            }
+            realty=addRenderableWidget(app(leftPos+pad,y+roomH+gap,roomW,realtyHeight,
+                    APP_COLORS[4],4,Component.translatable("crypto_economy.realty.title"),()->{
+                        if(ready()&&!themesOpen&&minecraft!=null&&menu.realtyAppEnabled()){
+                            if(minecraft.gameMode!=null)
+                                minecraft.gameMode.handleInventoryButtonClick(menu.containerId,LaptopMenu.REALTY_DISPLAY);
+                            returnedFromRealty=true;
+                            minecraft.setScreen(new com.sss.cryptoeconomy.realty.RealtyAccessScreen(this));
+                        }
+                    }));
+            // Fill exactly the two top cells; in the one-column fallback those cells stack vertically.
+            int expandedHeight=columns==1?2*unitH+gap:unitH;
+            expandedExchange=addRenderableWidget(app(leftPos+pad,y,roomW,expandedHeight,
+                    actions[0],APP_COLORS[0],0,Component.translatable("crypto_economy.laptop."+keys[0])));
+            syncControls();
+        }finally{
+            ownedPanelWidgets.finish(children(),imageWidth<4||imageHeight<4?null:new OwnedPanelWidgets.Bounds(leftPos,topPos,imageWidth,imageHeight));
         }
-        int margin=Math.min(12,Math.max(0,Math.min(width,height)/20));
-        imageWidth=Math.max(1,Math.min(PANEL_WIDTH,width-2*margin));
-        imageHeight=Math.max(1,Math.min(PANEL_HEIGHT,height-2*margin));
-        super.init();
-        apps.clear();
-        for(var glow:appGlows)glow.reset();
-        expandedExchange=null;
-        realty=null;
-        compact=imageWidth<338||imageHeight<191;
-        pad=LaptopLayoutGrid.fitGap(Math.max(0,imageWidth/20),compact?LaptopLayoutGrid.PAD:2*LaptopLayoutGrid.PAD);
-        if(pad>=LaptopLayoutGrid.UNIT)pad=LaptopLayoutGrid.floorToUnit(pad);
-        headerHeight=compact?Math.min(40,Math.max(16,LaptopLayoutGrid.floorToUnit(imageHeight/4))):64;
-        themeSettings=null;achievementButton=null;
-        generalAchievement=AchievementClientState.hasNetherite(com.sss.cryptoeconomy.achievement.AchievementRules.Category.GENERAL);
-        themePicker=null;
-        if(imageWidth>=118&&imageHeight>=110){
-            themeSettings=addRenderableWidget(LaptopThemePicker.settingsButton(
-                    leftPos+imageWidth-EconomyStyle.HEADER_RIGHT-EconomyStyle.HEADER_CLOSE_WIDTH,
-                    topPos+EconomyStyle.HEADER_TOP,()->requestTheme(true),()->navigation.pressed(LaptopThemePicker.OPEN_SETTINGS)));
-            var awardTitle=AchievementScreen.t("title");
-            achievementButton=addRenderableWidget(new Button(themeSettings.getX()-EconomyStyle.HEADER_GAP-EconomyStyle.HEADER_CLOSE_WIDTH,
-                themeSettings.getY(),EconomyStyle.HEADER_CLOSE_WIDTH,EconomyStyle.HEADER_HEIGHT,awardTitle,b->{
-                    if(ready()&&menuAvailable()&&AchievementClientState.enabled()&&!themesOpen)
-                        navigation.request("laptop.achievement",()->menuAvailable()&&AchievementClientState.enabled(),()->minecraft.setScreen(new AchievementScreen(this,menu)));
-                },n->n.get()){
-                    private final EconomyStyle.Motion motion=new EconomyStyle.Motion();
-                    @Override public void onPress(){motion.press();super.onPress();}
-                    @Override public void renderWidget(GuiGraphics g,int mx,int my,float partial){
-                        motion.update(active&&isHoveredOrFocused());int color=EconomyStyle.button(g,getX(),getY(),getWidth(),getHeight(),false,active,motion);
-                        int shift=Math.round(motion.depression()*2f);AchievementScreen.trophy(g,getX()+(getWidth()-9)/2,getY()+(getHeight()-11)/2+shift,9,color);
-                    }
-                });
-            achievementButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(awardTitle));
-            themePicker=new LaptopThemePicker(font,leftPos,topPos,imageWidth,imageHeight,()->requestTheme(false),this::requestBalancePosition,navigation);
-            for(var control:themePicker.widgets())addRenderableWidget(control);
-        }else{
-            themesOpen=false;
-        }
-        syncControls();
-        int y=topPos+headerHeight+(compact?LaptopLayoutGrid.GAP:LaptopLayoutGrid.PAD+LaptopLayoutGrid.GAP);
-        int heightForApps=topPos+imageHeight-pad-y;
-        int roomW=imageWidth-2*pad;
-        int gap=compact?LaptopLayoutGrid.GAP:2*LaptopLayoutGrid.GAP;
-        int columns=roomW<135&&heightForApps>=5*12+4*gap?1:2;
-        int rows=4/columns;
-        int unitW=(roomW-(columns-1)*gap)/columns,unitH=(heightForApps-rows*gap)/(rows+1);
-        int roomH=rows*unitH+(rows-1)*gap;
-        int realtyHeight=heightForApps-roomH-gap;
-        if(unitW<26||unitH<12)return;
-        appIconCellHeight=unitH;
-        appIconCellWidth=unitW;
-        int[] actions={LaptopMenu.EXCHANGE,LaptopMenu.GAMES,LaptopMenu.PAYOUT,LaptopMenu.SHOP};
-        String[] keys={"exchange","gambling","payout","shop"};
-        for(int i=0;i<actions.length;i++){
-            int col=i%columns,row=i/columns;
-            int xOffset=col*(unitW+gap),yOffset=row*(unitH+gap);
-            int w=col==columns-1?roomW-xOffset:unitW;
-            int h=row==rows-1?roomH-yOffset:unitH;
-            apps.add(addRenderableWidget(app(leftPos+pad+xOffset,y+yOffset,w,h,
-                    actions[i],APP_COLORS[i],i,Component.translatable("crypto_economy.laptop."+keys[i]))));
-        }
-        realty=addRenderableWidget(app(leftPos+pad,y+roomH+gap,roomW,realtyHeight,
-                APP_COLORS[4],4,Component.translatable("crypto_economy.realty.title"),()->{
-                    if(ready()&&!themesOpen&&minecraft!=null&&menu.realtyAppEnabled()){
-                        if(minecraft.gameMode!=null)
-                            minecraft.gameMode.handleInventoryButtonClick(menu.containerId,LaptopMenu.REALTY_DISPLAY);
-                        returnedFromRealty=true;
-                        minecraft.setScreen(new com.sss.cryptoeconomy.realty.RealtyAccessScreen(this));
-                    }
-                }));
-        // Fill exactly the two top cells; in the one-column fallback those cells stack vertically.
-        int expandedHeight=columns==1?2*unitH+gap:unitH;
-        expandedExchange=addRenderableWidget(app(leftPos+pad,y,roomW,expandedHeight,
-                actions[0],APP_COLORS[0],0,Component.translatable("crypto_economy.laptop."+keys[0])));
-        syncControls();
     }
 
     private boolean menuAvailable(){return minecraft!=null&&minecraft.gameMode!=null&&minecraft.player!=null&&minecraft.player.containerMenu==menu;}
