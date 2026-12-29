@@ -6,7 +6,7 @@ buildscript {
 
 apply plugin: 'net.minecraftforge.gradle'
 group = 'com.sss.cryptoeconomy'
-version = '1.2.0'
+version = '1.2.1'
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 // Optional Jade API. The released mod has no Jade runtime dependency or bundled Jade classes.
 // For offline builds use -PjadeApiJar=/path/to/Jade-1.20.1-Forge-11.13.3.jar.
@@ -85,7 +85,7 @@ minecraft {
         }
     }
 }
-dependencies { minecraft 'net.minecraftforge:forge:1.20.1-47.4.28' }
+dependencies { minecraft 'net.minecraftforge:forge:1.20.1-47.0.0' }
 apply from: 'gradle/eco-dev-mods.gradle'
 apply from: 'gradle/advanced-market-assets.gradle'
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
@@ -193,4 +193,29 @@ ceBackportChecks.each { entrypoint ->
         jvmArgs '-ea', '-XX:-UsePerfData'
     }
     tasks.named('check') { dependsOn verification }
+}
+
+// Explicit localization release gate. Kept separate from the existing EN/RU regression check.
+tasks.register('verifyLocalizedGuideCoverage', JavaExec) {
+    group = 'verification'
+    description = 'Checks 15 new locale resource sets with native guide and language readers.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.sss.cryptoeconomy.LocalizedGuideCoverageTest'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(17) }
+    maxHeapSize = '1g'
+    jvmArgs '-ea', '-XX:-UsePerfData'
+}
+
+
+// Explicit display-only amount denomination regression, separate from ordinary check.
+tasks.register('verifyLocalizedBalanceDenominationsTest', JavaExec) {
+    group = 'verification'
+    description = 'Checks exact/compact balance thresholds and localized denomination selection.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.sss.cryptoeconomy.LocalizedBalanceDenominationsTest'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(17) }
+    maxHeapSize = '1g'
+    jvmArgs '-ea', '-XX:-UsePerfData'
 }

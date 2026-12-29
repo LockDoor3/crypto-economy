@@ -70,7 +70,7 @@ public final class ConfigMigration {
     }
 
     private static Path templateDirectory() {
-        return FMLPaths.GAMEDIR.get().resolve(FMLConfig.getConfigValue(FMLConfig.ConfigValue.DEFAULT_CONFIG_PATH));
+        return FMLPaths.GAMEDIR.get().resolve(FMLConfig.defaultConfigPath());
     }
 
     private static void prepareLayout(Path directory, boolean server, String scope, ForgeConfigSpec spec) {

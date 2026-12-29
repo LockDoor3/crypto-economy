@@ -34,7 +34,7 @@ import net.minecraftforge.network.NetworkHooks;
 public final class MarketInterfaceBlock extends HorizontalDirectionalBlock implements EntityBlock {
     MarketInterfaceBlock(){this(3f);}
     MarketInterfaceBlock(float hardness){
-        super(Properties.of().strength(hardness,6).sound(SoundType.METAL));
+        super(Properties.of().strength(hardness,6).sound(SoundType.METAL).pushReaction(net.minecraft.world.level.material.PushReaction.BLOCK));
         registerDefaultState(stateDefinition.any().setValue(FACING,Direction.NORTH));
     }
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> builder){builder.add(FACING);}
@@ -84,7 +84,7 @@ public final class MarketInterfaceBlock extends HorizontalDirectionalBlock imple
 
     @SubscribeEvent
     public static void onMarketMining(PlayerInteractEvent.LeftClickBlock event){
-        if(event.getAction()!=PlayerInteractEvent.LeftClickBlock.Action.START
+        if(!ForgeMiningCompat.isStart(event)
                 ||!(event.getEntity() instanceof ServerPlayer player)||player.isSpectator()
                 ||!(event.getLevel().getBlockState(event.getPos()).getBlock() instanceof MarketInterfaceBlock)
                 ||!(event.getLevel().getBlockEntity(event.getPos()) instanceof MarketInterfaceEntity market))return;
@@ -107,8 +107,5 @@ public final class MarketInterfaceBlock extends HorizontalDirectionalBlock imple
         if(state.getBlock()!=next.getBlock()&&level instanceof ServerLevel server
                 &&level.getBlockEntity(pos) instanceof MarketInterfaceEntity market)market.dropInventory(server);
         super.onRemove(state,level,pos,next,moving);
-    }
-    @Override public net.minecraft.world.level.material.PushReaction getPistonPushReaction(BlockState state){
-        return net.minecraft.world.level.material.PushReaction.BLOCK;
     }
 }

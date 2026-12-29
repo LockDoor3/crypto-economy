@@ -230,7 +230,7 @@ final class RealtyPistonDeferral {
     }
     private void resolveIntent(MinecraftServer server){
         if(!healthy||intent==null)return;
-        var level=server.getLevel(ResourceKey.create(Registries.DIMENSION,ResourceLocation.parse(intent.key().dimension())));
+        var level=server.getLevel(ResourceKey.create(Registries.DIMENSION,new ResourceLocation(intent.key().dimension())));
         var pos=BlockPos.of(intent.key().position());
         if(level==null||RealtyChunkReadiness.loadedChunk(level,pos)==null)return;
         // Only the exact original pre-mutation state proves a retry has no unverified piston.
@@ -300,7 +300,7 @@ final class RealtyPistonDeferral {
                     var row=pending.entrySet().iterator().next();var k=row.getKey();byte wanted=row.getValue();
                     pending.remove(k);
                     try{
-                        var level=server.getLevel(ResourceKey.create(Registries.DIMENSION,ResourceLocation.parse(k.dimension())));
+                        var level=server.getLevel(ResourceKey.create(Registries.DIMENSION,new ResourceLocation(k.dimension())));
                         var pos=BlockPos.of(k.position());
                         if(level==null||!neighborhoodLoaded(level,pos)){pending.put(k,wanted);continue;}
                         var state=level.getBlockState(pos);

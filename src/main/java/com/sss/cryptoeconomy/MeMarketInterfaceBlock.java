@@ -27,7 +27,7 @@ import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 
 @Mod.EventBusSubscriber(modid=CryptoEconomy.ID)
 final class MeMarketInterfaceBlock extends Block implements EntityBlock {
-    MeMarketInterfaceBlock() { super(Properties.of().strength(3f, 6f).sound(SoundType.METAL)); }
+    MeMarketInterfaceBlock() { super(Properties.of().strength(3f, 6f).sound(SoundType.METAL).pushReaction(PushReaction.BLOCK)); }
     @Override public BlockEntity newBlockEntity(BlockPos pos, BlockState state) { return new MeMarketInterfaceEntity(pos, state); }
 
     @Override public void setPlacedBy(Level level, BlockPos pos, BlockState state, LivingEntity placer, ItemStack stack) {
@@ -64,7 +64,7 @@ final class MeMarketInterfaceBlock extends Block implements EntityBlock {
 
     @SubscribeEvent
     public static void onMining(PlayerInteractEvent.LeftClickBlock event) {
-        if (event.getAction() != PlayerInteractEvent.LeftClickBlock.Action.START
+        if (!ForgeMiningCompat.isStart(event)
                 || !(event.getEntity() instanceof ServerPlayer sp) || sp.isSpectator()
                 || !(event.getLevel().getBlockState(event.getPos()).getBlock() instanceof MeMarketInterfaceBlock)
                 || !(event.getLevel().getBlockEntity(event.getPos()) instanceof MeMarketInterfaceEntity market)) return;
@@ -88,5 +88,4 @@ final class MeMarketInterfaceBlock extends Block implements EntityBlock {
         return drops;
     }
 
-    @Override public PushReaction getPistonPushReaction(BlockState state) { return PushReaction.BLOCK; }
 }

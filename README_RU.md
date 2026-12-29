@@ -11,10 +11,12 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Minecraft-1.20.1-4D7C36?style=flat-square" alt="Minecraft 1.20.1">
-  <img src="https://img.shields.io/badge/Forge-47.4.28%2B-E09542?style=flat-square" alt="Forge 47.4.28+">
+  <img src="https://img.shields.io/badge/Forge-47.0.0%2B-E09542?style=flat-square" alt="Forge 47.0.0+">
   <img src="https://img.shields.io/badge/Java-17-C55530?style=flat-square" alt="Java 17">
-  <img src="https://img.shields.io/badge/Version-1.2.0-8652C7?style=flat-square" alt="1.2.0">
+  <img src="https://img.shields.io/badge/Version-1.2.1-8652C7?style=flat-square" alt="1.2.1">
 </p>
+
+**Языки:** английский, русский, немецкий, испанский, французский, итальянский, японский, корейский, нидерландский, польский, бразильский португальский, турецкий, украинский, упрощённый и традиционный китайский, чешский и индонезийский. Интерфейс и GuideME используют язык Minecraft.
 
 > [!IMPORTANT]
 > USDT и монеты здесь — **виртуальные балансы внутри мира Minecraft**. Рыночные котировки, если они включены, служат справочными данными. Мод не проводит реальные сделки и не принимает реальные депозиты или выводы.
@@ -52,8 +54,8 @@
 
 Чтобы получить JAR этой версии, [собери его из исходников](#сборка-из-исходников).
 
-1. Для Crypto Economy нужны **Minecraft Java Edition 1.20.1**, **Java 17** и **Forge версии 47.4.28 или новее в ветке 47.x**.
-2. Положи `crypto-economy-1.2.0.jar` в папку `mods/` своего профиля.
+1. Для Crypto Economy нужны **Minecraft Java Edition 1.20.1**, **Java 17** и **Forge версии 47.0.0 или новее в ветке 47.x**.
+2. Положи `crypto-economy-1.2.1.jar` в папку `mods/` своего профиля.
 3. Для игры по сети установи **один и тот же JAR** на сервере и у всех игроков. У промежуточных сборок с одинаковым номером версии могут различаться сетевые протоколы.
 
 ### Файлы настроек
@@ -345,6 +347,6 @@ Live Crypto включён по умолчанию. Краткий обрыв с
 ./gradlew build
 ```
 
-На Windows запусти `gradlew.bat build`. Сборка выполняет настроенные проверки и сохраняет `build/libs/crypto-economy-1.2.0.jar`. Чтобы запустить только проверки, используй `./gradlew check` (на Windows: `gradlew.bat check`).
+На Windows запусти `gradlew.bat build`. Сборка выполняет настроенные проверки и сохраняет `build/libs/crypto-economy-1.2.1.jar`. Чтобы запустить только проверки, используй `./gradlew check` (на Windows: `gradlew.bat check`).
 
 Ошибку можно описать в [Issues](https://github.com/LockDoor3/crypto-economy/issues). Укажи версии мода и Forge, ожидаемый результат и короткие шаги для проверки; перед отправкой лога удали личные данные.

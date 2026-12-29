@@ -16,7 +16,7 @@ final class LaptopCatalog {
     private static final ForgeConfigSpec.Builder BUILDER=UnifiedConfig.serverBuilder();
     private static final ForgeConfigSpec.ConfigValue<List<? extends String>> ROWS=
         BUILDER.comment("Laptop shop author-defined entries: item_id|quantity|price_in_USDT_cents")
-            .defineListAllowEmpty("offers",List.of(),LiteOffer::wellFormed);
+            .defineListAllowEmpty(List.of("offers"),List::of,LiteOffer::wellFormed);
     static void contributeConfig(){ ShopViewPreferences.contribute(); } // Define both the offers and view preferences before the shared specs are built.
 
     static void setWorldUnitPrice(ResourceLocation id,BigInteger cents){

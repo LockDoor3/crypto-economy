@@ -44,7 +44,8 @@ public final class LayoutEditorBridgeTest {
         check(UiEditBridge.namedWidget(null,"gear",0,0,18,18,true)==null,"named gear scope inert");
         int[] paints={0};UiEditBridge.paintBox(null,"panel",0,0,30,20,()->paints[0]++);
         check(paints[0]==1,"inactive pure painter runs exactly once");
-        check(invokes("com/sss/cryptoeconomy/LaptopThemePicker$2","renderWidget","namedWidget"),"actual icon-only gear rendering");
+        // The Back button inserted between theme and gear widgets in 1.2.0 moved the gear's anonymous class to $3.
+        check(invokes("com/sss/cryptoeconomy/LaptopThemePicker$3","renderWidget","namedWidget"),"actual icon-only gear rendering");
         check(invokes("com/sss/cryptoeconomy/LaptopThemePicker$1","renderWidget","drawAlignedString"),"actual label slot inside theme widget");
         check(invokes("com/sss/cryptoeconomy/LaptopThemePicker","render","drawAlignedString"),"independent settings heading/theme label");
         check(invokes("com/sss/cryptoeconomy/client/EconomyStyle","headerClose","widget"),"shared close symbol group");

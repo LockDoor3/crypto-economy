@@ -4,7 +4,7 @@ license="MIT; third-party notices apply"
 
 [[mods]]
 modId="crypto_economy"
-version="1.2.0"
+version="1.2.1"
 displayName="Crypto Economy"
 logoFile="logo.png"
 authors="SSS_Loc"
@@ -20,6 +20,6 @@ side="BOTH"
 [[dependencies.crypto_economy]]
 modId="forge"
 mandatory=true
-versionRange="[47.4.28,48)"
+versionRange="[47.0.0,48)"
 ordering="NONE"
 side="BOTH"

@@ -61,7 +61,7 @@ public final class RealtyOrdersScreen extends Screen {
     private Component speedNotice;
 
     public RealtyOrdersScreen(Screen back) {
-        super(Component.literal("My builds"));
+        super(Component.translatable("crypto_economy.realty.access_orders"));
         this.back = back;
         this.header=back instanceof RealtyCatalogScreen catalog?catalog.header():new RealtyHeader();
     }
@@ -1243,7 +1243,7 @@ public final class RealtyOrdersScreen extends Screen {
         return addRenderableWidget(button);
     }
 
-    private String say(String ru, String en) { return russian ? ru : en; }
+    private String say(String ru, String en) { return net.minecraft.locale.Language.getInstance().getOrDefault("crypto_economy.realty.localized."+Integer.toUnsignedString((ru+"|"+en).hashCode(),16),russian ? ru : en); }
     private Component label(String ru, String en) { return Component.literal(say(ru, en)); }
 
     private static String safe(String value) {

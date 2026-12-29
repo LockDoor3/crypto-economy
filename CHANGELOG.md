@@ -1,5 +1,32 @@
 # Changelog / История изменений
 
+## 1.2.1
+
+- Reduced the minimum Forge loader for Minecraft 1.20.1 to 47.0.0; older Forge APIs are supported without changing economic rules, saved data or visual assets.
+- Replaced newer registry-name helpers, configuration and datapack-sync calls with compatible equivalents; all three market interface variants retain owner and piston protection.
+- Original source code and assets are MIT-licensed; third-party notices and permissions remain intact.
+- Latest Forge 47.x is still recommended for upstream security and stability fixes.
+- Минимальная версия загрузчика Forge для Minecraft 1.20.1 снижена до 47.0.0; совместимость со старым API без изменения экономики, сохранений и визуальных ресурсов.
+- Заменены новые методы API имен ресурсов, конфигураций и синхронизации датапаков; все три рыночных интерфейса сохраняют защиту владельца и от поршней.
+- Собственный код и ресурсы под MIT; сторонние уведомления и разрешения сохранены.
+- По-прежнему рекомендуется свежий Forge 47.x ради исправлений безопасности и стабильности самого загрузчика.
+
+### Localization
+
+- Added 15 languages: German, Spanish, French, Italian, Japanese, Korean, Dutch, Polish, Brazilian Portuguese, Turkish, Ukrainian, Simplified Chinese, Traditional Chinese, Czech, and Indonesian.
+- Localized the main interfaces, tooltips, achievements, and all 41 in-game guide pages for each Minecraft version. The language follows Minecraft's language setting.
+- Refined terminology, number formatting, and compact labels. Large balance denominations now use the selected language without changing calculations.
+- Retained compatibility with Forge 47.0.0+, NeoForge 21.1.1+, and NeoForge 26.3.0.76+ within their respective Minecraft versions.
+
+Gameplay mechanics remain unchanged. All 17 language resource sets, native guide parsing, formatting, and server tests were verified on the minimum loaders.
+
+- Добавлены 15 языков: немецкий, испанский, французский, итальянский, японский, корейский, нидерландский, польский, португальский (Бразилия), турецкий, украинский, китайский (упрощённый и традиционный), чешский и индонезийский.
+- Локализованы все основные интерфейсы, подсказки, достижения и 41 внутриигровой гайд для каждой версии. Язык берётся из настроек Minecraft.
+- Уточнены термины, форматирование чисел и компактные подписи. Исправлено отображение названий крупных сумм на новых языках без изменения расчётов.
+- Сохранена совместимость с Forge 47.0.0+, NeoForge 21.1.1+ и NeoForge 26.3.0.76+ в соответствующих рядах Minecraft.
+
+Игровые механики не изменены. Проверены все 17 наборов языковых ресурсов, нативный разбор гайдов, форматирование и серверные тесты на минимальных загрузчиках.
+
 ## 1.2.0
 
 ### Live Crypto reliability and laptop renderer / Стабильность Live Crypto и рендер ноутбука (27.12.2026)

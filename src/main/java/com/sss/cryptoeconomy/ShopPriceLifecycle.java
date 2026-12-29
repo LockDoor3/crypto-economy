@@ -27,7 +27,7 @@ public final class ShopPriceLifecycle {
         }
         ShopPriceOverrides.reload(server);
         var prices=RecipePrices.refresh(server);
-        for(var player:event.getPlayers()){
+        for(var player:event.getPlayerList().getPlayers()){
             // A shop session has immutable price/offer IDs; close it rather than trade on obsolete quotes.
             if(player.containerMenu instanceof LaptopMenu menu&&menu.shop)player.closeContainer();
             ShopWire.invalidatePriceSnapshot(player);

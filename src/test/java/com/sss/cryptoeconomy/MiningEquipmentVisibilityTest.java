@@ -21,7 +21,7 @@ public final class MiningEquipmentVisibilityTest {
         var rows=new ArrayList<ResourceLocation>();
         for(int i=0;i<owned.size();i++){
             if(i<controls.size())rows.add(new ResourceLocation(controls.get(i)));
-            rows.add(ResourceLocation.fromNamespaceAndPath("crypto_economy",owned.get(i)));
+            rows.add(new ResourceLocation("crypto_economy",owned.get(i)));
         }
         var stable=List.copyOf(rows);
         var all=IntStream.range(0,rows.size()).boxed().toList();
@@ -38,7 +38,7 @@ public final class MiningEquipmentVisibilityTest {
             for(int id:visible)check(rows.get(id).equals(stable.get(id)),"original offer index preserved");
         }
         for(String path:List.of("rtx_2060_ti","rtx_4090_ti","rtx_5090_ti"))
-            check(MiningEquipmentTrade.blocked(ResourceLocation.fromNamespaceAndPath("crypto_economy",path),false),"historical GPU alias");
+            check(MiningEquipmentTrade.blocked(new ResourceLocation("crypto_economy",path),false),"historical GPU alias");
         check(!MiningEquipmentTrade.blocked((ResourceLocation)null,false),"missing ID is not a mining item");
         System.out.println("MiningEquipmentVisibilityTest: all 14 registered mining IDs, 8 controls, 3 aliases, 5 live transitions and stable offer indices passed.");
     }

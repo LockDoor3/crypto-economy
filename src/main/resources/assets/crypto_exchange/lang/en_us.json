@@ -434,5 +434,6 @@
   "gui.crypto_exchange.long_short_ratio": "Long/Short ratio",
   "gui.crypto_exchange.stat_na": "N/A",
   "gui.crypto_exchange.history_mining_type": "Mining",
-  "gui.crypto_exchange.history_mined": "Mined"
+  "gui.crypto_exchange.history_mined": "Mined",
+  "gui.crypto_exchange.balance.digit_count": "%s digits"
 }
