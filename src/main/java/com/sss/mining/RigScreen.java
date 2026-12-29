@@ -3,6 +3,7 @@ package com.sss.mining;
 import com.sss.cryptoeconomy.client.OwnedPanelWidgets;
 import com.sss.cryptoeconomy.client.EconomyStyle;
 import com.sss.cryptoeconomy.client.MenuNavigationPress;
+import com.sss.cryptoeconomy.client.MenuCloseKeys;
 
 import net.minecraft.client.gui.*;
 import net.minecraft.client.gui.components.*;
@@ -40,6 +41,9 @@ final class RigScreen extends AbstractContainerScreen<Panel> implements com.sss.
     private final MenuNavigationPress upgradeCloseNavigation=new MenuNavigationPress(()->minecraft!=null&&minecraft.player!=null&&minecraft.player.containerMenu==menu&&minecraft.gui.screen()==this);
     private boolean upgradeCloseSent;
     private boolean closingUpgrade(){return upgradesOpen()&&(upgradeCloseNavigation.pending()||upgradeCloseSent);}
+    private void queueUpgradeClose(){
+        if(upgradeCloseNavigation.requestClose("close",this::upgradesOpen,this::sendUpgradeClose))upgradeCloseMotion.press();
+    }
     private void sendUpgradeClose(){
         if(!upgradesOpen()||upgradeCloseSent)return;
         upgradeCloseSent=true;movingWindow=false;request(2);
@@ -159,7 +163,7 @@ final class RigScreen extends AbstractContainerScreen<Panel> implements com.sss.
         g.fill(1,2,WINDOW_W+2,WINDOW_H+3,0x64080d14);
         panel(g,WINDOW_W,WINDOW_H);
         upgradeCloseMotion.update(closeButton(mx,my));
-        float push=upgradeCloseNavigation.pressed("close")||upgradeCloseSent?1f:upgradeCloseMotion.depression();
+        float push=upgradeCloseSent?1f:upgradeCloseNavigation.closeDepression("close",upgradeCloseMotion.depression());
         popupButton(g,BUTTON,CLOSE_X,CLOSE_Y,CLOSE_SIZE,CLOSE_SIZE,upgradeCloseMotion.hover()>.45f||push>.45f?2:1);
         closeGlyph(g,CLOSE_X+4,CLOSE_Y+3+Math.round(push),0xff23303c);
         String title=tr("upgrades").getString();
@@ -333,18 +337,25 @@ final class RigScreen extends AbstractContainerScreen<Panel> implements com.sss.
     }
     protected void containerTick(){tickUpgradeClose();screenTicks++;}
     public boolean keyPressed(net.minecraft.client.input.KeyEvent ceInput) {int key=ceInput.key(),scan=ceInput.keycode(),mods=ceInput.modifiers();
-        if(upgradesOpen()&&key==256){upgradeCloseNavigation.cancel();sendUpgradeClose();return true;}
-        if(closingUpgrade())return true;
-        if(drop){
-            // Do not pass inventory hotkeys through the dropdown to covered slots.
-            if(key==256)drop=false;
+        boolean escape=key==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE;
+        boolean inventory=MenuCloseKeys.inventory(minecraft,ceInput);
+        boolean focusedText=name!=null&&name.isFocused()||MenuCloseKeys.textFocused(this);
+        if(closingUpgrade()){if(escape||inventory)MenuCloseKeys.accept(key);return true;}
+        if(upgradesOpen()&&(escape||inventory&&!focusedText)){
+            if(MenuCloseKeys.accept(key))queueUpgradeClose();
             return true;
         }
-        if(name.isFocused()&&key!=256){
+        if(drop){
+            // Do not pass inventory hotkeys through the dropdown to covered slots.
+            if(escape&&MenuCloseKeys.accept(key))drop=false;
+            return true;
+        }
+        if(name.isFocused()&&!escape){
             if(key==257)request(12);
             else name.keyPressed(ceInput);
             return true;
         }
+        if((escape||inventory&&!focusedText)&&!MenuCloseKeys.accept(key))return true;
         return super.keyPressed(ceInput);
     }
     private String upgradeEffect(int type){
@@ -366,7 +377,7 @@ final class RigScreen extends AbstractContainerScreen<Panel> implements com.sss.
         if(closingUpgrade())return true;
         if(upgradesOpen()){
             double u=x-leftPos-windowX,v=y-topPos-windowY;
-            if(closeButton(u,v)){if(b==0&&upgradeCloseNavigation.request("close",this::upgradesOpen,this::sendUpgradeClose))upgradeCloseMotion.press();return true;}
+            if(closeButton(u,v)){if(b==0)queueUpgradeClose();return true;}
             if(b==0&&u>=0&&u<WINDOW_W&&v>=0&&v<18){movingWindow=true;dragX=u;dragY=v;return true;}
             if(u>=73&&u<129&&v>=54&&v<66&&selected>=0){
                 if(b==0&&r.canChangeUpgrades())request((net.minecraft.client.Minecraft.getInstance().hasShiftDown()?33:30)+selected);return true;
@@ -525,6 +536,6 @@ final class RigScreen extends AbstractContainerScreen<Panel> implements com.sss.
             int cap=r.capacity(),e=r.io.energy;
             g.setComponentTooltipForNextFrame(font,List.of(Component.literal(e+" / "+cap+" FE"),Component.literal((r.status==5?r.power:0)+" FE/t"),Component.literal(100L*e/cap+"%")),mx,my);
         }else super.extractTooltip(g,mx,my);
-        if(upgradesOpen())upgradeCloseNavigation.rendered();
+        if(upgradesOpen()&&upgradeCloseNavigation.pressed("close"))upgradeCloseNavigation.rendered();
     }
 }

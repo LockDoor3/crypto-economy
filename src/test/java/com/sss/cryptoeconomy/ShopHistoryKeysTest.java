@@ -24,8 +24,14 @@ public final class ShopHistoryKeysTest {
         check(keys.press(true,InputConstants.KEY_PAGEUP,false)==PAGE_UP&&keys.press(true,InputConstants.KEY_PAGEDOWN,false)==PAGE_DOWN,"Native page keys");
         check(keys.press(true,InputConstants.KEY_LEFT,false)==LEFT&&keys.press(true,InputConstants.KEY_RIGHT,false)==RIGHT,"Native tab movement");
         var source=java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/sss/cryptoeconomy/LaptopShopScreen.java"));
-        check(source.contains("historyKeys.press(historyOpen,key,historyOpen&&minecraft!=null&&minecraft.options.keyInventory.matches(ceInput))"),"Actual native configured-binding route");
+        check(source.contains("MenuCloseKeys.inventory(minecraft,ceInput)"),"Actual native configured-binding route");
         check(source.contains("if(historyKeys.release(key)||historyOpen)return true;")&&source.contains("if(historyOpen||historyKeys.closeHeld())return true;"),"Actual release and character guards");
+        check(source.contains("requestClose(\"back\"")&&source.contains("wasHistory?this::closeHistory:this::back"),"History and catalogue share delayed X with captured destination");
+        check(source.contains("renderHistory(g,x,y,partial);if(menuNavigation.pressed(\"back\")")&&!source.contains("menuNavigation.cancel();back();"),"History early return marks the visible close and Escape cannot bypass delay");
+        check(source.contains("inventoryClose&&(search==null||!search.isFocused())")&&source.contains("MenuCloseKeys.accept(key)"),"Catalogue inventory binding respects search and repeat latch");
+        var wallet=java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/sss/cryptoexchange/client/ExchangeScreen.java"));
+        check(wallet.contains("requestClose(\"header_close\"")&&wallet.contains("queueHeaderClose(true)")&&wallet.contains("queueHeaderClose(false)"),"Wallet keyboard and native X share lifecycle");
+        check(wallet.contains("inventoryClose&&!fieldFocused")&&wallet.contains("inventoryClose&&fieldFocused"),"Wallet focused text can type configured inventory shortcut");
         System.out.println("Shop History native keyboard, remapping, repeat guard and normal focus routing passed.");
     }
 }

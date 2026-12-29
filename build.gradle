@@ -131,6 +131,7 @@ def portSmokeTests = [
     'com.sss.gambling.GamblingUiScrollCloseTest',
     'com.sss.cryptoeconomy.GuideRigMotionTest',
     'com.sss.cryptoeconomy.ShopHistoryKeysTest',
+    'com.sss.cryptoeconomy.ShopCloseNavigationRegressionTest',
     'com.sss.cryptoexchange.client.ShopHistoryWalletStyleTest',
     'com.sss.cryptoexchange.client.WalletCellScrollTest',
     'com.sss.cryptoeconomy.ShopQuickMovesTest',

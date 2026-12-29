@@ -32,6 +32,7 @@ class GamblingButton extends Button {
     private int labelOffsetX;
     private boolean wrapLabel;
     private boolean lightning, homeCard, symbolOnly, closeGlyph;
+    private java.util.function.DoubleUnaryOperator closeMotion;
     private GamblingButton infoOwner;
     private Component continuation;
     private GamblingPalette preview;
@@ -75,6 +76,7 @@ class GamblingButton extends Button {
     void lightning() { lightning = true; } GamblingButton symbolOnly(){symbolOnly=true;return this;}
 
     void closeGlyph() { closeGlyph=true;symbolOnly=true; }
+    GamblingButton closePress(java.util.function.DoubleUnaryOperator amount){closeMotion=amount;return this;}
 
     void info(GamblingButton owner) { infoOwner = owner; }
 
@@ -152,7 +154,7 @@ class GamblingButton extends Button {
             return;
         }
         if(closeGlyph){
-            GamblingCards.closeButton(g,new GamblingCards.Box(getX(),getY(),width,height),active,hover,press);
+            GamblingCards.closeButton(g,new GamblingCards.Box(getX(),getY(),width,height),active,hover,closeMotion==null?press:(float)closeMotion.applyAsDouble(press));
             return;
         }
         if (lightning) {

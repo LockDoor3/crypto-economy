@@ -7,6 +7,7 @@ import com.sss.cryptoeconomy.client.EconomyEditBox;
 import com.sss.cryptoeconomy.client.EconomyStyle;
 import com.sss.cryptoeconomy.client.HoverPressPulse;
 import com.sss.cryptoeconomy.client.MenuNavigationPress;
+import com.sss.cryptoeconomy.client.MenuCloseKeys;
 import com.sss.gambling.GamblingTheme;
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -211,7 +212,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
             Rect close=closeBox();
             Component backLabel=Component.translatable("gui.back");
             closeButton=addRenderableWidget(new Button(close.x(),close.y(),close.w(),close.h(),backLabel,
-                    button->{if(historyOpen)closeHistory(false);else queueBack();},narration->narration.get()){
+                    button->queueClose(false),narration->narration.get()){
                 private final EconomyStyle.Motion motion=new EconomyStyle.Motion();
                 @Override public void onPress(net.minecraft.client.input.InputWithModifiers ceInput) {
                     motion.press();
@@ -221,7 +222,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
             try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
                     motion.update(active&&isHoveredOrFocused());
                     EconomyStyle.headerClose(g,getX(),getY(),getWidth(),getHeight(),menu.getCarried().isEmpty(),
-                            active?motion.hover():0,active?(menuNavigation.pressed("back")||backWaiting()?1f:motion.depression()):0);
+                            active?motion.hover():0,active?(backWaiting()?1f:menuNavigation.closeDepression("back",motion.depression())):0);
             
             }}
             });
@@ -262,8 +263,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         menu.requestShopHistory();playShopClick();
     }
 
-    private void closeHistory(){closeHistory(true);}
-    private void closeHistory(boolean sound){historyOpen=false;resetHistoryScroll();setFocused(null);if(sound)playShopClick();}
+    private void closeHistory(){historyOpen=false;resetHistoryScroll();setFocused(null);}
 
     private Rect historyTab(HistoryTab tab){
         int tabWidth=Math.max(1,(panelWidth-2*PAD-2*TOOLBAR_GAP)/3);
@@ -313,7 +313,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     }
 
     private void historyClick(double x,double y){
-        if(closeBox().has(x,y)){closeHistory();return;}
+        if(closeBox().has(x,y)){queueClose(true);return;}
         for(HistoryTab tab:HISTORY_TABS)if(historyTab(tab).has(x,y)){
             if(tab!=selectedHistoryTab){selectedHistoryTab=tab;resetHistoryScroll();playShopClick();}
             else if(menu.shopHistoryReceived()){resetHistoryScroll();menu.requestShopHistory();}
@@ -333,7 +333,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
 
     private void historyKey(ShopHistoryKeys.Action action){
         switch(action){
-            case CLOSE -> closeHistory();
+            case CLOSE -> queueClose(true);
             case DOWN -> historyScroll(1);
             case UP -> historyScroll(-1);
             case PAGE_UP -> historyScroll(-Math.max(1,historyVisible()));
@@ -377,7 +377,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
             closeButton.active=menu.getCarried().isEmpty();
             closeButton.setTooltip(closeTooltip);
             closeButton.extractRenderState(g,x,y,partial);
-        }else EconomyStyle.headerClose(g,close.x(),close.y(),close.w(),close.h(),true,close.has(x,y)?1:0,0);
+        }else EconomyStyle.headerClose(g,close.x(),close.y(),close.w(),close.h(),true,close.has(x,y)?1:0,menuNavigation.closeDepression("back",0));
         fit(g,translate("history"),panelX+PAD,close.x()-PAD,headerY(),theme.text(),0);
         button(g,"historyAll",historyTab(HistoryTab.ALL),translate("category_all"),x,y,selectedHistoryTab==HistoryTab.ALL,true);
         button(g,"historyPurchase",historyTab(HistoryTab.PURCHASES),translate("history_purchases"),x,y,selectedHistoryTab==HistoryTab.PURCHASES,true);
@@ -990,9 +990,13 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     private boolean backWaiting(){return Util.getMillis()<nextBackAt;}
     private boolean backInputBlocked(){return menuNavigation.pending()||backWaiting();}
 
-    private void queueBack(){
+    private void queueClose(boolean sound){
         if(hasDialog()||!menu.getCarried().isEmpty()||backWaiting())return;
-        menuNavigation.request("back",()->!hasDialog()&&menu.getCarried().isEmpty()&&!backWaiting(),this::back);
+        boolean wasHistory=historyOpen;
+        // A very small viewport has no native X to paint; keep its former keyboard exit usable.
+        if(!wasHistory&&closeButton==null){back();return;}
+        if(menuNavigation.requestClose("back",()->historyOpen==wasHistory&&!hasDialog()&&menu.getCarried().isEmpty()&&!backWaiting(),
+                wasHistory?this::closeHistory:this::back)&&sound)playShopClick();
     }
 
     private void back(){
@@ -1159,6 +1163,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
 
     @Override public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent ceInput, boolean ceDouble) {double x=ceInput.x(),y=ceInput.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button());
         if(historyOpen){
+            if(menuNavigation.pending())return true;
             if(button==0){
                 if(closeButton!=null&&closeBox().has(x,y))closeButton.mouseClicked(ceInput,ceDouble);
                 else historyClick(x,y);
@@ -1263,7 +1268,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     }
 
     @Override public boolean mouseDragged(net.minecraft.client.input.MouseButtonEvent ceInput, double dx, double dy) {double x=ceInput.x(),y=ceInput.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button());
-        if(historyOpen){if(historyDragging&&button==0)dragHistoryScroll(y);return true;}
+        if(historyOpen){if(!menuNavigation.pending()&&historyDragging&&button==0)dragHistoryScroll(y);return true;}
         if(backInputBlocked()||miningVisibilityChanged())return true;
         if(hasDialog()){
             if(!isStudyDialog()&&dragging&&button==0)setQuantity(x,DIALOG.sliderBox(detailBox()));
@@ -1289,6 +1294,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
 
     @Override public boolean mouseScrolled(double x,double y,double horizontal,double delta){
         if(historyOpen){
+            if(menuNavigation.pending())return true;
             var view=historyViewport();
             if(delta!=0&&(view.body().has(x,y)||view.track().has(x,y)))historyScroll(delta>0?-1:1);
             return true;
@@ -1314,10 +1320,16 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     }
 
     @Override public boolean keyPressed(net.minecraft.client.input.KeyEvent ceInput) {int key=ceInput.key(),scan=ceInput.keycode(),mods=ceInput.modifiers();
-        var historyAction=historyKeys.press(historyOpen,key,historyOpen&&minecraft!=null&&minecraft.options.keyInventory.matches(ceInput));
-        if(historyAction!=ShopHistoryKeys.Action.PASS){historyKey(historyAction);return true;}
+        boolean inventoryClose=MenuCloseKeys.inventory(minecraft,ceInput);
+        var historyAction=historyKeys.press(historyOpen,key,historyOpen&&inventoryClose);
+        if(historyAction!=ShopHistoryKeys.Action.PASS){
+            boolean accepted=historyAction!=ShopHistoryKeys.Action.CLOSE||MenuCloseKeys.accept(key);
+            if(!menuNavigation.pending()&&accepted)historyKey(historyAction);
+            return true;
+        }
         if(backInputBlocked()){
-            if(key==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE&&menuNavigation.pending()){menuNavigation.cancel();back();}
+            // Consume a second physical close key held across a subsequent parent screen.
+            if(key==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE||(inventoryClose&&(search==null||!search.isFocused())))MenuCloseKeys.accept(key);
             return true;
         }
         if(miningVisibilityChanged())return true;
@@ -1335,7 +1347,10 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
             }
             return true;
         }
-        if(key==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE){back();return true;}
+        if(key==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE||(inventoryClose&&(search==null||!search.isFocused()))){
+            if(MenuCloseKeys.accept(key))queueClose(true);
+            return true;
+        }
         if(compactCategoryRail()&&categoryDrawer){
             switch(key){
                 case com.mojang.blaze3d.platform.InputConstants.KEY_UP->{scrollCategories(-1);return true;}
@@ -1950,7 +1965,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     @Override protected void extractTooltip(GuiGraphicsExtractor g,int x,int y) {}
 
     @Override public void extractRenderState(GuiGraphicsExtractor g,int x,int y,float partial){
-        if(historyOpen){extractBlurredBackground(g);renderHistory(g,x,y,partial);return;}
+        if(historyOpen){extractBlurredBackground(g);renderHistory(g,x,y,partial);if(menuNavigation.pressed("back")&&menu.getCarried().isEmpty())menuNavigation.rendered();return;}
         if(bulkCandidate>=0&&Util.getMillis()-bulkStarted>=BULK_CLICK_MS)clearBulkGesture();
         updateOffers();
         refreshMiningVisibility();

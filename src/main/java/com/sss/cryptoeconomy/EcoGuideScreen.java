@@ -3,6 +3,7 @@ package com.sss.cryptoeconomy;
 import com.sss.cryptoeconomy.client.EconomyScrollbar;
 import com.sss.cryptoeconomy.client.EconomyStyle;
 import com.sss.cryptoeconomy.client.MenuNavigationPress;
+import com.sss.cryptoeconomy.client.MenuCloseKeys;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -430,8 +431,9 @@ public final class EcoGuideScreen extends Screen implements com.sss.cryptoeconom
     }
     private void activate(Tool t){
         switch(t){case SEARCH->toggleSearch();case BACK->history(false);case FORWARD->history(true);
-        case WIDTH->toggleWidth();case CLOSE->{if(closeNavigation.request("close",this::onClose))closeMotion.press();}}
+        case WIDTH->toggleWidth();case CLOSE->queueClose();}
     }
+    private void queueClose(){if(closeNavigation.requestClose("close",this::onClose))closeMotion.press();}
     private boolean enabled(Tool t){
         return switch(t){
             case BACK->!back.isEmpty();
@@ -499,7 +501,7 @@ public final class EcoGuideScreen extends Screen implements com.sss.cryptoeconom
             int x=toolX(t);
             if(t==Tool.CLOSE){
                 closeMotion.update(hover||toolbarFocus==t.ordinal());
-                float press=closeNavigation.pressed("close")?1f:closeMotion.depression();
+                float press=closeNavigation.closeDepression("close",closeMotion.depression());
                 int alpha=Math.round(160*closeMotion.hover());
                 if(alpha>0||press>0)g.fill(x,1,x+TOOL-1,BAR-1,EconomyStyle.mix(EconomyStyle.alpha(0xFF4B5661,alpha),0xCF303A42,press));
                 icon(g,t,x+(TOOL-8)/2,(BAR-7)/2+Math.round(press),EconomyStyle.mix(0xFFB8BDC3,0xFFFFFFFF,closeMotion.hover()));
@@ -593,7 +595,7 @@ public final class EcoGuideScreen extends Screen implements com.sss.cryptoeconom
                 ui("reading_width_unavailable","Reading width already fits this window"):toolName(hot);
         if(!hovered.isEmpty())renderRecipeTooltip(g,hovered,mx,my);
         else if(hoverLabel!=null)g.setTooltipForNextFrame(font,hoverLabel,mx,my);
-        closeNavigation.rendered();
+        if(closeNavigation.pressed("close"))closeNavigation.rendered();
     }
 
     private void renderTableRow(GuiGraphicsExtractor g,TableRow row,int x,int y){
@@ -792,14 +794,21 @@ public final class EcoGuideScreen extends Screen implements com.sss.cryptoeconom
     }
 
     @Override public boolean keyPressed(net.minecraft.client.input.KeyEvent ceInput) {int key=ceInput.key(),scan=ceInput.keycode(),mods=ceInput.modifiers();
-        if(closeNavigation.pending()&&key!=com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE)return true;
+        boolean escape=key==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE;
+        boolean inventory=MenuCloseKeys.inventory(minecraft,ceInput);
+        boolean focusedText=searching&&search!=null&&search.isFocused()||MenuCloseKeys.textFocused(this);
+        if(closeNavigation.pending()){if(escape||inventory)MenuCloseKeys.accept(key);return true;}
+        if(escape){
+            if(MenuCloseKeys.accept(key)){if(searching)toggleSearch();else queueClose();}
+            return true;
+        }
+        if(inventory&&!focusedText){if(MenuCloseKeys.accept(key))queueClose();return true;}
         if(net.minecraft.client.Minecraft.getInstance().hasControlDown()&&key==com.mojang.blaze3d.platform.InputConstants.KEY_F){
             if(!searching)toggleSearch();
             else {navKeyboard=false;toolbarFocus=-1;articleFocus=-1;setFocused(search);}
             return true;
         }
         if(net.minecraft.client.Minecraft.getInstance().hasAltDown()&&(key==com.mojang.blaze3d.platform.InputConstants.KEY_LEFT||key==com.mojang.blaze3d.platform.InputConstants.KEY_RIGHT)){history(key==com.mojang.blaze3d.platform.InputConstants.KEY_RIGHT);return true;}
-        if(key==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE){closeNavigation.cancel();if(searching)toggleSearch();else onClose();return true;}
         if(searching&&search!=null&&search.isFocused()){
             if(key==com.mojang.blaze3d.platform.InputConstants.KEY_RETURN||key==com.mojang.blaze3d.platform.InputConstants.KEY_NUMPADENTER){
                 for(int i=0;i<index.size();i++)if(!index.get(i).folder()){clickIndex(i);break;}

@@ -38,9 +38,13 @@ public final class GuideRigMotionTest {
         check(g.contains("indexScroll=indexMotion.step(maxIndex(),frame)")&&g.contains("articleScroll=articleMotion.step(maxArticle(),frame)"),"both views use displayed positions");
         check(g.contains("localY=(int)y-docTop()+articleScroll")&&g.contains("((int)y-indexTop+indexScroll)/ROW"),"render and click use same coordinate");
         check(g.contains("mouseY>=top+view")&&g.contains("g.enableScissor(start,indexTop,edge-SCROLL_BAR,indexTop+indexView())")&&g.contains("g.enableScissor(edge,top,end-SCROLL_BAR,top+docView())"),"scroll drag and content clips agree");
-        check(g.contains("closeNavigation.request(\"close\",this::onClose)")&&g.contains("closeNavigation.rendered()")&&g.contains("closeNavigation.tick()"),"guide explicit close frames then executes prior route");
-        check(r.contains("upgradeCloseNavigation.request(\"close\",this::upgradesOpen,this::sendUpgradeClose)")&&r.contains("upgradeCloseSent=true;movingWindow=false;request(2)")&&r.contains("!upgradesOpen()||upgradeCloseSent"),"popup request once, with existing server action");
-        check(r.contains("if(closingUpgrade())return true;")&&r.contains("upgradeCloseNavigation.rendered()")&&r.contains("upgradeCloseNavigation.cancel();sendUpgradeClose();return true;"),"modal press blocks input and Escape remains direct");
+        check(g.contains("closeNavigation.requestClose(\"close\",this::onClose)")&&g.contains("closeNavigation.rendered()")&&g.contains("closeNavigation.tick()"),"guide explicit close frames then executes prior route");
+        check(r.contains("upgradeCloseNavigation.requestClose(\"close\",this::upgradesOpen,this::sendUpgradeClose)")&&r.contains("upgradeCloseSent=true;movingWindow=false;request(2)")&&r.contains("!upgradesOpen()||upgradeCloseSent"),"popup request once, with existing server action");
+        check(r.contains("if(closingUpgrade())return true;")&&r.contains("upgradeCloseNavigation.rendered()")&&r.contains("if(MenuCloseKeys.accept(key))queueUpgradeClose();"),"modal press blocks input and both keys queue animated same close");
+        check(g.contains("MenuCloseKeys.inventory(minecraft,")&&g.contains("inventory&&!focusedText")&&g.contains("if(searching)toggleSearch();else queueClose();")&&g.contains("MenuCloseKeys.accept(key)"),"guide remapped inventory key and Escape respect search focus and shared repeat guard");
+        check(r.contains("inventory&&!focusedText")&&r.contains("if(escape&&MenuCloseKeys.accept(key))drop=false;")&&r.contains("if((escape||inventory&&!focusedText)&&!MenuCloseKeys.accept(key))return true;"),"rig dropdown and parent native close preserve priority and repeat guard");
+        String p=Files.readString(Path.of("src/main/java/com/sss/mining/Profile.java"));
+        check(p.contains("backNavigation.requestClose(\"back\",this::onClose)")&&p.contains("MenuCloseKeys.inventory(minecraft,")&&p.contains("if(MenuCloseKeys.accept(key))queueBack();")&&p.contains("backNavigation.rendered()"),"profile keyboard and original header share animated parent return");
         System.out.println("GuideRigMotionTest PASS: "+cases+" checks");
     }
 }

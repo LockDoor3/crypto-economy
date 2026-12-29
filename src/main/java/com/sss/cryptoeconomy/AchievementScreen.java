@@ -77,7 +77,7 @@ final class AchievementScreen extends Screen implements OwnedPanelWidgets.Owner 
     private boolean closeContext(){return sessionOpen()&&minecraft.gui.screen()==this&&AchievementClientState.enabled();}
     private void queueClose(){
         final Category from=selected;
-        closeNavigation.request("close",()->selected==from,this::onClose);
+        closeNavigation.requestClose("close",()->selected==from,this::onClose);
     }
     @Override public void removed(){closeNavigation.cancel();super.removed();}
     private void leave(){closeNavigation.cancel();if(minecraft!=null)minecraft.gui.setScreen(sessionOpen()?parent:null);}
@@ -120,7 +120,7 @@ final class AchievementScreen extends Screen implements OwnedPanelWidgets.Owner 
                 }
                 @Override protected void extractContents(GuiGraphicsExtractor g,int mx,int my,float partial){
                     motion.update(isHoveredOrFocused());EconomyStyle.headerClose(g,getX(),getY(),getWidth(),getHeight(),true,motion.hover(),
-                        closeNavigation.pressed("close")?1f:motion.depression());
+                        closeNavigation.closeDepression("close",motion.depression()));
                 }
             });
             // Keep the five icon, material and progress baselines identical. Only reserve a second
@@ -182,11 +182,11 @@ final class AchievementScreen extends Screen implements OwnedPanelWidgets.Owner 
         return super.mouseScrolled(mx,my,horizontal,vertical);
     }
     @Override public boolean keyPressed(KeyEvent event){
-        if(closeNavigation.pending()){
-            if(event.key()==InputConstants.KEY_ESCAPE)onClose();
-            return true;
-        }
         int k=event.key();
+        if(closeNavigation.pending()){if((k==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,event)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this))))com.sss.cryptoeconomy.client.MenuCloseKeys.accept(k);return true;}
+        if(k==InputConstants.KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,event)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this))){
+            if(com.sss.cryptoeconomy.client.MenuCloseKeys.accept(k))queueClose();return true;
+        }
         if(layout!=null&&layout.maxFirst()>0){
             if(k==InputConstants.KEY_PAGEUP||k==InputConstants.KEY_PAGEDOWN){
                 boolean changed=page(k==InputConstants.KEY_PAGEUP?-1:1);

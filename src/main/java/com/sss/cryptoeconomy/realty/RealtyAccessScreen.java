@@ -80,14 +80,14 @@ public final class RealtyAccessScreen extends Screen implements OwnedPanelWidget
                 Component closeLabel=t("back");
                 close=addRenderableWidget(new Button(l.x()+l.w()-EconomyStyle.HEADER_RIGHT-EconomyStyle.HEADER_CLOSE_WIDTH,
                         l.y()+EconomyStyle.HEADER_TOP,EconomyStyle.HEADER_CLOSE_WIDTH,EconomyStyle.HEADER_HEIGHT,
-                        closeLabel,b->menuNavigation.request("close",()->!confirming,this::onClose),narration->narration.get()){
+                        closeLabel,b->menuNavigation.requestClose("close",()->!confirming,this::onClose),narration->narration.get()){
                     private final EconomyStyle.Motion motion=new EconomyStyle.Motion();
                     @Override public void onPress(net.minecraft.client.input.InputWithModifiers ceInput) {motion.press();super.onPress(ceInput);}
                     @Override protected void extractContents(GuiGraphicsExtractor g,int mx,int my,float partial){
             try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
                         motion.update(active&&isHoveredOrFocused());
                         EconomyStyle.headerClose(g,getX(),getY(),getWidth(),getHeight(),
-                                active,motion.hover(),menuNavigation.pressed("close")?1f:motion.depression());
+                                active,motion.hover(),menuNavigation.closeDepression("close",motion.depression()));
                 
             }}
                 });
@@ -207,6 +207,20 @@ public final class RealtyAccessScreen extends Screen implements OwnedPanelWidget
             ++revision;checking=confirming=false;view=null;notice="access_unavailable";syncControls();
         }
         if(!checking&&!confirming&&ticks%POLL_TICKS==0)request(false);
+    }
+
+    @Override public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event,boolean doubleClick){
+        if(menuNavigation.pressed("close"))return true;
+        return super.mouseClicked(event,doubleClick);
+    }
+
+    @Override public boolean keyPressed(net.minecraft.client.input.KeyEvent ceInput) {int key=ceInput.key();
+        if(menuNavigation.pressed("close")){if((key==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,ceInput)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this))))com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key);return true;}
+        if((key==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,ceInput)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this)))){
+            if(com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key)){if(layout==null)onClose();else if(!confirming&&close!=null&&close.visible&&close.active)menuNavigation.requestClose("close",()->!confirming,this::onClose);}
+            return true;
+        }
+        return super.keyPressed(ceInput);
     }
 
     @Override public void onClose(){

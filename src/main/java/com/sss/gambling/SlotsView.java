@@ -922,7 +922,7 @@ final class SlotsView {
         bonusEffects.particles(g, x, y, w, h, now);
     }
 
-    void drawDialog(GuiGraphicsExtractor g, Font font, int width, int height, int mx, int my, long wager, long now, boolean closePressed) {
+    void drawDialog(GuiGraphicsExtractor g, Font font, int width, int height, int mx, int my, long wager, long now, float closePressed) {
         boolean summary = dialog == null && summary(now);
         if (!summary && dialog == null) return;
         if (dialog == Dialog.BUY_CONFIRM) wager = quotedWager;
@@ -968,7 +968,7 @@ final class SlotsView {
                 GamblingCards.modalButton(g, font, summaryButton(bounds, 0), t("continue"), true, true, mx, my, false);
                 return;
             }
-            GamblingCards.closeButton(g,closeBox(bounds),!submitting,closeBox(bounds).contains(mx,my)?1:0,closePressed?1:0);
+            GamblingCards.closeButton(g,closeBox(bounds),!submitting,closeBox(bounds).contains(mx,my)?1:0,closePressed);
             centered(g,font,t(switch(dialog) {case AUTO -> "number"; case BUY,BUY_CONFIRM -> "buy"; case RESET -> "reset"; case PAYTABLE -> "paytable";})
                     .getString(),x+w/2,y+10,w-48,1,p.text);
             if (dialog == Dialog.AUTO) {

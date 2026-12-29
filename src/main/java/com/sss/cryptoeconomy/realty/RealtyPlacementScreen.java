@@ -941,7 +941,11 @@ public final class RealtyPlacementScreen extends Screen implements com.sss.crypt
 
     @Override public boolean keyPressed(net.minecraft.client.input.KeyEvent ceInput) {int key=ceInput.key(),scanCode=ceInput.keycode(),modifiers=ceInput.modifiers();
         if(lookWindow!=0){
-            if(key==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE)finishLook();
+            if((key==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,ceInput)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this)))&&com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key))finishLook();
+            return true;
+        }
+        if((key==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,ceInput)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this)))){
+            if(com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key)){onClose();}
             return true;
         }
         checkTranslationShift();

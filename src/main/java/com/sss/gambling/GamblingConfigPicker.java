@@ -250,6 +250,16 @@ final class GamblingConfigPicker extends Screen {
         }
     }
 
+    @Override public boolean keyPressed(net.minecraft.client.input.KeyEvent ceInput){
+        boolean inventory=com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,ceInput);
+        boolean textFocused=com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this);
+        if(ceInput.key()==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE||inventory&&!textFocused){
+            if(com.sss.cryptoeconomy.client.MenuCloseKeys.accept(ceInput.key()))onClose();
+            return true;
+        }
+        boolean handled=super.keyPressed(ceInput);
+        return handled||inventory&&textFocused;
+    }
     @Override public void onClose() { minecraft.gui.setScreen(parent); }
     @Override public boolean isPauseScreen() { return false; }
 
@@ -357,6 +367,16 @@ final class GamblingConfigPicker extends Screen {
         for (var widget : renderables) widget.extractRenderState(g, x, y, partial);
         }
 
+        @Override public boolean keyPressed(net.minecraft.client.input.KeyEvent ceInput){
+            boolean inventory=com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,ceInput);
+            boolean textFocused=com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this);
+            if(ceInput.key()==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE||inventory&&!textFocused){
+                if(com.sss.cryptoeconomy.client.MenuCloseKeys.accept(ceInput.key()))onClose();
+                return true;
+            }
+            boolean handled=super.keyPressed(ceInput);
+            return handled||inventory&&textFocused;
+        }
         @Override public void onClose(){minecraft.gui.setScreen(parent);}
         @Override public boolean isPauseScreen(){return false;}
     }

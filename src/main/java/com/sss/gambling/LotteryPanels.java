@@ -71,7 +71,7 @@ final class LotteryPanels {
     }
 
     void dialog(LotteryView view, GuiGraphicsExtractor g, Font font, int width, int height, int mx, int my, long now,
-                LotteryView.Dialog dialog, Type type, CompoundTag ticket, boolean pending, String error, long minimum, boolean mayBuy, boolean closePressed) {
+                LotteryView.Dialog dialog, Type type, CompoundTag ticket, boolean pending, String error, long minimum, boolean mayBuy, float closePressed) {
         g.fill(0, 0, width, height, 0xb9000000);
         Box b = dialogBox(dialog, width, height);
         GamblingShapes.outline(g, b.x(), b.y(), b.w(), b.h(), 8, palette().accent, palette().panel);
@@ -82,7 +82,7 @@ final class LotteryPanels {
         };
         GamblingCards.text(g, font, heading, b.center(), b.y() + 8, b.w() - 54, 1.1f, palette().text);
         Box close = close(b);
-        GamblingCards.closeButton(g,close,!pending,close.contains(mx,my)?1:0,closePressed?1:0);
+        GamblingCards.closeButton(g,close,!pending,close.contains(mx,my)?1:0,closePressed);
         switch (dialog) {
             case TYPES -> drawTypes(view, g, font, b, mx, my, now);
             case PAYTABLE -> paytable.draw(g, font, inside(b), type, mx, my, minimum);

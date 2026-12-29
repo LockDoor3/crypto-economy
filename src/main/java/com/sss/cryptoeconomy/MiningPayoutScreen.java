@@ -71,7 +71,7 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
     private Button backIcon() {
         Component back = text("back", "Back");
         Button button = new Button(leftPos + CLOSE_X, topPos + HEADER_Y, EconomyStyle.HEADER_CLOSE_WIDTH,
-                HEADER_SIZE, back, ignored -> menuNavigation.request("back",()->request(MiningPayoutMenu.BACK)), name -> name.get()) {
+                HEADER_SIZE, back, ignored -> menuNavigation.requestClose("back",()->request(MiningPayoutMenu.BACK)), name -> name.get()) {
             private final EconomyStyle.Motion motion = new EconomyStyle.Motion();
 
             @Override public void onPress(net.minecraft.client.input.InputWithModifiers ceInput) {
@@ -83,7 +83,7 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
         try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
                 motion.update(active && isHoveredOrFocused());
                 EconomyStyle.headerClose(g,getX(),getY(),width,height,active,
-                        motion.hover(),menuNavigation.pressed("back")?1f:motion.depression());
+                        motion.hover(),menuNavigation.closeDepression("back",motion.depression()));
             
         }}
         };
@@ -123,8 +123,9 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
     }
 
     @Override public boolean keyPressed(net.minecraft.client.input.KeyEvent ceInput) {int key=ceInput.key(),scan=ceInput.keycode(),mods=ceInput.modifiers();
-        if(key==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE){
-            menuNavigation.request("back",()->request(MiningPayoutMenu.BACK));
+        if(menuNavigation.pressed("back")){if((key==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,ceInput)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this))))com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key);return true;}
+        if((key==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,ceInput)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this)))){
+            if(com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key))menuNavigation.requestClose("back",()->request(MiningPayoutMenu.BACK));
             return true;
         }
         return super.keyPressed(ceInput);
@@ -172,6 +173,7 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
     }
 
     @Override public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent ceInput, boolean ceDouble) {double x=ceInput.x(),y=ceInput.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button());
+        if(menuNavigation.pressed("back"))return true;
         if(button==0&&onHistoryTrack(x,y)){
             int local=(int)(y-topPos-SCROLL_TOP), thumbY=thumbOffset(), thumbH=thumbHeight();
             dragAnchor=local>=thumbY&&local<thumbY+thumbH?local-thumbY:thumbH/2;
@@ -183,6 +185,7 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
     }
 
     @Override public boolean mouseDragged(net.minecraft.client.input.MouseButtonEvent ceInput, double dx, double dy) {double x=ceInput.x(),y=ceInput.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button());
+        if(menuNavigation.pressed("back"))return true;
         if(button==0&&draggingHistory){
             dragHistoryTo(y);
             return true;
@@ -199,6 +202,7 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
     }
 
     @Override public boolean mouseScrolled(double x, double y, double horizontal,double direction) {
+        if(menuNavigation.pressed("back"))return true;
         if(historyOpen&&x>=leftPos+LEFT_CARD&&x<leftPos+imageWidth-PAD
                 &&y>=topPos+ROW_TOP&&y<topPos+LIST_BOTTOM){
             if(direction!=0)scroll((int)Math.copySign(Math.max(1,Math.min(ROWS,Math.abs(direction))),-direction));

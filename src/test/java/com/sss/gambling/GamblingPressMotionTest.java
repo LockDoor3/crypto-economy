@@ -117,7 +117,12 @@ public final class GamblingPressMotionTest {
         must(calls(button,"onPress",motion,"press")==1&&calls(button,"onPress","net/minecraft/client/gui/components/Button","onPress")==1,"one animation and unchanged Button action");
         must(calls(button,"extractContents",motion,"update")==1,"every button shape uses a single curve");
         must(calls(button,"updateHeldHoverPulse",motion,"held")==1,"held hover only observes the visual gesture");
-        must(calls(screen,"queueNavigation",nav,"request")==1&&calls(screen,"extractRenderState",nav,"rendered")==1&&calls(screen,"tick",nav,"tick")==1,"navigation queue and frame gate unchanged");
+        must(calls(screen,"queueNavigation",nav,"request")==1&&calls(screen,"requestMainClose",nav,"requestClose")==1
+                &&calls(screen,"modalClose",nav,"requestClose")==1
+                &&calls(screen,"extractRenderState",nav,"rendered")==3&&calls(screen,"tick",nav,"tick")==1,
+                "ordinary navigation preserved; every visible close path has its own frame gate");
+        must(calls(screen,"keyPressed","com/sss/cryptoeconomy/client/MenuCloseKeys","accept")==1
+                &&calls(screen,"keyPressed",screen,"requestCurrentClose")==1,"keyboard uses same guarded close path exactly once");
     }
     public static void main(String[] args)throws Exception{
         standard();navigation();nativeButton();wiring();

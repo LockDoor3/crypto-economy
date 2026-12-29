@@ -251,13 +251,13 @@ final class RealtyMaterialsScreen extends Screen implements com.sss.cryptoeconom
         var label = detailText("close");
         closeButton = addRenderableWidget(new Button(panelX + panelWidth - EconomyStyle.HEADER_RIGHT - EconomyStyle.HEADER_CLOSE_WIDTH,
                 panelY + EconomyStyle.HEADER_TOP, EconomyStyle.HEADER_CLOSE_WIDTH, EconomyStyle.HEADER_HEIGHT,
-                label, b -> menuNavigation.request("close",this::onClose), n -> n.get()) {
+                label, b -> menuNavigation.requestClose("close",this::onClose), n -> n.get()) {
             private final EconomyStyle.Motion motion = new EconomyStyle.Motion();
             @Override public void onPress(net.minecraft.client.input.InputWithModifiers ceInput) { motion.press(); super.onPress(ceInput); }
             @Override protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float partialTick) {
         try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
                 motion.update(active && isHoveredOrFocused());
-                EconomyStyle.headerClose(g, getX(), getY(), getWidth(), getHeight(), active, motion.hover(), menuNavigation.pressed("close")?1f:motion.depression());
+                EconomyStyle.headerClose(g, getX(), getY(), getWidth(), getHeight(), active, motion.hover(), menuNavigation.closeDepression("close",motion.depression()));
             
         }}
         });
@@ -899,6 +899,7 @@ final class RealtyMaterialsScreen extends Screen implements com.sss.cryptoeconom
     }
 
     @Override public boolean mouseScrolled(double x, double y, double horizontal, double delta) {
+        if(menuNavigation.pressed("close"))return true;
         if (!fits()) return super.mouseScrolled(x, y, horizontal, delta);
         if (x < tableX || x >= tableX + tableWidth + GUTTER || y < listTop || y >= listBottom) {
             return super.mouseScrolled(x, y, horizontal, delta);
@@ -917,6 +918,7 @@ final class RealtyMaterialsScreen extends Screen implements com.sss.cryptoeconom
     }
 
     @Override public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent ceInput, boolean ceDouble) {double x=ceInput.x(),y=ceInput.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button());
+        if(menuNavigation.pressed("close"))return true;
         if (!fits()) return super.mouseClicked(ceInput,ceDouble);
         if (button != 0) return super.mouseClicked(ceInput,ceDouble);
         if(waitingItem!=null&&orderId!=null&&minecraft!=null){
@@ -963,6 +965,7 @@ final class RealtyMaterialsScreen extends Screen implements com.sss.cryptoeconom
     }
 
     @Override public boolean mouseDragged(net.minecraft.client.input.MouseButtonEvent ceInput, double dx, double dy) {double x=ceInput.x(),y=ceInput.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button());
+        if(menuNavigation.pressed("close"))return true;
         if (draggingThumb && button == 0) { dragThumb(y); return true; }
         return super.mouseDragged(ceInput,dx,dy);
     }
@@ -981,6 +984,11 @@ final class RealtyMaterialsScreen extends Screen implements com.sss.cryptoeconom
     }
 
     @Override public boolean keyPressed(net.minecraft.client.input.KeyEvent ceInput) {int key=ceInput.key(),scan=ceInput.keycode(),modifiers=ceInput.modifiers();
+        if(menuNavigation.pressed("close")){if((key==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,ceInput)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this))))com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key);return true;}
+        if((key==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,ceInput)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this)))){
+            if(com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key)){if(fits()&&closeButton!=null&&closeButton.visible&&closeButton.active)menuNavigation.requestClose("close",this::onClose);else if(!fits())onClose();}
+            return true;
+        }
         if (!fits()) return super.keyPressed(ceInput);
         if(!inlineFilters&&(waitingItem==null||ListFrame.waitingStrip(panelHeight,true)>0)
                 &&header.copyHovered(minecraft,ceInput))return true;
