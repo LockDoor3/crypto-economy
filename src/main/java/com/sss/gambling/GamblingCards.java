@@ -168,14 +168,18 @@ final class GamblingCards {
     }
 
     static void buttonFace(GuiGraphics g, Font font, Box box, Component title, int color, boolean enabled, float hover) {
-        buttonFace(g,font,box,title,color,enabled,hover,false);
+        buttonFace(g,font,box,title,color,enabled,hover,false,0);
     }
 
     static void closeFace(GuiGraphics g, Font font, Box box, int color, boolean enabled, float hover) {
-        buttonFace(g,font,box,Component.empty(),color,enabled,hover,true);
+        buttonFace(g,font,box,Component.empty(),color,enabled,hover,true,0);
     }
 
-    private static void buttonFace(GuiGraphics g, Font font, Box box, Component title, int color, boolean enabled, float hover,boolean close) {
+    static void navigationFace(GuiGraphics g,Font font,Box box,Component title,int color,boolean enabled,float hover,float press){
+        buttonFace(g,font,box,title,color,enabled,hover,false,press);
+    }
+
+    private static void buttonFace(GuiGraphics g, Font font, Box box, Component title, int color, boolean enabled, float hover,boolean close,float press) {
         try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",box.x(),box.y(),box.w(),box.h())) {
         var p = palette();
         if (p.flat()) {
@@ -183,20 +187,20 @@ final class GamblingCards {
             int edge = enabled ? mix(p.border, color, .22f + .30f * hover) : p.border;
             int depth = Math.min(1, box.h() / 4);
             GamblingShapes.rect(g, box.x(), box.y() + depth, box.w(), box.h() - depth, 5, p.raisedDepth());
-            GamblingShapes.outline(g, box.x(), box.y(), box.w(), box.h() - depth, 5, edge, fill);
+            GamblingShapes.outline(g, box.x(), box.y()+press*depth, box.w(), box.h() - depth, 5, edge, fill);
             int ink=enabled?p.text:p.secondaryText();
             if(close)closeGlyph(g,box.x(),box.y(),box.w(),box.h(),depth,0,ink);
-            else text(g, font, title, box.center(), box.y() + Math.max(1, (box.h() - depth - 8) / 2),
+            else text(g, font, title, box.center(), box.y() + Math.max(1, (box.h() - depth - 8) / 2)+Math.round(press*depth),
                     box.w() - 6, .95f, ink);
             return;
         }
         int fill = enabled ? mix(p.raised(), color, .18f + hover * .12f) : p.disabled();
         int depth = Math.min(3, box.h() / 4);
-        GamblingShapes.raised(g, box.x(), box.y(), box.w(), box.h(), 5, depth, 0,
+        GamblingShapes.raised(g, box.x(), box.y(), box.w(), box.h(), 5, depth, press*(depth-.5f),
                 enabled ? p.navDepth() : p.raisedDepth(), fill, mix(fill, color, enabled ? .22f : .08f));
         int ink=enabled?p.text:p.secondaryText();
         if(close)closeGlyph(g,box.x(),box.y(),box.w(),box.h(),depth,0,ink);
-        else text(g, font, title, box.center(), box.y() + Math.max(1, (box.h() - depth - 8) / 2),
+        else text(g, font, title, box.center(), box.y() + Math.max(1, (box.h() - depth - 8) / 2)+Math.round(press*depth),
                 box.w() - 6, .95f, ink);
     
         }}

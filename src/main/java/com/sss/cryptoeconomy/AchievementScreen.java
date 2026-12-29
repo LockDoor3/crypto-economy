@@ -73,7 +73,7 @@ final class AchievementScreen extends Screen implements OwnedPanelWidgets.Owner 
     private boolean closeContext(){return sessionOpen()&&minecraft.screen==this&&AchievementClientState.enabled();}
     private void queueClose(){
         final Category from=selected;
-        closeNavigation.request("close",()->selected==from,this::onClose);
+        closeNavigation.requestClose("close",()->selected==from,this::onClose);
     }
     @Override public void removed(){closeNavigation.cancel();super.removed();}
     private void leave(){closeNavigation.cancel();if(minecraft!=null)minecraft.setScreen(sessionOpen()?parent:null);}
@@ -116,7 +116,7 @@ final class AchievementScreen extends Screen implements OwnedPanelWidgets.Owner 
                 }
                 @Override public void renderWidget(GuiGraphics g,int mx,int my,float partial){
                     motion.update(isHoveredOrFocused());EconomyStyle.headerClose(g,getX(),getY(),getWidth(),getHeight(),true,motion.hover(),
-                        closeNavigation.pressed("close")?1f:motion.depression());
+                        closeNavigation.closeDepression("close",motion.depression()));
                 }
             });
             // Keep the five icon, material and progress baselines identical. Only reserve a second
@@ -178,9 +178,9 @@ final class AchievementScreen extends Screen implements OwnedPanelWidgets.Owner 
         return super.mouseScrolled(mx,my,horizontal,vertical);
     }
     @Override public boolean keyPressed(int k,int scan,int mods){
-        if(closeNavigation.pending()){
-            if(k==InputConstants.KEY_ESCAPE)onClose();
-            return true;
+        if(closeNavigation.pending()){if((k==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,k,scan)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this))))com.sss.cryptoeconomy.client.MenuCloseKeys.accept(k);return true;}
+        if(k==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,k,scan)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this))){
+            if(com.sss.cryptoeconomy.client.MenuCloseKeys.accept(k))queueClose();return true;
         }
         
         if(layout!=null&&layout.maxFirst()>0){

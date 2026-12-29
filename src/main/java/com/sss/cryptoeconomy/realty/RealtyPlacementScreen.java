@@ -946,8 +946,11 @@ public final class RealtyPlacementScreen extends Screen implements com.sss.crypt
 
     @Override public boolean keyPressed(int key,int scanCode,int modifiers){
         if(lookWindow!=0){
-            if(key==GLFW.GLFW_KEY_ESCAPE)finishLook();
-            else heldLookScanCodes.add(scanCode);
+            if((key==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,key,scanCode)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this)))&&com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key))finishLook();
+            return true;
+        }
+        if((key==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,key,scanCode)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this)))){
+            if(com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key)){onClose();}
             return true;
         }
         checkTranslationShift();

@@ -2,6 +2,9 @@
 
 ## 1.2.2
 
+- Unified close-button animation and Escape/configured inventory-key navigation. Close targets remain unchanged; text fields keep normal typing, and repeated keys do not close two menus. The close action waits for visible animation.
+- Унифицировано анимированное закрытие крестиком, Escape и настроенной клавишей инвентаря. Назначения кнопок сохранены; в полях ввода клавиши работают как обычно, удержание не закрывает два меню подряд. Закрытие дожидается видимой анимации.
+
 - Added Shop History with All, Purchases and Sales tabs, up to 100 display groups per direction, exact totals and fixed 60-second grouping of matching item IDs. Tooltips show the weighted average unit price; transactions settle immediately and the financial journal is unchanged.
 - Добавлена история магазина с вкладками «Все», «Покупки», «Продажи», до 100 групп каждого вида, точными итогами и фиксированным 60-секундным окном для одинаковых ID предметов. Подсказка показывает среднюю цену за штуку; деньги начисляются и списываются сразу, финансовый журнал не изменён.
 - Improved rapid Shift-click sales by batching only validated, identical item stacks at the same price while preserving ownership, inventory proofs, escrow, receipt recovery and duplicate prevention.

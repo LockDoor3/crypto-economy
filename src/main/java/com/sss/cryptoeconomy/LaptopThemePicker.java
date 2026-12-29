@@ -65,7 +65,7 @@ final class LaptopThemePicker {
         bodyTop=y+layout.frameTop();bodyHeight=layout.frameHeight();footerY=y+layout.footerY();
         int left=x+frameInset,available=layout.frameWidth(),toggleHeight=layout.toggleHeight(),toggleGap=layout.toggleGap();
         widgets.add(closeButton(x+layout.frameRight()-EconomyStyle.HEADER_CLOSE_WIDTH,y+layout.backTop(),
-                EconomyStyle.HEADER_CLOSE_WIDTH,layout.backHeight(),back,()->navigation.pressed(BACK)));
+                EconomyStyle.HEADER_CLOSE_WIDTH,layout.backHeight(),back,value->navigation.closeDepression(BACK,(float)value)));
 
         for(int i=0;i<THEMES.length;i++){
             int column=i%layout.columns(),row=i/layout.columns();
@@ -275,14 +275,14 @@ final class LaptopThemePicker {
         };
     }
 
-    private static Button closeButton(int x,int y,int w,int h,Runnable back,java.util.function.BooleanSupplier pressed){
+    private static Button closeButton(int x,int y,int w,int h,Runnable back,java.util.function.DoubleUnaryOperator depressionForClose){
         Component label=Component.translatableWithFallback("crypto_economy.mining_payout.back","Back");
         var widget=new Button(x,y,w,h,label,b->back.run(),narration->narration.get()){
             private final EconomyStyle.Motion motion=new EconomyStyle.Motion();
             @Override public void onPress(){motion.press();super.onPress();}
             @Override protected void renderWidget(GuiGraphics g,int mx,int my,float partial){
                 motion.update(active&&isHoveredOrFocused());
-                float depression=pressed.getAsBoolean()?1f:motion.depression();
+                float depression=(float)depressionForClose.applyAsDouble(motion.depression());
                 EconomyStyle.headerClose(g,getX(),getY(),getWidth(),getHeight(),active,motion.hover(),depression);
             }
         };

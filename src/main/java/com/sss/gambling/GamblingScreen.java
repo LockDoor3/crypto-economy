@@ -417,7 +417,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         homeInfoLayout = null;
         clearWidgets();
         setFocused(null);
-        closeButton = button(x + w - 27, y + 7, 19, 18, Component.literal("×"), false, ()->queueNavigation("close",this::onClose)).menuPress(()->menuNavigation.pressed("close"));
+        closeButton = button(x + w - 27, y + 7, 19, 18, Component.literal("×"), false, this::requestMainClose).menuPress(()->menuNavigation.pressed("close")).closePress(value->menuNavigation.closeDepression("close",0));
         closeButton.closeGlyph();
         closeButton.setTooltip(Tooltip.create(t("close")));
         var sidebar = sidebarLayout();
@@ -1464,10 +1464,16 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
     }
 
     private void plinkoDialogButton(GuiGraphics g, GamblingCards.Box box, Component label, int mx, int my, boolean active) {
+        plinkoDialogButton(g,box,label,mx,my,active,0);
+    }
+
+    private void plinkoDialogButton(GuiGraphics g,GamblingCards.Box box,Component label,int mx,int my,boolean active,float pressed){
         var p = palette();
         int fill = active ? mix(p.card, PlinkoView.CORAL, box.contains(mx, my) ? .65f : .36f) : p.disabled();
-        GamblingShapes.outline(g, box.x(), box.y(), box.w(), box.h(), 5, p.border, fill);
-        GamblingCards.text(g, font, label, box.center(), box.y() + (box.h() - 8) / 2, box.w() - 3, 1, active ? p.text : p.secondaryText());
+        int offset=Math.round(2*pressed);
+        if(offset>0)GamblingShapes.rect(g,box.x(),box.y(),box.w(),box.h(),5,p.raisedDepth());
+        GamblingShapes.outline(g,box.x(),box.y()+offset,box.w(),box.h()-offset,5,p.border,fill);
+        GamblingCards.text(g,font,label,box.center(),box.y()+(box.h()-8)/2+offset/2,box.w()-3,1,active?p.text:p.secondaryText());
     }
 
     private void drawPlinkoDialog(GuiGraphics g, int mx, int my, float partial, long now) {
@@ -1497,7 +1503,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
                     ? PlinkoView.t("minimum", format(minimumWager())) : PlinkoView.t("maximum", format(limit));
             if (!message.isEmpty()) label = t("status." + message, format(SlotsRules.MIN_BUY));
             GamblingCards.text(g, font, label, center, floor - 40, room, 1, valid && message.isEmpty() ? p.text : p.loss());
-            plinkoDialogButton(g, plinkoConfirm(box, false), Component.translatable("gui.cancel"), mx, my, sent == 0);
+            plinkoDialogButton(g, plinkoConfirm(box, false), Component.translatable("gui.cancel"), mx, my, sent == 0,menuNavigation.closeDepression("modal-plinko-close",0));
             plinkoDialogButton(g, plinkoConfirm(box, true), Component.translatable("gui.yes"), mx, my, valid && plinkoReady());
         } else {
             var round = plinko.summary();
@@ -1517,7 +1523,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
             GamblingCards.text(g, font, PlinkoView.t("ball_count", round.getIntArray("paths").length), center,
                     box.y() + Math.round(74 * headerScale), room, .85f * headerScale, p.secondaryText());
             var done = plinkoConfirm(box, false);
-            plinkoDialogButton(g, done, Component.translatable("gui.done"), mx, my, true);
+            plinkoDialogButton(g, done, Component.translatable("gui.done"), mx, my, true,menuNavigation.closeDepression("modal-plinko-close",0));
             if (mass) plinkoDialogButton(g, plinkoConfirm(box, true), PlinkoView.t("repeat"), mx, my, canRepeatPlinko(now));
             int graphTop = box.y() + Math.round(86 * headerScale), graphHeight = done.y() - 4 - graphTop;
             if (graphHeight >= 23) {
@@ -1536,7 +1542,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
     private void clickPlinkoDialog(double mx, double my) {
         var box = plinkoDialog().box();
         if (plinkoPurchase == null) {
-            if (plinkoConfirm(box, false).contains(mx, my)) plinko.closeSummary();
+            if (plinkoConfirm(box, false).contains(mx, my)) requestPlinkoClose();
             else if (plinkoConfirm(box, true).contains(mx, my) && PlinkoState.mass(plinko.summary())
                     && canRepeatPlinko(Util.getMillis())) {
                 var round = plinko.summary();
@@ -1546,7 +1552,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
             return;
         }
         if (sent != 0) return;
-        if (plinkoConfirm(box, false).contains(mx, my)) { plinkoPurchase = null; return; }
+        if (plinkoConfirm(box, false).contains(mx, my)) { requestPlinkoClose(); return; }
         if (plinkoConfirm(box, true).contains(mx, my)) {
             sendPlinko(true, number(plinkoPurchase), purchaseRows, purchaseDifficulty);
             return;
@@ -1755,7 +1761,56 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
 
     private void modalClose(String key,java.util.function.BooleanSupplier valid,Runnable action){
         // These immediate-mode X buttons were silent before; only the visual delay is new.
-        menuNavigation.request(key,()->closing==0&&valid.getAsBoolean(),action);
+        menuNavigation.requestClose(key,()->closing==0&&valid.getAsBoolean(),action);
+    }
+
+    private void requestMainClose(){
+        int from=section;
+        if(menuNavigation.requestClose("close",()->closing==0&&section==from&&homeInfoGame==0&&!plinkoDialogVisible()
+                &&!caseDrops&&!lottery.modal()&&(section!=SLOTS||!slotsView.modal(Util.getMillis())),this::onClose))
+            homeTarget=0;
+    }
+
+    private void requestHomeClose(){
+        int game=homeInfoGame;
+        if(game!=0)modalClose("modal-home-close",()->homeInfoGame==game,()->homeInfoGame=0);
+    }
+
+    private void requestPlinkoClose(){
+        if(plinkoPurchase!=null){
+            var field=plinkoPurchase;
+            if(sent==0)modalClose("modal-plinko-close",()->plinkoPurchase==field&&sent==0,()->plinkoPurchase=null);
+        }else if(plinkoDialogVisible()){
+            var summary=plinko.summary();
+            modalClose("modal-plinko-close",()->plinkoPurchase==null&&plinkoDialogVisible()&&plinko.summary()==summary,plinko::closeSummary);
+        }
+    }
+
+    private boolean closePressPending(){
+        return menuNavigation.pressed("close")||menuNavigation.pressed("modal-home-close")
+                ||menuNavigation.pressed("modal-plinko-close")||menuNavigation.pressed("modal-lottery-close")
+                ||menuNavigation.pressed("modal-slots-close")||menuNavigation.pressed("modal-cases-close");
+    }
+
+    private void requestCurrentClose(){
+        if(plinkoDialogVisible()){requestPlinkoClose();return;}
+        if(homeInfoGame!=0){requestHomeClose();return;}
+        if(lottery.modal()){
+            if(lottery.canClose()){
+                var token=lottery.closeToken();
+                modalClose("modal-lottery-close",()->lottery.canClose()&&lottery.closeToken()==token,lottery::dismiss);
+            }
+            return;
+        }
+        if(section==SLOTS&&slotsView.modal(Util.getMillis())){
+            if(slotsView.canClose()){
+                var token=slotsView.closeToken();
+                modalClose("modal-slots-close",()->section==SLOTS&&slotsView.canClose()&&slotsView.closeToken()==token,this::cancelSlotsDialog);
+            }else if(slotsView.closeToken()==null)cancelSlotsDialog(); // summary has no X; keep its established Escape behavior
+            return;
+        }
+        if(caseDrops){modalClose("modal-cases-close",()->caseDrops,()->caseDrops=false);return;}
+        requestMainClose();
     }
 
     private void queueNavigation(String key,Runnable action) {
@@ -2486,26 +2541,28 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         if (homeInfoGame != 0) {
             flushOverlay(g);
             drawHomeInformation(g, mx, my);
+            menuNavigation.rendered();
             return;
         }
         if (plinkoDialogVisible()) {
             flushOverlay(g);
             drawPlinkoDialog(g, mx, my, partial, now);
+            menuNavigation.rendered();
             return;
         }
         if (caseDrops) {
             flushOverlay(g);
-            casesTooltip = casesView.drawDrops(g, font, width, height, mx, my, now,menuNavigation.pressed("modal-cases-close"));
+            casesTooltip = casesView.drawDrops(g, font, width, height, mx, my, now,menuNavigation.closeDepression("modal-cases-close",0));
             tooltipLines = List.of();
         }
         if (lottery.modal()) {
             flushOverlay(g);
             lottery.drawDialog(g, font, width, height, mx, my, now,
                 state == null ? LotteryRules.MIN_PRICE : Math.max(LotteryRules.MIN_PRICE, state.limits().min()),
-                state != null && state.limits().allows(LOTTERY),menuNavigation.pressed("modal-lottery-close"));
+                state != null && state.limits().allows(LOTTERY),menuNavigation.closeDepression("modal-lottery-close",0));
         } else if (section == SLOTS && slotsView.modal(now)) {
             flushOverlay(g);
-            slotsView.drawDialog(g, font, width, height, mx, my, number(wager), now,menuNavigation.pressed("modal-slots-close"));
+            slotsView.drawDialog(g, font, width, height, mx, my, number(wager), now,menuNavigation.closeDepression("modal-slots-close",0));
         } else if (casesTooltip != null || !tooltipLines.isEmpty()) drawTooltip(g, mx, my);
         menuNavigation.rendered();
     }
@@ -3044,8 +3101,8 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
                 }
                 lineY += 4;
             }
-            GamblingCards.buttonFace(g, font, info.close(), t("home.modal_close"), accent, true,
-                    info.closeContains(mx, my) ? 1 : 0);
+            GamblingCards.navigationFace(g,font,info.close(),t("home.modal_close"),accent,true,
+                    info.closeContains(mx,my)?1:0,menuNavigation.closeDepression("modal-home-close",0));
         } finally {
             g.pose().popPose();
         }
@@ -3068,6 +3125,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
 
     @Override
     public boolean mouseScrolled(double mx, double my, double horizontalAmount, double amount) {
+        if(closePressPending())return true;
         if (homeInfoGame != 0) return true;
         if (plinkoDialogVisible()) return true;
         if (lottery.modal()) { lottery.scrollDialog(amount); return true; }
@@ -3517,12 +3575,13 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
 
     @Override
     public boolean mouseClicked(double x, double y, int button) {
+        if(closePressPending())return true;
         if (plinkoDialogVisible() && !dismissPlinkoForControl(x, y, button)) {
             if (button == 0) clickPlinkoDialog(x, y);
             return true;
         }
         if (homeInfoGame != 0) {
-            if (button == 0 && homeInfoLayout().closeContains(x, y)) homeInfoGame = 0;
+            if (button == 0 && homeInfoLayout().closeContains(x, y)) requestHomeClose();
             return true;
         }
         if (resizeTransition != null && !closeButton.isMouseOver(x, y)
@@ -3531,26 +3590,22 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         if (lottery.modal()) {
             if (menuNavigation.pressed("modal-lottery-close")) return true;
             if (button == 0) {
-                if(lottery.closeHit(width,height,x,y)){
-                    var token=lottery.closeToken();
-                    modalClose("modal-lottery-close",()->lottery.canClose()&&lottery.closeToken()==token,lottery::dismiss);
-                }else lottery.clickDialog(width, height, x, y, this::repeatLottery);
+                if(lottery.closeHit(width,height,x,y))requestCurrentClose();
+                else lottery.clickDialog(width, height, x, y, this::repeatLottery);
             }
             return true;
         }
         if (section == SLOTS && slotsView.modal(Util.getMillis())) {
             if(menuNavigation.pressed("modal-slots-close"))return true;
             if (button == 0) {
-                if(slotsView.closeHit(font,x,y,width,height,number(wager))){
-                    var token=slotsView.closeToken();
-                    modalClose("modal-slots-close",()->section==SLOTS&&slotsView.canClose()&&slotsView.closeToken()==token,this::cancelSlotsDialog);
-                }else slotsView.click(font, x,y,width,height,number(wager),Util.getMillis(),state != null && state.betReady() && sent == 0, this::clickSlotsDialog, this::cancelSlotsDialog);
+                if(slotsView.closeHit(font,x,y,width,height,number(wager)))requestCurrentClose();
+                else slotsView.click(font, x,y,width,height,number(wager),Util.getMillis(),state != null && state.betReady() && sent == 0, this::clickSlotsDialog, this::cancelSlotsDialog);
             }
             return true;
         }
         if (caseDrops) {
             if(menuNavigation.pressed("modal-cases-close"))return true;
-            if (button == 0 && casesView.clickDrops(x, y, width, height)) modalClose("modal-cases-close",()->caseDrops,()->caseDrops=false);
+            if (button == 0 && casesView.clickDrops(x, y, width, height)) requestCurrentClose();
             return true;
         }
         if (compactViewport() && !insideViewport(x, y)) return true;
@@ -3591,6 +3646,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
 
     @Override
     public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+        if(closePressPending())return true;
         if (button == 0 && section == LOTTERY && closing == 0 && resizeTransition == null
                 && (!compactViewport() || insideViewport(x, y))
                 && lottery.drag(x, y, LotteryLayout.brushArea(lotteryBoard()), Util.getMillis())) return true;
@@ -3604,25 +3660,32 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
     }
 
     @Override public boolean keyPressed(int key, int scan, int modifiers) {
+        boolean escape=key==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE;
+        boolean inventory=com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,key,scan);
+        boolean modal=plinkoDialogVisible()||homeInfoGame!=0||lottery.modal()||caseDrops
+                ||section==SLOTS&&slotsView.modal(Util.getMillis());
+        boolean textFocused=plinkoPurchase!=null?plinkoPurchase.isFocused()
+                :!modal&&com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this);
+        // An explicitly bound Ctrl+C balance copy remains a shortcut even if inventory is remapped to C.
+        if(!escape&&inventory&&!caseDrops&&balanceHovered&&!textFocused
+                &&key==org.lwjgl.glfw.GLFW.GLFW_KEY_C&&hasControlDown())inventory=false;
+        if(escape||inventory&&!textFocused){
+            if(com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key))requestCurrentClose();
+            return true;
+        }
+        if(closePressPending())return true;
         if (plinkoDialogVisible()) {
-            if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) onClose();
-            else if (plinkoPurchase != null) plinkoPurchase.keyPressed(key, scan, modifiers);
+            if(plinkoPurchase!=null)plinkoPurchase.keyPressed(key, scan, modifiers);
             return true;
         }
-        if (homeInfoGame != 0) {
-            if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE || key == org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER) homeInfoGame = 0;
+        if (homeInfoGame!=0) {
+            if(key==org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER)requestHomeClose();
             return true;
         }
-        if (lottery.modal()) {
-            if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) {menuNavigation.cancel();lottery.dismiss();}
-            return true;
-        }
+        if (lottery.modal()) return true;
         if (resizeTransition != null && getFocused() != fullscreenButton
                 && key != org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) return true;
-        if (section == SLOTS && slotsView.modal(Util.getMillis())) {
-            if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) {menuNavigation.cancel();cancelSlotsDialog();}
-            return true;
-        }
+        if (section == SLOTS && slotsView.modal(Util.getMillis())) return true;
         if (!caseDrops && balanceHovered && !(getFocused() instanceof EditBox)
                 && key == org.lwjgl.glfw.GLFW.GLFW_KEY_C && hasControlDown()) {
             minecraft.keyboardHandler.setClipboard(UsdtAmounts.input(balanceTo));
@@ -3640,12 +3703,13 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
             startSlots();
             return true;
         }
-        if (!caseDrops) return super.keyPressed(key, scan, modifiers);
-        if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) {menuNavigation.cancel();caseDrops=false;}
-        return true;
+        if(caseDrops)return true;
+        boolean handled=super.keyPressed(key, scan, modifiers);
+        return handled||inventory&&textFocused;
     }
 
     @Override public boolean charTyped(char value, int modifiers) {
+        if(closePressPending())return true;
         if (plinkoPurchase != null) return plinkoPurchase.charTyped(value, modifiers);
         if (plinkoDialogVisible()) return true;
         return homeInfoGame != 0 || lottery.modal() || caseDrops || section == SLOTS && slotsView.modal(Util.getMillis()) || super.charTyped(value, modifiers);

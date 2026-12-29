@@ -80,14 +80,14 @@ public final class RealtyAccessScreen extends Screen implements OwnedPanelWidget
                 Component closeLabel=t("back");
                 close=addRenderableWidget(new Button(l.x()+l.w()-EconomyStyle.HEADER_RIGHT-EconomyStyle.HEADER_CLOSE_WIDTH,
                         l.y()+EconomyStyle.HEADER_TOP,EconomyStyle.HEADER_CLOSE_WIDTH,EconomyStyle.HEADER_HEIGHT,
-                        closeLabel,b->menuNavigation.request("close",()->!confirming,this::onClose),narration->narration.get()){
+                        closeLabel,b->menuNavigation.requestClose("close",()->!confirming,this::onClose),narration->narration.get()){
                     private final EconomyStyle.Motion motion=new EconomyStyle.Motion();
                     @Override public void onPress(){motion.press();super.onPress();}
                     @Override protected void renderWidget(GuiGraphics g,int mx,int my,float partial){
             try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
                         motion.update(active&&isHoveredOrFocused());
                         EconomyStyle.headerClose(g,getX(),getY(),getWidth(),getHeight(),
-                                active,motion.hover(),menuNavigation.pressed("close")?1f:motion.depression());
+                                active,motion.hover(),menuNavigation.closeDepression("close",motion.depression()));
                 
             }}
                 });
@@ -207,6 +207,20 @@ public final class RealtyAccessScreen extends Screen implements OwnedPanelWidget
             ++revision;checking=confirming=false;view=null;notice="access_unavailable";syncControls();
         }
         if(!checking&&!confirming&&ticks%POLL_TICKS==0)request(false);
+    }
+
+    @Override public boolean mouseClicked(double x,double y,int button){
+        if(menuNavigation.pressed("close"))return true;
+        return super.mouseClicked(x,y,button);
+    }
+
+    @Override public boolean keyPressed(int key,int scan,int mods){
+        if(menuNavigation.pressed("close")){if((key==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,key,scan)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this))))com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key);return true;}
+        if((key==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,key,scan)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this)))){
+            if(com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key)){if(layout==null)onClose();else if(!confirming&&close!=null&&close.visible&&close.active)menuNavigation.requestClose("close",()->!confirming,this::onClose);}
+            return true;
+        }
+        return super.keyPressed(key,scan,mods);
     }
 
     @Override public void onClose(){

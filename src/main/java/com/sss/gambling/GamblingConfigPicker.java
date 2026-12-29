@@ -251,6 +251,16 @@ final class GamblingConfigPicker extends Screen {
         }
     }
 
+    @Override public boolean keyPressed(int key,int scan,int modifiers){
+        boolean inventory=com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,key,scan);
+        boolean textFocused=com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this);
+        if(key==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE||inventory&&!textFocused){
+            if(com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key))onClose();
+            return true;
+        }
+        boolean handled=super.keyPressed(key, scan, modifiers);
+        return handled||inventory&&textFocused;
+    }
     @Override public void onClose() { minecraft.setScreen(parent); }
     @Override public boolean isPauseScreen() { return false; }
 
@@ -360,6 +370,16 @@ final class GamblingConfigPicker extends Screen {
         for (var widget : renderables) widget.render(g, x, y, partial);
         }
 
+        @Override public boolean keyPressed(int key,int scan,int modifiers){
+            boolean inventory=com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,key,scan);
+            boolean textFocused=com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this);
+            if(key==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE||inventory&&!textFocused){
+                if(com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key))onClose();
+                return true;
+            }
+            boolean handled=super.keyPressed(key, scan, modifiers);
+            return handled||inventory&&textFocused;
+        }
         @Override public void onClose(){minecraft.setScreen(parent);}
         @Override public boolean isPauseScreen(){return false;}
     }
