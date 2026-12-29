@@ -76,6 +76,10 @@ public final class RigComputeAutomationTest {
         var a=(Rig)basic.newBlockEntity(BlockPos.ZERO,basic.defaultBlockState());
         var b=(Rig)server.newBlockEntity(BlockPos.ZERO,server.defaultBlockState());
         var c=(Rig)asic.newBlockEntity(BlockPos.ZERO,asic.defaultBlockState());
+        verifyCardPower(basic);
+        verifyCardPower(server);
+        verifyCardPower(asic);
+        check(!RigConfigCard.applySettings(b,RigConfigCard.capture(a)),"Card cannot cross machine types");
         var ts=server.defaultBlockState().setValue(ServerRack.HALF,DoubleBlockHalf.UPPER);
         var top=(ServerRackTop)server.newBlockEntity(BlockPos.ZERO.above(),ts);
         check(server.getTicker(null,ts,Mining.SERVER_TOP.get())==null,"no second mining inventory or ticker");
@@ -101,6 +105,35 @@ public final class RigComputeAutomationTest {
     private static boolean valid(net.neoforged.neoforge.transfer.ResourceHandler<net.neoforged.neoforge.transfer.item.ItemResource> port,int slot,ItemStack stack){return port.isValid(slot,resource(stack));}
     private static long capacity(net.neoforged.neoforge.transfer.ResourceHandler<net.neoforged.neoforge.transfer.item.ItemResource> port,int slot){return port.getCapacityAsLong(slot,net.neoforged.neoforge.transfer.item.ItemResource.EMPTY);}
     private static ItemStack stack(net.neoforged.neoforge.transfer.ResourceHandler<net.neoforged.neoforge.transfer.item.ItemResource> port,int slot){return port.getResource(slot).toStack((int)port.getAmountAsLong(slot));}
+    private static void verifyCardPower(Rack block){
+        var source=(Rig)block.newBlockEntity(BlockPos.ZERO,block.defaultBlockState());
+        var target=(Rig)block.newBlockEntity(BlockPos.ZERO,block.defaultBlockState());
+        var owner=java.util.UUID.randomUUID();target.owner=owner;
+        var serial=target.serial;
+        target.io.energy=123;target.work=new java.math.BigDecimal("12.34");target.progress=17;
+        source.mode=2;source.publicAccess=true;source.name="Test";
+        for(boolean enabled:new boolean[]{true,false}){
+            source.enabled=enabled;target.enabled=!enabled;
+            var payload=RigConfigCard.capture(source).encode();
+            var read=RigConfigData.read(payload,Rules.COINS.length);
+            check(RigConfigCard.applySettings(target,read)&&target.enabled==enabled,"Copied rig power switch");
+            check(target.mode==source.mode&&target.publicAccess&&target.name.equals(source.name),"Other settings still copied");
+            check(target.owner.equals(owner)&&target.serial.equals(serial)&&target.io.energy==123
+                    &&target.progress==17&&target.work.compareTo(new java.math.BigDecimal("12.34"))==0,
+                    "Configuration card never copies owner, identity, charge or unfinished work");
+            var recovered=(Rig)block.newBlockEntity(BlockPos.ZERO,block.defaultBlockState());
+            var lookup=net.minecraft.data.registries.VanillaRegistries.createWorldLookup();
+            var writer=net.minecraft.world.level.storage.TagValueOutput.createWithContext(net.minecraft.util.ProblemReporter.DISCARDING,lookup);
+            target.saveAdditional(writer);
+            recovered.loadAdditional(net.minecraft.world.level.storage.TagValueInput.create(net.minecraft.util.ProblemReporter.DISCARDING,lookup,writer.buildResult()));
+            check(recovered.enabled==enabled,"Copied switch persists on block save/reload");
+            payload.remove("On");
+            target.enabled=enabled;
+            check(RigConfigCard.applySettings(target,RigConfigData.read(payload,Rules.COINS.length))
+                    &&target.enabled==enabled,"Legacy card preserves target's switch");
+        }
+    }
+
     private static void exercise(Rig r,Gpu correct,Gpu wrong){
         // Use the real endpoint/slot store. An attached world provides this same endpoint to the handler.
         boolean[] loaded={true};

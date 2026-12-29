@@ -150,6 +150,7 @@ def portSmokeTests = [
     'com.sss.cryptoeconomy.ConfigMigrationTest',
     'com.sss.mining.UpgradeInventoryTest',
     'com.sss.mining.ExactMiningTickTest',
+    'com.sss.mining.RigConfigDataTest',
     'com.sss.mining.RigComputeAutomationTest'
 ]
 def registeredPortChecks = portSmokeTests.collect { entrypoint ->

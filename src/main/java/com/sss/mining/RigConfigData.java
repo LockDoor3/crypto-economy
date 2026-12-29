@@ -22,10 +22,12 @@ final class RigConfigData {
         }
     }
 
-    record Settings(Kind kind,int mode,boolean publicAccess,int coin,UUID recipient,String name){
+    record Settings(Kind kind,int mode,boolean publicAccess,int coin,UUID recipient,String name,Boolean enabled){
         boolean valid(int coinCount){
             return kind!=null&&mode>=0&&mode<=2&&coin>=0&&coin<coinCount&&name!=null&&name.length()<=16;
         }
+        // null means a legacy card that did not record the power switch.
+        boolean enabledOr(boolean current){return enabled==null?current:enabled;}
         CompoundTag encode(){
             var out=new CompoundTag();
             out.putInt("Version",SCHEMA);
@@ -34,6 +36,7 @@ final class RigConfigData {
             out.putBoolean("Public",publicAccess);
             out.putInt("Coin",coin);
             out.putString("Name",name);
+            if(enabled!=null)out.putBoolean("On",enabled);
             if(recipient!=null)PortNbt.putUuid(out,"Recipient",recipient);
             return out;
         }
@@ -46,10 +49,11 @@ final class RigConfigData {
                 ||!PortNbt.contains(raw,"Block",Tag.TAG_STRING)||!PortNbt.contains(raw,"Redstone",Tag.TAG_INT)
                 ||!PortNbt.contains(raw,"Coin",Tag.TAG_INT)||!PortNbt.contains(raw,"Name",Tag.TAG_STRING)
                 ||!PortNbt.contains(raw,"Public",Tag.TAG_BYTE)||raw.getByteOr("Public",(byte)0)<0||raw.getByteOr("Public",(byte)0)>1
+                ||raw.contains("On")&&(!PortNbt.contains(raw,"On",Tag.TAG_BYTE)||raw.getByteOr("On",(byte)0)<0||raw.getByteOr("On",(byte)0)>1)
                 ||raw.contains("Recipient")&&!PortNbt.hasUuid(raw,"Recipient"))return null;
         var settings=new Settings(Kind.read(raw.getStringOr("Block","")),raw.getIntOr("Redstone",0),
                 raw.getBooleanOr("Public",false),raw.getIntOr("Coin",0),PortNbt.hasUuid(raw,"Recipient")?PortNbt.uuid(raw,"Recipient"):null,
-                raw.getStringOr("Name",""));
+                raw.getStringOr("Name",""),raw.contains("On")?raw.getBooleanOr("On",false):null);
         return settings.valid(coinCount)?settings:null;
     }
 }

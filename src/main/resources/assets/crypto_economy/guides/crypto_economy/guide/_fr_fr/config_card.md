@@ -26,7 +26,7 @@ Configurez une machine et utilisez une carte de configuration pour reproduire ce
 
 | Cible | Exemples de réglages copiés |
 | --- | --- |
-| Mineur | Monnaie, destinataire, modes redstone et d'accès |
+| Mineur | Monnaie, destinataire, modes redstone et d’accès, état marche/arrêt |
 | Interface de marché | Échantillon, stock cible et interrupteurs Achat/Vente |
 
 ## Qu'est-ce qui reste dans la source ?

@@ -26,7 +26,7 @@ Bir makineyi ayarlayın ve bu kurulumu uyumlu blokta tekrarlamak için yapıland
 
 | Hedef | Kopyalanan ayar örnekleri |
 | --- | --- |
-| Madenci | Coin, alıcı, redstone ve erişim modları |
+| Madenci | Coin, alıcı, redstone ve erişim modları, açık/kapalı durumu |
 | Pazar arayüzü | Örnek, stok hedefi ve Al/Sat anahtarları |
 
 ## Kaynakta ne kalır?
