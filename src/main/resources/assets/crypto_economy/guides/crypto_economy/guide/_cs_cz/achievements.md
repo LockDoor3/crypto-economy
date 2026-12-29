@@ -70,7 +70,7 @@ Hodnota těžby používá kotaci v době každé potvrzené výplaty, nikoli so
 | Železo | 1 000 USDT realizovaného zisku z obchodů a kryptoměny za 25 000 USDT |
 | Zlato | 50 000 USDT realizovaného zisku z obchodů a kryptoměny za 500 000 USDT |
 | Diamant | 1 000 000 USDT realizovaného zisku z obchodů a kryptoměny za 25 000 000 USDT |
-| Netherit | Osobně vlastnit celou obíhající zásobu jedné mince |
+| Netherit | Osobně vlastněte všechny mince jedné kryptoměny v oběhu |
 
 Obchod musí být skutečně vypořádán. Příjem z těžby se nepovažuje za obchodní zisk; samotná nulová dostupná zásoba nestačí. Odměna: osobní převody mezi hráči bez poplatku a přístup k páce futures 150× (obvyklý limit 125×).
 

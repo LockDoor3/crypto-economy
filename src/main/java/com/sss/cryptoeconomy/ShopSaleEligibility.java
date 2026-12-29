@@ -37,6 +37,7 @@ final class ShopSaleEligibility {
             if(Objects.equals(value,wanted))continue;
             // An explicitly priced component variant is never normalized to the base item.
             if(!Objects.equals(wanted,defaults.get(type)))return false;
+            if(ShopSafeServiceMetadata.component(actual,type,value))continue;
             if(type==DataComponents.REPAIR_COST&&value instanceof Integer cost&&cost>=0)continue;
             if(type==DataComponents.DAMAGE&&value instanceof Integer damage&&damage==0)continue;
             if((type==DataComponents.ENCHANTMENTS||type==DataComponents.STORED_ENCHANTMENTS&&actual.getItem() instanceof EnchantedBookItem)
@@ -66,7 +67,7 @@ final class ShopSaleEligibility {
         return true;
     }
     private static boolean unpricedMetadata(ItemStack stack,String key,Tag value){
-        if(zeroWear(stack,key,value)||MarketItemOwner.valid(stack,key,value))return true;
+        if(zeroWear(stack,key,value)||MarketItemOwner.valid(stack,key,value)||ShopSafeServiceMetadata.legacy(stack,key,value))return true;
         // Anvil enchantment/repair leaves this standard non-price field on a fully repaired tool/book.
         if(key.equals("RepairCost"))return value instanceof IntTag cost&&cost.getAsInt()>=0;
         if(!key.equals("Enchantments")&&!(key.equals("StoredEnchantments")&&stack.getItem() instanceof EnchantedBookItem))return false;

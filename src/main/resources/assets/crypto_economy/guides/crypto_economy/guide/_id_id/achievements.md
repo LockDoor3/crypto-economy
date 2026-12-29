@@ -70,7 +70,7 @@ Nilai penambangan memakai kutipan harga saat setiap pembayaran terkonfirmasi, bu
 | Besi | Laba perdagangan terealisasi 1.000 USDT dan kepemilikan kripto 25.000 USDT |
 | Emas | Laba perdagangan terealisasi 50.000 USDT dan kepemilikan kripto 500.000 USDT |
 | Berlian | Laba perdagangan terealisasi 1.000.000 USDT dan kepemilikan kripto 25.000.000 USDT |
-| Netherite | Miliki sendiri seluruh pasokan beredar satu koin |
+| Netherite | Miliki sendiri semua koin yang beredar dari satu mata uang kripto |
 
 Transaksi harus benar-benar selesai. Penghasilan penambangan tidak dianggap laba perdagangan; pasokan tersedia nol saja tidak memenuhi syarat. Hadiah: transfer pribadi antarpemain tanpa biaya dan akses leverage futures 150× (batas biasa 125×).
 
