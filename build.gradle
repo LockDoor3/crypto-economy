@@ -180,6 +180,7 @@ def ceBackportChecks = [
     'com.sss.cryptoeconomy.ConfigMigrationTest',
     'com.sss.mining.UpgradeInventoryTest',
     'com.sss.mining.ExactMiningTickTest',
+    'com.sss.mining.RigConfigDataTest',
     'com.sss.mining.RigComputeAutomationTest'
 ]
 ceBackportChecks.each { entrypoint ->

@@ -26,7 +26,7 @@ Configure uma máquina e use um cartão de configuração para repetir essa conf
 
 | Alvo | Exemplos de configurações copiadas |
 | --- | --- |
-| Minerador | Moeda, destinatário, redstone e modos de acesso |
+| Minerador | Moeda, destinatário, redstone e modos de acesso, estado ligado/desligado |
 | Interface de Mercado | Amostra, meta de estoque e interruptores Compra/Venda |
 
 ## O que fica na origem?

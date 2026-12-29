@@ -26,7 +26,7 @@ Stel één machine in en gebruik een configuratiekaart om die instellingen op ee
 
 | Doel | Voorbeelden van gekopieerde instellingen |
 | --- | --- |
-| Miner | Munt, ontvanger, redstone- en toegangsmodi |
+| Miner | Munt, ontvanger, redstone- en toegangsmodi, aan/uit-stand |
 | Marktinterface | Voorbeeld, voorraaddoel en schakelaars voor kopen/verkopen |
 
 ## Wat blijft in de bron?

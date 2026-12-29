@@ -26,7 +26,7 @@ Richte eine Maschine ein und nutze eine Konfigurationskarte, um diese Einstellun
 
 | Ziel | Beispiele kopierter Einstellungen |
 | --- | --- |
-| Miner | Coin, Empfänger, Redstone- und Zugriffsmodi |
+| Miner | Coin, Empfänger, Redstone- und Zugriffsmodi, Ein/Aus-Schalter |
 | Marktinterface | Muster, Zielbestand und Kauf-/Verkaufsschalter |
 
 ## Was bleibt an der Quelle?

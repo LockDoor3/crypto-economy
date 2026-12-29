@@ -26,7 +26,7 @@ Atur satu mesin dan gunakan kartu konfigurasi untuk mengulangi pengaturan pada b
 
 | Target | Contoh pengaturan yang disalin |
 | --- | --- |
-| Penambang | Koin, penerima, mode redstone dan akses |
+| Penambang | Koin, penerima, mode redstone dan akses, status aktif/nonaktif |
 | Antarmuka pasar | Sampel, target stok, dan sakelar Beli/Jual |
 
 ## Apa yang tetap di sumber?

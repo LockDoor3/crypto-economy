@@ -26,7 +26,7 @@ Configura una máquina y usa una tarjeta de configuración para repetir los ajus
 
 | Destino | Ejemplos de ajustes copiados |
 | --- | --- |
-| Minero | Moneda, destinatario, modos de redstone y acceso |
+| Minero | Moneda, destinatario, modos de redstone y acceso, estado de encendido/apagado |
 | Interfaz de mercado | Muestra, objetivo de existencias e interruptores Comprar/Vender |
 
 ## ¿Qué permanece en el origen?

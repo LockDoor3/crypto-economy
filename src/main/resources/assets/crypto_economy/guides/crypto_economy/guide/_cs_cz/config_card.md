@@ -26,7 +26,7 @@ Nastavte jeden stroj a pomocí konfigurační karty zopakujte nastavení na komp
 
 | Cíl | Příklady kopírovaných nastavení |
 | --- | --- |
-| Těžař | Mince, příjemce, redstone a režimy přístupu |
+| Těžař | Mince, příjemce, redstone, režimy přístupu a zapnutí/vypnutí |
 | Tržní rozhraní | Vzorek, cílová zásoba a přepínače nákupu/prodeje |
 
 ## Co zůstává ve zdroji?

@@ -2,6 +2,9 @@
 
 ## 1.2.2
 
+- Configuration Cards now copy the saved ON/OFF switch of ASIC Rock, Basic Mining Rig, and Server Miner. Legacy cards without this field leave the destination switch unchanged; owner/type validation, energy, hardware, and earnings are unchanged.
+- Карты конфигурации теперь сохраняют и применяют состояние Вкл/Выкл ASIC Rock, Basic Mining Rig и Server Miner. Старые карты без нового поля оставляют переключатель целевого устройства без изменений; права доступа, энергия, оборудование и доход не изменены.
+
 - Fixed Basic Mining Rig and ASIC Rock rendering with ConnectedTexturesMod (CTM) by using a pixel-identical static power-socket texture. Geometry, mining, energy transfer, and animations are unchanged; decorative CTM connections on these two sockets are bypassed.
 - Исправлена отрисовка Basic Mining Rig и ASIC Rock с ConnectedTexturesMod (CTM): применяется побайтно идентичная статическая текстура разъёма. Геометрия, майнинг, передача энергии и анимации не изменены; декоративное соединение текстур CTM отключено только на разъёмах этих двух блоков.
 

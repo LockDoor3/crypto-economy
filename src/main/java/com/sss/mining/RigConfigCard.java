@@ -32,8 +32,14 @@ public final class RigConfigCard extends Item {
         var settings=read(card);
         Component market=MarketConfigurationCard.description(card);
         Component label=settings==null?market:Component.translatable(settings.kind().descriptionId());
-        lines.add((label==null?Mining.tr("configuration_card.empty"):Mining.tr("configuration_card.data",label))
-                .copy().withStyle(ChatFormatting.GRAY));
+        var line=(label==null?Mining.tr("configuration_card.empty"):Mining.tr("configuration_card.data",label))
+                .copy().withStyle(ChatFormatting.GRAY);
+        if(settings!=null&&settings.enabled()!=null){
+            boolean on=settings.enabled();
+            line.append(" (").append(Component.translatable(on?"gui.crypto_exchange.on":"gui.crypto_exchange.off")
+                    .withStyle(on?ChatFormatting.GREEN:ChatFormatting.RED)).append(")");
+        }
+        lines.add(line);
         if(hasPayload(card))
             lines.add(Mining.tr("configuration_card.reset_hint").copy().withStyle(ChatFormatting.DARK_GRAY));
     }
@@ -89,7 +95,7 @@ public final class RigConfigCard extends Item {
             return;
         }
         if(player.isShiftKeyDown()){
-            var settings=new RigConfigData.Settings(kind(rig),rig.mode,rig.publicAccess,rig.coin,rig.recipient,rig.name);
+            var settings=capture(rig);
             if(!settings.valid(Rules.COINS.length)){
                 message(player,"config_invalid");
                 return;
@@ -132,17 +138,29 @@ public final class RigConfigCard extends Item {
             message(player,!hasPayload(card)?"configuration_card.empty":"config_invalid");
             return;
         }
-        if(settings.kind()!=kind(rig)){
+        if(!applySettings(rig,settings)){
             message(player,"configuration_card.incompatible",rig.getDisplayName());
             return;
         }
+        message(player,"configuration_card.applied",rig.getDisplayName());
+    }
+
+    static RigConfigData.Settings capture(Rig rig){
+        return new RigConfigData.Settings(kind(rig),rig.mode,rig.publicAccess,rig.coin,rig.recipient,rig.name,rig.enabled);
+    }
+
+    // Only called on the server, after the existing owner check. This copies the saved switch,
+    // not the running status: the rig tick still enforces global policy and all work prerequisites.
+    static boolean applySettings(Rig rig,RigConfigData.Settings settings){
+        if(settings==null||!settings.valid(Rules.COINS.length)||settings.kind()!=kind(rig))return false;
         if(rig.coin!=settings.coin()||!Objects.equals(rig.recipient,settings.recipient()))
             rig.select(settings.recipient(),settings.coin());
         rig.name=settings.name();
         rig.mode=settings.mode();
         rig.publicAccess=settings.publicAccess();
+        rig.enabled=settings.enabledOr(rig.enabled);
         rig.changed();
-        message(player,"configuration_card.applied",rig.getDisplayName());
+        return true;
     }
 
     private static RigConfigData.Kind kind(Rig rig){
