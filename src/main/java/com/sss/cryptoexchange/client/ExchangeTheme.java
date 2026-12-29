@@ -74,6 +74,22 @@ final class ExchangeTheme {
         pixelFrame(graphics, area, LINE, color);
     }
 
+    /** Wallet and Shop History cell backgrounds use the native physical-pixel AA feather. */
+    static void roundedCell(GuiGraphics graphics,Area box,int radius,int color){
+        if(box.width()<=0||box.height()<=0)return;
+        if(com.sss.cryptoeconomy.client.UiEditBridge.observing())
+            com.sss.cryptoeconomy.client.UiEditBridge.paintBox(graphics,"panel",box.x(),box.y(),box.width(),box.height(),
+                    ()->drawRoundedCell(graphics,box,radius,color));
+        else drawRoundedCell(graphics,box,radius,color);
+    }
+
+    private static void drawRoundedCell(GuiGraphics graphics,Area box,int radius,int color){
+        int r=Math.max(0,Math.min(radius,Math.min(box.width(),box.height())/2));
+        int ink=themed(color);
+        if(r==0){graphics.fill(box.x(),box.y(),box.right(),box.bottom(),ink);return;}
+        com.sss.gambling.GamblingTheme.economyRoundedCell(graphics,box.x(),box.y(),box.width(),box.height(),r,ink);
+    }
+
     static void rounded(GuiGraphics graphics, Area box, int radius, int color) {
         if(com.sss.cryptoeconomy.client.UiEditBridge.observing())com.sss.cryptoeconomy.client.UiEditBridge.paintBox(graphics,"panel",box.x(),box.y(),box.width(),box.height(),()->drawLayoutRounded(graphics,box,radius,color));else drawLayoutRounded(graphics,box,radius,color);
 

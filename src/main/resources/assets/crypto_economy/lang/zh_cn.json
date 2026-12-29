@@ -965,5 +965,12 @@
   "crypto_economy.realty.localized.5bef758f": "退款待处理",
   "crypto_economy.realty.localized.6502a7e3": "未知状态",
   "crypto_economy.realty.localized.2bcc6bd2": "关闭",
-  "crypto_economy.exchange.offline_mode": "离线模式"
+  "crypto_economy.exchange.offline_mode": "离线模式",
+  "crypto_economy.shop.history": "历史记录",
+  "crypto_economy.shop.history_purchases": "购买",
+  "crypto_economy.shop.history_sales": "出售",
+  "crypto_economy.shop.history_empty": "无交易记录",
+  "crypto_economy.shop.history_retry": "历史记录不可用，点击重试。",
+  "crypto_economy.shop.history_partial": "历史记录可能不完整：旧数据或不可用的数据。",
+  "crypto_economy.shop.history_average_unit_price": "平均单价"
 }

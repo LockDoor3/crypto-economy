@@ -53,6 +53,8 @@ El filtro Sin investigar también muestra objetos sin precio. En JEI, Ocultar gr
 
 Los cohetes de fuegos artificiales normales con Vuelo 1, 2 y 3 tienen precios distintos basados en los ingredientes reales de la receta; comparten investigación. No se comercia con cohetes con efectos de explosión o datos personalizados no coincidentes.
 
+Abre el Historial para ver las operaciones confirmadas de la tienda. Todas reúne compras y ventas; se conservan hasta 100 grupos por dirección. Las operaciones con el mismo ID de objeto y dirección durante los 60 segundos fijos desde la primera operación se agrupan con cantidades e importes totales exactos. Los pagos siguen siendo inmediatos. Los datos antiguos o no disponibles pueden dejar incompleto el historial.
+
 ## Lecturas relacionadas
 
 - [Interfaces de mercado](market.md)

@@ -52,6 +52,8 @@ Araştırılmamış filtresi fiyatsız eşyaları da gösterir. JEI'de yer imi y
 
 Uçuş 1, 2 ve 3 olan normal havai fişek roketleri gerçek tarif malzemelerine göre farklı fiyatlara sahiptir; araştırmaları ortaktır. Patlama efektli veya eşleşmeyen özel verili roketler alınıp satılmaz.
 
+Mağazanın onaylanmış işlemlerini görmek için Geçmiş’i aç. Tümü, alımları ve satışları birleştirir; her yön için en fazla 100 grup saklanır. Aynı eşya kimliği ve işlem yönündeki işlemler, ilk işlemden itibaren sabit 60 saniye içinde kesin miktar ve toplam tutarlarla birleştirilir. Ödemeler yine anında yapılır. Eski veya kullanılamayan veriler geçmişi eksik bırakabilir.
+
 ## İlgili okumalar
 
 - [Market arayüzleri](market.md)

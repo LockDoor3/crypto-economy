@@ -16,6 +16,26 @@ public final class ShopWallet {
     public enum MarketDebit{NEW,ALREADY,REJECTED,RETRY,CONFLICT}
     private ShopWallet(){}
 
+    public static com.sss.cryptoeconomy.ShopHistory.Stamp recentHistoryStamp(MinecraftServer server,UUID receipt){
+        var world=EconomyLifecycle.get(server);
+        var ledger=world==null?null:world.ledgerIfReady();
+        return ledger==null?null:ledger.recentShopStamp(receipt);
+    }
+
+    public static java.util.concurrent.CompletableFuture<com.sss.cryptoeconomy.ShopHistory.Stamp> verifyHistoryStamp(
+            MinecraftServer server,UUID owner,UUID receipt){
+        var world=EconomyLifecycle.get(server);
+        if(world==null)return java.util.concurrent.CompletableFuture.completedFuture(null);
+        return world.submit(ledger->ledger.verifiedShopStamp(owner,receipt)).exceptionally(error->null);
+    }
+
+    public static java.util.concurrent.CompletableFuture<com.sss.cryptoeconomy.ShopHistory.Result> historyAsync(
+            MinecraftServer server,UUID owner,com.sss.cryptoeconomy.ShopHistory.Snapshot details){
+        var world=EconomyLifecycle.get(server);
+        if(world==null)return java.util.concurrent.CompletableFuture.completedFuture(null);
+        return world.submit(ledger->ledger.shopItemHistory(owner,details)).exceptionally(error->null);
+    }
+
     public static UUID purchaseReceipt(UUID player,UUID session,int sequence){
         return UUID.nameUUIDFromBytes(("crypto_economy:shop-purchase:"+player+":"+session+":"+sequence)
                 .getBytes(StandardCharsets.UTF_8));

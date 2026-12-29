@@ -56,7 +56,7 @@ final class ShopWire {
     }
     static final int CHUNK=64;
     // The HUD request now toggles an owner-scoped balance subscription.
-    private static final String VERSION="18";
+    private static final String VERSION="19";
     private static final Channel NET=new Channel();
     private record Offers(int menu,UUID session,int start,List<LaptopCatalog.Offer> entries,long learnedMask){}
     private static final int PRICE_SNAPSHOT=-1;
@@ -83,6 +83,11 @@ final class ShopWire {
     private record CreditedSale(int menu,UUID session,UUID receipt,BigInteger cents){}
     private record MarketTrade(int menu,BlockPos position,BigInteger cents){}
     private record RealtyCompleted(UUID request,String name,long cents){}
+    private record HistoryRequest(int menu,UUID session,int generation){}
+    private record HistoryResponse(int menu,UUID session,int generation,ShopHistory.Result result){}
+    private static final java.util.Map<ServerPlayer,Long> HISTORY_REQUESTS=new java.util.WeakHashMap<>();
+    private static final java.util.Set<ServerPlayer> HISTORY_PENDING=java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+
 
     /** The catalogue's positive cents are exact and use one canonical wire representation. */
     static final class OfferPriceCodec {
@@ -254,6 +259,22 @@ final class ShopWire {
                 .encoder((r,b)->{b.writeUUID(r.request());b.writeUtf(r.name(),192);b.writeVarLong(r.cents());})
                 .decoder(b->new RealtyCompleted(b.readUUID(),b.readUtf(192),b.readVarLong()))
                 .consumerMainThread((r,c)->Receive.realtyCompleted(r)).add();
+        NET.messageBuilder(HistoryRequest.class,22,NetworkDirection.PLAY_TO_SERVER)
+                .encoder((r,b)->{b.writeVarInt(r.menu());b.writeUUID(r.session());b.writeVarInt(r.generation());})
+                .decoder(b->new HistoryRequest(b.readVarInt(),b.readUUID(),b.readVarInt()))
+                .consumerMainThread((r,c)->{
+                    if(!(c.player() instanceof ServerPlayer player))return;
+                    if(player!=null)handleHistory(player,r);
+                }).add();
+        NET.messageBuilder(HistoryResponse.class,23,NetworkDirection.PLAY_TO_CLIENT)
+                .encoder((r,b)->{
+                    b.writeVarInt(r.menu());b.writeUUID(r.session());b.writeVarInt(r.generation());
+                    b.writeBoolean(r.result()!=null);
+                    if(r.result()!=null){writeHistoryRows(b,r.result().purchases());writeHistoryRows(b,r.result().sales());b.writeBoolean(r.result().partial());}
+                })
+                .decoder(b->new HistoryResponse(b.readVarInt(),b.readUUID(),b.readVarInt(),b.readBoolean()
+                        ?new ShopHistory.Result(readHistoryRows(b,true),readHistoryRows(b,false),b.readBoolean()):null))
+                .consumerMainThread((r,c)->Receive.history(r)).add();
         NET.messageBuilder(PriceRequest.class,13,NetworkDirection.PLAY_TO_SERVER)
                 .encoder((r,b)->{})
                 .decoder(b->new PriceRequest())
@@ -271,6 +292,60 @@ final class ShopWire {
                         }
                     }
                 }).add();
+    }
+
+    static void requestHistory(int menu,UUID session,int generation){
+        NET.sendToServer(new HistoryRequest(menu,session,generation));
+    }
+
+    private static void writeHistoryRows(FriendlyByteBuf b,List<ShopHistory.Row> rows){
+        if(rows.size()>ShopHistory.LIMIT)throw new IllegalArgumentException("Invalid shop history size");
+        b.writeVarInt(rows.size());
+        for(var row:rows){
+            b.writeUtf(row.item(),256);b.writeUtf(row.quantity().toString(),80);
+            b.writeUtf(row.cents().toString(),80);b.writeLong(row.time());
+        }
+    }
+
+    private static List<ShopHistory.Row> readHistoryRows(FriendlyByteBuf b,boolean purchase){
+        int size=b.readVarInt();
+        if(size<0||size>ShopHistory.LIMIT)throw new IllegalArgumentException("Invalid shop history size");
+        var rows=new ArrayList<ShopHistory.Row>(size);
+        for(int i=0;i<size;i++){
+            String item=b.readUtf(256);String count=b.readUtf(80);
+            String amount=b.readUtf(80);long time=b.readLong();
+            if(item.isBlank()||!count.matches("[1-9][0-9]{0,79}")||!amount.matches("[1-9][0-9]{0,79}")||time<0)
+                throw new IllegalArgumentException("Invalid shop history row");
+            rows.add(new ShopHistory.Row(purchase,item,new BigInteger(count),new BigInteger(amount),time));
+        }
+        return List.copyOf(rows);
+    }
+
+    private static void sendHistory(ServerPlayer player,HistoryResponse response){NET.send(player,response);}
+
+    private static void handleHistory(ServerPlayer player,HistoryRequest request){
+        if(!(player.containerMenu instanceof LaptopMenu menu)||menu.containerId!=request.menu()
+                ||!menu.activeHistory(player,request.session())||request.generation()<1)return;
+        long now=System.nanoTime();
+        Long last=HISTORY_REQUESTS.get(player);
+        if(HISTORY_PENDING.contains(player)||(last!=null&&now-last<500_000_000L)){
+            sendHistory(player,new HistoryResponse(request.menu(),request.session(),request.generation(),null));
+            return;
+        }
+        HISTORY_REQUESTS.put(player,now);HISTORY_PENDING.add(player);
+        var server=player.server;
+        try{
+            var details=ShopSaleHistory.historySnapshot(player);
+            com.sss.cryptoexchange.economy.ShopWallet.historyAsync(server,player.getUUID(),details)
+                    .whenComplete((result,error)->server.execute(()->{
+                        HISTORY_PENDING.remove(player);
+                        if(server.getPlayerList().getPlayer(player.getUUID())==player&&menu.activeHistory(player,request.session()))
+                            sendHistory(player,new HistoryResponse(request.menu(),request.session(),request.generation(),error==null?result:null));
+                    }));
+        }catch(RuntimeException failure){
+            HISTORY_PENDING.remove(player);
+            sendHistory(player,new HistoryResponse(request.menu(),request.session(),request.generation(),null));
+        }
     }
 
     static void quickInventorySale(int menu,UUID session,int sequence,int slot,int offer,int count,int stateId,int heldCount){
@@ -378,6 +453,11 @@ final class ShopWire {
         private static LaptopMenu current(int id){
             var player=Minecraft.getInstance().player;
             return player!=null&&player.containerMenu instanceof LaptopMenu menu&&menu.containerId==id?menu:null;
+        }
+
+        static void history(HistoryResponse message){
+            var menu=current(message.menu());
+            if(menu!=null)menu.acceptShopHistory(message.session(),message.generation(),message.result());
         }
 
         static void bought(QuickPurchaseReceipt message){

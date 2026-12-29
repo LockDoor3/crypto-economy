@@ -19,6 +19,7 @@ public final class ShopSaleHistory extends SavedData {
     private static final String LEGACY_KEY=CryptoEconomy.ID+"_shop_sale_history";
     static final int LIMIT=200;
     private final CompoundTag players;
+    private final Map<String,ShopHistory.State> groups=new HashMap<>();
 
     ShopSaleHistory(CompoundTag data){players=data.getCompound("Players");}
     private ShopSaleHistory(){this(new CompoundTag());}
@@ -28,10 +29,26 @@ public final class ShopSaleHistory extends SavedData {
                 "crypto_economy_shop_receipt_items");
     }
 
-    static void record(MinecraftServer server,UUID owner,UUID receipt,ItemStack item,int count){
-        if(owner==null||item.isEmpty())return;
-        var id=BuiltInRegistries.ITEM.getKey(item.getItem());
-        if(id!=null)get(server).remember(owner,receipt,id.toString(),count);
+    static void recordPurchase(MinecraftServer server,UUID owner,UUID receipt,ItemStack item,long count){
+        record(server,owner,receipt,item,count,true);
+    }
+
+    static void recordSale(MinecraftServer server,UUID owner,UUID receipt,ItemStack item,long count){
+        record(server,owner,receipt,item,count,false);
+    }
+
+    private static void record(MinecraftServer server,UUID owner,UUID receipt,ItemStack item,long count,boolean purchase){
+        try{
+            if(owner==null||receipt==null||item==null||item.isEmpty()||count<1)return;
+            var id=BuiltInRegistries.ITEM.getKey(item.getItem());
+            if(id==null)return;
+            var history=get(server);
+            // Wallet's existing 200 combined records and its int-quantity protocol are unchanged.
+            history.remember(owner,receipt,id.toString(),(int)Math.min(Integer.MAX_VALUE,count));
+            history.capture(server,owner,receipt,id.toString(),count,purchase);
+        }catch(RuntimeException failure){
+            com.mojang.logging.LogUtils.getLogger().warn("Shop item history unavailable for completed receipt {}",receipt,failure);
+        }
     }
 
     void remember(UUID owner,UUID receipt,String id,int count){
@@ -52,7 +69,7 @@ public final class ShopSaleHistory extends SavedData {
         setDirty();
     }
 
-    @Override public CompoundTag save(CompoundTag tag,net.minecraft.core.HolderLookup.Provider lookup){tag.put("Players",players.copy());return tag;}
+    @Override public CompoundTag save(CompoundTag tag,net.minecraft.core.HolderLookup.Provider lookup){tag.put("Players",savePlayers());return tag;}
 
     /** Called on the server thread before the journal query crosses to its worker. */
     public static Map<UUID,SoldItem> snapshot(ServerPlayer player){
@@ -75,6 +92,116 @@ public final class ShopSaleHistory extends SavedData {
             if(row.hasUUID("Receipt"))add(result,row.getUUID("Receipt"),row);
         }
         return Map.copyOf(result);
+    }
+
+    private static String historyKey(UUID owner,boolean purchase){return (purchase?"GroupBuy:":"GroupSell:")+owner;}
+
+    ShopHistory.State historyState(UUID owner,boolean purchase){
+        String key=historyKey(owner,purchase);
+        return groups.computeIfAbsent(key,unused->loadState(players.getCompound(key),purchase));
+    }
+
+    private void capture(MinecraftServer server,UUID owner,UUID receipt,String item,long count,boolean purchase){
+        var stamp=ShopWallet.recentHistoryStamp(server,receipt);
+        if(stamp!=null){acceptStamp(owner,stamp,item,count,purchase);return;}
+        // Rare restored/evicted receipts need the ledger worker. This never delays the committed payment.
+        ShopWallet.verifyHistoryStamp(server,owner,receipt).whenComplete((verified,error)->server.execute(()->{
+            try{if(error==null&&verified!=null)acceptStamp(owner,verified,item,count,purchase);
+            else{historyState(owner,purchase).partial=true;setDirty();}}
+            catch(RuntimeException failure){com.mojang.logging.LogUtils.getLogger().warn("Shop history evidence unavailable",failure);}
+        }));
+    }
+
+    void acceptStamp(UUID owner,ShopHistory.Stamp stamp,String item,long count,boolean purchase){
+        var state=historyState(owner,purchase);
+        if(stamp==null||!owner.equals(stamp.owner())||stamp.purchase()!=purchase)state.partial=true;
+        else state.accept(stamp,item,count);
+        setDirty();
+    }
+
+    /** Only bounded display summaries and old item evidence are copied for the read-only request. */
+    public static ShopHistory.Snapshot historySnapshot(ServerPlayer player){
+        var history=get(player.server);
+        var buy=history.historyState(player.getUUID(),true);
+        var sell=history.historyState(player.getUUID(),false);
+        Map<UUID,ShopHistory.Detail> legacy=new HashMap<>();
+        snapshot(player).forEach((receipt,item)->{
+            // The old ME protocol clamped huge quantities; an ambiguous legacy maximum is not exact.
+            if(item.quantity()<Integer.MAX_VALUE)legacy.put(receipt,new ShopHistory.Detail(item.id(),item.quantity()));
+        });
+        return new ShopHistory.Snapshot(new ShopHistory.Result(buy.rows(),sell.rows(),buy.partial||sell.partial),
+                buy.since,sell.since,Map.copyOf(legacy));
+    }
+
+    private CompoundTag savePlayers(){
+        CompoundTag copy=players.copy();
+        groups.forEach((key,state)->copy.put(key,saveState(state)));
+        return copy;
+    }
+
+    private static CompoundTag saveState(ShopHistory.State state){
+        var tag=new CompoundTag();
+        tag.putLong("Watermark",state.watermark);tag.putLong("Since",state.since);
+        tag.putLong("Blocked",state.blockedUntil);tag.putBoolean("Partial",state.partial);
+        var list=new net.minecraft.nbt.ListTag();
+        for(var group:state.groups){
+            var row=new CompoundTag();
+            row.putString("Item",group.item);row.putLong("First",group.first);
+            row.putString("Quantity",group.quantity.toString());row.putString("Cents",group.cents.toString());
+            row.putBoolean("Sealed",group.sealed);row.putBoolean("Incomplete",group.incomplete);
+            long[] ids=new long[2*group.members.size()];int i=0;
+            for(var id:group.members){ids[i++]=id.getMostSignificantBits();ids[i++]=id.getLeastSignificantBits();}
+            row.putLongArray("Receipts",ids);list.add(row);
+        }
+        tag.put("Groups",list);
+        var tombs=new net.minecraft.nbt.ListTag();
+        state.tombs.forEach((item,end)->{var row=new CompoundTag();row.putString("Item",item);row.putLong("End",end);tombs.add(row);});
+        tag.put("Tombs",tombs);
+        return tag;
+    }
+
+    private static ShopHistory.State loadState(CompoundTag tag,boolean purchase){
+        var state=new ShopHistory.State(purchase);
+        try{
+            state.watermark=tag.contains("Watermark")?tag.getLong("Watermark"):-1L;
+            state.since=tag.contains("Since")?tag.getLong("Since"):-1L;
+            state.blockedUntil=tag.contains("Blocked")?tag.getLong("Blocked"):-1L;
+            state.partial=tag.getBoolean("Partial");
+            var rows=tag.getList("Groups",Tag.TAG_COMPOUND);
+            if(rows.size()>ShopHistory.LIMIT)throw new IllegalArgumentException("Invalid shop group count");
+            for(int i=0;i<rows.size();i++){
+                var row=rows.getCompound(i);
+                String item=row.getString("Item");long first=row.contains("First")?row.getLong("First"):-1L;
+                String quantity=row.getString("Quantity"),cents=row.getString("Cents");
+                if(item.isBlank()||item.length()>256||first<0||!quantity.matches("[0-9]{1,80}")||!cents.matches("[0-9]{1,80}"))
+                    throw new IllegalArgumentException("Invalid shop group");
+                var group=new ShopHistory.Group(item,first);
+                group.quantity=new java.math.BigInteger(quantity);group.cents=new java.math.BigInteger(cents);
+                group.sealed=row.getBoolean("Sealed");group.incomplete=row.getBoolean("Incomplete");
+                long[] ids=row.getLongArray("Receipts");
+                if(ids.length%2!=0||ids.length/2>ShopHistory.MAX_OPEN_RECEIPTS-state.active.size()
+                        ||group.sealed&&ids.length!=0)throw new IllegalArgumentException("Invalid history receipt set");
+                for(int n=0;n<ids.length;n+=2){
+                    UUID id=new UUID(ids[n],ids[n+1]);
+                    if(!state.active.add(id))throw new IllegalArgumentException("Duplicate history receipt");
+                    group.members.add(id);
+                }
+                state.groups.add(group);
+            }
+            var tombs=tag.getList("Tombs",Tag.TAG_COMPOUND);
+            if(tombs.size()>ShopHistory.MAX_TOMBS)throw new IllegalArgumentException("Invalid history tombstones");
+            for(int i=0;i<tombs.size();i++){
+                var row=tombs.getCompound(i);
+                String item=row.getString("Item");long end=row.contains("End")?row.getLong("End"):-1L;
+                if(item.isBlank()||item.length()>256||end<0)throw new IllegalArgumentException("Invalid tombstone");
+                state.tombs.put(item,end);
+            }
+            return state;
+        }catch(RuntimeException malformed){
+            // Corrupt display metadata must never enter financial recovery or be silently fabricated.
+            var bad=new ShopHistory.State(purchase);bad.partial=true;
+            return bad;
+        }
     }
 
     private static void add(Map<UUID,SoldItem> result,UUID receipt,CompoundTag row){

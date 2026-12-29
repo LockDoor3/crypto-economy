@@ -31,7 +31,8 @@ final class SlotsView {
     private boolean repeatPurchase, quoteSent, quoteReady, submitting, paidControls = true;
     private String purchaseError = "";
     private final SlotsLinePreview linePreview = new SlotsLinePreview();
-    private int dialogScroll, dialogScrollMax;
+    private int dialogScroll, dialogScrollMax, displayedDialogScroll;
+    private final com.sss.cryptoeconomy.SmoothScrollPosition dialogMotion=new com.sss.cryptoeconomy.SmoothScrollPosition();
     private CompoundTag state = new CompoundTag();
     private UUID round;
     private boolean keepProgress;
@@ -129,7 +130,7 @@ final class SlotsView {
         quoteSent = quoteReady = submitting = false;
         purchaseError = "";
         buyPressedAt = 0;
-        dialogScroll = 0;
+        dialogScroll = 0; dialogMotion.snap(0); displayedDialogScroll=0;
         dialogScrollMax = 0;
     }
     boolean cancelReset() {
@@ -921,7 +922,7 @@ final class SlotsView {
         bonusEffects.particles(g, x, y, w, h, now);
     }
 
-    void drawDialog(GuiGraphics g, Font font, int width, int height, int mx, int my, long wager, long now) {
+    void drawDialog(GuiGraphics g, Font font, int width, int height, int mx, int my, long wager, long now, boolean closePressed) {
         boolean summary = dialog == null && summary(now);
         if (!summary && dialog == null) return;
         if (dialog == Dialog.BUY_CONFIRM) wager = quotedWager;
@@ -967,7 +968,7 @@ final class SlotsView {
                 GamblingCards.modalButton(g, font, summaryButton(bounds, 0), t("continue"), true, true, mx, my, false);
                 return;
             }
-            GamblingCards.modalButton(g, font, closeBox(bounds), Component.literal("×"), !submitting, false, mx, my, true);
+            GamblingCards.closeButton(g,closeBox(bounds),!submitting,closeBox(bounds).contains(mx,my)?1:0,closePressed?1:0);
             centered(g,font,t(switch(dialog) {case AUTO -> "number"; case BUY,BUY_CONFIRM -> "buy"; case RESET -> "reset"; case PAYTABLE -> "paytable";})
                     .getString(),x+w/2,y+10,w-48,1,p.text);
             if (dialog == Dialog.AUTO) {
@@ -1190,7 +1191,7 @@ final class SlotsView {
                 + (warning ? 50 + textHeight(font, t("reset_warning"), b.w() - 45) : 0);
         beginScroll(g, x, y, w, clipBottom, desired);
         try {
-            y -= dialogScroll;
+            y -= displayedDialogScroll;
             if (reset) {
                 int half = (w - 6) / 2;
                 wagerCard(g, font, x, y, half, t("previous_bet"), progressWager());
@@ -1276,7 +1277,7 @@ final class SlotsView {
         Component note = t("coin_table_note");
         if (tab == 2) total += 53 + textHeight(font, note, w - 12) + COINS.length * 22;
         beginScroll(g, x, top, w, bottom, total);
-        int y = top - dialogScroll;
+        int y = top - displayedDialogScroll;
         var p = palette();
         try {
             for (var card : cards) {
@@ -1335,6 +1336,8 @@ final class SlotsView {
     private void beginScroll(GuiGraphics g, int x, int top, int w, int bottom, int content) {
         dialogScrollMax = Math.max(0, content - Math.max(0, bottom - top));
         dialogScroll = Math.min(dialogScroll, dialogScrollMax);
+        dialogMotion.update(dialogScroll,dialogScrollMax,System.nanoTime());
+        displayedDialogScroll=(int)Math.round(dialogMotion.position());
         g.enableScissor(x, top, x + w, Math.max(top, bottom));
     }
 
@@ -1342,9 +1345,15 @@ final class SlotsView {
         if (dialogScrollMax <= 0 || bottom <= top) return;
         int h = bottom - top;
         int thumb = Math.min(h, Math.max(8, h * h / (h + dialogScrollMax)));
-        var p = palette();
-        GamblingShapes.rect(g, x, top, 3, h, 1.5f, p.inset());
-        GamblingShapes.rect(g, x, top + (h - thumb) * dialogScroll / dialogScrollMax, 3, thumb, 1.5f, p.border);
+        com.sss.cryptoeconomy.client.EconomyScrollbar.draw(g,GamblingTheme.economyPalette(null),x - 2,top,7,h,top + (h - thumb) * displayedDialogScroll / dialogScrollMax,thumb,false);
+    }
+
+    Dialog closeToken(){return dialog;}
+    boolean canClose(){return dialog!=null&&!submitting;}
+    boolean closeHit(Font font,double mx,double my,int width,int height,long wager){
+        if(!canClose())return false;
+        if(dialog==Dialog.BUY_CONFIRM)wager=quotedWager;
+        return closeBox(bounds(font,width,height,false,wager)).contains(mx,my);
     }
 
     boolean click(Font font, double mx,double my,int width,int height,long wager,long now, boolean canSend, IntConsumer send, Runnable cancel) {
@@ -1390,7 +1399,7 @@ final class SlotsView {
             int cw=(w-20)/4;
                         for (int i = 0; i < 4; i++) if (hit(mx,my,x+10+i*cw,y+24,cw-2,18) && tab != i) {
                 tab = i;
-                dialogScroll = 0;
+                dialogScroll = 0; dialogMotion.snap(0); displayedDialogScroll=0;
                 dialogScrollMax = 0;
             }
             if (tab == 1) linePreview.click(new GamblingCards.Box(x, y, w, h), mx, my);

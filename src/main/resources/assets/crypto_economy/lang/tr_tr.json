@@ -965,5 +965,12 @@
   "crypto_economy.realty.localized.5bef758f": "İade bekliyor",
   "crypto_economy.realty.localized.6502a7e3": "Bilinmeyen durum",
   "crypto_economy.realty.localized.2bcc6bd2": "Kapat",
-  "crypto_economy.exchange.offline_mode": "Çevrimdışı mod"
+  "crypto_economy.exchange.offline_mode": "Çevrimdışı mod",
+  "crypto_economy.shop.history": "Geçmiş",
+  "crypto_economy.shop.history_purchases": "Alımlar",
+  "crypto_economy.shop.history_sales": "Satışlar",
+  "crypto_economy.shop.history_empty": "Kayıtlı işlem yok",
+  "crypto_economy.shop.history_retry": "Geçmiş kullanılamıyor. Tekrar denemek için tıklayın.",
+  "crypto_economy.shop.history_partial": "Geçmiş eksik olabilir: eski veya kullanılamayan veriler.",
+  "crypto_economy.shop.history_average_unit_price": "Ortalama birim fiyat"
 }

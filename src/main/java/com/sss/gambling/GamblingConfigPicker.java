@@ -258,7 +258,9 @@ final class GamblingConfigPicker extends Screen {
     private static final class ClientOptions extends Screen {
         private static final int TOP=45, ROW=25;
         private final Screen parent;
-        private int scroll,left,room;
+        private int scroll,left,room,displayedScroll;
+        private final com.sss.cryptoeconomy.SmoothScrollPosition scrollMotion=new com.sss.cryptoeconomy.SmoothScrollPosition();
+        private final net.minecraft.client.gui.components.AbstractWidget[] preferenceWidgets=new net.minecraft.client.gui.components.AbstractWidget[6];
 
         ClientOptions(Screen parent){
             super(label("client_configuration"));
@@ -270,7 +272,7 @@ final class GamblingConfigPicker extends Screen {
         private int preferenceCount(){return LaptopClientSettings.jadeAvailable()?5:4;}
         private int contentHeight(){return (preferenceCount()+1)*ROW;}
         private int maxScroll(){return Math.max(0,contentHeight()-Math.max(0,bottom()-TOP));}
-        private int rowY(int row){return TOP+row*ROW-scroll;}
+        private int rowY(int row){return TOP+row*ROW-displayedScroll;}
         private boolean rowVisible(int row){return rowY(row)>=TOP&&rowY(row)+20<=bottom();}
         private int actionWidth(){return Math.max(12,Math.min(92,(room-7)/3));}
         private int actionX(){return left+room-7-actionWidth();}
@@ -295,6 +297,8 @@ final class GamblingConfigPicker extends Screen {
             left=Math.max(8,(width-360)/2);
             room=width-2*left;
             scroll=Mth.clamp(scroll,0,maxScroll());
+            displayedScroll=Mth.clamp(displayedScroll,0,maxScroll());scrollMotion.snap(displayedScroll);
+            java.util.Arrays.fill(preferenceWidgets,null);
             preference(1,()->state(LaptopClientSettings.balanceEnabled()),LaptopClientSettings::toggleBalance);
             preference(2,()->Component.translatableWithFallback("selectWorld.edit","Edit"),
                     ()->LaptopClientSettings.openPlacement(minecraft,this));
@@ -308,23 +312,35 @@ final class GamblingConfigPicker extends Screen {
         }
 
         private void preference(int row,Supplier<Component> caption,Runnable action){
-            if(!rowVisible(row))return;
-            addRenderableWidget(Button.builder(caption.get(),button->{
+            var widget=addRenderableWidget(Button.builder(caption.get(),button->{
                 action.run();
                 button.setMessage(caption.get());
             }).createNarration(ignored->Component.translatable("options.generic_value",name(row),caption.get()))
                     .bounds(actionX(),rowY(row),actionWidth(),20).build());
+            preferenceWidgets[row]=widget;widget.visible=rowVisible(row);widget.active=widget.visible;
+        }
+
+        private void updateScrollPosition(){
+            scrollMotion.update(scroll,maxScroll(),System.nanoTime());
+            int next=(int)Math.round(scrollMotion.position());if(next==displayedScroll)return;
+            displayedScroll=next;
+            for(int row=1;row<preferenceWidgets.length;row++){
+                var widget=preferenceWidgets[row];if(widget==null)continue;
+                widget.setY(rowY(row));widget.visible=rowVisible(row);widget.active=widget.visible;
+                if(!widget.visible&&getFocused()==widget)setFocused(null);
+            }
         }
 
         @Override public boolean mouseScrolled(double x, double y, double horizontalAmount, double amount){
             if(amount==0||y<TOP||y>=bottom()||maxScroll()==0)return super.mouseScrolled(x, y, horizontalAmount, amount);
             int step=Math.max(1,Math.min(ROW,bottom()-TOP-19));
             int next=Mth.clamp(scroll-(int)Math.signum(amount)*step,0,maxScroll());
-            if(next!=scroll){scroll=next;rebuild();}
+            if(next!=scroll){scroll=next;setFocused(null);}
             return true;
         }
 
         @Override public void render(GuiGraphics g,int x,int y,float partial){
+            updateScrollPosition();
             renderBackground(g, x, y, partial);
             centerHeading(g,font,title,8,width-16,10,0xffffff);
             var subtitle=label("client_hint");
@@ -337,9 +353,8 @@ final class GamblingConfigPicker extends Screen {
             int visible=bottom()-TOP;
             if(visible>0&&maxScroll()>0){
                 int thumb=Math.min(visible,Math.max(8,visible*visible/contentHeight()));
-                int offset=(visible-thumb)*scroll/maxScroll();
-                g.fill(left+room-4,TOP,left+room,bottom(),0xff404040);
-                g.fill(left+room-4,TOP+offset,left+room,TOP+offset+thumb,0xffaaaaaa);
+                int offset=(visible-thumb)*displayedScroll/maxScroll();
+                com.sss.cryptoeconomy.client.EconomyScrollbar.draw(g,GamblingTheme.economyPalette(null),left+room-7,TOP,7,visible,TOP+offset,thumb,false);
             }
             // Screen.render would render/blur the background a second time in 1.21.1.
         for (var widget : renderables) widget.render(g, x, y, partial);
@@ -349,4 +364,3 @@ final class GamblingConfigPicker extends Screen {
         @Override public boolean isPauseScreen(){return false;}
     }
 }
-

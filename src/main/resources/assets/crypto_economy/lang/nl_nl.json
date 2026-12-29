@@ -965,5 +965,12 @@
   "crypto_economy.realty.localized.5bef758f": "Terugbetaling in behandeling",
   "crypto_economy.realty.localized.6502a7e3": "Onbekende status",
   "crypto_economy.realty.localized.2bcc6bd2": "Sluiten",
-  "crypto_economy.exchange.offline_mode": "Offlinemodus"
+  "crypto_economy.exchange.offline_mode": "Offlinemodus",
+  "crypto_economy.shop.history": "Geschiedenis",
+  "crypto_economy.shop.history_purchases": "Aankopen",
+  "crypto_economy.shop.history_sales": "Verkopen",
+  "crypto_economy.shop.history_empty": "Geen geregistreerde transacties",
+  "crypto_economy.shop.history_retry": "Geschiedenis niet beschikbaar. Klik om opnieuw te proberen.",
+  "crypto_economy.shop.history_partial": "Geschiedenis mogelijk onvolledig: oudere of ontbrekende gegevens.",
+  "crypto_economy.shop.history_average_unit_price": "Gemiddelde prijs per stuk"
 }

@@ -26,6 +26,11 @@ final class GamblingShapes {
         gradient(g, x, y, w, h, radius, color, color, false);
     }
 
+    /** Same scale-aware AA mesh, but a list cell does not force a separate GUI flush. */
+    static void cell(GuiGraphics g,float x,float y,float w,float h,float radius,int color){
+        emit(g,x,y,w,h,radius,color,color,false);
+    }
+
     static void gradient(GuiGraphics g, float x, float y, float w, float h, float radius,
                          int from, int to, boolean horizontal) {
         emit(g, x, y, w, h, radius, from, to, horizontal);

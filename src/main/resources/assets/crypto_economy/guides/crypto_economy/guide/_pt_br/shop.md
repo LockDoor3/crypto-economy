@@ -53,6 +53,8 @@ O filtro Não pesquisado também mostra itens sem preço. No JEI, Ocultar grupo 
 
 Foguetes de artifício comuns com Voo 1, 2 e 3 têm preços separados baseados nos ingredientes reais da receita; sua pesquisa é compartilhada. Foguetes com efeitos de explosão ou dados personalizados incompatíveis não são negociados.
 
+Abra o Histórico para ver as transações confirmadas da loja. Tudo reúne compras e vendas; são mantidos até 100 grupos por direção. Transações com o mesmo ID de item e direção nos 60 segundos fixos a partir da primeira transação são agrupadas com quantidades e valores totais exatos. Os pagamentos continuam sendo imediatos. Dados antigos ou indisponíveis podem deixar o histórico incompleto.
+
 ## Leitura relacionada
 
 - [Interfaces de Mercado](market.md)

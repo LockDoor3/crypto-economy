@@ -8,7 +8,7 @@ final class MiningPayoutLayout {
     static final int CARD_WIDTH=(WIDTH-2*PAD-GAP)/2;
     static final int LEFT_CARD=PAD,RIGHT_CARD=LEFT_CARD+CARD_WIDTH+GAP;
     static final int LEFT_ROW=LEFT_CARD+GAP,RIGHT_ROW=RIGHT_CARD+GAP,ROW_WIDTH=CARD_WIDTH-2*GAP;
-    static final int HISTORY_RIGHT=WIDTH-PAD-GAP,SCROLL_WIDTH=6,SCROLL_X=HISTORY_RIGHT-SCROLL_WIDTH;
+    static final int HISTORY_RIGHT=WIDTH-PAD-GAP,SCROLL_WIDTH=com.sss.cryptoeconomy.client.EconomyScrollbar.WIDTH,SCROLL_X=HISTORY_RIGHT-SCROLL_WIDTH;
     static final int SCROLL_HEIGHT=ROWS*ROW_STEP-(ROW_STEP-ROW_HEIGHT),FOOTER_Y=HEIGHT-PAD-18;
     static int historyRight(boolean scrollbar){return scrollbar?SCROLL_X-GAP:HISTORY_RIGHT;}
     static boolean rowX(int x,int left,int right){return x>=left&&x<right;}

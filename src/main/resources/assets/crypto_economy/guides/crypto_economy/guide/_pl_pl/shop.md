@@ -53,6 +53,8 @@ Filtr Niezbadane pokazuje również przedmioty bez ceny. W JEI masowe Ukryj obok
 
 Zwykłe rakiety fajerwerkowe o czasie lotu 1, 2 i 3 mają oddzielne ceny oparte na faktycznych składnikach receptury; ich badanie jest wspólne. Rakiety z efektami wybuchu lub niezgodnymi własnymi danymi nie są przedmiotem handlu.
 
+Otwórz Historię, aby zobaczyć potwierdzone transakcje sklepu. Wszystkie łączy zakupy i sprzedaże; dla każdego kierunku zachowywanych jest do 100 grup. Transakcje z tym samym identyfikatorem przedmiotu i kierunkiem w ciągu stałych 60 sekund od pierwszej transakcji są grupowane z dokładną liczbą przedmiotów i łączną kwotą. Płatności nadal są rozliczane natychmiast. Starsze lub niedostępne dane mogą sprawić, że historia będzie niepełna.
+
 ## Powiązane artykuły
 
 - [Interfejsy rynku](market.md)

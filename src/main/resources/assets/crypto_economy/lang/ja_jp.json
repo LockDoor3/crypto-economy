@@ -965,5 +965,12 @@
   "crypto_economy.realty.localized.5bef758f": "返金保留中",
   "crypto_economy.realty.localized.6502a7e3": "不明な状態",
   "crypto_economy.realty.localized.2bcc6bd2": "閉じる",
-  "crypto_economy.exchange.offline_mode": "オフラインモード"
+  "crypto_economy.exchange.offline_mode": "オフラインモード",
+  "crypto_economy.shop.history": "履歴",
+  "crypto_economy.shop.history_purchases": "購入",
+  "crypto_economy.shop.history_sales": "売却",
+  "crypto_economy.shop.history_empty": "記録された取引はありません",
+  "crypto_economy.shop.history_retry": "履歴を取得できません。クリックして再試行。",
+  "crypto_economy.shop.history_partial": "古い、または取得できないデータのため、履歴が不完全な場合があります。",
+  "crypto_economy.shop.history_average_unit_price": "平均単価"
 }

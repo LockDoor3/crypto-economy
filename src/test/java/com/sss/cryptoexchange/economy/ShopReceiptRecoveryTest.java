@@ -29,6 +29,22 @@ public final class ShopReceiptRecoveryTest {
                 UUID legacy=ShopWallet.saleReceipt(owner,UUID.randomUUID());
                 ledger.gameWallet(legacy,owner,BigDecimal.ZERO,amount);
                 check(ledger.shopReceiptState(owner,legacy,ShopWallet.ReceiptKind.SALE,amount)==ShopWallet.ReceiptState.APPLIED,"exact legacy sale");
+                // Legacy classification doesn't credit a second time.
+                ledger.shopSale(legacy,owner,amount);
+                var detail=new com.sss.cryptoeconomy.ShopHistory.Detail("minecraft:stone",3_000_000_000L);
+                UUID unrelated=UUID.randomUUID();
+                ledger.apply(unrelated,UsdtLedger.Operation.GIVE,other,null,amount);
+                var candidates=java.util.Map.of(buy,detail,sale,detail,legacy,detail,study,detail,unrelated,detail,UUID.randomUUID(),detail);
+                var snapshot=new com.sss.cryptoeconomy.ShopHistory.Snapshot(new com.sss.cryptoeconomy.ShopHistory.Result(java.util.List.of(),java.util.List.of(),false),-1,-1,candidates);
+                var history=ledger.shopItemHistory(owner,snapshot);
+                check(history.purchases().size()==1&&history.sales().size()==1,"Only committed attributed shop receipts");
+                check(history.purchases().get(0).quantity().equals(java.math.BigInteger.valueOf(3_000_000_000L)),"Exact large quantity");
+                check(history.purchases().get(0).cents().equals(java.math.BigInteger.valueOf(1234)),"Ledger amount, not current offer");
+                check(history.sales().get(0).cents().equals(java.math.BigInteger.valueOf(2468)),"Legacy same-item sales sum exact ledger amounts");
+                check(ledger.recentShopStamp(buy).owner().equals(owner)&&ledger.recentShopStamp(buy).purchase(),"Committed buy stamp");
+                check(ledger.recentShopStamp(legacy)!=null&&!ledger.recentShopStamp(legacy).purchase(),"Classified legacy sale stamp");
+                check(ledger.recentShopStamp(study)==null&&ledger.recentShopStamp(unrelated)==null,"Unrelated operations never enter shop stamp cache");
+                check(ledger.shopItemHistory(other,snapshot).purchases().isEmpty()&&ledger.shopItemHistory(other,snapshot).sales().isEmpty(),"No other owner's shop history");
                 check(ledger.balance(owner).available().compareTo(new BigDecimal("100"))==0,"exact balance");
                 UUID rejected=ShopWallet.purchaseReceipt(owner,session,3);
                 check(ledger.shopDebitOnce(owner,rejected,ShopWallet.ReceiptKind.PURCHASE,new BigDecimal("101"))==ShopWallet.MarketDebit.REJECTED,"insufficient funds");

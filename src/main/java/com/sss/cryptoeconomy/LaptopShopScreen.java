@@ -60,6 +60,21 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     private final HashMap<String,EconomyStyle.Motion> motionByControl=new HashMap<>();
     private final HashMap<String,HoverPressPulse> heldControls=new HashMap<>();
     private EditBox search;
+    private enum HistoryTab { ALL, PURCHASES, SALES }
+    private static final HistoryTab[] HISTORY_TABS=HistoryTab.values();
+    private boolean historyOpen;
+    private final ShopHistoryKeys historyKeys=new ShopHistoryKeys();
+    private HistoryTab selectedHistoryTab=HistoryTab.ALL;
+    private ShopHistory.Result historyRowsSource;
+    private List<ShopHistory.Row> historyAllRows=List.of();
+    private int historyOffset;
+    private final SmoothScrollPosition historyPosition=new SmoothScrollPosition();
+    private boolean historyDragging;
+    private double historyGrab;
+    private final java.util.IdentityHashMap<ShopHistory.Row,HistoryRowView> historyViews=new java.util.IdentityHashMap<>();
+    private record HistoryRowView(ItemStack stack,Component name,Component quantity,Component money,Component date){}
+
+
     private Button closeButton, studyFilterButton;
     private Tooltip closeTooltip, studyFilterTooltip;
     private boolean studiedOnly;
@@ -121,8 +136,8 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         preferredCategory=view.category();
     }
 
-    public String layoutPreviewPage(){return detail!=null?"detail":categoryDrawer?"category":"catalog";}
-    public boolean canPreviewLayout(){return !dragging&&!draggingScroll&&!draggingCategories&&!bulkRelease&&!backInputBlocked();}
+    public String layoutPreviewPage(){return historyOpen?"history":detail!=null?"detail":categoryDrawer?"category":"catalog";}
+    public boolean canPreviewLayout(){return !historyOpen&&!dragging&&!draggingScroll&&!draggingCategories&&!bulkRelease&&!backInputBlocked();}
     private static String categoryKey(CreativeModeTab tab){
         if(tab==null)return "";
         var key=net.minecraft.core.registries.BuiltInRegistries.CREATIVE_MODE_TAB.getKey(tab);
@@ -199,7 +214,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
             Rect close=closeBox();
             Component backLabel=Component.translatable("gui.back");
             closeButton=addRenderableWidget(new Button(close.x(),close.y(),close.w(),close.h(),backLabel,
-                    button->queueBack(),narration->narration.get()){
+                    button->{if(historyOpen)closeHistory(false);else queueBack();},narration->narration.get()){
                 private final EconomyStyle.Motion motion=new EconomyStyle.Motion();
                 @Override public void onPress(){
                     motion.press();
@@ -237,6 +252,190 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         hoveredCategory=marqueeSelectedCategory=-1;
         draggingCategories=false;
         alignSearchWidget();
+    }
+
+    private boolean canOpenHistory(){
+        return !hasDialog()&&!backInputBlocked()&&!dragging&&!draggingScroll&&!draggingCategories
+                &&!bulkRelease&&menu.getCarried().isEmpty();
+    }
+
+    private void openHistory(){
+        blurSearch();setFocused(null);clearBulkGesture();
+        historyOpen=true;selectedHistoryTab=HistoryTab.ALL;resetHistoryScroll();
+        menu.requestShopHistory();playShopClick();
+    }
+
+    private void closeHistory(){closeHistory(true);}
+    private void closeHistory(boolean sound){historyOpen=false;resetHistoryScroll();setFocused(null);if(sound)playShopClick();}
+
+    private Rect historyTab(HistoryTab tab){
+        int tabWidth=Math.max(1,(panelWidth-2*PAD-2*TOOLBAR_GAP)/3);
+        int left=panelX+(panelWidth-3*tabWidth-2*TOOLBAR_GAP)/2;
+        return new Rect(left+tab.ordinal()*(tabWidth+TOOLBAR_GAP),searchTop(),
+                tabWidth,EconomyStyle.HEADER_HEIGHT);
+    }
+
+    private Rect historyList(){
+        int top=historyTab(HistoryTab.ALL).y()+historyTab(HistoryTab.ALL).h()+PAD+(historyPartial()?font.lineHeight+4:0);
+        return new Rect(panelX+PAD,top,Math.max(1,panelWidth-2*PAD),Math.max(1,bottom()-PAD-top));
+    }
+
+    private boolean historyPartial(){return menu.shopHistory()!=null&&menu.shopHistory().partial();}
+
+    private List<ShopHistory.Row> historyRows(){
+        var data=menu.shopHistory();
+        if(data==null)return List.of();
+        if(historyRowsSource!=data){
+            historyRowsSource=data;historyViews.clear();
+            historyAllRows=com.sss.cryptoexchange.client.ShopHistoryWalletStyle.allRows(data);
+        }
+        return switch(selectedHistoryTab){case PURCHASES->data.purchases();case SALES->data.sales();case ALL->historyAllRows;};
+    }
+
+    private ShopHistoryViewport historyViewport(){return ShopHistoryViewport.fit(historyList(),historyRows().size());}
+    private int historyVisible(){return historyViewport().visible();}
+    private int historyMaxOffset(){return historyViewport().maximum();}
+    private void resetHistoryScroll(){historyOffset=0;historyPosition.snap(0);historyDragging=false;}
+    private void historyScroll(int amount){
+        historyDragging=false;
+        historyOffset=Math.max(0,Math.min(historyMaxOffset(),historyOffset+amount));
+    }
+    private Rect historyThumb(ShopHistoryViewport view,int total){
+        return scrollbarThumb(view.track(),view.visible(),total,historyPosition.position(),view.maximum());
+    }
+    private void dragHistoryScroll(double y){
+        var view=historyViewport();
+        if(view.maximum()<=0)return;
+        var thumb=historyThumb(view,historyRows().size());
+        int travel=view.track().h()-thumb.h();
+        if(travel<=0)return;
+        double ratio=(y-view.track().y()-historyGrab)/travel;
+        double target=Math.max(0,Math.min(1,ratio))*view.maximum();
+        historyOffset=(int)Math.round(target);
+        historyPosition.drag(target,view.maximum(),System.nanoTime());
+    }
+
+    private void historyClick(double x,double y){
+        if(closeBox().has(x,y)){closeHistory();return;}
+        for(HistoryTab tab:HISTORY_TABS)if(historyTab(tab).has(x,y)){
+            if(tab!=selectedHistoryTab){selectedHistoryTab=tab;resetHistoryScroll();playShopClick();}
+            else if(menu.shopHistoryReceived()){resetHistoryScroll();menu.requestShopHistory();}
+            return;
+        }
+        if(menu.shopHistoryReceived()&&menu.shopHistory()==null&&historyList().has(x,y)){
+            menu.requestShopHistory();return;
+        }
+        var view=historyViewport();
+        if(view.maximum()>0&&view.track().has(x,y)){
+            var thumb=historyThumb(view,historyRows().size());
+            historyGrab=thumb.has(x,y)?y-thumb.y():thumb.h()*.5;
+            historyDragging=true;
+            dragHistoryScroll(y);
+        }
+    }
+
+    private void historyKey(ShopHistoryKeys.Action action){
+        switch(action){
+            case CLOSE -> closeHistory();
+            case DOWN -> historyScroll(1);
+            case UP -> historyScroll(-1);
+            case PAGE_UP -> historyScroll(-Math.max(1,historyVisible()));
+            case PAGE_DOWN -> historyScroll(Math.max(1,historyVisible()));
+            case LEFT,RIGHT -> {selectedHistoryTab=HISTORY_TABS[Math.floorMod(selectedHistoryTab.ordinal()+
+                    (action==ShopHistoryKeys.Action.RIGHT?1:-1),HISTORY_TABS.length)];resetHistoryScroll();playShopClick();}
+            default -> { }
+        }
+    }
+
+    private static ItemStack historyItem(ShopHistory.Row row){
+        var key=net.minecraft.resources.ResourceLocation.tryParse(row.item());
+        if(key==null||!BuiltInRegistries.ITEM.containsKey(key))return ItemStack.EMPTY;
+        var item=BuiltInRegistries.ITEM.get(key);
+        return item==null?ItemStack.EMPTY:new ItemStack(item);
+    }
+
+    private static String historyDate(long millis){
+        return java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+                .withZone(java.time.ZoneId.systemDefault()).format(java.time.Instant.ofEpochMilli(millis));
+    }
+
+    private HistoryRowView historyView(ShopHistory.Row row){
+        return historyViews.computeIfAbsent(row,value->{
+            ItemStack stack=historyItem(value);
+            Component name=stack.isEmpty()?Component.literal(value.item()):stack.getHoverName();
+            return new HistoryRowView(stack,name,Component.literal("×"+value.quantity()),
+                    Component.literal((value.purchase()?"-":"+")+dollars(value.cents())),
+                    Component.literal(historyDate(value.time())));
+        });
+    }
+
+    private void renderHistory(GuiGraphics g,int x,int y,float partial){
+        var theme=EconomyStyle.theme();
+        EconomyStyle.worldBackdrop(g,width,height);
+        EconomyStyle.window(g,panelX,panelY,panelWidth,panelHeight);
+        Rect close=closeBox();
+        // Reuse the catalogue's native close widget, including its animated glyph,
+        // press/hover treatment, tooltip and exact registered rectangle.
+        if(closeButton!=null){
+            closeButton.active=menu.getCarried().isEmpty();
+            closeButton.setTooltip(closeTooltip);
+            closeButton.render(g,x,y,partial);
+        }else EconomyStyle.headerClose(g,close.x(),close.y(),close.w(),close.h(),true,close.has(x,y)?1:0,0);
+        fit(g,translate("history"),panelX+PAD,close.x()-PAD,headerY(),theme.text(),0);
+        button(g,"historyAll",historyTab(HistoryTab.ALL),translate("category_all"),x,y,selectedHistoryTab==HistoryTab.ALL,true);
+        button(g,"historyPurchase",historyTab(HistoryTab.PURCHASES),translate("history_purchases"),x,y,selectedHistoryTab==HistoryTab.PURCHASES,true);
+        button(g,"historySale",historyTab(HistoryTab.SALES),translate("history_sales"),x,y,selectedHistoryTab==HistoryTab.SALES,true);
+        Rect list=historyList();
+        if(historyPartial()){
+            Component warning=translate("history_partial");
+            Rect notice=new Rect(list.x(),list.y()-font.lineHeight-4,list.w(),font.lineHeight+4);
+            fit(g,warning,notice.x()+2,notice.right()-2,notice.y()+1,theme.muted(),1);
+            if(notice.has(x,y))g.renderTooltip(font,warning,x,y);
+        }
+        EconomyStyle.panel(g,list.x(),list.y(),list.w(),list.h(),theme.panel(),theme.border());
+        List<ShopHistory.Row> rows=historyRows();
+        var view=ShopHistoryViewport.fit(list,rows.size());
+        if(rows.isEmpty()||view.visible()==0){
+            String key=!menu.shopHistoryReceived()?"loading":menu.shopHistory()==null?"history_retry":rows.isEmpty()?"history_empty":"grow_window";
+            fit(g,translate(key),list.x()+4,list.right()-4,list.y()+4,theme.muted(),1);
+            return;
+        }
+        historyOffset=Math.max(0,Math.min(historyOffset,view.maximum()));
+        long now=System.nanoTime();
+        if(historyDragging)historyPosition.drag(historyPosition.position(),view.maximum(),now);
+        else historyPosition.update(historyOffset,view.maximum(),now);
+        int first=historyPosition.first(),shift=historyPosition.displacement(ShopHistoryViewport.STEP);
+        int count=view.shown(first,shift,rows.size());
+        Rect body=view.body();
+        ShopHistory.Row hoveredHistory=null;
+        String hoveredHistoryName=null;
+        g.enableScissor(body.x(),body.y(),body.right(),body.y()+body.h());
+        try{
+            for(int i=0;i<count;i++){
+                var row=rows.get(first+i);
+                Rect box=view.row(i,shift);
+                int top=box.y(),right=box.right();
+                boolean pointed=!historyDragging&&view.hovered(i,shift,x,y);
+                com.sss.cryptoexchange.client.ShopHistoryWalletStyle.row(g,box.x(),box.y(),box.w(),box.h(),
+                        ((first+i)&1)==1,pointed);
+                var presentation=historyView(row);
+                if(!presentation.stack().isEmpty())renderIcon(g,presentation.stack(),box.x()+4,top+4,16);
+                int text=box.x()+23;
+                int split=text+Math.max(0,(right-text)/2);
+                fit(g,presentation.name(),text,split-3,top+2,theme.text(),0);
+                fit(g,presentation.money(),split,right-4,top+2,row.purchase()?theme.negative():theme.positive(),2);
+                fit(g,presentation.quantity(),text,split-3,top+13,theme.muted(),0);
+                fit(g,presentation.date(),split,right-4,top+13,theme.muted(),2);
+                if(pointed){hoveredHistory=row;hoveredHistoryName=presentation.name().getString();}
+            }
+        }finally{g.disableScissor();}
+        if(view.maximum()>0){
+            Rect thumb=historyThumb(view,rows.size());
+            drawScrollbar(g,theme,view.track(),thumb,historyDragging||thumb.has(x,y));
+        }
+        if(hoveredHistory!=null)com.sss.cryptoexchange.client.ShopHistoryWalletStyle.tooltip(font,g,x,y,width,height,
+                panelX,panelY,panelWidth,panelHeight,hoveredHistory.time(),hoveredHistory.purchase(),
+                hoveredHistoryName,hoveredHistory.quantity(),hoveredHistory.cents());
     }
 
     /** Categories arrive asynchronously; the actual EditBox and its click rectangle must agree. */
@@ -431,7 +630,18 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     private int inventoryFrameTop(){return topPos+ShopInventoryFrame.TOP;}
 
     private int toolbarGap(){return panelWidth<180?TOOLBAR_COMPACT_GAP:TOOLBAR_GAP;}
-    private int toolbarLeft(){return joinedCategoryRail()?shopPane().x():panelX+PAD;}
+    private Rect historyBox(){
+        if(joinedCategoryRail()){
+            Rect all=categoryBox(0);
+            return new Rect(all.x(),searchTop(),all.w(),EconomyStyle.HEADER_HEIGHT);
+        }
+        // The narrow drawer layout has no external left rail. Reserve space in the toolbar,
+        // keeping a usable search field and the existing sort and close controls.
+        int max=Math.max(1,closeBox().x()-(panelX+PAD)-3*toolbarGap()-TOOLBAR_MIN_SEARCH-18);
+        int desired=categoryWidth()-(categoryOverflow()?SCROLLBAR_WIDTH+SCROLLBAR_GAP:0);
+        return new Rect(panelX+PAD,searchTop(),Math.min(Math.max(32,desired),max),EconomyStyle.HEADER_HEIGHT);
+    }
+    private int toolbarLeft(){return joinedCategoryRail()?shopPane().x():historyBox().right()+toolbarGap();}
     private LaptopShopToolbar toolbar(){return LaptopShopToolbar.fit(toolbarLeft(),closeBox().x(),panelWidth,toolbarGap(),TOOLBAR_MIN_SEARCH);}
     private Rect searchBox(){
         var t=toolbar();
@@ -506,8 +716,8 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         return new Rect(track.x()+1,track.y()+offset,track.w()-2,height);
     }
     private static void drawScrollbar(GuiGraphics g,EconomyStyle.Palette theme,Rect track,Rect thumb,boolean active){
-        EconomyStyle.panel(g,track.x(),track.y(),track.w(),track.h(),theme.inset(),theme.border());
-        EconomyStyle.panel(g,thumb.x(),thumb.y(),thumb.w(),thumb.h(),active?theme.accent():theme.muted(),0);
+        com.sss.cryptoeconomy.client.EconomyScrollbar.draw(g,theme,
+                track.x(),track.y(),track.w(),track.h(),thumb.y(),thumb.h(),active);
     }
     private void dragCategoryScroll(double mouseY){
         Rect track=categoryTrack();
@@ -876,7 +1086,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         return true;
     }
     @Override protected void slotClicked(Slot slot,int slotId,int button,ClickType type){
-        if(backInputBlocked())return;
+        if(historyOpen||backInputBlocked())return;
         if(!quickInventoryClick(slot,slotId,type))super.slotClicked(slot,slotId,button,type);
     }
 
@@ -951,7 +1161,18 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     }
 
     @Override public boolean mouseClicked(double x,double y,int button){
+        if(historyOpen){
+            if(button==0){
+                if(closeButton!=null&&closeBox().has(x,y))closeButton.mouseClicked(x,y,button);
+                else historyClick(x,y);
+            }
+            return true;
+        }
         if(backInputBlocked()||miningVisibilityChanged())return true;
+        if(!hasDialog()&&button==0&&catalogueVisible()&&historyBox().has(x,y)){
+            if(canOpenHistory())openHistory();
+            return true;
+        }
         if(bulkClick(x,y,button))return true;
         if(hasDialog()){
             if(button==GLFW.GLFW_MOUSE_BUTTON_LEFT){
@@ -1045,6 +1266,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     }
 
     @Override public boolean mouseDragged(double x,double y,int button,double dx,double dy){
+        if(historyOpen){if(historyDragging&&button==0)dragHistoryScroll(y);return true;}
         if(backInputBlocked()||miningVisibilityChanged())return true;
         if(hasDialog()){
             if(!isStudyDialog()&&dragging&&button==GLFW.GLFW_MOUSE_BUTTON_LEFT)setQuantity(x,DIALOG.sliderBox(detailBox()));
@@ -1056,6 +1278,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     }
 
     @Override public boolean mouseReleased(double x,double y,int button){
+        if(historyOpen){if(button==0)historyDragging=false;return true;}
         if(backInputBlocked()){
             if(button==GLFW.GLFW_MOUSE_BUTTON_LEFT){bulkRelease=false;dragging=draggingScroll=draggingCategories=false;}
             return true;
@@ -1068,6 +1291,11 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     }
 
     @Override public boolean mouseScrolled(double x,double y,double horizontal,double delta){
+        if(historyOpen){
+            var view=historyViewport();
+            if(delta!=0&&(view.body().has(x,y)||view.track().has(x,y)))historyScroll(delta>0?-1:1);
+            return true;
+        }
         if(backInputBlocked()||miningVisibilityChanged())return true;
         if(hasDialog())return true;
         if(categoryWidth()>0&&categoryRailVisible()&&categoryArea().has(x,y)&&delta!=0){
@@ -1082,12 +1310,15 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     }
 
     @Override public boolean keyReleased(int key,int scan,int mods){
+        if(historyKeys.release(key)||historyOpen)return true;
         if(key==GLFW.GLFW_KEY_LEFT_SHIFT||key==GLFW.GLFW_KEY_RIGHT_SHIFT)clearBulkGesture();
         if(backInputBlocked())return true;
         return super.keyReleased(key,scan,mods);
     }
 
     @Override public boolean keyPressed(int key,int scan,int mods){
+        var historyAction=historyKeys.press(historyOpen,key,historyOpen&&minecraft!=null&&minecraft.options.keyInventory.matches(key,scan));
+        if(historyAction!=ShopHistoryKeys.Action.PASS){historyKey(historyAction);return true;}
         if(backInputBlocked()){
             if(key==GLFW.GLFW_KEY_ESCAPE&&menuNavigation.pending()){menuNavigation.cancel();back();}
             return true;
@@ -1154,6 +1385,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     }
 
     @Override public boolean charTyped(char value,int mods){
+        if(historyOpen||historyKeys.closeHeld())return true;
         if(backInputBlocked()||miningVisibilityChanged())return true;
         if(hasDialog())return true;
         if(search!=null&&search.isFocused())return search.charTyped(value,mods);
@@ -1359,6 +1591,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         drawInventoryPanel(g,theme);
         if(!catalogueVisible())return;
         if(hasDialog()){mx=-1;my=-1;}
+        button(g,"history",historyBox(),translate("history"),mx,my,false,canOpenHistory());
         button(g,"sort",sortBox(),translate("sort_"+sort),mx,my,false,true);
         int visible=shown();
         if(visible==0){
@@ -1718,6 +1951,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     }
 
     @Override public void render(GuiGraphics g,int x,int y,float partial){
+        if(historyOpen){g.flush();renderBlurredBackground(partial);renderHistory(g,x,y,partial);return;}
         if(bulkCandidate>=0&&Util.getMillis()-bulkStarted>=BULK_CLICK_MS)clearBulkGesture();
         updateOffers();
         refreshMiningVisibility();
@@ -1756,6 +1990,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
             g.renderTooltip(font,Component.literal(balanceBadge.exactAmount()+" USDT"),x,y);
             return;
         }
+        if(historyBox().has(x,y)){g.renderTooltip(font,translate("history"),x,y);return;}
         if(search!=null&&searchBox().has(x,y)&&!search.isFocused()){
             g.renderTooltip(font,translate("search_help"),x,y);
             return;

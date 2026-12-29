@@ -53,6 +53,8 @@ Il filtro Non ricercati mostra anche gli oggetti senza prezzo. In JEI, Nascondi 
 
 I normali razzi pirotecnici con Volo 1, 2 e 3 hanno prezzi separati basati sugli ingredienti effettivi della ricetta; la loro ricerca è condivisa. I razzi con effetti di esplosione o dati personalizzati non corrispondenti non vengono scambiati.
 
+Apri la Cronologia per vedere le transazioni confermate del negozio. Tutte riunisce acquisti e vendite; per ogni direzione vengono conservati fino a 100 gruppi. Le transazioni con lo stesso ID oggetto e la stessa direzione nei 60 secondi fissi dalla prima transazione vengono raggruppate con quantità e importi totali esatti. I pagamenti restano immediati. I dati precedenti o non disponibili possono rendere la cronologia incompleta.
+
 ## Letture correlate
 
 - [Interfacce di mercato](market.md)

@@ -152,6 +152,24 @@ final class LaptopMenu extends AbstractContainerMenu {
         return menu.origin;
     }
     UUID achievementSession(){return session;}
+    private int historyGeneration;
+    private ShopHistory.Result historyResult;
+    private boolean historyReceived;
+    boolean activeHistory(ServerPlayer buyer,UUID token){
+        return buyer==viewer&&buyer.containerMenu==this&&shop&&session.equals(token)&&stillValid(buyer);
+    }
+    void requestShopHistory(){
+        if(viewer!=null||!shop)return;
+        historyResult=null;historyReceived=false;
+        ShopWire.requestHistory(containerId,session,++historyGeneration);
+    }
+    void acceptShopHistory(UUID token,int generation,ShopHistory.Result result){
+        if(viewer!=null||!shop||!session.equals(token)||historyGeneration!=generation)return;
+        historyResult=result;historyReceived=true;
+    }
+    ShopHistory.Result shopHistory(){return historyResult;}
+    boolean shopHistoryReceived(){return historyReceived;}
+
     boolean gamblingAppEnabled(){return !shop&&gamblingApp.get()==1;}
     boolean realtyAppEnabled(){return !shop&&realtyApp.get()==1;}
     boolean realtyAppDisabledByServer(){return !shop&&realtyApp.get()==2;}
@@ -475,23 +493,47 @@ final class LaptopMenu extends AbstractContainerMenu {
         if(!confirmSalePrice(buyer,chosen,unit))return false;
         lastAcceptedTick=buyer.tickCount;
 
-        // Capture the other stacks before reserving the clicked stack. A later
-        // double-click cannot opt in items that arrived after the first click.
+        // The first click is still served immediately. While its durable receipt settles,
+        // native Shift+drag callbacks may enqueue more exact player-owned stacks.
+        // Drain only the contiguous compatible prefix; mixed items and priced variants remain FIFO.
+        var selected=new LinkedHashMap<Slot,ItemStack>();
+        selected.put(slot,request.expected());
+        int total=observed;
+        int anchorIndex=index,anchorSequence=sequence;
+        var maxCents=com.sss.cryptoexchange.economy.ExchangeRates.MAX_USDT.movePointRight(2).toBigIntegerExact();
+        int maxCount=maxCents.divide(unit).min(BigInteger.valueOf(ShopDeposit.MAX_BULK_COUNT)).intValueExact();
+        ShopQuickMoves.Request next;
+        while((next=quickInventorySales.takeCompatible(request,now,this::inventoryAt,maxCount-total,candidate->{
+            Slot candidateSlot=slots.get(candidate.index());
+            ItemStack candidateStack=candidateSlot.getItem();
+            return candidate.unchanged(candidateStack)&&candidateSlot.mayPickup(buyer)
+                    &&matchingOfferId(candidateStack)==id
+                    &&ShopResearch.knows(buyer,catalogue.get(id).stack())&&unitPrice(id).equals(unit);
+        }))!=null){
+            selected.put(slots.get(next.index()),next.expected());
+            total+=next.expected().getCount();
+            anchorIndex=next.index();
+            anchorSequence=next.sequence();
+        }
+
+        // Capture the remaining real stacks before reserving this batch. The last explicit
+        // click is the same anchor a subsequent double-click would have used after FIFO sales.
+        // Already selected slots cannot become sweep candidates or be sold twice.
         var eligible=new ArrayList<SaleSlot>();
         for(int i=0;i<INVENTORY_END;i++){
-            if(i==index)continue;
             Slot other=slots.get(i);
+            if(selected.containsKey(other))continue;
             ItemStack held=other.getItem();
             if(other.mayPickup(buyer)&&ItemStack.isSameItemSameComponents(chosen,held))
                 eligible.add(new SaleSlot(i,held,held.copy()));
         }
-        var anchor=new QuickSaleAnchor(UUID.randomUUID(),index,sequence,id,chosen.copyWithCount(1),unit,eligible);
+        var anchor=new QuickSaleAnchor(UUID.randomUUID(),anchorIndex,anchorSequence,id,chosen.copyWithCount(1),unit,eligible);
         // Keep the receipt listener separate from the gesture deadline; a paid
         // first sale still shows its credit even after a queued sweep expires.
         quickSaleAnchor=anchor;
         quickSaleOrigin=anchor.origin;
-        var sold=deposit.sellInventory(chosen.copy(),unit.multiply(BigInteger.valueOf(observed)),anchor.origin,
-                Map.of(slot,chosen.copy()));
+        var sold=deposit.sellInventory(chosen.copyWithCount(total),unit.multiply(BigInteger.valueOf(total)),anchor.origin,
+                selected);
         if(sold!=ShopDeposit.Sale.ACCEPTED){
             quickSaleAnchor=null;
             quickSaleOrigin=null;
@@ -1241,7 +1283,7 @@ final class LaptopMenu extends AbstractContainerMenu {
         if(!deliverPurchase(buyer,sequence,item,quantity,cents,delivery))return;
         broadcastChanges();
         refreshBalanceAsync(buyer);
-        ShopSaleHistory.record(buyer.server,buyer.getUUID(),ShopWallet.purchaseReceipt(buyer.getUUID(),session,sequence),item,quantity);
+        ShopSaleHistory.recordPurchase(buyer.server,buyer.getUUID(),ShopWallet.purchaseReceipt(buyer.getUUID(),session,sequence),item,quantity);
         ShopWire.quickPurchaseReceipt(buyer,containerId,session,id,quantity);
     }
 
@@ -1256,7 +1298,7 @@ final class LaptopMenu extends AbstractContainerMenu {
         if(!deliverPurchase(buyer,sequence,offer.stack(),offer.stack().getCount()*quantity,cents,delivery))return;
         broadcastChanges();
         refreshBalanceAsync(buyer);
-        ShopSaleHistory.record(buyer.server,buyer.getUUID(),ShopWallet.purchaseReceipt(buyer.getUUID(),session,sequence),
+        ShopSaleHistory.recordPurchase(buyer.server,buyer.getUUID(),ShopWallet.purchaseReceipt(buyer.getUUID(),session,sequence),
                 offer.stack(),offer.stack().getCount()*quantity);
         notify(buyer,"purchased");
     }

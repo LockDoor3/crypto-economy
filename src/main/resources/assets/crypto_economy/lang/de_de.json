@@ -965,5 +965,12 @@
   "crypto_economy.realty.localized.5bef758f": "Erstattung ausstehend",
   "crypto_economy.realty.localized.6502a7e3": "Unbekannter Status",
   "crypto_economy.realty.localized.2bcc6bd2": "Schließen",
-  "crypto_economy.exchange.offline_mode": "Offline-Modus"
+  "crypto_economy.exchange.offline_mode": "Offline-Modus",
+  "crypto_economy.shop.history": "Verlauf",
+  "crypto_economy.shop.history_purchases": "Käufe",
+  "crypto_economy.shop.history_sales": "Verkäufe",
+  "crypto_economy.shop.history_empty": "Keine aufgezeichneten Vorgänge",
+  "crypto_economy.shop.history_retry": "Verlauf nicht verfügbar. Zum Wiederholen klicken.",
+  "crypto_economy.shop.history_partial": "Verlauf möglicherweise unvollständig: ältere oder fehlende Daten.",
+  "crypto_economy.shop.history_average_unit_price": "Durchschnittspreis pro Stück"
 }

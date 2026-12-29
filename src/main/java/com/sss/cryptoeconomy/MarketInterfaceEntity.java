@@ -346,7 +346,7 @@ final class MarketInterfaceEntity extends BlockEntity {
         pendingSale=null;
         if(result==MarketSettlementWallet.Credit.SETTLED||result==MarketSettlementWallet.Credit.RETIRED){
             setChanged();
-            ShopSaleHistory.record(server.getServer(),owner,ShopWallet.saleReceipt(owner,order.receipt()),
+            ShopSaleHistory.recordSale(server.getServer(),owner,ShopWallet.saleReceipt(owner,order.receipt()),
                     order.goods(),order.goods().getCount());
             // Retirement repairs display metadata by receipt; it is not another wallet credit.
             if(result==MarketSettlementWallet.Credit.SETTLED)notifyTrade(server,order.cents());
@@ -404,7 +404,7 @@ final class MarketInterfaceEntity extends BlockEntity {
             if(outcome==MarketSettlementWallet.Credit.SETTLED||outcome==MarketSettlementWallet.Credit.RETIRED){
                 if(outcome==MarketSettlementWallet.Credit.SETTLED)credited=credited.add(order.cents());
                 setChanged();
-                ShopSaleHistory.record(server.getServer(),owner,ShopWallet.saleReceipt(owner,order.receipt()),
+                ShopSaleHistory.recordSale(server.getServer(),owner,ShopWallet.saleReceipt(owner,order.receipt()),
                         order.goods(),order.goods().getCount());
             }else{
                 items.setStackInSlot(order.slot(),order.goods());
@@ -572,7 +572,7 @@ final class MarketInterfaceEntity extends BlockEntity {
         }
         pendingBuy=null;buyResult=null;setChanged();
         if(result==ShopWallet.MarketDebit.NEW&&level instanceof ServerLevel server){
-            ShopSaleHistory.record(server.getServer(),owner,ShopWallet.purchaseReceipt(owner,order.machine(),order.sequence()),
+            ShopSaleHistory.recordPurchase(server.getServer(),owner,ShopWallet.purchaseReceipt(owner,order.machine(),order.sequence()),
                     order.goods(),order.quantity());
             notifyTrade(server,order.cents().negate());
         }

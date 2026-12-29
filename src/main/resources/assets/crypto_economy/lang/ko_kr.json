@@ -965,5 +965,12 @@
   "crypto_economy.realty.localized.5bef758f": "환불 대기 중",
   "crypto_economy.realty.localized.6502a7e3": "알 수 없는 상태",
   "crypto_economy.realty.localized.2bcc6bd2": "닫기",
-  "crypto_economy.exchange.offline_mode": "오프라인 모드"
+  "crypto_economy.exchange.offline_mode": "오프라인 모드",
+  "crypto_economy.shop.history": "거래 내역",
+  "crypto_economy.shop.history_purchases": "구매",
+  "crypto_economy.shop.history_sales": "판매",
+  "crypto_economy.shop.history_empty": "기록된 거래가 없습니다",
+  "crypto_economy.shop.history_retry": "내역을 불러올 수 없습니다. 클릭하여 다시 시도하세요.",
+  "crypto_economy.shop.history_partial": "이전 또는 누락된 데이터로 인해 내역이 불완전할 수 있습니다.",
+  "crypto_economy.shop.history_average_unit_price": "평균 단가"
 }
