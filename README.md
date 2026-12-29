@@ -23,6 +23,8 @@
 
 **Performance validation:** ATM10 8.8 (Minecraft 1.21.1) maintained **20 TPS with 280 powered Server Miners**, each with 96 Speed Cards, during a one-minute stress test (median 13.0 MSPT; P95 15.9 MSPT). [Full benchmark, screenshots and raw measurements](docs/benchmarks/atm10-1.2.2/README.md).
 
+**26.3 stress test:** 1,000 powered Server Miners with 96 Speed Cards each maintained **20 TPS** (11.3 ms median, 13.9 ms P95, 32.1 ms maximum). [Full report, chart and raw measurements](https://github.com/LockDoor3/crypto-economy/blob/26.3/docs/benchmarks/26.3-1.2.2/README.md).
+
 <p align="center">
   <a href="#install">Install</a> ·
   <a href="#achievements">Achievements</a> ·
