@@ -2,7 +2,7 @@ license="MIT; third-party notices apply"
 
 [[mods]]
 modId="crypto_economy"
-version="1.2.1"
+version="1.2.2"
 displayName="Crypto Economy"
 logoFile="logo.png"
 iconFile="crypto_economy:textures/gui/mod_logo.png"
