@@ -32,6 +32,9 @@ import net.minecraftforge.common.ForgeConfigSpec;
 
 import static com.sss.gambling.GamblingNetwork.*;
 import static com.sss.gambling.GamblingTheme.*;
+import static com.sss.gambling.GamblingScreenText.multiple;
+import static com.sss.gambling.GamblingScreenText.percent;
+import static com.sss.gambling.GamblingScreenText.t;
 
 class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEditBridge.Page {
     private final com.sss.cryptoeconomy.client.MenuNavigationPress menuNavigation = new com.sss.cryptoeconomy.client.MenuNavigationPress(
@@ -44,8 +47,6 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
     private static final long CASE_SPIN_SOUND_INTERVAL_MS = 70;
     private static final String[] UPGRADE_GRADES = {"very_low", "low", "medium", "high", "very_high"};
     private static final int ROULETTE_POCKETS = 37;
-    private static final int CRASH_INITIAL_CEILING = 4;
-    private static final int[] CRASH_GRID_STEPS = {1, 2, 5, 10, 20, 25, 50, 100, 200, 250};
     private static final String[] SECTIONS = {"home", "crash", "roulette", "upgrader", "mines", "cases", "slots", "lottery", "plinko", "history", "stats", "settings"};
     private static final String[] CHOICES = {"red", "black", "zero", "dozen.first", "dozen.second", "dozen.third"};
     private static final int[] UPGRADE_PRESETS = {15, 20, 50, 100};
@@ -227,11 +228,10 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
     private Result rouletteCard;
     private long rouletteShownAt, rouletteHiddenAt;
     private long upgradeSpinAt;
-    private long dialFrame, crashFrame, crashColorAt;
+    private long dialFrame;
     private double upgradeChanceAtBet, dialChance, dialPointer = 0.5, spinFrom, spinTo;
-    private boolean upgradeWon, crashWasRunning;
-    private double crashVisual = 100, crashCeiling = CRASH_INITIAL_CEILING;
-    private int crashColorFrom = palette().accentText(), crashColorTo = crashColorFrom;
+    private boolean upgradeWon;
+    private final GamblingCrashChart crashChart = new GamblingCrashChart();
 
     GamblingScreen(int menuId) { this(menuId, null); }
 
@@ -271,9 +271,6 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
                 (laptopMenu == null ? minecraft.player.inventoryMenu : laptopMenu);
     }
 
-    private static Component t(String key, Object... values) {
-        return Component.translatable("gambling." + key, values);
-    }
 
     @Override
     protected void init() {
@@ -1984,7 +1981,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         if (section == SLOTS && !backgroundPlinko) slotsView.purchaseReply(incoming.status());
         if (incoming.crashTime() >= 0 && (previous == null || previous.crashTime() < 0)) {
             crashPlayback = null;
-            crashFrame = 0;
+            crashChart.resetFrame();
         }
         if(previous!=null&&achievementEffects()&&closing==0&&(section==LOTTERY||section==PLINKO)){
             var prior=new java.util.HashSet<UUID>();for(var result:previous.history())prior.add(result.id());
@@ -2046,7 +2043,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         }
         if (result.game() == CRASH) {
             crashPlayback = result.crashCashout() && result.finalCrash() >= result.detail()
-                    ? CrashPlayback.begin(now, section == CRASH && crashFrame != 0 ? crashVisual : result.detail(),
+                    ? CrashPlayback.begin(now, section == CRASH ? crashChart.lastVisualOr(result.detail()) : result.detail(),
                             result.finalCrash()) : null;
         }
         if (result.game() == ROULETTE) {
@@ -2688,10 +2685,11 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
                     : lastCrash != null && lastCrash.detail() >= 0 ? lastCrash.detail() : 100;
             int targetColor = crashed ? palette().loss() : cashout != null
                     ? palette().win() : palette().accentText();
-            int color = crashColor(now, targetColor, anim);
+            int color = crashChart.color(now, targetColor, anim);
             int right = crashControlsX(), panelWidth = left + room - right;
             int cardTop = top + 14;
-            crashChart(g, left, cardTop, right - left - 6, autoY() - cardTop - 5, at, color, cashout, now, anim);
+            crashChart.draw(g, font, left, cardTop, right - left - 6, autoY() - cardTop - 5, at, color,
+                    cashout, now, anim, running, fullscreen(), crashPlayback, resultGlow);
             insetPanel(g, right, cardTop, panelWidth, bottom - cardTop, palette().background);
             drawStakeCaption(g, t("stake"));
             long estimated = cashout != null ? cashout.payout()
@@ -3152,98 +3150,6 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         return (int) Math.floor(degrees * ROULETTE_POCKETS / 360.0 + .5);
     }
 
-    private int crashColor(long now, int target, boolean animated) {
-        float progress = animated ? (float) ease((now - crashColorAt) / 260.0) : 1;
-        int current = mix(crashColorFrom, crashColorTo, progress);
-        if (target == crashColorTo) return current;
-        crashColorFrom = current;
-        crashColorTo = target;
-        crashColorAt = now;
-        return animated ? current : target;
-    }
-
-    private static double crashCeilingTarget(double multiplier, int step) {
-        if (step > 2) return step * 4;
-        // Open up headroom before the curve reaches 4x, without snapping from 4x to 8x.
-        double zoom = Math.max(0, Math.min(1, (multiplier - 3) / 3));
-        double blend = zoom * zoom * (3 - 2 * zoom);
-        return CRASH_INITIAL_CEILING + (8 - CRASH_INITIAL_CEILING) * blend;
-    }
-
-    private void crashChart(GuiGraphics g, int x, int y, int w, int h, int at, int color, Result cashout,
-                            long now, boolean animated) {
-        insetPanel(g, x, y, w, h, palette().flat() ? palette().inset() : palette().background);
-        boolean active = running();
-        boolean continued = cashout != null && cashout.finalCrash() >= cashout.detail();
-        boolean reset = !animated || crashFrame == 0 || active && !crashWasRunning;
-        double frameBlend = reset ? 1 : -Math.expm1(-Math.max(0, now - crashFrame) / 55.0);
-        if (continued) {
-            crashVisual = crashPlayback == null ? cashout.finalCrash() : crashPlayback.multiplier(now);
-        } else if (reset) {
-            crashVisual = at;
-        } else {
-            crashVisual += (at - crashVisual) * frameBlend;
-        }
-        crashWasRunning = active;
-        crashFrame = now;
-
-        double multiplier = Math.max(1, crashVisual / 100);
-        int maxMultiplier = GamblingRules.CRASH_MAX_MULTIPLIER / GamblingRules.HUNDREDTHS;
-        double scaleMultiplier = continued ? multiplier : Math.max(multiplier, at / 100.0);
-        double requiredStep = (scaleMultiplier - 1) / 3;
-        int step = maxMultiplier / 4;
-        for (int candidate : CRASH_GRID_STEPS) {
-            if (candidate < requiredStep) continue;
-            step = candidate;
-            break;
-        }
-        double targetCeiling = crashCeilingTarget(scaleMultiplier, step);
-        crashCeiling = reset ? targetCeiling : crashCeiling + (targetCeiling - crashCeiling) * frameBlend;
-        double ceiling = Math.min(maxMultiplier, Math.max(multiplier + .01, crashCeiling));
-        int x0 = x + Math.max(30, font.width("x" + maxMultiplier) + 10), x1 = x + w - 8, y0 = y + h - 8;
-        if (x1 <= x0 || h <= 16) return;
-        int plotHeight = h - 16;
-        int lastLine = step == 1 ? CRASH_INITIAL_CEILING - 1 : 4;
-        for (int i = 0; i <= lastLine; i++) {
-            int value = step == 1 ? 1 + i : i == 0 ? 1 : i * step;
-            double height = (value - 1) / (ceiling - 1);
-            if (height > 1.01) continue;
-            int lineY = y0 - (int) Math.round(plotHeight * Math.min(1, height));
-            g.hLine(x0, x1, lineY, palette().chartGrid());
-            GamblingTheme.drawText(g, font, "x" + value, x + 5, lineY - 4, palette().secondaryText());
-        }
-        double end = Math.log(multiplier) / Math.log(ceiling);
-        float glow = continued ? 0 : resultGlow.amount(CRASH, now, animated);
-        int postColor = mix(palette().secondaryText(), palette().accentText(), .25f);
-        int trace = continued ? palette().accentText() : color;
-        if (palette().flat()) {
-            if (active || continued || cashout == null && at == 100) trace = mix(trace, palette().text, .48f);
-            postColor = mix(postColor, palette().text, .45f);
-        }
-        double split = continued ? Math.log(cashout.detail() / 100.0) / Math.log(ceiling) : -1;
-        g.enableScissor(x0 - 6, y + 2, x + w - 2, y + h - 2);
-        try {
-            GamblingPlots.curve(g, x0, y0, x1 - x0, plotHeight, ceiling, end, trace,
-                    resultGlow.color(), glow, split, postColor);
-        } finally {
-            g.disableScissor();
-        }
-
-        int center = x + w / 2;
-        String label = multiple(continued ? (int) Math.floor(crashVisual + 1e-8) : at);
-        float limit = fullscreen() ? Math.min(4.3f, 2.4f + Math.max(0, Math.min(w - 180, h - 105)) / 165f) : 2.4f;
-        float labelScale = Math.min(limit, (float) (w - 18) / font.width(label));
-        double labelEdge = center + font.width(label) * labelScale / 2 + 7;
-        double edgeFraction = Math.min(end, Math.max(0, (labelEdge - x0) / Math.max(1, x1 - x0)));
-        int labelY = (int) Math.min(y + h / 2 - 10, GamblingPlots.curveY(y0, plotHeight, ceiling, edgeFraction)
-                - labelScale * font.lineHeight - 6);
-        if (continued) color = postColor;
-        if (palette().flat() && (active || continued || cashout == null && at == 100))
-            color = mix(color, palette().text, .70f);
-        glowingText(g, label, center, Math.max(y + 3, labelY), labelScale, w - 18, color,
-                glow > 0 ? resultGlow.color() : color, 0.45f + glow * 0.75f);
-    }
-
     private void drawUpgrader(GuiGraphics g, int left, int top, int width, int controls, long now, boolean anim) {
         long stake = number(wager), targetPayout = number(target);
         double chance = state != null && stake > 0 && targetPayout > stake
@@ -3308,25 +3214,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
 
     private void glowingText(GuiGraphics g, String label, int x, int y, float size, int width,
                              int ink, int glow, float strength) {
-        int measured = Math.max(1, font.width(label));
-        float scale = Math.min(size, (float) width / measured);
-        g.pose().pushPose();
-        try {
-            g.pose().translate(x, y, 0);
-            int glowColor = GamblingMesh.alpha(glow, (int) (strength * 28));
-            for (int i = 0; i < 8; i++) {
-                double angle = i * Math.PI / 4;
-                g.pose().pushPose();
-                g.pose().translate(1.05 * Math.cos(angle), 1.05 * Math.sin(angle), 0);
-                g.pose().scale(scale, scale, 1);
-                com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font, label, -measured / 2, 0, glowColor, false);
-                g.pose().popPose();
-            }
-            g.pose().scale(scale, scale, 1);
-            com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font, label, -measured / 2, 0, ink, false);
-        } finally {
-            g.pose().popPose();
-        }
+        GamblingScreenText.glowingText(g, font, label, x, y, size, width, ink, glow, strength);
     }
 
     private void drawCasesStatistics(GuiGraphics g, int x, int top, int room, int mx, int my) {
@@ -3410,124 +3298,15 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         return UsdtAmounts.compact(amount);
     }
 
-    private record StatCard(Component label, String icon, String value, BigInteger emc, boolean signed, int color) {
-        StatCard(Component label, String icon, String value, int color) {
-            this(label, icon, value, null, false, color);
-        }
-
-        StatCard(Component label, String icon, BigInteger amount, boolean signed, int color) {
-            this(label, icon, (signed && amount.signum() > 0 ? "+" : "") + format(amount) + " USDT", amount, signed, color);
-        }
-    }
+    private final GamblingStatisticsGrid statisticsGrid = new GamblingStatisticsGrid(
+            lines -> setTooltipForNextRenderPass(lines, DefaultTooltipPositioner.INSTANCE, false));
 
     private void drawStatistics(GuiGraphics g, int x, int y, int width, int mx, int my) {
-        boolean cases = statsFilter == CASES;
-        int columns = width >= (cases ? 292 : 320) ? 3 : 2;
-        int rows = ((cases ? 9 : 6) + columns - 1) / columns;
-        boolean partial = visible.gameTotals().get(statsFilter).partial();
-        int cardHeight = cases ? 38 : Math.min(54, (h - 133 - (partial ? 13 : 0)) / rows);
-        drawStatistics(g, x, y, width, mx, my, columns, cardHeight);
+        statisticsGrid.draw(g, font, visible, statsFilter, this.width, x, y, width, mx, my, h);
     }
 
     private void drawStatistics(GuiGraphics g, int x, int y, int room, int mx, int my, int columns, int cardHeight) {
-        Totals stats = visible.gameTotals().get(statsFilter);
-        BigInteger turnover = new BigInteger(stats.turnover()), paid = new BigInteger(stats.paid()), net = new BigInteger(stats.net());
-        double wins = stats.rounds() == 0 ? 0 : (double) stats.wins() / stats.rounds();
-        var p = palette();
-        int netColor = net.signum() > 0 ? p.winText() : net.signum() < 0 ? p.loss() : p.text;
-        var cards = new ArrayList<>(List.of(
-                new StatCard(t("stats.label.turnover"), "↔", turnover, false, p.accent),
-                new StatCard(t("stats.label.paid"), "↓", paid, false, p.accent),
-                new StatCard(t("stats.label.net"), "±", net, true, netColor),
-                new StatCard(t("stats.label.rounds"), "#", EmcFormatter.exact(stats.rounds()), p.text),
-                new StatCard(t("stats.label.wins"), "+", EmcFormatter.exact(stats.wins()), p.winText()),
-                new StatCard(t("stats.label.rate"), "%", statsFilter == PLINKO && stats.rounds() == 0 ? "—" : percent(wins), p.winText())));
-        if (statsFilter == CASES) {
-            var cases = visible.casesStats();
-            cards.add(new StatCard(t("cases.stats.opened"), "#", EmcFormatter.exact(Math.max(stats.rounds(), cases.rounds())), p.text));
-            cards.add(new StatCard(t("cases.stats.best"), "×", cases.rounds() == 0 ? "—" : CasesView.multiplier(cases.best()), p.accent));
-            cards.add(new StatCard(t("cases.stats.biggest"), "↓", BigInteger.valueOf(cases.biggestPayout()), false, p.accent));
-        }
-        if (statsFilter == PLINKO) {
-            var plinkoStats = visible.plinko().getCompound("stats");
-            cards.add(new StatCard(PlinkoView.t("balls"), "#", EmcFormatter.exact(plinkoStats.getLong("balls")), p.text));
-            cards.add(new StatCard(PlinkoView.t("single"), "•", EmcFormatter.exact(plinkoStats.getLong("single")), p.text));
-            cards.add(new StatCard(PlinkoView.t("mass_rounds"), "+", EmcFormatter.exact(plinkoStats.getLong("mass")), p.text));
-            cards.add(new StatCard(PlinkoView.t("best_ball"), "×", plinkoStats.getInt("bestBall") == 0 ? "—"
-                    : PlinkoView.ratio(plinkoStats.getInt("bestBall"), 10), p.accent));
-            cards.add(new StatCard(PlinkoView.t("best_mass"), "×", plinkoStats.getLong("bestCost") == 0 ? "—"
-                    : PlinkoView.ratio(plinkoStats.getLong("bestPaid"), plinkoStats.getLong("bestCost")), p.accent));
-            cards.add(new StatCard(PlinkoView.t("maximum_paid"), "↓", BigInteger.valueOf(plinkoStats.getLong("max")), false, p.accent));
-        }
-        int gap = 6;
-        for (int i = 0; i < cards.size(); i++) {
-            var box = GamblingCards.rowCell(x, y + i / columns * (cardHeight + gap), room, cardHeight, columns, gap, i % columns);
-            drawStatCard(g, box, cards.get(i), mx, my, statsFilter == CASES || statsFilter == PLINKO);
-        }
-        int barY = y + ((cards.size() + columns - 1) / columns) * (cardHeight + gap) + 1;
-        drawWinLossBar(g, x, barY, room, stats, wins);
-        if (statsFilter == PLINKO) {
-            String rtp = turnover.signum() == 0 ? "—" : new BigDecimal(paid.multiply(BigInteger.valueOf(100)))
-                    .divide(new BigDecimal(turnover), 2, java.math.RoundingMode.HALF_UP).toPlainString() + "%";
-            drawStatCard(g, new GamblingCards.Box(x, barY + 29, room, cardHeight),
-                    new StatCard(t("lottery.personal_rtp"), "%", rtp, p.accent), mx, my, true);
-        } else if (stats.partial() && statsFilter != CASES) {
-            draw(g, t(statsFilter == 0 ? "stats.partial.all" : "stats.partial.game").getString(),
-                    x, barY + 25, p.secondaryText(), room);
-        }
-    }
-
-    private void drawStatCard(GuiGraphics g, GamblingCards.Box box, StatCard card, int mx, int my, boolean fitLabel) {
-        var p = palette();
-        insetPanel(g, box.x(), box.y(), box.w(), box.h(), p.background);
-        boolean roomy = box.h() >= 40;
-        int labelY = box.y() + (roomy ? 5 : 3);
-        drawText(g, font, card.icon(), box.x() + 6, labelY, card.color());
-        String name = card.label().getString();
-        int labelWidth = box.w() - 22;
-        if (fitLabel && font.width(name) > labelWidth) {
-            float scale = labelWidth / (float) Math.max(1, font.width(name));
-            g.pose().pushPose();
-            try {
-                g.pose().translate(box.x() + 17, labelY, 0);
-                g.pose().scale(scale, scale, 1);
-                drawText(g, font, name, 0, 0, p.secondaryText());
-            } finally { g.pose().popPose(); }
-        } else {
-            draw(g, name, box.x() + 17, labelY, p.secondaryText(), labelWidth);
-        }
-        String value = card.value();
-        if (card.emc() != null) {
-            value = (card.signed() && card.emc().signum() > 0 ? "+" : "") + shortEmc(card.emc());
-            centered(g, "USDT", box.center(), box.y() + (roomy ? 34 : 22),
-                    roomy ? .60f : .53f, box.w() - 12, p.secondaryText());
-        }
-        centered(g, value, box.center(), box.y() + (roomy ? 19 : 12), roomy ? 1.5f : 1.05f, box.w() - 12, card.color());
-        if (box.contains(mx, my)) {
-            setTooltipForNextRenderPass(font.split(Component.literal(name + " · " + card.value()), Math.min(260, this.width - 16)),
-                    DefaultTooltipPositioner.INSTANCE, false);
-        }
-    }
-
-    private void drawWinLossBar(GuiGraphics g, int x, int barY, int room, Totals stats, double wins) {
-        var p = palette();
-        double losses = stats.rounds() == 0 ? 0 : (double) stats.losses() / stats.rounds();
-        GamblingShapes.rect(g, x, barY, room, 8, 4, p.card);
-        int winWidth = (int) Math.round(wins * room), loseWidth = (int) Math.round(losses * room);
-        statsSegment(g, x, barY, room, x, x + winWidth, p.winBar());
-        statsSegment(g, x, barY, room, x + winWidth, Math.min(x + room, x + winWidth + loseWidth), p.lossBar());
-        draw(g, t("wins", EmcFormatter.exact(stats.wins())).getString(), x, barY + 13, p.winText(), room / 2);
-        String lossesText = t("stats.losses", (stats.partial() && statsFilter == 0 ? "≥" : "") + EmcFormatter.exact(stats.losses())).getString();
-        draw(g, lossesText, x + room / 2, barY + 13, p.loss(), room - room / 2);
-    }
-    private static void statsSegment(GuiGraphics g, int x, int y, int width, int from, int to, int color) {
-        if (to <= from) return;
-        g.enableScissor(from, y - 1, to, y + 9);
-        try {
-            GamblingShapes.rect(g, x, y, width, 8, 4, color);
-        } finally {
-            g.disableScissor();
-        }
+        statisticsGrid.draw(g, font, visible, statsFilter, this.width, x, y, room, mx, my, columns, cardHeight);
     }
 
 
@@ -3675,13 +3454,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
     }
 
     private void centered(GuiGraphics g, String text, int x, int y, float maxScale, int maxWidth, int color) {
-        int measured = Math.max(1, font.width(text));
-        float scale = Math.min(maxScale, (float) maxWidth / measured);
-        g.pose().pushPose();
-        g.pose().translate(x, y, 0);
-        g.pose().scale(scale, scale, 1);
-        GamblingTheme.drawText(g, font, text, -measured / 2, 0, color);
-        g.pose().popPose();
+        GamblingScreenText.centered(g, font, text, x, y, maxScale, maxWidth, color);
     }
 
     private BigInteger animatedBalance(long now) {
@@ -3689,11 +3462,11 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
     }
 
     private void draw(GuiGraphics g, String text, int x, int y, int color, int max) {
-        GamblingTheme.drawText(g, font, truncate(text, max), x, y, color);
+        GamblingScreenText.draw(g, font, text, x, y, color, max);
     }
 
     private String truncate(String text, int max) {
-        return font.width(text) <= max ? text : font.plainSubstrByWidth(text, Math.max(0, max - 7)) + "…";
+        return GamblingScreenText.truncate(font, text, max);
     }
 
     static Component rouletteChoiceName(int choice) {
@@ -3702,8 +3475,6 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
 
     static String format(Number value) { return UsdtAmounts.exact(value); }
     static String signed(BigInteger value) { return (value.signum() > 0 ? "+" : "") + format(value); }
-    private static String multiple(int at) { return String.format(Locale.ROOT, "%.2f×", at / 100.0); }
-    private static String percent(double n) { return String.format(Locale.US, "%.2f%%", n * 100); }
 
     static boolean canDismissPlinkoSummary(boolean closing, boolean purchase, boolean visiblePoint,
             boolean resultPoint, int button, java.util.function.BooleanSupplier enabledControl) {

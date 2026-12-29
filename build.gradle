@@ -219,3 +219,32 @@ tasks.register('verifyLocalizedBalanceDenominationsTest', JavaExec) {
     maxHeapSize = '1g'
     jvmArgs '-ea', '-XX:-UsePerfData'
 }
+
+// Refactor regression gates: run the executable tests through the native game classpath.
+def ecoRefactorChecks = [
+    'com.sss.cryptoeconomy.ShopScreenComponentsTest',
+    'com.sss.cryptoexchange.client.ExchangeTradeFieldsTest',
+    'com.sss.cryptoexchange.client.ExchangeGraphRetentionTest',
+    'com.sss.cryptoexchange.client.ExchangeNavigationWiringTest',
+    'com.sss.cryptoexchange.economy.RealtyWalletHistoryTest',
+    'com.sss.cryptoexchange.economy.LedgerDisplayHistoryTest',
+    'com.sss.cryptoexchange.economy.MarketSettlementParityRegressionTest',
+    'com.sss.cryptoexchange.market.MarketQuoteIsolationRegressionTest',
+    'com.sss.gambling.GamblingCrashChartFrameTest'
+]
+ecoRefactorChecks.each { entrypoint ->
+    def verification = tasks.register('verify' + entrypoint.tokenize('.').last(), JavaExec) {
+        group = 'verification'
+        dependsOn tasks.named('testClasses')
+        classpath = sourceSets.test.runtimeClasspath
+        mainClass = entrypoint
+        javaLauncher = javaToolchains.launcherFor { languageVersion = java.toolchain.languageVersion.get() }
+        maxHeapSize = '1g'
+        jvmArgs '-ea', '-XX:-UsePerfData'
+    }
+    tasks.named('check') { dependsOn verification }
+}
+// All 17 language sets and translated denominations now gate the ordinary build.
+tasks.named('check') {
+    dependsOn tasks.named('verifyLocalizedGuideCoverage'), tasks.named('verifyLocalizedBalanceDenominationsTest')
+}

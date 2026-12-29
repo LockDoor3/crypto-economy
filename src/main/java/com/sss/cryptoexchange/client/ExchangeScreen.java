@@ -41,6 +41,10 @@ import java.util.function.Function;
 import com.sss.cryptoeconomy.client.EconomyStyle;
 import com.sss.gambling.GamblingTheme;
 
+import static com.sss.cryptoexchange.client.ExchangeNoticePresentation.KEY;
+import com.sss.cryptoexchange.client.ExchangeStatisticsModel.StatGroup;
+import static com.sss.cryptoexchange.client.ExchangeStatisticsModel.signColor;
+import static com.sss.cryptoexchange.client.ExchangeTooltipRenderer.HISTORY_MONEY_STYLE;
 import static com.sss.cryptoexchange.client.CompactAmounts.USDT_SUFFIX;
 import static com.sss.cryptoexchange.client.ExchangePreferences.*;
 import static com.sss.cryptoexchange.client.ExchangeTheme.*;
@@ -71,7 +75,6 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
     private static final int HEADER_CONTROL_HEIGHT = EconomyStyle.HEADER_HEIGHT,
             HEADER_CLOSE_WIDTH = EconomyStyle.HEADER_CLOSE_WIDTH, HEADER_CLOSE_GAP = EconomyStyle.HEADER_GAP;
     private static final long QUOTE_TTL = 10_000_000_000L;
-    private static final String KEY = "gui.crypto_exchange.";
     private static String usdtPreview(BigDecimal amount) {
         return amount == null ? "-" : CompactAmounts.moneyFull(amount) + " USDT";
     }
@@ -219,7 +222,6 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
     private Component exactTooltip;
     private Component historyTooltip;
     // Internal presentation tag: only authoritative numeric fields, never player/building names.
-    private static final String HISTORY_MONEY_STYLE = "crypto_exchange:history_amount";
     private int mouseX, mouseY;
     private List<MarketAsset> drawerRows;
 
@@ -258,7 +260,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
 
     @Override public ExchangeMenu getMenu() { return exchangeMenu; }
 
-    static net.minecraft.network.chat.MutableComponent label(String suffix, Object... args) { return Component.translatable(KEY + suffix, args); }
+    static net.minecraft.network.chat.MutableComponent label(String suffix, Object... args) { return ExchangeNoticePresentation.label(suffix, args); }
     ExchangePreferences preferences() { return prefs; }
 
     @Override
@@ -881,7 +883,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         var held=holding(prefs.asset);
         var primary=spotByTotal?spotTotal:amount;
         return SimpleSpotCheck.check(buying,frozenMarket(),spotTradePrice(),
-                primary==null?null:amountValue(primary.getValue()),amount==null?null:amountValue(amount.getValue()),
+                primary==null?null:ExchangeTradeFields.amountValue(primary.getValue()),amount==null?null:ExchangeTradeFields.amountValue(amount.getValue()),
                 account==null?null:account.free(),held==null?null:held.free(),held==null?null:held.availableSupply());
     }
 
@@ -926,7 +928,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
 
     private void buildSpotAmount(Area area){
         amount=field(area,label("quantity"),amountText);
-        amount.setFilter(ExchangeScreen::amountInput);
+        amount.setFilter(ExchangeTradeFields::amountInput);
         ((ExchangeField)amount).setUnit(prefs.asset.name());
         ((ExchangeField)amount).setInvalid(()->tradeLimit.exceeded()&&!spotByTotal);
         amount.setResponder(value->{if(!updatingSpot)spotByTotal=false;syncSpotForm();});
@@ -943,7 +945,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
 
     private void buildSpotTotal(Area area){
         spotTotal=field(area,label("total"),spotTotalText);
-        spotTotal.setFilter(ExchangeScreen::amountInput);
+        spotTotal.setFilter(ExchangeTradeFields::amountInput);
         ((ExchangeField)spotTotal).setUnit("USDT");
         ((ExchangeField)spotTotal).setInvalid(()->tradeLimit.exceeded()&&spotByTotal);
         spotTotal.setResponder(value->{if(!updatingSpot)spotByTotal=true;syncSpotForm();});
@@ -1072,7 +1074,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         button(box(g.kind()),label(kind),"order_type",false,VIOLET,this::changeKind,()->!staticMarket());
         boolean market=kind.equals("market");
         threshold=field(box(g.price()),label(market||kind.equals("limit")?"price":"threshold"),market?"":thresholdText);
-        threshold.setFilter(ExchangeScreen::decimalInput);
+        threshold.setFilter(ExchangeTradeFields::decimalInput);
         threshold.setEditable(!market);
         if(market)((ExchangeField)threshold).setInformation();
         if(market||kind.equals("limit"))((ExchangeField)threshold).setUnit("USDT");
@@ -1107,7 +1109,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
             boolean market = kind.equals("market");
             threshold = field(new Area(x, y, w, fieldHeight), label(market || kind.equals("limit") ? (futures() ? "price_usdt" : "price") : "threshold"),
                     market ? "" : thresholdText);
-            threshold.setFilter(ExchangeScreen::decimalInput);
+            threshold.setFilter(ExchangeTradeFields::decimalInput);
             threshold.setEditable(!market);
             if (market) ((ExchangeField) threshold).setInformation();
             if (!futures() && (market || kind.equals("limit"))) ((ExchangeField) threshold).setUnit("USDT");
@@ -1115,7 +1117,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
             y += fieldHeight + 3;
         }
         amount = field(new Area(x, y, w, fieldHeight), label(futures() ? "margin" : "quantity"), amountText);
-        amount.setFilter(ExchangeScreen::amountInput);
+        amount.setFilter(ExchangeTradeFields::amountInput);
         ((ExchangeField) amount).setInvalid(() -> tradeLimit.exceeded() && (futures() || !spotByTotal));
         amount.setResponder(value -> { if (!updatingSpot) spotByTotal = false; syncSpotForm(); syncProtection(); });
         y += fieldHeight + 3;
@@ -1132,7 +1134,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         futuresControlsBottom = y;
         if (!futures()) {
             spotTotal = field(new Area(x, y + (compact ? 0 : 5), w, fieldHeight), label("total"), spotTotalText);
-            spotTotal.setFilter(ExchangeScreen::amountInput);
+            spotTotal.setFilter(ExchangeTradeFields::amountInput);
             ((ExchangeField) spotTotal).setUnit("USDT");
             ((ExchangeField) spotTotal).setInvalid(() -> tradeLimit.exceeded() && spotByTotal);
             spotTotal.setResponder(value -> { if (!updatingSpot) spotByTotal = true; syncSpotForm(); });
@@ -1185,7 +1187,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
 
     private EditBox protectionField(int x, int y, int width, boolean stopRule) {
         var field = field(new Area(x + 5, y + 13, width - 10, 14), label("price_usdt"), stopRule ? stopText : takeText);
-        field.setFilter(ExchangeScreen::decimalInput);
+        field.setFilter(ExchangeTradeFields::decimalInput);
         field.setResponder(value -> {
             if (!updatingProtection) {
                 if (stopRule) stopReturn = null;
@@ -1217,7 +1219,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
 
     private BigDecimal futuresEntryPrice() {
         if (kind.equals("limit")) {
-            var value = threshold == null ? null : decimalValue(threshold.getValue());
+            var value = threshold == null ? null : ExchangeTradeFields.decimalValue(threshold.getValue());
             return positive(value) ? value : null;
         }
         var current = quote();
@@ -1226,7 +1228,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
 
     private FuturePreview futurePreview() {
         if (!futures() || amount == null) return null;
-        BigDecimal margin = amountValue(amount.getValue());
+        BigDecimal margin = ExchangeTradeFields.amountValue(amount.getValue());
         BigDecimal entry = futuresEntryPrice();
         if (!positive(margin) || entry == null) return null;
         var input = new FutureInput(margin, entry, prefs.leverage, buying);
@@ -1285,7 +1287,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         var current = quote();
         if (current == null) return null;
         if (!kind.equals("limit")) return current.price();
-        var value = threshold == null ? null : decimalValue(threshold.getValue());
+        var value = threshold == null ? null : ExchangeTradeFields.decimalValue(threshold.getValue());
             return positive(value) ? value : null;
     }
 
@@ -1298,13 +1300,13 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
             var rate = spotTradePrice();
             var source = spotByTotal ? spotTotal : amount;
             var target = spotByTotal ? amount : spotTotal;
-            var input = amountValue(source.getValue());
+            var input = ExchangeTradeFields.amountValue(source.getValue());
             if (rate == null || !positive(input)) updateField(target, "");
             else {
                 var calculated = spotByTotal ? input.divide(rate, 8, RoundingMode.DOWN)
                         : SpotMath.settle(input.multiply(rate),buying);
                 String rendered = CompactAmounts.exact(calculated);
-                updateField(target, amountInput(rendered) ? rendered : "");
+                updateField(target, ExchangeTradeFields.amountInput(rendered) ? rendered : "");
             }
         } finally {
             updatingSpot = false;
@@ -1315,8 +1317,6 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         if (!value.equals(field.getValue())) field.setValue(value);
     }
 
-    private static boolean amountInput(String value) { return numericInput(value, 25, 8); }
-    private static BigDecimal amountValue(String value) { return numericValue(value, 25, 8); }
 
     private void buildLowerWidgets() {
         int x = lowerPanel.x() + lowerInset(), y = lowerPanel.y() + lowerTabsTop();
@@ -1550,25 +1550,6 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         return addRenderableWidget(widget);
     }
 
-    private static boolean decimalInput(String value) { return numericInput(value, 25, 24); }
-    private static BigDecimal decimalValue(String value) { return numericValue(value, 25, 24); }
-
-    private static boolean numericInput(String value, int wholeDigits, int fractionDigits) {
-        if (!NumericInput.accepts(value, false)) return false;
-        if (NumericInput.hasSuffix(value)) return numericValue(value, wholeDigits, fractionDigits) != null;
-        int split = Math.max(value.indexOf('.'), value.indexOf(','));
-        return split < 0 ? value.length() <= wholeDigits
-                : split <= wholeDigits && value.length() - split - 1 <= fractionDigits;
-    }
-
-    private static BigDecimal numericValue(String text, int wholeDigits, int fractionDigits) {
-        var parsed = NumericInput.parse(text, false);
-        if (parsed == null) return null;
-        var exact = parsed.stripTrailingZeros();
-        return exact.scale() <= fractionDigits && (long) exact.precision() - exact.scale() <= wholeDigits
-                ? exact : null;
-    }
-
     @Override
     public void tick() {
         tick++;
@@ -1760,13 +1741,6 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         orderHover.keySet().removeIf(id -> availableOrders.stream().noneMatch(row -> row.id().equals(id)));
     }
 
-    private static boolean isCancellation(Component message, String id) {
-        if (message.getContents() instanceof TranslatableContents content
-                && (content.getKey().endsWith(".order_cancelled") || content.getKey().endsWith(".limit_cancelled"))
-                && content.getArgs().length == 1 && id.equals(content.getArgs()[0])) return true;
-        return message.getSiblings().stream().anyMatch(child -> isCancellation(child, id));
-    }
-
     private void requestCancel(ExchangeWire.Order row, boolean futureOrder) {
         if (pendingCancel != null) return;
         pendingCancel = row.id();
@@ -1787,7 +1761,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
             return;
         }
         if (pendingCancel != null && !cancelAcknowledged) {
-            cancelAcknowledged = isCancellation(notice.text(), pendingCancel);
+            cancelAcknowledged = ExchangeNoticePresentation.isCancellation(notice.text(), pendingCancel);
             if (!cancelAcknowledged) pendingCancel = null;
         }
         var buttons = new ArrayList<Choice>();
@@ -1798,11 +1772,11 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
             confirmationReadyAt = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(
                     com.sss.cryptoexchange.economy.ExchangeQueries.ACTION_COOLDOWN_MS);
             if (buttons.size() == 1) buttons.add(new Choice(label("cancel"), this::dismiss, MUTED));
-            var description = withoutButtons(notice.text()).copy();
+            var description = ExchangeNoticePresentation.withoutButtons(notice.text()).copy();
             showDialog(new Dialog(description, buttons, null));
-            modalCoin = confirmationCoin(notice.text());
+            modalCoin = ExchangeNoticePresentation.confirmationCoin(notice.text());
         } else {
-            toast(withoutButtons(notice.text()));
+            toast(ExchangeNoticePresentation.withoutButtons(notice.text()));
             request(Query.ACCOUNT, 0);
             if (tab == Tab.HISTORY) requestHistory();
             if (tab == Tab.PORTFOLIO) portfolioHistoryAt = Math.min(portfolioHistoryAt, tick + 20);
@@ -1827,87 +1801,6 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         component.getSiblings().forEach(child -> collectChoices(child, buttons));
     }
 
-    private static MarketAsset confirmationCoin(Component text) {
-        if (text.getContents() instanceof TranslatableContents data) {
-            if (data.getKey().endsWith(".futures.summary") && data.getArgs().length > 1) {
-                try { return MarketAsset.valueOf(data.getArgs()[1].toString()); }
-                catch (IllegalArgumentException ignored) { return null; }
-            }
-            for (Object argument : data.getArgs()) {
-                if (argument instanceof Component child) {
-                    MarketAsset asset = confirmationCoin(child);
-                    if (asset != null) return asset;
-                }
-            }
-        }
-        return null;
-    }
-
-    private static Component withoutButtons(Component text) {
-        if (text.getStyle().getClickEvent() != null) return Component.empty();
-        var result = text.plainCopy().withStyle(text.getStyle());
-        if (text.getContents() instanceof TranslatableContents data) {
-            Object[] args = data.getArgs().clone();
-            for (int i = 0; i < args.length; i++) {
-                if (args[i] instanceof Component component) args[i] = withoutButtons(component);
-            }
-            String key = data.getKey();
-            if (key.endsWith(".futures.summary")) {
-                result = Component.literal(args[1] + " · ").append((Component) args[2]).append(" · " + args[3] + "×\n")
-                        .append(label("margin")).append(" " + moneyArgument(args[4]) + " USDT  ·  ")
-                        .append(label("notional", moneyArgument(args[5]))).append("\n")
-                        .append(label("entry")).append(" " + quoteArgument(args[6]) + "  ·  ")
-                        .append(label("liquidation")).append(" " + quoteArgument(args[7]));
-            } else if (key.endsWith(".futures.closed")) {
-                result = label("position_result", moneyArgument(args[1]), moneyArgument(args[2]));
-            } else if (key.endsWith(".futures.close_preview")) {
-                result = Component.translatable(key, args[0]).append("\n").append(label("no_fee"));
-            } else if (key.endsWith(".futures.open_preview") || key.endsWith(".futures.limit_preview")) {
-                result = label("price_warning").append("\n").append((Component) args[0]);
-            } else if (key.endsWith(".futures.close_estimate")) {
-                result = Component.literal("\n").append(label("position_result", moneyArgument(args[1]), moneyArgument(args[2])));
-            } else if (key.equals(KEY + "transfer_gross") || key.equals(KEY + "transfer_fee") || key.equals(KEY + "transfer_net")) {
-                String amount = args[0].toString();
-                if (amount.endsWith(" USDT")) amount = moneyArgument(amount.substring(0, amount.length() - 5)) + " USDT";
-                result = Component.translatable(key, amount).withStyle(text.getStyle());
-            } else if (key.equals("chat.crypto_exchange.transfer_confirm") || key.endsWith(".spot_bought") || key.endsWith(".spot_sold")) {
-                int amount = key.equals("chat.crypto_exchange.transfer_confirm") ? 1 : 2;
-                args[amount] = moneyArgument(args[amount]);
-                result = Component.translatable(key, args).withStyle(text.getStyle());
-            } else if (key.endsWith(".futures.rules")) {
-                result = Component.literal("\n").append(label("stop")).append(" " + args[0] + "  ·  ")
-                        .append(label("take")).append(" " + args[1] + "  ·  " + args[2]);
-            } else if (key.endsWith(".futures.long") || key.endsWith(".futures.short")) {
-                result = label(key.substring(key.lastIndexOf('.') + 1));
-            } else if (key.endsWith(".spot_failed") || key.endsWith(".futures.invalid")) {
-                result = label("trade_rejected");
-            } else if (key.endsWith(".order_saved") || key.endsWith(".order_cancelled")
-                    || key.endsWith(".futures.limit_saved") || key.endsWith(".futures.limit_cancelled")
-                    || key.endsWith(".futures.protected")) {
-                result = label("change_saved");
-            } else {
-                result = Component.translatable(key, args).withStyle(text.getStyle());
-            }
-        }
-        for (Component child : text.getSiblings()) result.append(withoutButtons(child));
-        return result;
-    }
-
-    private static String moneyArgument(Object value) {
-        String raw = value instanceof Component component ? component.getString() : value.toString();
-        try {
-            String amount = CompactAmounts.moneyFull(new BigDecimal(raw));
-            return raw.startsWith("+") ? "+" + amount : amount;
-        } catch (NumberFormatException ignored) {
-            return raw;
-        }
-    }
-
-    private static String quoteArgument(Object value) {
-        try { return CompactAmounts.previewQuote(new BigDecimal(value.toString())); }
-        catch (NumberFormatException ignored) { return value.toString(); }
-    }
-
     private void send(String command) {
         if (valid() && !closing) {
             ExchangeWire.action(new ExchangeWire.Action(menu, command));
@@ -1930,8 +1823,8 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
             return;
         }
         rememberForm();
-        BigDecimal orderAmount = amountValue(amountText);
-        BigDecimal orderThreshold = kind.equals("market") ? null : decimalValue(thresholdText);
+        BigDecimal orderAmount = ExchangeTradeFields.amountValue(amountText);
+        BigDecimal orderThreshold = kind.equals("market") ? null : ExchangeTradeFields.decimalValue(thresholdText);
         if (!positive(orderAmount) || !kind.equals("market") && !positive(orderThreshold)) {
             toast(label("invalid_amount"));
             return;
@@ -1942,14 +1835,14 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         if (futures()) {
             String basic = asset + (buying ? " long " : " short ") + amountArgument + " " + prefs.leverage;
             var preview = futurePreview();
-            if (preview == null || !validProtectionInput(stopText, stopReturn) || !validProtectionInput(takeText, takeReturn)
+            if (preview == null || !ExchangeTradeFields.validProtectionInput(stopText, stopReturn) || !ExchangeTradeFields.validProtectionInput(takeText, takeReturn)
                     || stopReturn != null && entryTrigger(preview, true, stopReturn) == null
                     || takeReturn != null && entryTrigger(preview, false, takeReturn) == null) {
                 toast(label("invalid_trigger"));
                 return;
             }
-            String stopValue = protectionArgument(stopText, stopReturn);
-            String takeValue = protectionArgument(takeText, takeReturn);
+            String stopValue = ExchangeTradeFields.protectionArgument(stopText, stopReturn);
+            String takeValue = ExchangeTradeFields.protectionArgument(takeText, takeReturn);
             String protection = stopValue.equals("0") && takeValue.equals("0") ? "" : " protection " + stopValue + " " + takeValue;
             send(kind.equals("limit") ? "futures limit create " + basic + " " + thresholdArgument + protection
                     : "futures open " + basic + protection);
@@ -1958,16 +1851,6 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         } else {
             send("order create " + asset + " " + kind + (buying ? " buy " : " sell ") + amountArgument + " " + thresholdArgument);
         }
-    }
-
-    private static boolean validProtectionInput(String text, BigDecimal relative) {
-        return relative != null || text.isBlank() || decimalValue(text) != null;
-    }
-
-    private static String protectionArgument(String text, BigDecimal relative) {
-        if (relative != null) return "r" + relative.toPlainString();
-        var value = decimalValue(text);
-        return positive(value) ? value.toPlainString() : "0";
     }
 
     private void changeKind() {
@@ -1984,14 +1867,14 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
 
     private TradeLimit calculateTradeLimit() {
         if (account == null || amount == null) return UNKNOWN_LIMIT;
-        BigDecimal fieldAmount = amountValue(amount.getValue());
+        BigDecimal fieldAmount = ExchangeTradeFields.amountValue(amount.getValue());
         BigDecimal entered = positive(fieldAmount) ? fieldAmount : BigDecimal.ZERO;
         if (futures()) {
             var capacity = account.futuresCapacity();
             var entry = futuresEntryPrice();
             if (capacity == null || entry == null) return UNKNOWN_LIMIT;
-            int rules = (stopReturn != null || positive(decimalValue(stop == null ? stopText : stop.getValue())) ? 1 : 0)
-                    + (takeReturn != null || positive(decimalValue(take == null ? takeText : take.getValue())) ? 1 : 0);
+            int rules = (stopReturn != null || positive(ExchangeTradeFields.decimalValue(stop == null ? stopText : stop.getValue())) ? 1 : 0)
+                    + (takeReturn != null || positive(ExchangeTradeFields.decimalValue(take == null ? takeText : take.getValue())) ? 1 : 0);
             boolean limitOrder = kind.equals("limit");
             int needed = limitOrder ? Math.max(1, rules) : rules;
             boolean available = (limitOrder || capacity.positionSpace()) && needed <= capacity.orderSlots()
@@ -2008,7 +1891,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         BigDecimal cap = buying ? SpotMath.buyQuantityCap(account.free(),rate).min(held.availableSupply()) : held.free();
         cap = cap.min(ExchangeRates.MAX_TOKEN_QUANTITY).max(BigDecimal.ZERO).setScale(8, RoundingMode.DOWN);
         if (cap.multiply(rate).compareTo(ExchangeRates.MIN_SPOT_TRADE_USDT) < 0) cap = BigDecimal.ZERO;
-        var total = spotByTotal && spotTotal != null ? amountValue(spotTotal.getValue()) : null;
+        var total = spotByTotal && spotTotal != null ? ExchangeTradeFields.amountValue(spotTotal.getValue()) : null;
         if (positive(total)) entered = total.divide(rate, 8, RoundingMode.DOWN);
         boolean exceeded = entered.compareTo(cap) > 0;
         return new TradeLimit(cap, cap, exceeded, !exceeded && positive(fieldAmount)
@@ -2045,7 +1928,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         modalInput=new ExchangeField(font,amountArea,label("amount_unit",unit));
         int wholeDigits = cashWholeDigits();
         modalInput.setMaxLength(wholeDigits + 9);
-        modalInput.setFilter(value -> numericInput(value, wholeDigits, 8));
+        modalInput.setFilter(value -> ExchangeTradeFields.numericInput(value, wholeDigits, 8));
         modalInput.setValue(primary);
         modalInput.setFocused(modalSecond == null);
         if (modalSecond != null) modalSecond.setFocused(true);
@@ -2058,7 +1941,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
     private int cashWholeDigits() { return cashMaximum().toBigIntegerExact().toString().length(); }
 
     private BigDecimal cashValue(String value) {
-        var parsed = numericValue(value, cashWholeDigits(), 8);
+        var parsed = ExchangeTradeFields.numericValue(value, cashWholeDigits(), 8);
         return parsed != null && parsed.compareTo(cashMaximum()) <= 0 ? parsed : null;
     }
 
@@ -2126,11 +2009,11 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         var actions = new ArrayList<Choice>();
         actions.add(new Choice(label("close_position"), () -> { dismiss(); send("futures close " + id); }, ORANGE));
         actions.add(new Choice(label("increase"), () -> prompt(label("increase"), value -> {
-            var margin = amountValue(value);
+            var margin = ExchangeTradeFields.amountValue(value);
             return positive(margin) ? "futures increase " + id + " " + margin.toPlainString() : null;
         }, ""), BLUE));
         actions.add(new Choice(label("add_margin"), () -> prompt(label("add_margin"), value -> {
-            var margin = amountValue(value);
+            var margin = ExchangeTradeFields.amountValue(value);
             return positive(margin) ? "futures margin " + id + " " + margin.toPlainString() : null;
         }, ""), VIOLET));
         for (String rule : List.of("stop_loss", "take_profit", "trailing_absolute", "trailing_percent")) {
@@ -2157,16 +2040,16 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
             return;
         }
         prompt(label("protection_value", label(rule)), value -> {
-            var threshold = decimalValue(value);
+            var threshold = ExchangeTradeFields.decimalValue(value);
             return threshold != null ? "futures protect " + position.id() + " " + rule + " " + threshold.toPlainString() : null;
         }, "");
     }
 
     private void openProtection(ExchangeWire.Position position, boolean stopRule) {
         showDialog(new Dialog(label(stopRule ? "stop_loss" : "take_profit"), List.of(), value ->
-                position == null || !validProtectionInput(value, modalReturn) ? null
+                position == null || !ExchangeTradeFields.validProtectionInput(value, modalReturn) ? null
                         : "futures protect " + position.id() + (stopRule ? " stop_loss " : " take_profit ")
-                        + protectionArgument(value, modalReturn)));
+                        + ExchangeTradeFields.protectionArgument(value, modalReturn)));
         protectingPosition = position;
         protectionForm = true;
         protectionForStop = stopRule;
@@ -2620,7 +2503,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
             int labelX = card.x() + 6, labelY = card.y() + 3;
             int labelWidth = card.width() - right - 8;
             var rate = spotTradePrice();
-            var entered = amountValue(amount.getValue());
+            var entered = ExchangeTradeFields.amountValue(amount.getValue());
             BigDecimal total = rate == null || !positive(entered) ? null : entered.multiply(rate);
             String value = total == null ? "—" : CompactAmounts.money(total) + " USDT";
             int amountY = card.bottom() - 13;
@@ -3458,53 +3341,8 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         return name.equals("futures") || name.equals("reserved") ? label(name) : Component.literal(name);
     }
 
-    private record StatMetric(String key, String value, String unit, String exact, int color) {}
-    private record StatGroup(String key, List<StatMetric> metrics) {}
-
     private void renderStatistics(GuiGraphics graphics) {
-        var lifetime = statisticsPeriod == 4 && statisticsMarket == PortfolioAnalytics.Market.ALL ? account.stats() : null;
-        var summary = statisticsSummary;
-        BigDecimal realized = lifetime != null ? lifetime.realized() : summary == null ? null : summary.realized();
-        BigDecimal unrealized = statisticsPeriod == 4 ? unrealizedByMarket(statisticsMarket) : null;
-        BigDecimal total = unrealized == null || realized == null ? null : realized.add(unrealized);
-        long wins = lifetime != null ? lifetime.wins() : summary == null ? -1 : summary.wins();
-        long exits = lifetime != null ? lifetime.exits() : summary == null ? -1 : summary.exits();
-        BigDecimal winRate = wins < 0 || exits < 1 ? null : PortfolioAnalytics.divide(
-                BigDecimal.valueOf(wins).movePointRight(2), BigDecimal.valueOf(exits));
-
-        BigDecimal fees = lifetime != null ? lifetime.legacyFees() && lifetime.fees().signum() == 0 ? null : lifetime.fees()
-                : summary == null ? null : summary.fees();
-        List<StatGroup> groups = new java.util.ArrayList<>(List.of(
-                new StatGroup("account_overview", List.of(
-                        stat("deposits", lifetime != null ? lifetime.deposits() : summary == null ? null : summary.deposits(), " USDT", VIOLET),
-                        stat("withdrawals", lifetime != null ? lifetime.withdrawals() : summary == null ? null : summary.withdrawals(), " USDT", VIOLET),
-                        stat(lifetime != null && lifetime.legacyFees() && fees != null ? "fees_known" : "fees", fees, " USDT", VIOLET),
-                        stat("turnover", lifetime != null ? lifetime.turnover() : summary == null ? null : summary.turnover(), " USDT", VIOLET))),
-                new StatGroup("profit_loss", List.of(
-                        pnlStat("realized", realized), pnlStat("unrealized", unrealized), pnlStat("total_pnl", total),
-                        pnlStat("best_trade", summary == null ? null : summary.best()),
-                        pnlStat("worst_trade", summary == null ? null : summary.worst()),
-                        pnlStat("average_profit", summary == null ? null : summary.averageProfit()),
-                        pnlStat("average_loss", summary == null ? null : summary.averageLoss()),
-                        stat("profit_factor", summary == null ? null : summary.profitFactor(), "", VIOLET))),
-                new StatGroup("trading_performance", List.of(
-                        statCount("trade_count", lifetime != null ? lifetime.trades() : summary == null ? -1 : summary.trades(), VIOLET),
-                        stat("win_rate", winRate, "%", VIOLET),
-                        statCount("liquidations", lifetime != null ? lifetime.liquidations() : summary == null ? -1 : summary.liquidations(), VIOLET),
-                        new StatMetric("long_short_ratio", summary == null ? null : summary.longShort(), "", null, VIOLET)))));
-        if (statisticsMarket == PortfolioAnalytics.Market.ALL) groups.add(new StatGroup("mining_stats", List.of(
-                        miningStat("mining_estimate_10s", miningStats == null ? null : miningStats.tenSeconds()),
-                        miningStat("mining_estimate_hour", miningStats == null ? null : miningStats.hourly()),
-                        miningStat("mining_total", miningStats == null ? null : miningStats.totalMined()))));
-        if(statisticsMarket==PortfolioAnalytics.Market.ALL){
-            var totals=shopStats.size()==4?shopStats.get(Math.max(0,Math.min(3,statisticsPeriod-1))):null;
-            groups.add(new StatGroup("shop_stats",List.of(
-                    stat("shop_sale_total",totals==null?null:totals.received()," USDT",GREEN),
-                    stat("shop_purchase_total",totals==null?null:totals.spent()," USDT",RED))));
-            groups.add(new StatGroup("filter_realty",List.of(
-                    stat("realty_spent",totals==null?null:totals.realtySpent()," USDT",RED))));
-        }
-
+        var groups = ExchangeStatisticsModel.groups(account, statisticsMarket, statisticsPeriod, statisticsSummary, miningStats, shopStats);
         int width = Math.min(832, content.width() - 16), height = content.height() - 57;
         if (width < 46 || height <= 0) return;
         Area view = new Area(content.x() + (content.width() - width) / 2, content.y() + 52, width, height);
@@ -3563,42 +3401,6 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
             case "trade_count", "liquidations" -> "#";
             default -> "◇";
         };
-    }
-
-    private BigDecimal unrealizedByMarket(PortfolioAnalytics.Market market) {
-        if (market == PortfolioAnalytics.Market.ALL) return account.stats().unrealized();
-        BigDecimal futuresPnl = BigDecimal.ZERO;
-        for (var position : account.positions()) {
-            if (position.unrealized() == null) return null;
-            futuresPnl = futuresPnl.add(position.unrealized());
-        }
-        if (market == PortfolioAnalytics.Market.FUTURES) return futuresPnl;
-        BigDecimal unrealized = account.stats().unrealized();
-        return unrealized == null ? null : unrealized.subtract(futuresPnl);
-    }
-
-    private static StatMetric miningStat(String key, BigDecimal value) {
-        if (value != null && value.signum() > 0 && value.compareTo(new BigDecimal("0.01")) < 0)
-            return new StatMetric(key, "<0.01", "USDT", value.round(new java.math.MathContext(8))
-                    .stripTrailingZeros().toPlainString() + " USDT", GREEN);
-        return stat(key, value, " USDT", signColor(value));
-    }
-
-    private static StatMetric pnlStat(String key, BigDecimal value) {
-        return stat(key, value, " USDT", signColor(value));
-    }
-
-    private static StatMetric stat(String key, BigDecimal value, String unit, int color) {
-        return new StatMetric(key, value == null ? null : CompactAmounts.money(value), unit.strip(),
-                value == null ? null : CompactAmounts.moneyFull(value) + unit, color);
-    }
-
-    private static StatMetric statCount(String key, long count, int color) {
-        return new StatMetric(key, count < 0 ? null : CompactAmounts.groupedExact(BigDecimal.valueOf(count)), "", null, color);
-    }
-
-    private static int signColor(BigDecimal value) {
-        return value == null || value.signum() == 0 ? MUTED : value.signum() < 0 ? RED : GREEN;
     }
 
     private void openSimpleHistoryFilters(){
@@ -3916,107 +3718,11 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
     }
 
     private void text(GuiGraphics graphics, Component value, int x, int y, int max, int color, boolean bold) {
-        if (max <= 0) return;
-        String string = value.getString();
-        if (string.isEmpty()) return;
-        color = themed(color);
-        if (font.width(value) <= max) com.sss.cryptoeconomy.client.UiEditBridge.drawString(graphics,font, value, x, y, color, false);
-        else com.sss.cryptoeconomy.client.UiEditBridge.drawString(graphics,font, font.plainSubstrByWidth(string, Math.max(1, max - 7)) + "…", x, y, color, false);
-    }
-
-    private record TooltipSpan(String text, int color, int width, String icon) {}
-
-    private void addTooltipSpan(List<TooltipSpan> line, String value, int color, boolean money) {
-        var parts=CompactAmounts.inlineMoney(value,money,CoinAtlas::hasIcon);
-        String unit=parts.ticker();
-        if (unit==null) {
-            line.add(new TooltipSpan(value,color,textWidth(value,false),null));
-            return;
-        }
-        String prefix = parts.prefix();
-        line.add(new TooltipSpan(prefix,color,textWidth(prefix,false),null));
-        line.add(new TooltipSpan(unit,color,12+textWidth(unit,false),unit));
+        ExchangeTooltipRenderer.text(font, graphics, value, x, y, max, color);
     }
 
     private void drawTooltip(GuiGraphics graphics, Component message, int mx, int my) {
-        if(simpleMode()&&window!=null&&message!=historyTooltip){
-            drawSimpleTooltip(graphics,message,mx,my);
-            return;
-        }
-        List<List<TooltipSpan>> lines = new ArrayList<>();
-        lines.add(new ArrayList<>());
-        message.visit((style, value) -> {
-            int color = style.getColor() == null ? TEXT : 0xff000000 | style.getColor().getValue();
-            String[] parts = value.split("\\R", -1);
-            for (int i = 0; i < parts.length; i++) {
-                if (i > 0) lines.add(new ArrayList<>());
-                if (!parts[i].isEmpty()) {
-                    addTooltipSpan(lines.get(lines.size()-1), parts[i], color, HISTORY_MONEY_STYLE.equals(style.getInsertion()));
-                }
-            }
-            return java.util.Optional.empty();
-        }, net.minecraft.network.chat.Style.EMPTY);
-        int[] widths = lines.stream().mapToInt(line -> line.stream().mapToInt(TooltipSpan::width).sum()).toArray();
-        int width = Math.min(this.width - 8,
-                java.util.Arrays.stream(widths).max().orElse(0) + 14);
-        int lineHeight = font.lineHeight + 2;
-        int tooltipHeight = 6 + lines.size() * lineHeight;
-        int x = Math.max(4, Math.min(mx + 12, this.width - width - 4));
-        int y = Math.max(4, Math.min(my - tooltipHeight - 3, height - tooltipHeight - 4));
-        if (simpleMode() && window != null) {
-            var bounds = ExchangeSimpleLayout.tooltip(new ExchangeSimpleLayout.Box(window.x(),window.y(),window.width(),window.height()),
-                    this.width,height,mx,my,width,tooltipHeight);
-            x=bounds.x(); y=bounds.y(); width=bounds.width(); tooltipHeight=bounds.height();
-        }
-        if(width<=14||tooltipHeight<=6) return;
-        graphics.pose().pushPose();
-        graphics.pose().translate(0, 0, 450);
-        surface(graphics, new Area(x, y, width, tooltipHeight), CHART);
-        graphics.enableScissor(x+4,y+2,x+width-4,y+tooltipHeight-2);
-        for (int i = 0; i < lines.size(); i++) {
-            float scale = Math.min(1F, (width - 14) / (float) Math.max(1, widths[i]));
-            graphics.pose().pushPose();
-            graphics.pose().translate(x + 7, y + 3 + i * lineHeight + (1 - scale) * 4, 0);
-            graphics.pose().scale(scale, scale, 1);
-            int left = 0;
-            for (var span : lines.get(i)) {
-                int pad = span.icon()==null ? 0 : 12;
-                if(pad!=0) CoinAtlas.draw(graphics,span.icon(),left,-1,10);
-                text(graphics, Component.literal(span.text()), left+pad, 0, span.width()-pad+1, span.color(), false);
-                left += span.width();
-            }
-            graphics.pose().popPose();
-        }
-        graphics.disableScissor();
-        graphics.pose().popPose();
-    }
-
-    private void drawSimpleTooltip(GuiGraphics graphics,Component message,int mx,int my){
-        int max=Math.min(218,Math.min(width,window.width())-20);
-        if(max<=0)return;
-        var lines=font.split(message,max);
-        int lineHeight=font.lineHeight+2;
-        int slots=Math.max(0,(Math.min(height,window.height())-18)/lineHeight);
-        int limit=Math.min(lines.size(),slots);
-        if(limit==0)return;
-        int mw=0;
-        for(int i=0;i<limit;i++)mw=Math.max(mw,font.width(lines.get(i)));
-        var bounds=ExchangeSimpleLayout.tooltip(new ExchangeSimpleLayout.Box(window.x(),window.y(),window.width(),window.height()),
-                width,height,mx,my,Math.min(max+12,mw+12),limit*lineHeight+8);
-        graphics.pose().pushPose();
-        graphics.pose().translate(0,0,450);
-        surface(graphics,box(bounds),CHART);
-        graphics.enableScissor(bounds.x()+4,bounds.y()+3,bounds.right()-4,bounds.bottom()-3);
-        try{
-            int y=bounds.y()+4;
-            for(int i=0;i<limit;i++){
-                com.sss.cryptoeconomy.client.UiEditBridge.drawString(graphics,font,lines.get(i),bounds.x()+6,y,EconomyStyle.theme().text(),false);
-                y+=lineHeight;
-            }
-        }finally{
-            graphics.disableScissor();
-            graphics.pose().popPose();
-        }
+        ExchangeTooltipRenderer.draw(font, graphics, message, mx, my, width, height, window, simpleMode(), message == historyTooltip);
     }
 
     private void hoverExact(Area area, BigDecimal amount, String unit) {
@@ -4078,14 +3784,14 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         modalInput = new ExchangeField(font, new Area(x, buttons - (editingOrder == null ? 43 : 65), width, 18),
                 editingOrder == null ? label(protectionForm ? "price_usdt" : "input") : label(editingFuturesOrder ? "margin" : "quantity"));
         modalInput.setMaxLength(50);
-        modalInput.setFilter(editingOrder == null ? ExchangeScreen::decimalInput : ExchangeScreen::amountInput);
+        modalInput.setFilter(editingOrder == null ? ExchangeTradeFields::decimalInput : ExchangeTradeFields::amountInput);
         modalInput.setValue(first);
         modalInput.setFocused(true);
         if (protectionForm) modalInput.setResponder(value -> { if (!updatingProtection) modalReturn = null; });
         if (editingOrder != null) {
             modalSecond = new ExchangeField(font, new Area(x, buttons - 43, width, 18), label("threshold"));
             modalSecond.setMaxLength(50);
-            modalSecond.setFilter(ExchangeScreen::decimalInput);
+            modalSecond.setFilter(ExchangeTradeFields::decimalInput);
             modalSecond.setValue(second);
         }
     }
@@ -4437,7 +4143,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
             return;
         }
         if (protectionForm && protectingPosition == null) {
-            if (!validProtectionInput(value, modalReturn)) { modalError = label("invalid_trigger"); return; }
+            if (!ExchangeTradeFields.validProtectionInput(value, modalReturn)) { modalError = label("invalid_trigger"); return; }
             if (protectionForStop) { stopText = value; stopReturn = modalReturn; }
             else { takeText = value; takeReturn = modalReturn; }
             dismiss();
@@ -4446,8 +4152,8 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         }
         String command;
         if (editingOrder != null) {
-            var quantity = amountValue(value);
-            var trigger = decimalValue(modalSecond.getValue());
+            var quantity = ExchangeTradeFields.amountValue(value);
+            var trigger = ExchangeTradeFields.decimalValue(modalSecond.getValue());
             if (!positive(quantity)) { modalError = label("invalid_quantity"); return; }
             if (!positive(trigger)) { modalError = label("invalid_trigger"); return; }
             command = (editingFuturesOrder ? "futures limit " : "order ") + "edit " + editingOrder.id()
