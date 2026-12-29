@@ -1,6 +1,8 @@
 package com.sss.cryptoeconomy;
 
 import com.sss.cryptoeconomy.achievement.AchievementRules;
+import com.sss.cryptoeconomy.achievement.AchievementDisplayProgress;
+import com.sss.cryptoeconomy.achievement.AchievementSupplyView;
 import com.sss.cryptoeconomy.client.EconomyStyle;
 import com.sss.cryptoeconomy.client.UiEditBridge;
 import com.sss.gambling.GamblingTheme;
@@ -29,7 +31,7 @@ final class AchievementDetailPanel {
             return width;
         }
     }
-    record Row(Ink label, Ink fraction, Ink compactFraction, int progress) {}
+    record Row(Ink label, Ink fraction, Ink compactFraction, int progress, boolean complete) {}
     static final class Model {
         final Ink title, percentage, status, reward, caveat;
         final Row[] rows;
@@ -47,14 +49,14 @@ final class AchievementDetailPanel {
             }
             return wrapped;
         }
-        Model(AchievementRules.Card card, boolean earned, boolean prerequisiteMet, boolean miningPartial, Locale locale) {
+        Model(AchievementRules.Card card, boolean earned, boolean prerequisiteMet, boolean miningPartial, Locale locale, AchievementSupplyView supply) {
             String cat = key(card.category()), tier = key(card.tier());
             this.earned = earned;
             material = AchievementTierColors.argb(card.tier());
             title = new Ink(tr(cat + "." + tier).append("  \u00b7  ").append(tr("tier." + tier).withStyle(style -> style.withColor(material & 0xFFFFFF))));
-            int currentProgress = card.progress();
-            percentage = new Ink(Component.literal(decimal(new BigDecimal(currentProgress).movePointLeft(2)
-                .stripTrailingZeros().toPlainString(),locale) + "%"));
+            var summary = AchievementDisplayProgress.summarize(card, supply, false);
+            percentage = new Ink(Component.literal(summary.known()
+                ? AchievementDisplayProgress.percent(summary.basisPoints(), summary.belowPrecision(), locale) : "\u2014"));
             status = earned ? new Ink(tr("earned")) : !prerequisiteMet ? new Ink(tr("previous_tier")) : null;
             reward = card.tier() == AchievementRules.Tier.NETHERITE ? new Ink(Component.translatable("crypto_economy.achievement.reward_line",tr("reward." + cat))) : null;
             caveat = miningPartial && card.category() == AchievementRules.Category.MINING
@@ -62,10 +64,19 @@ final class AchievementDetailPanel {
             rows = new Row[card.requirements().size()];
             for (int i = 0; i < rows.length; i++) {
                 var r = card.requirements().get(i);
-                String full = fraction(r, false,locale), shortForm = fraction(r, true,locale);
-                Ink value = new Ink(Component.literal(full));
-                rows[i] = new Row(new Ink(tr("metric." + key(r.metric()))), value,
-                    shortForm.equals(full) ? value : new Ink(Component.literal(shortForm)), r.progress());
+                var condition = summary.conditions().get(i);
+                String percent = AchievementDisplayProgress.percent(condition.basisPoints(),condition.belowPrecision(),locale);
+                var label = tr("metric." + key(r.metric()));
+                if (r.metric() == AchievementRules.Metric.WHOLE_COIN) {
+                    String symbol = supply==null ? "" : supply.symbol();
+                    Ink value = new Ink(!condition.known() ? tr("supply_unknown") : Component.literal(symbol.isEmpty()?percent:symbol+" \u00b7 "+percent));
+                    rows[i] = new Row(new Ink(label), value, value, condition.basisPoints(), condition.complete());
+                } else {
+                    String full = fraction(r, false,locale), shortForm = fraction(r, true,locale);
+                    Ink value = new Ink(Component.literal(full));
+                    rows[i] = new Row(new Ink(label.append(" \u00b7 ").append(percent)), value,
+                        shortForm.equals(full) ? value : new Ink(Component.literal(shortForm)), condition.basisPoints(), condition.complete());
+                }
             }
         }
     }
@@ -73,7 +84,10 @@ final class AchievementDetailPanel {
         return model(card, earned, prerequisiteMet, miningPartial, Locale.US);
     }
     static Model model(AchievementRules.Card card, boolean earned, boolean prerequisiteMet, boolean miningPartial, Locale locale) {
-        return new Model(card, earned, prerequisiteMet, miningPartial, locale);
+        return model(card, earned, prerequisiteMet, miningPartial, locale, null);
+    }
+    static Model model(AchievementRules.Card card, boolean earned, boolean prerequisiteMet, boolean miningPartial, Locale locale, AchievementSupplyView supply) {
+        return new Model(card, earned, prerequisiteMet, miningPartial, locale, supply);
     }
     private static char decimalSeparator(Locale locale){
         return java.text.DecimalFormatSymbols.getInstance(locale).getDecimalSeparator()==','?',':'.';
@@ -191,12 +205,14 @@ final class AchievementDetailPanel {
         for (int i=0; i<n; i++) {
             Row row = m.rows[i];
             int yy = rowY + i*stride;
-            int labelWidth = row.label.width(font);
+            int checkRoom = row.complete ? 10 : 0;
+            int labelWidth = row.label.width(font) + checkRoom;
             // Give short captions' unused space to large balances. Only abbreviate when exact digits won't fit.
             int maxRight = Math.max(room/2, room - 4 - Math.min(room/2, Math.round(labelWidth*lineScale)));
             Ink val = row.fraction.width(font)*Math.min(.9f,lineScale) <= maxRight ? row.fraction : row.compactFraction;
             int valueRoom = Math.min(maxRight, (int)Math.ceil(val.width(font)*lineScale));
-            text(g,font,row.label,left,yy,room-valueRoom-4,lineScale,text,false);
+            if(row.complete) AchievementSheetInk.check(g,left,yy,7,accent);
+            text(g,font,row.label,left+checkRoom,yy,room-valueRoom-4-checkRoom,lineScale,text,false);
             text(g,font,val,right,yy,valueRoom,lineScale,muted,true);
             int by = yy+offset;
             GamblingTheme.economyRoundedBar(g,left,by,room,barH,barTrack);

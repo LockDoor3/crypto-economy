@@ -113,6 +113,12 @@ public final class UsdtLedger implements AutoCloseable {
     synchronized MiningAchievementTotals miningAchievementTotals(UUID player) {
         ensureReadable(); return miningAchievementTotals.getOrDefault(player, MiningAchievementTotals.EMPTY);
     }
+    /** Same effective supply used by the ownership rule, rounded to tradable units. */
+    synchronized BigDecimal achievementSupply(MarketAsset asset, BigDecimal circulating) {
+        ensureReadable();
+        BigDecimal cap=spotLimits.getOrDefault(asset,circulating);
+        return cap==null?null:cap.setScale(8,RoundingMode.DOWN);
+    }
     synchronized boolean ownsEntireSupply(UUID player,MarketAsset asset,BigDecimal circulating) {
         BigDecimal cap=spotLimits.getOrDefault(asset,circulating),owned=spotBalance(player,asset);
         // Only representable units can be owned. A cap falling BELOW current holdings is not ownership.

@@ -70,7 +70,7 @@ Wartość kopania używa kursu w momencie każdej potwierdzonej wypłaty, nie ob
 | Żelazo | 1 000 USDT zrealizowanego zysku i 25 000 USDT w kryptowalutach |
 | Złoto | 50 000 USDT zrealizowanego zysku i 500 000 USDT w kryptowalutach |
 | Diament | 1 000 000 USDT zrealizowanego zysku i 25 000 000 USDT w kryptowalutach |
-| Netheryt | Samodzielnie posiadaj całą podaż jednej monety w obiegu |
+| Netheryt | Posiadaj osobiście wszystkie monety jednej kryptowaluty znajdujące się w obiegu |
 
 Transakcja musi zostać faktycznie rozliczona. Dochód z kopania nie jest traktowany jako zysk z handlu; sama zerowa dostępna podaż nie wystarcza. Nagroda: osobiste przelewy między graczami bez opłat i dostęp do dźwigni 150× na kontraktach (zwykły limit 125×).
 

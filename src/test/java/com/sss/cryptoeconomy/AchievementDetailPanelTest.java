@@ -1,6 +1,8 @@
 package com.sss.cryptoeconomy;
 
 import com.sss.cryptoeconomy.achievement.AchievementRules;
+import com.sss.cryptoeconomy.achievement.AchievementDisplayProgress;
+import com.sss.cryptoeconomy.achievement.AchievementSupplyView;
 import com.sss.cryptoeconomy.achievement.AchievementRules.Card;
 import com.sss.cryptoeconomy.achievement.AchievementRules.Category;
 import com.sss.cryptoeconomy.achievement.AchievementRules.Metric;
@@ -39,7 +41,7 @@ public final class AchievementDetailPanelTest {
             check((m.reward != null) == (card.tier() == Tier.NETHERITE), "category-specific reward scope");
             check((m.caveat != null) == (card.category() == Category.MINING && card.tier() != Tier.COPPER),
                 "legacy exchange rates only affect mining value objectives");
-            check(m.percentage.value.getString().equals("0%"), "zero current progress, even if earned");
+            check(m.percentage.value.getString().equals(card.category()==Category.EXCHANGE&&card.tier()==Tier.NETHERITE?"\u2014":"0%"), "zero current progress or unknown supply, even if earned");
             check(m.rows.length == card.requirements().size(), "all conditions have their own row");
             check(m.title.value.getSiblings().getLast().getStyle().getColor().getValue()
                 ==(AchievementTierColors.argb(card.tier())&0xffffff),"material title color even when locked");
@@ -47,7 +49,7 @@ public final class AchievementDetailPanelTest {
         var almost = new Requirement(Metric.WEALTH,n(9_999_999),n(10_000_000));
         var done = new Requirement(Metric.ITEMS,n(40),n(32));
         var m = AchievementDetailPanel.model(new Card(Category.GENERAL,Tier.NETHERITE,List.of(almost,done)),true,true,false);
-        check(m.percentage.value.getString().equals("99.99%"), "lesser AND condition, not rounded up");
+        check(m.percentage.value.getString().equals("99.99%"), "average of capped requirements, not rounded up");
         check(m.rows[0].fraction().value.getString().equals("99,999.99 / 100,000 USDT"), "show exact cents, suffix only once");
         check(m.rows[1].fraction().value.getString().equals("40 / 32"), "do not hide over-target counts");
         check(m.rows[0].compactFraction().value.getString().equals("\u224899.9k / 100k USDT"), "mark an approximate amount as such");
@@ -66,6 +68,32 @@ public final class AchievementDetailPanelTest {
         var times = new Requirement(Metric.BEST_WIN_MULTIPLIER,n(12_536),n(25_000));
         var bet = AchievementDetailPanel.model(new Card(Category.GAMBLING,Tier.NETHERITE,List.of(times)),false,true,false);
         check(bet.rows[0].fraction().value.getString().equals("125.36\u00d7 / 250\u00d7"), "multipliers are stored in hundredths, not USDT");
+        var weak = new Requirement(Metric.WEALTH,n(8),n(100));
+        var pair = new Card(Category.GENERAL,Tier.GOLD,List.of(weak,done));
+        var progress = AchievementDisplayProgress.summarize(pair,null,false);
+        check(progress.basisPoints()==5400 && progress.completed()==1 && progress.conditions().size()==2,"8% + 100% = 54%, exactly 1 of 2");
+        check(progress.conditions().get(0).basisPoints()==800 && progress.conditions().get(1).complete(),"separate bar fills and checks");
+        check(!pair.complete() && pair.progress()==800,"unchanged authoritative AND rule");
+        var pending=AchievementDetailPanel.model(pair,false,false,false);
+        check(pending.percentage.value.getString().equals("54%") && pending.status!=null && !pending.earned,"locked tier still shows real average");
+        check(pending.rows[0].label().value.getString().endsWith("8%") && !pending.rows[0].complete() && pending.rows[1].complete(),"each detail row has actual progress and completion");
+        var awarded=AchievementDisplayProgress.summarize(pair,null,true);
+        check(awarded.basisPoints()==10000 && awarded.completed()==2 && awarded.conditions().stream().allMatch(AchievementDisplayProgress.Condition::complete),"earned main card remains permanently completed");
+        // 1.9 and 2.1 basis points average to exactly 2; truncating each condition first gives 1.
+        var precise = new Card(Category.GENERAL,Tier.GOLD,List.of(new Requirement(Metric.WEALTH,n(19),n(100000)),new Requirement(Metric.ITEMS,n(21),n(100000))));
+        check(AchievementDisplayProgress.summarize(precise,null,false).basisPoints()==2,"average exact rational progress before flooring");
+        var coin=new Card(Category.EXCHANGE,Tier.NETHERITE,List.of(new Requirement(Metric.WHOLE_COIN,n(0),n(1))));
+        var supply=new AchievementSupplyView("BTC",1234,true);
+        var coinModel=AchievementDetailPanel.model(coin,false,false,false,java.util.Locale.US,supply);
+        check(coinModel.percentage.value.getString().equals("12.34%") && coinModel.rows[0].fraction().value.getString().equals("BTC \u00b7 12.34%") && !coinModel.rows[0].complete(),"closest held coin supply percentage, never binary 0/1");
+        var tiny=AchievementDetailPanel.model(coin,false,true,false,java.util.Locale.US,new AchievementSupplyView("SHIB",0,true));
+        check(tiny.percentage.value.getString().equals("<0.01%") && tiny.rows[0].fraction().value.getString().equals("SHIB \u00b7 <0.01%"),"nonzero holdings below display precision");
+        var empty=AchievementDetailPanel.model(coin,false,true,false,java.util.Locale.US,new AchievementSupplyView("",0,true));
+        check(empty.percentage.value.getString().equals("0%"),"known empty holdings are zero");
+        check(!AchievementDisplayProgress.summarize(coin,null,false).known(),"legacy snapshot supply is unknown");
+        check(AchievementDisplayProgress.summarize(coin,new AchievementSupplyView("BTC",10000,true),false).basisPoints()==9999,"supply presentation does not overstate authoritative completion");
+        var whole=new Card(Category.EXCHANGE,Tier.NETHERITE,List.of(new Requirement(Metric.WHOLE_COIN,n(1),n(1))));
+        check(AchievementDisplayProgress.summarize(whole,null,false).basisPoints()==10000 && AchievementDisplayProgress.summarize(whole,null,false).completed()==1,"authoritative whole coin metric is complete despite missing display data");
         System.out.println("Achievement detail inspector: " + checked + " model checks passed");
     }
 }

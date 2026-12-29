@@ -70,7 +70,7 @@ Il valore mining usa la quotazione al momento di ogni pagamento confermato, non 
 | Ferro | 1.000 USDT di profitto di trading realizzato e 25.000 USDT di criptovalute possedute |
 | Oro | 50.000 USDT di profitto di trading realizzato e 500.000 USDT di criptovalute possedute |
 | Diamante | 1.000.000 USDT di profitto di trading realizzato e 25.000.000 USDT di criptovalute possedute |
-| Netherite | Possedere personalmente l'intera offerta circolante di una moneta |
+| Netherite | Possiedi personalmente tutte le monete in circolazione di una criptovaluta |
 
 Una transazione deve essere effettivamente regolata. Il reddito mining non è trattato come profitto di trading; una sola offerta disponibile pari a zero non è sufficiente. Ricompensa: trasferimenti personali tra giocatori senza commissioni e accesso alla leva futures 150× (limite normale 125×).
 

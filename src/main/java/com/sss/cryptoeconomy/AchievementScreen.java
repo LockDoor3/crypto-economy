@@ -2,6 +2,7 @@ package com.sss.cryptoeconomy;
 
 import com.sss.cryptoeconomy.achievement.AchievementLayout;
 import com.sss.cryptoeconomy.achievement.AchievementRules;
+import com.sss.cryptoeconomy.achievement.AchievementDisplayProgress;
 import com.sss.cryptoeconomy.achievement.AchievementRules.Category;
 import com.sss.cryptoeconomy.achievement.AchievementRules.Tier;
 import com.sss.cryptoeconomy.client.EconomyStyle;
@@ -33,10 +34,9 @@ final class AchievementScreen extends Screen {
     // The launcher toolbar still uses its own tiny trophy, not the General wallet.
     private static final String[] CUP={"##.....##","#########","#.#####.#","#.#####.#",".#######.","..#####..","....#....","....#....","..#####.."};
     private static final Component ALL_TITLE=t("title"),CLOSE=t("close"),LOADING=t("loading"),DASH=Component.literal("\u2014"),COMPACT_HINT=t("reduce_scale");
-    private static final Component[] COUNTS=new Component[6],PERCENTS=new Component[101];
+    private static final Component[] COUNTS=new Component[6];
     static {
         for(int i=0;i<COUNTS.length;i++)COUNTS[i]=Component.literal(i+"/5");
-        for(int i=0;i<PERCENTS.length;i++)PERCENTS[i]=Component.literal(i+"%");
     }
     private final LaptopScreen parent;
     private final LaptopMenu menu;
@@ -289,7 +289,9 @@ final class AchievementScreen extends Screen {
         final boolean twoLineTitles;
         final AchievementLayout.Face face;
         final EconomyStyle.Motion motion=new EconomyStyle.Motion(),previewMotion=new EconomyStyle.Motion();
-        private int milestones,progress;
+        private int milestones;
+        private AchievementDisplayProgress.Summary progress;
+        private Component footer=DASH,compactFooter=DASH;
         private boolean earned,ready;
         private AchievementDetailPanel.Model detail;
         private long clicked=-1;
@@ -309,11 +311,24 @@ final class AchievementScreen extends Screen {
             var rule=evaluated.get(c.ordinal()*TIERS.length+tier.ordinal());
             earned=(earnedMask&(1<<(c.ordinal()*TIERS.length+tier.ordinal())))!=0;
             ready=AchievementRules.prerequisite(earnedMask,c,tier);
-            progress=earned?10000:ready?rule.progress():0;
-            detail=snapshot==null?null:AchievementDetailPanel.model(rule,earned,ready,snapshot.miningPartial()&&c==Category.MINING,
-                minecraft==null?Locale.US:Locale.forLanguageTag(minecraft.getLanguageManager().getSelected().replace('_','-')));
+            Locale locale=minecraft==null?Locale.US:Locale.forLanguageTag(minecraft.getLanguageManager().getSelected().replace('_','-'));
+            var supply=snapshot==null?null:snapshot.supply();
+            progress=AchievementDisplayProgress.summarize(rule,supply,earned);
+            footer=(!earned&&snapshot==null)||!progress.known()?DASH:Component.literal(AchievementDisplayProgress.percent(progress.basisPoints(),progress.belowPrecision(),locale));
+            compactFooter=footer;
+            if((earned||snapshot!=null)&&progress.known()&&progress.conditions().size()>1){
+                // Full localized label for normal widths and narration; preserve readable digits
+                // on the narrow tier cards instead of shrinking long locale labels to tiny text.
+                compactFooter=footer.copy().append(" \u00b7 ").append(progress.completed()+"/"+progress.conditions().size());
+                footer=footer.copy().append(" \u00b7 ").append(t("conditions_completed",progress.completed(),progress.conditions().size()));
+            }else if(!earned&&snapshot!=null&&c==Category.EXCHANGE&&tier==Tier.NETHERITE&&supply!=null&&supply.known()&&!supply.symbol().isEmpty()){
+                footer=Component.literal(supply.symbol()+" \u00b7 ").append(footer);
+            }
+            detail=snapshot==null?null:AchievementDetailPanel.model(rule,earned,ready,snapshot.miningPartial()&&c==Category.MINING,locale,supply);
             // Locked cards remain available for keyboard preview; activation can never grant a tier.
-            setMessage(material.copy().append(": ").append(caption).append(", ").append(earned?t("earned"):ready?PERCENTS[progress/100]:t("previous_tier")));
+            var narration=material.copy().append(": ").append(caption).append(", ").append(footer);
+            if(earned||!ready)narration.append(", ").append(earned?t("earned"):t("previous_tier"));
+            setMessage(narration);
         }
         int centerX(){return getX()+getWidth()/2;}
         boolean contains(int mx,int my){return mx>=getX()&&mx<getX()+getWidth()&&my>=getY()&&my<getY()+getHeight();}
@@ -368,13 +383,19 @@ final class AchievementScreen extends Screen {
                 centered(g,lineOne,cx,yTitle+(twoLineTitles&&lineTwo==null?5:0),room,ink,1f);
                 if(lineTwo!=null)centered(g,lineTwo,cx,yTitle+10,room,ink,1f);
             }
-            if(face.footerY()>=0)centered(g,overview?COUNTS[milestones]:earned||ready&&snapshot!=null?PERCENTS[progress/100]:DASH,cx,y+face.footerY(),room,tint,1f);
+            if(face.footerY()>=0)centered(g,overview?COUNTS[milestones]:(font.width(footer)*.80f<=room?footer:compactFooter),cx,y+face.footerY(),room,tint,1f);
             if(face.barY()>=0){
                 int baseline=y+face.barY();
                 if(overview){
                     int gap=4,pip=Math.max(2,Math.min(16,(w-16-gap*4)/5)),start=cx-(pip*5+gap*4)/2;
                     for(int i=0;i<5;i++)GamblingTheme.economyRoundedBar(g,start+i*(pip+gap),baseline,pip,4,i<milestones?AchievementTierColors.argb(i):p.inset());
-                }else progressBar(g,x+8,baseline,w-16,progress,p.positive());
+                }else if(progress!=null){
+                    int n=progress.conditions().size(), gap=n>1?2:0, available=Math.max(0,w-16-gap*(n-1));
+                    for(int i=0;i<n;i++){
+                        int from=available*i/n,to=available*(i+1)/n;
+                        progressBar(g,x+8+from+i*gap,baseline,to-from,snapshot==null&&!earned?0:progress.conditions().get(i).basisPoints(),p.positive());
+                    }
+                }
             }
         }
     }

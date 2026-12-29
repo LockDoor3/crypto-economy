@@ -70,7 +70,7 @@ Mining value uses the quote at the time of each confirmed payout, not the curren
 | Iron | 1,000 USDT realized trading profit and 25,000 USDT crypto holdings |
 | Gold | 50,000 USDT realized trading profit and 500,000 USDT crypto holdings |
 | Diamond | 1,000,000 USDT realized trading profit and 25,000,000 USDT crypto holdings |
-| Netherite | Personally hold the entire circulating supply of one coin |
+| Netherite | Personally own every circulating coin of any one cryptocurrency |
 
 A trade must actually settle. Mining income is not treated as trading profit; a zero available supply alone does not qualify. Reward: personal player-to-player transfers without fees and access to 150× futures leverage (usual cap 125×).
 
