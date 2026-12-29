@@ -26,7 +26,9 @@ public final class AchievementCloseWiringTest {
     public static void main(String[] args)throws Exception{
         var screen=read(SCREEN);
         check(calls(screen,"queueClose",NAV,"requestClose")==1,"one queued close path");
-        check(calls(screen,"tick",NAV,"tick")==1,"tick pumps close");
+        check(calls(screen,"tick",NAV,"tick")==1,"tick discards stale held pointer, not a close timer");
+        check(calls(screen,"closeNow",NAV,"closeNow")==1,"Escape or native keyboard close is immediate");
+        check(calls(screen,"mouseReleased",NAV,"releaseClose")==1,"native mouse release dispatches exactly once");
         check(calls(screen,"render",NAV,"rendered")==2,"both compact and normal draws acknowledge visual press");
         for(String route:new String[]{"init","removed","onClose","leave"})
             check(calls(screen,route,NAV,"cancel")==1,route+" cancels pending action");
@@ -39,7 +41,8 @@ public final class AchievementCloseWiringTest {
                 if(calls(child,"renderWidget",STYLE,"headerClose")>0){
                     found=true;
                     check(calls(child,"renderWidget",NAV,"closeDepression")==1,"actual close uses visible animated depression");
-                    check(calls(child,"onPress",STYLE+"$Motion","press")==1,"native button activates shared press motion");
+                    check(calls(child,"onClick",SCREEN,"queueClose")==1,"native mouse down arms the close only");
+                    check(calls(child,"onPress",SCREEN,"closeNow")==1,"focused keyboard activation is immediate");
                 }
             }
         check(found,"actual close widget found");

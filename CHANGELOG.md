@@ -2,49 +2,71 @@
 
 ## 1.2.2
 
-- Unified close-button animation and Escape/configured inventory-key navigation. Close targets remain unchanged; text fields keep normal typing, and repeated keys do not close two menus. The close action waits for visible animation.
-- Унифицировано анимированное закрытие крестиком, Escape и настроенной клавишей инвентаря. Назначения кнопок сохранены; в полях ввода клавиши работают как обычно, удержание не закрывает два меню подряд. Закрытие дожидается видимой анимации.
+### English
 
-- Added Shop History with All, Purchases and Sales tabs, up to 100 display groups per direction, exact totals and fixed 60-second grouping of matching item IDs. Tooltips show the weighted average unit price; transactions settle immediately and the financial journal is unchanged.
-- Добавлена история магазина с вкладками «Все», «Покупки», «Продажи», до 100 групп каждого вида, точными итогами и фиксированным 60-секундным окном для одинаковых ID предметов. Подсказка показывает среднюю цену за штуку; деньги начисляются и списываются сразу, финансовый журнал не изменён.
-- Improved rapid Shift-click sales by batching only validated, identical item stacks at the same price while preserving ownership, inventory proofs, escrow, receipt recovery and duplicate prevention.
-- Ускорена быстрая Shift-продажа: объединяются только проверенные одинаковые стаки с той же ценой. Сохранены права доступа, проверка предметов, эскроу, восстановление и защита от повторных выплат.
-- Unified owned scrollbar rendering and smooth motion with the Shop style, animated close icons, smoothed Wallet and Shop History cell corners, fixed History Escape/inventory-key navigation and reserved a stable Portfolio statistics scrollbar lane.
-- Унифицированы полосы прокрутки и плавное движение в стиле магазина, анимация крестиков, сглажены углы ячеек Wallet и History. Исправлен выход из History через Escape и клавишу инвентаря, выделено постоянное место под скроллбар статистики портфолио.
+Minecraft **1.20.1 (Forge)** · **1.21.1 (NeoForge)** · **26.3 (NeoForge)**
 
-- Prevented third-party native widgets from overlapping Crypto Economy's owned screen panels at initialization, without changing slots, shortcuts, economic logic, or ordinary inventory screens. Independently painted overlays are not filtered.
-- Посторонние стандартные виджеты больше не перекрывают собственные панели экранов Crypto Economy при их инициализации. Слоты, горячие клавиши, экономика и обычные инвентари не изменены; отдельно отрисовываемые оверлеи не фильтруются.
+#### Shop & transaction history
+- Added Shop History with All, Purchases and Sales tabs. Keeps up to 100 purchases and 100 sales per player; identical item IDs are grouped separately in fixed 60-second windows from the first transaction.
+- History shows the item icon, name, total quantity, amount and time; tooltips show the actual weighted average price per item. Purchases, sales and balance updates settle immediately, independently of display grouping; the financial journal is unchanged.
+- Accelerated rapid Shift-click sales by batching only validated identical stacks at the same price. Ownership, inventory proofs, escrow, receipt recovery and duplicate prevention remain intact.
+- Harmless service metadata no longer blocks eligible sales: empty vanilla container data, empty ForgeCaps, valid tooltip visibility flags and the exact (+NBT) marker. Damage, stored contents, unknown data and explicitly priced variants retain their checks.
 
-- Configuration Cards now copy the saved ON/OFF switch of ASIC Rock, Basic Mining Rig, and Server Miner. Legacy cards without this field leave the destination switch unchanged; owner/type validation, energy, hardware, and earnings are unchanged.
-- Карты конфигурации теперь сохраняют и применяют состояние Вкл/Выкл ASIC Rock, Basic Mining Rig и Server Miner. Старые карты без нового поля оставляют переключатель целевого устройства без изменений; права доступа, энергия, оборудование и доход не изменены.
+#### Interface & rendering
+- Unified close-button behavior: the animation plays while held; releasing inside the button closes instantly, releasing outside cancels. Escape and the configured inventory key close immediately, without a cooldown. Text input and original navigation destinations are preserved; held keys do not close two menus.
+- Unified scrollbar styling and smooth scrolling across the mod; refined Wallet and History cell edges, tooltips and layout. Portfolio statistics reserve a stable scrollbar lane so content does not shrink when it appears.
+- Prevented third-party native widgets from overlapping owned interface panels without disabling inventory slots, shortcuts or normal inventory screens. Independently rendered overlays are not filtered.
+- Fixed Basic Mining Rig and ASIC Rock rendering with ConnectedTexturesMod using a pixel-identical static socket texture (decorative CTM connections on these sockets are bypassed). Removed hidden overlapping faces while preserving the original visible geometry, UVs, textures, animations and energy transfer.
 
-- Fixed Basic Mining Rig and ASIC Rock rendering with ConnectedTexturesMod (CTM) by using a pixel-identical static power-socket texture. Geometry, mining, energy transfer, and animations are unchanged; decorative CTM connections on these two sockets are bypassed.
-- Исправлена отрисовка Basic Mining Rig и ASIC Rock с ConnectedTexturesMod (CTM): применяется побайтно идентичная статическая текстура разъёма. Геометрия, майнинг, передача энергии и анимации не изменены; декоративное соединение текстур CTM отключено только на разъёмах этих двух блоков.
+#### Mining, achievements & integration
+- Configuration Cards now copy the ON/OFF switch of ASIC Rock, Basic Mining Rig and Server Miner. Legacy cards without this field leave the destination state unchanged. Ownership and type checks, hardware, energy and earnings are preserved.
+- Improved achievement progress with equally weighted condition percentages, a completed-condition counter, individual and next-tier progress. Clarified complete circulating-supply ownership and its percentage.
+- Added an optional Jade block-price tooltip using the player-specific shop catalogue, exact price formatting and research indicator. Its separate setting is visible only with Jade installed.
+- Added the official GitHub project link to launcher metadata.
 
-- Added the official GitHub project link to the mod metadata shown by Prism Launcher.
-- Добавлена ссылка на официальный GitHub проекта в метаданных мода, отображаемых Prism Launcher.
+#### Reliability & compatibility
+- Refactored Wallet, Gambling, Shop, construction and ledger presentation into focused components without changing prices, odds or gameplay.
+- Added shared-source synchronization and drift checks for 84 portable Java files, model surface verification, minimum/control-loader CI and expanded automated regression coverage for market reservations, recovery, quotes, chart retention, shop geometry and wallet history.
+- Preserved all 17 languages, in-game guides, save formats and minimum loader requirements: Forge 47.0.0, NeoForge 21.1.1 and NeoForge 26.3.0.76 within the respective Minecraft versions.
+- Corrected the 26.3 test fixture's CRLF/LF hash comparison; default pricing data is unchanged.
 
-- Added optional Jade block-price tooltip, using the existing player-specific shop catalogue, exact price formatting and research checkmark/cross. The separate toggle is visible only when Jade is installed.
-- Cleaned up hidden overlapping faces in Basic Mining Rig and ASIC Rock model variants while preserving the original visible geometry, UV coordinates, textures and animations. Added model-surface regression checks to CI.
+#### Published performance measurements
+- ATM10 (1.21.1): **20 TPS with 280 powered Server Miners**, each with 96 Speed Cards. [Full report](https://github.com/LockDoor3/crypto-economy/blob/1.21.1/docs/benchmarks/atm10-1.2.2/README.md).
+- Minecraft 26.3: **20 TPS with 1,000 powered Server Miners**, each with 96 Speed Cards; median tick 11.3 ms, P95 13.9 ms. [Full report](https://github.com/LockDoor3/crypto-economy/blob/26.3/docs/benchmarks/26.3-1.2.2/README.md).
+- These are short, singleplayer integrated-server benchmarks of 1.2.2 development builds, not a guarantee of dedicated-server or long-run performance. FPS screenshots are snapshots with the debug overlay, not minute averages.
 
-- Добавлена необязательная подсказка стоимости блока в Jade: существующая цена магазина и личный статус изучения (галочка или крестик). Отдельный переключатель показывается только при установленном Jade.
-- Удалены скрытые пересечения граней в моделях Basic Mining Rig и ASIC Rock с сохранением внешней геометрии, UV, текстур и анимаций. Добавлена проверка поверхности моделей в CI.
+### Русский
 
-- Improved achievement progress: equal-weight condition percentages, a completed-condition counter, and per-condition progress including the next tier. Clarified the requirement to own the entire circulating supply of one cryptocurrency and display its current ownership percentage.
-- Recognize strictly harmless service metadata on shop sales, including empty vanilla storage data, empty ForgeCaps, valid tooltip visibility flags and the exact (+NBT) marker. Damage, stored contents, unknown metadata and explicitly priced variants retain their existing checks; items and economic rules are not modified.
+Minecraft **1.20.1 (Forge)** · **1.21.1 (NeoForge)** · **26.3 (NeoForge)**
 
-- Улучшено отображение достижений: средний процент по условиям, счётчик выполненных условий и прогресс каждого условия и следующего тира. Уточнено требование владеть всей обращающейся эмиссией одной криптовалюты, отображается доля владения.
-- Продажа в магазине учитывает безопасные служебные данные: пустые данные ванильных контейнеров, пустые ForgeCaps, допустимые флаги подсказок и точную пометку (+NBT). Прочность, содержимое, неизвестные теги и ценовые варианты сохраняют прежние проверки; предметы и правила экономики не изменены.
+#### Магазин и история сделок
+- Добавлена история магазина с вкладками «Все», «Покупки» и «Продажи». Хранится до 100 групп покупок и 100 групп продаж на игрока. Одинаковые ID предметов объединяются отдельно в фиксированные минутные окна с первой сделки.
+- В истории отображаются иконка, название, количество, итоговая сумма и время. В подсказке видна фактическая средневзвешенная цена за штуку. Покупки, продажи и изменение баланса выполняются сразу, независимо от группировки истории; финансовый журнал не изменён.
+- Ускорена быстрая Shift-продажа: объединяются только проверенные одинаковые стаки по одной цене. Проверки владельца, инвентаря, резервирование, восстановление операций и защита от дюпов сохранены.
+- Безвредные служебные данные больше не мешают допустимой продаже: пустые данные контейнеров, пустые ForgeCaps, корректные флаги скрытия подсказок и точная отметка (+NBT). Проверки повреждений, содержимого, неизвестных данных и отдельно оценённых вариантов сохранены.
 
-- Refactored the Wallet, Gambling, Shop, construction and ledger presentation code into smaller, focused components, without changing gameplay, prices, odds or the existing UI.
-- Added a shared-source synchronization and drift check for 84 portable Java files across all three editions.
-- Expanded automated regression coverage for market reservations, recovery, quotes, chart retention, shop geometry and wallet history. Added compatibility CI for minimum and control loaders.
-- Preserved all 17 languages, in-game guides, save formats and loader minimums.
+#### Интерфейс и рендер
+- Единое поведение крестиков: анимация идёт при удержании, отпускание внутри кнопки мгновенно закрывает меню, за её пределами отменяет действие. Escape и настроенная клавиша инвентаря закрывают меню сразу, без кулдауна. Ввод текста и прежние переходы сохранены; удержание клавиши не закрывает два меню подряд.
+- Унифицированы стиль скроллбаров и плавная прокрутка по всему моду, улучшены контуры ячеек Wallet и History, подсказки и отступы. В статистике Portfolio выделено постоянное место под скроллбар, чтобы список не сжимался при его появлении.
+- Сторонние нативные виджеты больше не перекрывают панели Crypto Economy при открытии; слоты, горячие клавиши и обычные инвентари не отключаются. Независимо рисуемые оверлеи не фильтруются.
+- Исправлен рендер Basic Mining Rig и ASIC Rock с ConnectedTexturesMod с помощью побайтно идентичной статической текстуры разъёма (декоративные соединения CTM для этих разъёмов не применяются). Убраны скрытые пересекающиеся грани; внешний вид, UV, текстуры, анимации и передача энергии сохранены.
 
-- Разделён код кошелька, мини-игр, магазина, строительства и отображения истории операций на отдельные компоненты без изменения механик, цен, шансов и интерфейса.
-- Добавлены синхронизация и проверка расхождений 84 общих Java-файлов между тремя версиями.
-- Расширены автоматические проверки резервов, восстановления, котировок, истории графиков, геометрии магазина и истории кошелька. Добавлен CI для минимальных и контрольных загрузчиков.
-- Сохранены все 17 языков, внутриигровые гайды, форматы сохранений и минимальные версии загрузчиков.
+#### Майнинг, достижения и интеграции
+- Карты конфигурации сохраняют переключатель ВКЛ/ВЫКЛ для ASIC Rock, Basic Mining Rig и Server Miner. Старые карты без этого поля не меняют состояние целевого устройства. Проверки владельца и типа, оборудование, энергия и выплаты сохранены.
+- Улучшено отображение достижений: средний процент условий, счётчик выполненных условий, индивидуальный прогресс и прогресс следующего уровня. Уточнено условие владения всей циркулирующей эмиссией и отображение доли.
+- Добавлена опциональная подсказка цены блока в Jade с персональным каталогом магазина, точным форматированием и отметкой изучения. Отдельная настройка доступна только при установленном Jade.
+- Добавлена ссылка на официальный GitHub в метаданных лаунчера.
+
+#### Надёжность и совместимость
+- Код Wallet, Gambling, Shop, строительства и отображения журнала транзакций разделён на отдельные компоненты без изменения цен, шансов и игровых механик.
+- Добавлены синхронизация и проверка расхождений 84 общих Java-файлов, проверка поверхностей моделей, CI на минимальных и контрольных загрузчиках и расширенные регрессионные тесты резервов, восстановления, котировок, истории графиков, геометрии магазина и журнала кошелька.
+- Сохранены все 17 языков, внутриигровые руководства, форматы сохранений и минимальные версии загрузчиков: Forge 47.0.0, NeoForge 21.1.1 и NeoForge 26.3.0.76 для соответствующих версий Minecraft.
+- Исправлена проверка хеша CRLF/LF тестовых данных 26.3; стандартные цены не изменены.
+
+#### Опубликованные бенчмарки
+- ATM10 (1.21.1): **20 TPS при 280 работающих Server Miner**, по 96 Speed Cards на майнер. [Полный отчёт](https://github.com/LockDoor3/crypto-economy/blob/1.21.1/docs/benchmarks/atm10-1.2.2/README.md).
+- Minecraft 26.3: **20 TPS при 1000 работающих Server Miner**, по 96 Speed Cards; медиана тика 11,3 мс, P95 13,9 мс. [Полный отчёт](https://github.com/LockDoor3/crypto-economy/blob/26.3/docs/benchmarks/26.3-1.2.2/README_RU.md).
+- Это короткие замеры на встроенном одиночном сервере сборок 1.2.2 в процессе разработки, а не гарантия длительной работы или производительности выделенного сервера. FPS на скриншотах моментный, с включённым отладочным интерфейсом.
 
 ## 1.2.1
 

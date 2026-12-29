@@ -98,7 +98,7 @@ public final class EcoGuideScreen extends Screen {
     private Drag drag=Drag.NONE;
     private final GuideScrollMotion indexMotion=new GuideScrollMotion(),articleMotion=new GuideScrollMotion();
     private final EconomyStyle.Motion closeMotion=new EconomyStyle.Motion();
-    private final MenuNavigationPress closeNavigation=new MenuNavigationPress(()->minecraft!=null&&minecraft.screen==this);
+    private final MenuNavigationPress closeNavigation=new MenuNavigationPress(()->minecraft!=null&&minecraft.screen==this,()->com.sss.cryptoeconomy.client.MenuCloseKeys.pointerHeld(minecraft));
     private int grabOffset, indexScroll, articleScroll, docHeight, toolbarFocus=-1, indexFocus=-1, indexTop;
     private boolean navKeyboard;
     private int articleFocus=-1;
@@ -432,9 +432,10 @@ public final class EcoGuideScreen extends Screen {
     }
     private void activate(Tool t){
         switch(t){case SEARCH->toggleSearch();case BACK->history(false);case FORWARD->history(true);
-        case WIDTH->toggleWidth();case CLOSE->queueClose();}
+        case WIDTH->toggleWidth();case CLOSE->closeNow();}
     }
-    private void queueClose(){if(closeNavigation.requestClose("close",this::onClose))closeMotion.press();}
+    private void queueClose(){closeNavigation.requestClose("close",this::onClose);}
+    private void closeNow(){closeNavigation.closeNow("close",this::onClose);}
     private boolean enabled(Tool t){
         return switch(t){
             case BACK->!back.isEmpty();
@@ -502,7 +503,7 @@ public final class EcoGuideScreen extends Screen {
             int x=toolX(t);
             if(t==Tool.CLOSE){
                 closeMotion.update(hover||toolbarFocus==t.ordinal());
-                float press=closeNavigation.closeDepression("close",closeMotion.depression());
+                float press=closeNavigation.closeDepression("close",0f);
                 int alpha=Math.round(160*closeMotion.hover());
                 if(alpha>0||press>0)g.fill(x,1,x+TOOL-1,BAR-1,EconomyStyle.mix(EconomyStyle.alpha(0xFF4B5661,alpha),0xCF303A42,press));
                 icon(g,t,x+(TOOL-8)/2,(BAR-7)/2+Math.round(press),EconomyStyle.mix(0xFFB8BDC3,0xFFFFFFFF,closeMotion.hover()));
@@ -596,7 +597,6 @@ public final class EcoGuideScreen extends Screen {
                 ui("reading_width_unavailable","Reading width already fits this window"):toolName(hot);
         if(!hovered.isEmpty())renderRecipeTooltip(g,hovered,mx,my);
         else if(hoverLabel!=null)g.renderTooltip(font,hoverLabel,mx,my);
-        if(closeNavigation.pressed("close"))closeNavigation.rendered();
     }
 
     private void renderTableRow(GuiGraphics g,TableRow row,int x,int y){
@@ -666,7 +666,7 @@ public final class EcoGuideScreen extends Screen {
         return super.mouseDragged(x,y,button,dx,dy);
     }
     @Override public boolean mouseReleased(double x,double y,int button){
-        if(closeNavigation.pending())return true;
+        if(closeNavigation.pending()){if(button==0)closeNavigation.releaseClose(toolbarAt(x,y)==Tool.CLOSE);return true;}
         if(button==0&&drag!=Drag.NONE){drag=Drag.NONE;return true;}
         return super.mouseReleased(x,y,button);
     }
@@ -686,7 +686,7 @@ public final class EcoGuideScreen extends Screen {
         if(button!=0||x<frameLeft()||x>=frameRight())return false;
         navKeyboard=false;toolbarFocus=-1;articleFocus=-1;
         Tool tool=toolbarAt(x,y);
-        if(tool!=null){if(enabled(tool))activate(tool);return true;}
+        if(tool!=null){if(enabled(tool)){if(tool==Tool.CLOSE)queueClose();else activate(tool);}return true;}
         if(searching&&search!=null){
             if(search.mouseClicked(x,y,button)){setFocused(search);return true;}
             search.setFocused(false);setFocused(null);
@@ -784,12 +784,12 @@ public final class EcoGuideScreen extends Screen {
         boolean escape=key==GLFW.GLFW_KEY_ESCAPE;
         boolean inventory=MenuCloseKeys.inventory(minecraft,key,scan);
         boolean focusedText=searching&&search!=null&&search.isFocused()||MenuCloseKeys.textFocused(this);
-        if(closeNavigation.pending()){if(escape||inventory)MenuCloseKeys.accept(key);return true;}
         if(escape){
-            if(MenuCloseKeys.accept(key)){if(searching)toggleSearch();else queueClose();}
+            if(MenuCloseKeys.accept(key)){if(searching){closeNavigation.cancel();toggleSearch();}else closeNow();}
             return true;
         }
-        if(inventory&&!focusedText){if(MenuCloseKeys.accept(key))queueClose();return true;}
+        if(inventory&&!focusedText){if(MenuCloseKeys.accept(key))closeNow();return true;}
+        if(closeNavigation.pending())return true;
         if(hasControlDown()&&key==GLFW.GLFW_KEY_F){
             if(!searching)toggleSearch();
             else {navKeyboard=false;toolbarFocus=-1;articleFocus=-1;setFocused(search);}
@@ -834,7 +834,7 @@ public final class EcoGuideScreen extends Screen {
         if(closeNavigation.pending())return true;
         return searching&&search!=null&&search.isFocused()&&search.charTyped(c,modifiers);
     }
-    @Override public void tick(){closeNavigation.tick();if(searching&&search!=null)search.tick();}
+    @Override public void tick(){if(minecraft==null||!minecraft.isWindowActive()||!MenuCloseKeys.pointerHeld(minecraft))closeNavigation.cancel();if(searching&&search!=null)search.tick();}
     @Override public boolean isPauseScreen(){return false;}
     @Override public void removed(){closeNavigation.cancel();super.removed();}
     @Override public void onClose(){

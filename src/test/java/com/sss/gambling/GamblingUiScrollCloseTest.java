@@ -41,21 +41,26 @@ public final class GamblingUiScrollCloseTest {
         require(source("LotteryPaytable").contains("body.y() - displayedScroll")&&source("LotteryPanels").contains("b.y() - displayedScroll"),"lottery panels align displayed rows");
         for(String key:new String[]{"modal-cases-close","modal-slots-close","modal-lottery-close","modal-home-close","modal-plinko-close"})
             require(screen.contains("modalClose(\""+key+"\"")&&screen.contains("menuNavigation.closeDepression(\""+key+"\",0)"),key+" queues and paints its actual pressed state");
-        require(screen.contains("menuNavigation.requestClose(key,()->closing==0&&valid.getAsBoolean(),action)")
-                &&screen.contains("menuNavigation.rendered()")&&screen.contains("menuNavigation.tick()"),"close cannot dispatch until drawn; owner guard and tick pump");
-        require(screen.contains("this::requestMainClose")&&screen.contains("menuNavigation.requestClose(\"close\"")
-                &&screen.contains("requestCurrentClose();"),"main keyboard and mouse close share visible route");
+        require(screen.contains("if(pointer)menuNavigation.requestClose(key,guard,action)")
+                &&screen.contains("else menuNavigation.closeNow(key,guard,action)")
+                &&screen.contains("menuNavigation.releaseClose(closeReleaseInside(x,y))"),
+                "mouse arms only, release resolves synchronously; keyboard is instant");
+        require(screen.contains("()->requestMainClose(false)")&&screen.contains("menuNavigation.requestClose(\"close\",valid,this::onClose)")
+                &&screen.contains("menuNavigation.closeNow(\"close\",valid,this::onClose)")
+                &&screen.contains("requestMainClose(true))closeButton.playDownSound"),
+                "main mouse and native keyboard preserve one click sound and close target");
         require(screen.contains("if(escape||inventory&&!textFocused)")
-                &&screen.contains("MenuCloseKeys.accept(key))requestCurrentClose()")
+                &&screen.contains("MenuCloseKeys.accept(key))requestCurrentClose(false)")
                 &&screen.contains("MenuCloseKeys.inventory(minecraft")
                 &&screen.contains(":!modal&&com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this)"),
-                "configured inventory binding and Escape share close, but actual visible text retains input");
-        require(screen.contains("if(lottery.closeHit(width,height,x,y))requestCurrentClose();")
-                &&screen.contains("if(slotsView.closeHit(font,x,y,width,height,number(wager)))requestCurrentClose();")
-                &&screen.contains("casesView.clickDrops(x, y, width, height)) requestCurrentClose();"),
-                "modal mouse and keyboard routes use the same guarded destination");
-        require(screen.contains("if(closePressPending())return true;")&&screen.contains("slotsView.closeToken()==null)cancelSlotsDialog()"),
-                "repeated actions are blocked while a close is visible; summary without X retains old Escape action");
+                "configured inventory binding and Escape close immediately, but actual visible text retains input");
+        require(screen.contains("if(lottery.closeHit(width,height,x,y))requestCurrentClose(true);")
+                &&screen.contains("if(slotsView.closeHit(font,x,y,width,height,number(wager)))requestCurrentClose(true);")
+                &&screen.contains("casesView.clickDrops(x, y, width, height)) requestCurrentClose(true);")
+                &&screen.contains("caseDrops&&casesView.dropCloseHit(mx,my,width,height)"),
+                "modal mouse arms exact close target without invoking an unrelated tab action on release");
+        require(screen.contains("if(closePressPending())return true;")&&screen.contains("!pointer&&slotsView.closeToken()==null)cancelSlotsDialog()"),
+                "repeat guarded only during physical hold; summary without X retains old Escape action");
         for(String cfg:new String[]{"GamblingConfigPicker","GamblingConfigScreen"}){
             String config=source(cfg);
             require(config.contains("MenuCloseKeys.inventory(minecraft")&&config.contains("MenuCloseKeys.textFocused(this)")

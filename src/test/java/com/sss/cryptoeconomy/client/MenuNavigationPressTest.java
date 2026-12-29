@@ -49,19 +49,23 @@ public final class MenuNavigationPressTest {
         press.rendered();time[0]+=MenuNavigationPress.PRESS_NANOS;
         press.tick();check(calls[0]==4,"monotonic duration works across wrap");
         check(!press.request("invalid",()->{throw new IllegalStateException();},called),"invalid guard refuses");
-        // Close visibility is measured from the first submitted frame, not the click.
-        check(press.requestClose("x",called),"explicit close accepted");
-        time[0]+=500_000_000;press.tick();
-        check(calls[0]==4&&press.closeDepression("x",0f)>.0f,"late render still pending and draws pressure");
-        press.rendered();time[0]+=MenuNavigationPress.CLOSE_VISIBLE_NANOS-1;press.tick();
-        check(calls[0]==4&&press.pending()&&press.closeDepression("x",0f)==1f,"at least one full visible press");
-        press.rendered();time[0]++;press.rendered();
-        check(calls[0]==4&&press.pending(),"extract never dispatches close even after deadline");
-        press.tick();check(calls[0]==5&&!press.pending(),"later tick dispatches once");
-        press.tick();check(calls[0]==5,"no second navigation");
-        check(press.requestClose("x",called),"next close");press.rendered();
-        time[0]+=1_000_000_000;press.tick();check(calls[0]==5,"one extracted frame is insufficient");
-        press.rendered();press.tick();check(calls[0]==6,"second frame allows transition");
+        // A held pointer animates, but closing never happens from time, tick, or extraction.
+        check(press.requestClose("x",called),"pointer arms close");
+        time[0]+=500_000_000;press.rendered();press.tick();
+        check(calls[0]==4&&press.pending()&&press.closeDepression("x",0f)==1f,"held pointer remains pressed indefinitely");
+        check(press.releaseClose(true)&&calls[0]==5&&!press.pending(),"mouse release dispatches synchronously once");
+        check(!press.releaseClose(true),"duplicate release ignored");
+        check(press.requestClose("x",called)&&press.releaseClose(true)&&calls[0]==6,"fast click needs no visible frame or delay");
+        check(press.requestClose("x",called)&&press.releaseClose(false)&&calls[0]==6,"drag outside cancels");
+        check(press.closeNow("x",called)&&calls[0]==7&&!press.pending(),"keyboard closes synchronously");
+        check(press.requestClose("x",()->valid[0],called),"guarded pointer");valid[0]=false;
+        check(press.releaseClose(true)&&calls[0]==7,"stale guard cancels release");valid[0]=true;
+        boolean[] down={true};var held=new MenuNavigationPress(()->true,()->time[0],()->down[0]);
+        check(held.requestClose("x",called),"lost-release fixture");down[0]=false;held.tick();
+        check(!held.pending()&&calls[0]==7,"missed physical release cancels, never dispatches");
+        var nativeInjected=new MenuNavigationPress(()->true,()->false);
+        check(nativeInjected.requestClose("x",called),"production constructor arms pointer with injected input state");
+        nativeInjected.tick();check(!nativeInjected.pending()&&calls[0]==7,"native release state injected, missed release cancels");
         check(MenuCloseKeys.accept(69)&&!MenuCloseKeys.accept(69),"repeat never closes parent");
         check(MenuCloseKeys.accept(256)&&!MenuCloseKeys.accept(256),"escape shares close latch");
         MenuCloseKeys.release(69);check(MenuCloseKeys.accept(69),"fresh remapped/inventory key release re-arms");

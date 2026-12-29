@@ -20,6 +20,11 @@ import net.minecraftforge.event.TickEvent;
 public final class MenuCloseKeys {
     private static final Set<Integer> HELD=new HashSet<>();
     private MenuCloseKeys(){}
+    public static boolean pointerHeld(Minecraft mc){return pointerHeld(mc,org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT);}
+    public static boolean pointerHeld(Minecraft mc,int button){
+        return mc!=null&&mc.isWindowActive()&&button>=0&&button<=org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LAST
+                &&org.lwjgl.glfw.GLFW.glfwGetMouseButton(mc.getWindow().getWindow(),button)==org.lwjgl.glfw.GLFW.GLFW_PRESS;
+    }
     public static boolean inventory(Minecraft mc,int key,int scan){return mc!=null&&mc.options.keyInventory.matches(key,scan);}
     public static boolean textFocused(Screen screen){
         if(screen==null)return false;

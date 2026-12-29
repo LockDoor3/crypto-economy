@@ -37,10 +37,10 @@ public final class ExchangeNavigationWiringTest {
         for(var inner:screen.innerClasses){
             if(!inner.name.startsWith(SCREEN+"$")||!inner.name.substring(SCREEN.length()+1).matches("[0-9]+"))continue;
             var view=read(inner.name);
-            if(invokes(view,"onPress",SCREEN,"queueHeaderClose"))header|=invokes(view,"renderWidget",NAV,"closeDepression");
+            if(invokes(view,"onPress",SCREEN,"queueHeaderClose"))header|=invokes(view,"onClick",SCREEN,"queueHeaderClose")&&invokes(view,"renderWidget",NAV,"closeDepression");
             if(invokes(view,"onPress","java/lang/Runnable","run"))generic|=invokes(view,"renderWidget",NAV,"pressed")&&!invokes(view,"onPress",NAV,"request");
         }
-        check(header&&invokes(screen,"queueHeaderClose",NAV,"requestClose")&&invokes(screen,"onClose",SCREEN,"queueHeaderClose"),"actual header close and keyboard route visibly press before transition");
+        check(header&&invokes(screen,"queueHeaderClose",NAV,"requestClose")&&invokes(screen,"queueHeaderClose",NAV,"closeNow")&&invokes(screen,"mouseReleased",NAV,"releaseClose")&&invokes(screen,"onClose",SCREEN,"queueHeaderClose"),"actual header press, synchronous release, and immediate keyboard close");
         check(generic,"generic trade/business widget remains immediately invoked, only explicitly wrapped navigation delays");
         for(String route:new String[]{"buildSimpleSettings","renderSimpleSettings"})
             for(String geometry:new String[]{"settingsPanel","settingsSections","settingsControls"})

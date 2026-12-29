@@ -14,8 +14,10 @@ public final class Profile extends Screen {
     private final CompoundTag data;
     private int offset;
     private final EconomyStyle.Motion backMotion=new EconomyStyle.Motion();
-    private final MenuNavigationPress backNavigation=new MenuNavigationPress(()->minecraft!=null&&minecraft.screen==this);
-    private void queueBack(){if(backNavigation.requestClose("back",this::onClose))backMotion.press();}
+    private int backButton=-1;
+    private final MenuNavigationPress backNavigation=new MenuNavigationPress(()->minecraft!=null&&minecraft.screen==this,()->MenuCloseKeys.pointerHeld(minecraft,backButton));
+    private void queueBack(int button){if(backNavigation.requestClose("back",this::onClose))backButton=button;}
+    private void backNow(){backNavigation.closeNow("back",this::onClose);}
     private Profile(Screen parent,CompoundTag data){super(tr("mining"));this.parent=parent;this.data=data;}
     static boolean portfolio(Screen screen){
         if(screen==null||!screen.getClass().getName().equals("com.sss.cryptoexchange.client.ExchangeScreen"))return false;
@@ -29,13 +31,13 @@ public final class Profile extends Screen {
         var mc=Minecraft.getInstance();
         if(portfolio(mc.screen))mc.setScreen(new Profile(mc.screen,t));
     }
-    @Override protected void init(){backNavigation.cancel();}
-    @Override public void tick(){backNavigation.tick();}
-    @Override public void removed(){backNavigation.cancel();super.removed();}
-    public void onClose(){backNavigation.cancel();if(minecraft!=null&&minecraft.screen==this)minecraft.setScreen(parent);}
+    @Override protected void init(){backNavigation.cancel();backButton=-1;}
+    @Override public void tick(){if(minecraft==null||!minecraft.isWindowActive()||!MenuCloseKeys.pointerHeld(minecraft,backButton)){backNavigation.cancel();backButton=-1;}}
+    @Override public void removed(){backNavigation.cancel();backButton=-1;super.removed();}
+    public void onClose(){backNavigation.cancel();backButton=-1;if(minecraft!=null&&minecraft.screen==this)minecraft.setScreen(parent);}
     @Override public boolean keyPressed(int key,int scan,int mods){
-        boolean close=key==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE||MenuCloseKeys.inventory(minecraft,key,scan);
-        if(close){if(MenuCloseKeys.accept(key))queueBack();return true;}
+        boolean close=key==256||MenuCloseKeys.inventory(minecraft,key,scan);
+        if(close){if(MenuCloseKeys.accept(key))backNow();return true;}
         if(backNavigation.pending())return true;
         return super.keyPressed(key,scan,mods);
     }
@@ -50,8 +52,8 @@ public final class Profile extends Screen {
         int x=width/2-154,y=height/2-99;
         g.fill(x,y,x+308,y+198,0xff101124);g.fill(x,y,x+308,y+2,0xffa46aff);
         backMotion.update(my<height/2-72);
-        float push=backNavigation.closeDepression("back",backMotion.depression());
-        g.drawString(font,"вЂ№  "+title.getString(),x+10,y+10+Math.round(push),EconomyStyle.mix(0xffe7f2ff,0xffffffff,backMotion.hover()));
+        float push=backNavigation.closeDepression("back",0f);
+        g.drawString(font,"<  "+title.getString(),x+10,y+10+Math.round(push),EconomyStyle.mix(0xffe7f2ff,0xffffffff,backMotion.hover()));
         g.drawString(font,tr("stats"),x+10,y+32,0xff9fb6ce);
         g.drawString(font,tr("history"),x+142,y+32,0xff9fb6ce);
         var list=data.getList("History",10);
@@ -68,7 +70,13 @@ public final class Profile extends Screen {
             }
         }
         if(data.getBoolean("Queued"))g.drawString(font,tr("pending"),x+10,y+181,0xffffad64);
-        if(backNavigation.pressed("back"))backNavigation.rendered();
     }
-    public boolean mouseClicked(double x,double y,int b){if(y<height/2-72)queueBack();return true;}
+    public boolean mouseClicked(double x,double y,int button){if(y<height/2-72)queueBack(button);return true;}
+    @Override public boolean mouseReleased(double x,double y,int button){
+        if(backNavigation.pending()){
+            if(button==backButton){backButton=-1;backNavigation.releaseClose(y<height/2-72);}
+            return true;
+        }
+        return super.mouseReleased(x,y,button);
+    }
 }
