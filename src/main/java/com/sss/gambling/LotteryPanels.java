@@ -29,9 +29,11 @@ final class LotteryPanels {
         java.util.Arrays.stream(LotteryPaytable.ORDINARY), java.util.stream.Stream.of(Symbol.HEART, Symbol.TNT)).toList();
     private final LotteryPaytable paytable = new LotteryPaytable();
     private int scroll, maximum;
+    private final com.sss.cryptoeconomy.SmoothScrollPosition scrollMotion=new com.sss.cryptoeconomy.SmoothScrollPosition();
+    private int displayedScroll;
 
     void scroll(double delta) { scroll = Math.max(0, Math.min(maximum, scroll - (int) Math.signum(delta) * 22)); }
-    void reset() { scroll = 0; paytable.reset(); }
+    void reset() { scroll = 0; paytable.reset(); scrollMotion.snap(0); displayedScroll=0; }
     void scrollPaytable(double delta) { paytable.scroll(delta); }
 
     private static Box modal(int sw, int sh, int desiredWidth, int desiredHeight) {
@@ -53,6 +55,8 @@ final class LotteryPanels {
         };
     }
 
+    boolean closeHit(LotteryView.Dialog dialog,int width,int height,double mx,double my){return close(dialogBox(dialog,width,height)).contains(mx,my);}
+
     int choose(LotteryView.Dialog dialog, int width, int height, double mx, double my) {
         Box b = dialogBox(dialog, width, height);
         if (close(b).contains(mx, my) || !b.contains(mx, my)) return -2;
@@ -67,7 +71,7 @@ final class LotteryPanels {
     }
 
     void dialog(LotteryView view, GuiGraphicsExtractor g, Font font, int width, int height, int mx, int my, long now,
-                LotteryView.Dialog dialog, Type type, CompoundTag ticket, boolean pending, String error, long minimum, boolean mayBuy) {
+                LotteryView.Dialog dialog, Type type, CompoundTag ticket, boolean pending, String error, long minimum, boolean mayBuy, boolean closePressed) {
         g.fill(0, 0, width, height, 0xb9000000);
         Box b = dialogBox(dialog, width, height);
         GamblingShapes.outline(g, b.x(), b.y(), b.w(), b.h(), 8, palette().accent, palette().panel);
@@ -78,7 +82,7 @@ final class LotteryPanels {
         };
         GamblingCards.text(g, font, heading, b.center(), b.y() + 8, b.w() - 54, 1.1f, palette().text);
         Box close = close(b);
-        GamblingCards.modalButton(g, font, close, Component.literal("×"), !pending, false, mx, my, true);
+        GamblingCards.closeButton(g,close,!pending,close.contains(mx,my)?1:0,closePressed?1:0);
         switch (dialog) {
             case TYPES -> drawTypes(view, g, font, b, mx, my, now);
             case PAYTABLE -> paytable.draw(g, font, inside(b), type, mx, my, minimum);
@@ -207,11 +211,13 @@ final class LotteryPanels {
         int detailHeight = (details.size() + cols - 1) / cols * line;
         maximum = Math.max(0, gridHeight + 42 + (details.isEmpty() ? 0 : detailHeight + 16) - b.h());
         scroll = Math.min(scroll, maximum);
+        scrollMotion.update(scroll,maximum,System.nanoTime());
+        displayedScroll=(int)Math.round(scrollMotion.position());
         g.enableScissor(b.x(), b.y(), b.x() + b.w(), b.y() + b.h());
         try {
-            int top = b.y() - scroll;
+            int top = b.y() - displayedScroll;
             cards(g, font, metrics, b, top, gridHeight, cols, line);
-            Box rtp = new Box(b.x(), top + gridHeight, b.w() - 6, 40);
+            Box rtp = new Box(b.x(), top + gridHeight, b.w() - 8, 40);
             GamblingShapes.rect(g, rtp.x(), rtp.y(), rtp.w(), rtp.h(), 7, palette().inset());
             GamblingCards.text(g, font, t("personal_rtp"), rtp.center(), rtp.y() + 4, rtp.w() - 14, .95f, palette().text);
             String percentage = String.format(java.util.Locale.US, "%.2f%%", ratio.movePointRight(2));
@@ -235,7 +241,7 @@ final class LotteryPanels {
     private static void cards(GuiGraphicsExtractor g, Font font, List<Metric> metrics, Box b, int top, int height, int cols, int line) {
         int rows = height / line;
         for (int i = 0; i < metrics.size(); i++) {
-            Box box = GamblingCards.cell(new Box(b.x(), top, b.w() - 6, height - 4), cols, rows, 4, i);
+            Box box = GamblingCards.cell(new Box(b.x(), top, b.w() - 8, height - 4), cols, rows, 4, i);
             if (box.y() + box.h() <= b.y() || box.y() >= b.y() + b.h()) continue;
             Metric m = metrics.get(i);
             GamblingShapes.rect(g, box.x(), box.y(), box.w(), box.h(), 7, palette().inset());
@@ -265,7 +271,7 @@ final class LotteryPanels {
     private void scrollMark(GuiGraphicsExtractor g, Box b) {
         if (maximum == 0) return;
         int size = Math.max(8, b.h() * b.h() / (b.h() + maximum));
-        int pos = (b.h() - size) * scroll / maximum;
-        GamblingShapes.rect(g, b.x() + b.w() - 3, b.y() + pos, 2, size, 1, palette().accent);
+        int pos = (b.h() - size) * displayedScroll / maximum;
+        com.sss.cryptoeconomy.client.EconomyScrollbar.draw(g,GamblingTheme.economyPalette(null),b.x() + b.w() - 7,b.y(),7,b.h(),b.y() + pos,size,false);
     }
 }

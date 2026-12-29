@@ -15,10 +15,12 @@ final class LotteryPaytable {
         Symbol.NUGGET, Symbol.GOLD, Symbol.DIAMOND, Symbol.EMERALD, Symbol.NETHERITE, Symbol.STAR};
     private static final int[] LUCKY_ORDER = {0, 1, 2, 3, 5, 4, 6, 7};
     private int scroll, maximum;
+    private final com.sss.cryptoeconomy.SmoothScrollPosition scrollMotion=new com.sss.cryptoeconomy.SmoothScrollPosition();
+    private int displayedScroll;
     private double hoverChance;
     private Component hoverLabel;
 
-    void reset() { scroll = 0; maximum = 0; }
+    void reset() { scroll = 0; maximum = 0; scrollMotion.snap(0); displayedScroll=0; }
     void scroll(double delta) {
         scroll = Math.max(0, Math.min(maximum, scroll - (int) Math.signum(delta) * 28));
     }
@@ -57,9 +59,11 @@ final class LotteryPaytable {
         int rows = lucky ? LUCKY_ORDER.length : ORDINARY.length;
         maximum = Math.max(0, ruleHeight + 5 + 21 + rows * 20 + tail - body.h());
         scroll = Math.min(scroll, maximum);
+        scrollMotion.update(scroll,maximum,System.nanoTime());
+        displayedScroll=(int)Math.round(scrollMotion.position());
         g.enableScissor(body.x(), body.y(), body.x() + body.w(), body.y() + body.h());
         try {
-            int y = body.y() - scroll;
+            int y = body.y() - displayedScroll;
             paragraph(g, font, new Box(body.x(), y, body.w(), ruleHeight), rules);
             y += ruleHeight + 5;
             drawColumns(g, font, new Box(body.x(), y, body.w(), 19), lucky);
@@ -91,10 +95,9 @@ final class LotteryPaytable {
         } finally { g.disableScissor(); }
         if (maximum > 0) {
             int thumb = Math.max(10, body.h() * body.h() / (body.h() + maximum));
-            int x = body.x() + body.w() + 4;
-            int y = body.y() + (body.h() - thumb) * scroll / maximum;
-            GamblingShapes.rect(g, x, body.y(), 3, body.h(), 1.5f, p.inset());
-            GamblingShapes.rect(g, x, y, 3, thumb, 1.5f, p.accent);
+            int x = body.x() + body.w() + 1;
+            int y = body.y() + (body.h() - thumb) * displayedScroll / maximum;
+            com.sss.cryptoeconomy.client.EconomyScrollbar.draw(g,GamblingTheme.economyPalette(null),x,body.y(),7,body.h(),y,thumb,false);
         }
         if (hoverLabel != null) {
             

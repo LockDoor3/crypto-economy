@@ -55,6 +55,8 @@ Der ausgetrocknete Ghast hat in Minecraft 26.3 absichtlich keinen Preis; sein Re
 
 Gewöhnliche Feuerwerksraketen mit Flugdauer 1, 2 und 3 haben separate Preise basierend auf tatsächlichen Rezeptzutaten; ihre Forschung ist gemeinsam. Raketen mit Explosionseffekten oder abweichenden benutzerdefinierten Daten werden nicht gehandelt.
 
+Öffne den Verlauf, um bestätigte Shop-Transaktionen zu sehen. Alle umfasst Käufe und Verkäufe; pro Richtung bleiben bis zu 100 Gruppen erhalten. Transaktionen mit derselben Gegenstands-ID und Richtung innerhalb der festen 60 Sekunden ab der ersten Transaktion werden mit exakten Mengen und Gesamtbeträgen zusammengefasst. Zahlungen erfolgen weiterhin sofort. Ältere oder fehlende Daten können den Verlauf unvollständig machen.
+
 ## Weiterführende Informationen
 
 - [Marktinterfaces](market.md)

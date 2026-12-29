@@ -965,5 +965,12 @@
   "crypto_economy.realty.localized.5bef758f": "Čeká se na vratku",
   "crypto_economy.realty.localized.6502a7e3": "Neznámý stav",
   "crypto_economy.realty.localized.2bcc6bd2": "Zavřít",
-  "crypto_economy.exchange.offline_mode": "Offline režim"
+  "crypto_economy.exchange.offline_mode": "Offline režim",
+  "crypto_economy.shop.history": "Historie",
+  "crypto_economy.shop.history_purchases": "Nákupy",
+  "crypto_economy.shop.history_sales": "Prodeje",
+  "crypto_economy.shop.history_empty": "Žádné zaznamenané transakce",
+  "crypto_economy.shop.history_retry": "Historie není dostupná. Kliknutím to zkuste znovu.",
+  "crypto_economy.shop.history_partial": "Historie může být neúplná: starší nebo nedostupná data.",
+  "crypto_economy.shop.history_average_unit_price": "Průměrná cena za kus"
 }

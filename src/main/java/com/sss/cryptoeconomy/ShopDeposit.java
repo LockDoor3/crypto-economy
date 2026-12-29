@@ -243,7 +243,7 @@ public final class ShopDeposit extends SimpleContainer {
     }
 
     private static void complete(ServerPlayer p,Reserved held){
-        ShopSaleHistory.record(p.level().getServer(),p.getUUID(),receipt(p,held),held.stack(),held.stack().getCount());
+        ShopSaleHistory.recordSale(p.level().getServer(),p.getUUID(),receipt(p,held),held.stack(),held.stack().getCount());
         clearPending(p);
         if(held.origin()!=null&&p.containerMenu instanceof LaptopMenu shop)
             shop.confirmedSale(held.origin(),held.id(),held.cents());

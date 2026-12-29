@@ -55,6 +55,8 @@ Dried Ghast is intentionally unpriced in Minecraft 26.3; its recipe does not re-
 
 Ordinary firework rockets with Flight 1, 2 and 3 have separate prices based on the actual recipe ingredients; their research is shared. Rockets with explosion effects or nonmatching custom data are not traded.
 
+Open History to view confirmed shop transactions. All combines Purchases and Sales; each direction retains up to 100 groups. Transactions for the same item ID and direction during the fixed 60 seconds from the first transaction are combined with exact quantities and totals. Payments still settle immediately. Older or unavailable details may make the history incomplete.
+
 ## Related reading
 
 - [Market interfaces](market.md)

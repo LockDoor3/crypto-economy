@@ -1,5 +1,8 @@
 package com.sss.cryptoeconomy;
 
+import com.sss.cryptoeconomy.client.EconomyScrollbar;
+import com.sss.cryptoeconomy.client.EconomyStyle;
+import com.sss.cryptoeconomy.client.MenuNavigationPress;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -33,7 +36,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 
 /** Standalone client guide. Reads only guide text, items and the current world's recipes. */
 public final class EcoGuideScreen extends Screen implements com.sss.cryptoeconomy.client.ShopIconResolution{
-    private static final int BAR=18, TOOL=17, ROW=11, PAD=5, SCROLL_BAR=4;
+    private static final int BAR=18, TOOL=17, ROW=11, PAD=5, SCROLL_BAR=EconomyScrollbar.WIDTH;
     private static final int NAV=150, TAB=15, READING=420, WIDE=READING+NAV;
     private static final Identifier COMPACT_FONT = Identifier.fromNamespaceAndPath("minecraft","uniform");
     private static final int TEXT=0xFFCECFD1, DIM=0xFFA8ADB2, LINK=0xFF48D8E6, BRIGHT=0xFFF3F5F6;
@@ -91,6 +94,9 @@ public final class EcoGuideScreen extends Screen implements com.sss.cryptoeconom
     private float openness;
     private EditBox search;
     private Drag drag=Drag.NONE;
+    private final GuideScrollMotion indexMotion=new GuideScrollMotion(),articleMotion=new GuideScrollMotion();
+    private final EconomyStyle.Motion closeMotion=new EconomyStyle.Motion();
+    private final MenuNavigationPress closeNavigation=new MenuNavigationPress(()->minecraft!=null&&minecraft.gui.screen()==this);
     private int grabOffset, indexScroll, articleScroll, docHeight, toolbarFocus=-1, indexFocus=-1, indexTop;
     private boolean navKeyboard;
     private int articleFocus=-1;
@@ -146,13 +152,14 @@ public final class EcoGuideScreen extends Screen implements com.sss.cryptoeconom
     }
 
     @Override protected void init(){
+        closeNavigation.cancel();drag=Drag.NONE;
         narrowDocked=!wide()&&(searching||narrowPinned||navKeyboard);
         openness=wide()||narrowDocked?1f:0f; navFrame=System.nanoTime();
         search=new EditBox(font,frameLeft()+4,BAR+3,expandedNavWidth()-9,14,ui("search_hint","Search the guide"));
         search.setMaxLength(100);
         search.setHint(ui("search_hint","Search the guide"));
         search.setValue(query);
-        search.setResponder(value->{query=value;indexScroll=0;indexFocus=-1;rebuildIndex();});
+        search.setResponder(value->{query=value;indexScroll=indexMotion.jump(0,maxIndex());indexFocus=-1;rebuildIndex();});
         search.setCanLoseFocus(true);
         search.setVisible(searching);
         addWidget(search); // manually rendered inside the contents pane, but still narratable/focusable
@@ -210,7 +217,7 @@ public final class EcoGuideScreen extends Screen implements com.sss.cryptoeconom
                 for(var page:matching)
                     index.add(new IndexRow(page.id(),group.getKey(),page.title(),page.icon(),1,false));
         }
-        indexScroll=clampScroll(indexScroll,maxIndex());
+        indexScroll=indexMotion.jump(indexScroll,maxIndex());
         if(indexFocus>=index.size())indexFocus=-1;
     }
 
@@ -222,7 +229,7 @@ public final class EcoGuideScreen extends Screen implements com.sss.cryptoeconom
         int y=i*ROW;
         if(y<indexScroll)indexScroll=y;
         else if(y+ROW>indexScroll+indexView())indexScroll=y+ROW-indexView();
-        indexScroll=clampScroll(indexScroll,maxIndex());
+        indexScroll=indexMotion.jump(indexScroll,maxIndex());
     }
 
     private void paragraph(Component text){
@@ -319,7 +326,7 @@ public final class EcoGuideScreen extends Screen implements com.sss.cryptoeconom
             }
         }
         docHeight=layoutY+3;
-        articleScroll=clampScroll(articleScroll,maxArticle());
+        articleScroll=articleMotion.jump(articleScroll,maxArticle());
         rebuildArticleTargets();
         var target=focusedArticle();
         if(target!=null)ensureArticleVisible(target);
@@ -383,7 +390,7 @@ public final class EcoGuideScreen extends Screen implements com.sss.cryptoeconom
     private void ensureArticleVisible(ArticleTarget target){
         if(target.y()<articleScroll)articleScroll=target.y();
         else if(target.y()+target.h()>articleScroll+docView())articleScroll=target.y()+target.h()-docView();
-        articleScroll=clampScroll(articleScroll,maxArticle());
+        articleScroll=articleMotion.jump(articleScroll,maxArticle());
     }
 
     private static String recipeSelector(RecipeBox box){return "<   >   "+(box.index()+1)+"/"+box.options().size();}
@@ -423,7 +430,7 @@ public final class EcoGuideScreen extends Screen implements com.sss.cryptoeconom
     }
     private void activate(Tool t){
         switch(t){case SEARCH->toggleSearch();case BACK->history(false);case FORWARD->history(true);
-        case WIDTH->toggleWidth();case CLOSE->onClose();}
+        case WIDTH->toggleWidth();case CLOSE->{if(closeNavigation.request("close",this::onClose))closeMotion.press();}}
     }
     private boolean enabled(Tool t){
         return switch(t){
@@ -450,7 +457,7 @@ public final class EcoGuideScreen extends Screen implements com.sss.cryptoeconom
         navigate(r.id(),true,0);
     }
     private int indexAt(double x,double y){
-        if(navWidth()<TAB+6||x<frameLeft()||x>=navRight()-SCROLL_BAR||y<indexTop||y>=height)return -1;
+        if(navWidth()<TAB+6||x<frameLeft()||x>=navRight()-SCROLL_BAR||y<indexTop||y>=indexTop+indexView())return -1;
         int i=((int)y-indexTop+indexScroll)/ROW;
         return i>=0&&i<index.size()?i:-1;
     }
@@ -478,6 +485,9 @@ public final class EcoGuideScreen extends Screen implements com.sss.cryptoeconom
         // Fixed guide palette, with the game scene left visible underneath. No laptop theme or blur.
         g.fillGradient(0,0,width,height,0xD41F2227,0xC5202326);
         updateNav(mx,my);
+        long frame=System.nanoTime();
+        indexScroll=indexMotion.step(maxIndex(),frame);
+        articleScroll=articleMotion.step(maxArticle(),frame);
         int start=frameLeft(),end=frameRight(),nav=navWidth(),edge=navRight();
         g.fill(start,BAR,edge,height,0x63070D12);
         g.fill(start,0,end,BAR,0xD012181F);g.horizontalLine(start,end-1,BAR-1,0xFF747C80);
@@ -487,19 +497,27 @@ public final class EcoGuideScreen extends Screen implements com.sss.cryptoeconom
         for(Tool t:Tool.values()){
             boolean on=enabled(t), hover=hot==t && on;
             int x=toolX(t);
-            if(hover||toolbarFocus==t.ordinal())g.fill(x,1,x+TOOL-1,BAR-1,0xA04B5661);
-            icon(g,t,x+(TOOL-8)/2,(BAR-7)/2,on?(hover?0xFFFFFFFF:0xFFB8BDC3):0xFF555B60);
+            if(t==Tool.CLOSE){
+                closeMotion.update(hover||toolbarFocus==t.ordinal());
+                float press=closeNavigation.pressed("close")?1f:closeMotion.depression();
+                int alpha=Math.round(160*closeMotion.hover());
+                if(alpha>0||press>0)g.fill(x,1,x+TOOL-1,BAR-1,EconomyStyle.mix(EconomyStyle.alpha(0xFF4B5661,alpha),0xCF303A42,press));
+                icon(g,t,x+(TOOL-8)/2,(BAR-7)/2+Math.round(press),EconomyStyle.mix(0xFFB8BDC3,0xFFFFFFFF,closeMotion.hover()));
+            }else{
+                if(hover||toolbarFocus==t.ordinal())g.fill(x,1,x+TOOL-1,BAR-1,0xA04B5661);
+                icon(g,t,x+(TOOL-8)/2,(BAR-7)/2,on?(hover?0xFFFFFFFF:0xFFB8BDC3):0xFF555B60);
+            }
         }
 
         Component hoverLabel=null;ItemStack hovered=ItemStack.EMPTY;
         if(nav>TAB+5){
             if(searching&&search!=null)search.extractRenderState(g,mx,my,partial);
-            g.enableScissor(start,indexTop,edge,height);
+            g.enableScissor(start,indexTop,edge-SCROLL_BAR,indexTop+indexView());
             try{
                 if(index.isEmpty())clippedLabel(g,ui("no_results","No pages found"),start+4,indexTop+2,nav-8,DIM,false);
                 int pointed=indexAt(mx,my), first=indexScroll/ROW;
                 for(int i=first;i<index.size();i++){
-                    int y=indexTop+i*ROW-indexScroll;if(y>=height)break;
+                    int y=indexTop+i*ROW-indexScroll;if(y>=indexTop+indexView())break;
                     var r=index.get(i);boolean active=current.equals(r.id());
                     if(active || i==pointed || navKeyboard&&i==indexFocus)
                         g.fill(start,y,edge-SCROLL_BAR,y+ROW,active?0xBD302F2B:0x70404950);
@@ -516,17 +534,17 @@ public final class EcoGuideScreen extends Screen implements com.sss.cryptoeconom
                     if(i==pointed&&clipped)hoverLabel=r.name();
                 }
             }finally{g.disableScissor();}
-            scrollbar(g,edge-SCROLL_BAR,indexTop,indexView(),index.size()*ROW,indexScroll);
+            scrollbar(g,edge-SCROLL_BAR,indexTop,indexView(),index.size()*ROW,indexScroll,drag==Drag.INDEX||mx>=edge-SCROLL_BAR&&mx<edge&&my>=indexTop&&my<indexTop+indexView());
         }else{
             for(int i=0;i<3;i++)g.fill(start+4,BAR+5+i*3,start+11,BAR+6+i*3,0xFF929BA1);
         }
 
-        int dx=docX(),top=docTop();boolean inside=mx>=Math.max(dx,edge)&&mx<end-SCROLL_BAR&&my>=top&&my<height;
-        g.enableScissor(edge,top,end-SCROLL_BAR,height);
+        int dx=docX(),top=docTop();boolean inside=mx>=Math.max(dx,edge)&&mx<end-SCROLL_BAR&&my>=top&&my<top+docView();
+        g.enableScissor(edge,top,end-SCROLL_BAR,top+docView());
         try{
             for(Element e:article){
                 int y=top+e.y()-articleScroll;
-                if(y+e.h()<=top)continue;if(y>=height)break;
+                if(y+e.h()<=top)continue;if(y>=top+docView())break;
                 if(e instanceof TextLine l){g.text(font,l.text(),dx+l.indent(),y,com.sss.cryptoeconomy.client.GuiInput.legacyTextColor(TEXT),false);}
                 else if(e instanceof Section s){
                     int rowY=y;
@@ -569,12 +587,13 @@ public final class EcoGuideScreen extends Screen implements com.sss.cryptoeconom
                 g.horizontalLine(dx+target.x(),dx+target.x()+target.w()-1,y,BRIGHT);
             }
         }finally{g.disableScissor();}
-        scrollbar(g,end-SCROLL_BAR,top,docView(),docHeight,articleScroll);
+        scrollbar(g,end-SCROLL_BAR,top,docView(),docHeight,articleScroll,drag==Drag.ARTICLE||mx>=end-SCROLL_BAR&&mx<end&&my>=top&&my<top+docView());
         // Tooltips belong to the entire screen, not to the scissored article or transformed item slots.
         if(hot!=null)hoverLabel=hot==Tool.WIDTH&&!canToggleWidth()?
                 ui("reading_width_unavailable","Reading width already fits this window"):toolName(hot);
         if(!hovered.isEmpty())renderRecipeTooltip(g,hovered,mx,my);
         else if(hoverLabel!=null)g.setTooltipForNextFrame(font,hoverLabel,mx,my);
+        closeNavigation.rendered();
     }
 
     private void renderTableRow(GuiGraphicsExtractor g,TableRow row,int x,int y){
@@ -616,16 +635,18 @@ public final class EcoGuideScreen extends Screen implements com.sss.cryptoeconom
     private static int thumbY(int view,int total,int scroll){
         return (int)((long)(view-thumbSize(view,total))*scroll/Math.max(1,total-view));
     }
-    private static void scrollbar(GuiGraphicsExtractor g,int x,int top,int view,int total,int scroll){
+    // Keep the guide's established neutral palette; reuse the shop's scrollbar geometry and shading.
+    private static final EconomyStyle.Palette SCROLL_PALETTE=new EconomyStyle.Palette(false,
+            0xff202326,0xff34383d,0xff2a2c30,0xff858b8f,0xffa0a7ad,0xff747c80,0xff929ba1,0xff555b60,
+            TEXT,DIM,0xff747c80,0xff858b8f,0xff6ba98a,0xffb46868,0xff12181f);
+    private static void scrollbar(GuiGraphicsExtractor g,int x,int top,int view,int total,int scroll,boolean active){
         if(total<=view||view<=0)return;
-        int y=top+thumbY(view,total,scroll);
-        g.fill(x,top,x+SCROLL_BAR,top+view,0x442A2C30);
-        g.fill(x+1,y,x+SCROLL_BAR,y+thumbSize(view,total),0xAF858B8F);
+        EconomyScrollbar.draw(g,SCROLL_PALETTE,x,top,SCROLL_BAR,view,top+thumbY(view,total,scroll),thumbSize(view,total),active);
     }
     private boolean beginDrag(Drag which,int mouseY){
         int top=which==Drag.INDEX?indexTop:docTop(),view=which==Drag.INDEX?indexView():docView();
         int total=which==Drag.INDEX?index.size()*ROW:docHeight, scroll=which==Drag.INDEX?indexScroll:articleScroll;
-        if(total<=view||mouseY<top)return false;
+        if(total<=view||mouseY<top||mouseY>=top+view)return false;
         int n=thumbSize(view,total), relative=mouseY-top-thumbY(view,total,scroll);
         drag=which;grabOffset=relative>=0&&relative<n?relative:n/2;dragTo(mouseY);return true;
     }
@@ -634,24 +655,30 @@ public final class EcoGuideScreen extends Screen implements com.sss.cryptoeconom
         boolean idx=drag==Drag.INDEX;int top=idx?indexTop:docTop(),view=idx?indexView():docView();
         int total=idx?index.size()*ROW:docHeight,max=Math.max(0,total-view);
         int v=clampScroll((int)Math.round((y-top-grabOffset)*max/Math.max(1,view-thumbSize(view,total))),max);
-        if(idx)indexScroll=v;else articleScroll=v;
+        if(idx)indexScroll=indexMotion.jump(v,maxIndex());else articleScroll=articleMotion.jump(v,maxArticle());
     }
     @Override public boolean mouseDragged(net.minecraft.client.input.MouseButtonEvent ceInput, double dx, double dy) {double x=ceInput.x(),y=ceInput.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button());
+        if(closeNavigation.pending())return true;
         if(button==0&&drag!=Drag.NONE){dragTo(y);return true;}
         return super.mouseDragged(ceInput,dx,dy);
     }
     @Override public boolean mouseReleased(net.minecraft.client.input.MouseButtonEvent ceInput) {double x=ceInput.x(),y=ceInput.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button());
+        if(closeNavigation.pending())return true;
         if(button==0&&drag!=Drag.NONE){drag=Drag.NONE;return true;}
         return super.mouseReleased(ceInput);
     }
     @Override public boolean mouseScrolled(double x,double y,double horizontal,double amount){
+        if(closeNavigation.pending())return true;
         if(y<BAR||x<frameLeft()||x>=frameRight())return false;
         int delta=(int)Math.round(-amount*ROW*3);
-        if(x<navRight())indexScroll=clampScroll(indexScroll+delta,maxIndex());
-        else articleScroll=clampScroll(articleScroll+delta,maxArticle());
+        if(drag!=Drag.NONE)return true;
+        long now=System.nanoTime();
+        if(x<navRight())indexMotion.wheel(delta,maxIndex(),now);
+        else articleMotion.wheel(delta,maxArticle(),now);
         return true;
     }
     @Override public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent ceInput, boolean ceDouble) {double x=ceInput.x(),y=ceInput.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button());
+        if(closeNavigation.pending())return true;
         if(button==3){history(false);return true;}if(button==4){history(true);return true;}
         if(button!=0||x<frameLeft()||x>=frameRight())return false;
         navKeyboard=false;toolbarFocus=-1;articleFocus=-1;
@@ -665,11 +692,11 @@ public final class EcoGuideScreen extends Screen implements com.sss.cryptoeconom
         if(!wide()&&x<frameLeft()+TAB&&y>=BAR&&(!narrowPinned&&openness<.2f||y<indexTop)){
             narrowPinned=!narrowPinned;return true;
         }
-        if(x>=edge-SCROLL_BAR&&x<edge&&beginDrag(Drag.INDEX,(int)y))return true;
+        if(navWidth()>=TAB+6&&x>=edge-SCROLL_BAR&&x<edge&&beginDrag(Drag.INDEX,(int)y))return true;
         if(x>=frameRight()-SCROLL_BAR&&beginDrag(Drag.ARTICLE,(int)y))return true;
         int row=indexAt(x,y);
         if(row>=0){clickIndex(row);return true;}
-        if(y<docTop()||y>=height||x<Math.max(docX(),edge)||x>=frameRight()-SCROLL_BAR)return false;
+        if(y<docTop()||y>=docTop()+docView()||x<Math.max(docX(),edge)||x>=frameRight()-SCROLL_BAR)return false;
         int localY=(int)y-docTop()+articleScroll,localX=(int)x-docX();
         for(Element e:article){
             if(localY<e.y())break;if(localY>=e.y()+e.h())continue;
@@ -765,13 +792,14 @@ public final class EcoGuideScreen extends Screen implements com.sss.cryptoeconom
     }
 
     @Override public boolean keyPressed(net.minecraft.client.input.KeyEvent ceInput) {int key=ceInput.key(),scan=ceInput.keycode(),mods=ceInput.modifiers();
+        if(closeNavigation.pending()&&key!=com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE)return true;
         if(net.minecraft.client.Minecraft.getInstance().hasControlDown()&&key==com.mojang.blaze3d.platform.InputConstants.KEY_F){
             if(!searching)toggleSearch();
             else {navKeyboard=false;toolbarFocus=-1;articleFocus=-1;setFocused(search);}
             return true;
         }
         if(net.minecraft.client.Minecraft.getInstance().hasAltDown()&&(key==com.mojang.blaze3d.platform.InputConstants.KEY_LEFT||key==com.mojang.blaze3d.platform.InputConstants.KEY_RIGHT)){history(key==com.mojang.blaze3d.platform.InputConstants.KEY_RIGHT);return true;}
-        if(key==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE){if(searching)toggleSearch();else onClose();return true;}
+        if(key==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE){closeNavigation.cancel();if(searching)toggleSearch();else onClose();return true;}
         if(searching&&search!=null&&search.isFocused()){
             if(key==com.mojang.blaze3d.platform.InputConstants.KEY_RETURN||key==com.mojang.blaze3d.platform.InputConstants.KEY_NUMPADENTER){
                 for(int i=0;i<index.size();i++)if(!index.get(i).folder()){clickIndex(i);break;}
@@ -796,22 +824,25 @@ public final class EcoGuideScreen extends Screen implements com.sss.cryptoeconom
         if(key==com.mojang.blaze3d.platform.InputConstants.KEY_UP||key==com.mojang.blaze3d.platform.InputConstants.KEY_DOWN){
             int dir=key==com.mojang.blaze3d.platform.InputConstants.KEY_DOWN?1:-1;
             if(navKeyboard){indexFocus=clampScroll(indexFocus+dir,index.size()-1);ensureIndexVisible(indexFocus);}
-            else articleScroll=clampScroll(articleScroll+dir*ROW,maxArticle());
+            else articleScroll=articleMotion.jump(articleScroll+dir*ROW,maxArticle());
             return true;
         }
         if(key==com.mojang.blaze3d.platform.InputConstants.KEY_PAGEUP||key==com.mojang.blaze3d.platform.InputConstants.KEY_PAGEDOWN){
-            articleScroll=clampScroll(articleScroll+(key==com.mojang.blaze3d.platform.InputConstants.KEY_PAGEDOWN?1:-1)*Math.max(ROW,docView()-ROW),maxArticle());return true;
+            articleScroll=articleMotion.jump(articleScroll+(key==com.mojang.blaze3d.platform.InputConstants.KEY_PAGEDOWN?1:-1)*Math.max(ROW,docView()-ROW),maxArticle());return true;
         }
-        if(key==com.mojang.blaze3d.platform.InputConstants.KEY_HOME||key==com.mojang.blaze3d.platform.InputConstants.KEY_END){articleScroll=key==com.mojang.blaze3d.platform.InputConstants.KEY_HOME?0:maxArticle();return true;}
+        if(key==com.mojang.blaze3d.platform.InputConstants.KEY_HOME||key==com.mojang.blaze3d.platform.InputConstants.KEY_END){articleScroll=articleMotion.jump(key==com.mojang.blaze3d.platform.InputConstants.KEY_HOME?0:maxArticle(),maxArticle());return true;}
         if(key==com.mojang.blaze3d.platform.InputConstants.KEY_BACKSPACE){history(false);return true;}
         return super.keyPressed(ceInput);
     }
     @Override public boolean charTyped(net.minecraft.client.input.CharacterEvent ceInput) {int c=ceInput.codepoint();
+        if(closeNavigation.pending())return true;
         return searching&&search!=null&&search.isFocused()&&search.charTyped(ceInput);
     }
-    // EditBox cursors now animate using wall time; no tick hook needed.
+    @Override public void tick(){closeNavigation.tick();}
     @Override public boolean isPauseScreen(){return false;}
+    @Override public void removed(){closeNavigation.cancel();super.removed();}
     @Override public void onClose(){
+        closeNavigation.cancel();
         if(minecraft==null)return;
         if(minecraft.gui.screen()!=this)return;
         // EcoGuideInput opens a Forge GUI layer, preserving the original server container.

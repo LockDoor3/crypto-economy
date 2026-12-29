@@ -55,6 +55,8 @@ Le ghast desséché est volontairement sans prix dans Minecraft 26.3 ; sa recett
 
 Les fusées de feu d'artifice ordinaires avec Vol 1, 2 et 3 ont des prix distincts basés sur les ingrédients réels de la recette ; leur recherche est commune. Les fusées à effets d'explosion ou données personnalisées non correspondantes ne sont pas échangées.
 
+Ouvre l’historique pour voir les transactions confirmées de la boutique. Tout réunit achats et ventes ; chaque sens conserve jusqu’à 100 groupes. Les transactions ayant le même identifiant d’objet et le même sens pendant les 60 secondes fixes suivant la première transaction sont regroupées avec des quantités et des montants exacts. Les paiements restent immédiats. Des données anciennes ou indisponibles peuvent rendre l’historique incomplet.
+
 ## À lire également
 
 - [Interfaces de marché](market.md)

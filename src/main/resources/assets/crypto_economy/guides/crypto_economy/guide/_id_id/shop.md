@@ -55,6 +55,8 @@ Ghast Kering sengaja tidak memiliki harga dalam Minecraft 26.3; resepnya tidak m
 
 Roket kembang api biasa dengan durasi terbang 1, 2, dan 3 memiliki harga terpisah berdasarkan bahan resep aktual; penelitiannya digunakan bersama. Roket dengan efek ledakan atau data khusus yang tidak cocok tidak diperdagangkan.
 
+Buka Riwayat untuk melihat transaksi toko yang telah dikonfirmasi. Semua menggabungkan pembelian dan penjualan; setiap arah menyimpan hingga 100 kelompok. Transaksi dengan ID barang dan arah yang sama dalam periode tetap 60 detik sejak transaksi pertama digabungkan dengan jumlah barang dan total pembayaran yang tepat. Pembayaran tetap diselesaikan segera. Data lama atau tidak tersedia dapat menyebabkan riwayat tidak lengkap.
+
 ## Bacaan terkait
 
 - [Antarmuka pasar](market.md)

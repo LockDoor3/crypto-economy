@@ -55,6 +55,8 @@ Gedroogde Ghast heeft in Minecraft 26.3 opzettelijk geen prijs; het recept voegt
 
 Gewone vuurwerkpijlen met vluchtduur 1, 2 en 3 hebben afzonderlijke prijzen op basis van de werkelijke receptingrediënten; hun onderzoek wordt gedeeld. Pijlen met explosie-effecten of afwijkende aangepaste gegevens worden niet verhandeld.
 
+Open Geschiedenis om bevestigde winkeltransacties te bekijken. Alles combineert aankopen en verkopen; per richting worden maximaal 100 groepen bewaard. Transacties met hetzelfde item-ID en dezelfde richting binnen de vaste 60 seconden vanaf de eerste transactie worden samengevoegd met exacte aantallen en totaalbedragen. Betalingen blijven onmiddellijk plaatsvinden. Oudere of ontbrekende gegevens kunnen de geschiedenis onvolledig maken.
+
 ## Verder lezen
 
 - [Marktinterfaces](market.md)

@@ -55,6 +55,8 @@ Vysušený ghast je v Minecraftu 26.3 záměrně bez ceny; jeho recept neobnovuj
 
 Obyčejné ohňostrojové rakety s dobou letu 1, 2 a 3 mají samostatné ceny podle skutečných přísad receptu; výzkum sdílejí. Rakety s výbuchovými efekty či neodpovídajícími vlastními daty se neobchodují.
 
+Otevři Historii a zobraz potvrzené transakce obchodu. Vše spojuje nákupy a prodeje; pro každý směr se uchovává až 100 skupin. Transakce se stejným ID předmětu a směrem během pevných 60 sekund od první transakce se sloučí s přesným množstvím a celkovou částkou. Platby se stále vypořádávají okamžitě. Starší nebo nedostupné údaje mohou způsobit neúplnost historie.
+
 ## Související články
 
 - [Tržní rozhraní](market.md)

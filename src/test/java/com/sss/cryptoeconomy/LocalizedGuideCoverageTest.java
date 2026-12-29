@@ -102,7 +102,7 @@ public final class LocalizedGuideCoverageTest {
         }
         for(String module:MODULES){
             var en=language(module,"en_us");
-            int expected=Map.of("crypto_economy",967,"crypto_exchange",437,"crypto_mining",87,"gambling",448).get(module);
+            int expected=Map.of("crypto_economy",974,"crypto_exchange",437,"crypto_mining",87,"gambling",448).get(module);
             must(en.size()==expected,"Incorrect native EN key count "+module+": "+en.size());
             for(String locale:locales){
                 var tr=language(module,locale);

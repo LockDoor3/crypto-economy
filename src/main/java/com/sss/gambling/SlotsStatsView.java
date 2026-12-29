@@ -34,8 +34,10 @@ final class SlotsStatsView {
     }
     boolean best, byPayout;
     private int scroll, maximum;
+    private final com.sss.cryptoeconomy.SmoothScrollPosition scrollMotion=new com.sss.cryptoeconomy.SmoothScrollPosition();
+    private int displayedScroll;
 
-    void reset() { scroll = 0; maximum = 0; }
+    void reset() { scroll = 0; maximum = 0; scrollMotion.snap(0); displayedScroll=0; }
 
     void scroll(double delta) {
         scroll = Math.max(0, Math.min(maximum, scroll - (int) Math.signum(delta) * 28));
@@ -51,19 +53,20 @@ final class SlotsStatsView {
         int view = bottom - top;
         maximum = Math.max(0, content - view);
         scroll = Math.min(scroll, maximum);
+        scrollMotion.update(scroll,maximum,System.nanoTime());
+        displayedScroll=(int)Math.round(scrollMotion.position());
         int room = w - (maximum > 0 ? 8 : 0);
         List<Component> hover;
         g.enableScissor(x, top, x + room, bottom);
         try {
             int mouseY = my >= top && my < bottom ? my : -1;
-            hover = best ? drawWins(g, font, rows, x, top - scroll, room, mx, mouseY, top, bottom)
-                    : overview(g, font, data, x, top - scroll, room, mx, mouseY, columns, gridHeight);
+            hover = best ? drawWins(g, font, rows, x, top - displayedScroll, room, mx, mouseY, top, bottom)
+                    : overview(g, font, data, x, top - displayedScroll, room, mx, mouseY, columns, gridHeight);
         } finally { g.disableScissor(); }
         if (maximum > 0) {
             var p = palette();
             int thumb = Math.max(12, view * view / content);
-            GamblingShapes.rect(g, x + w - 5, top, 4, view, 2, p.inset());
-            GamblingShapes.rect(g, x + w - 5, top + (view - thumb) * scroll / maximum, 4, thumb, 2, p.border);
+            com.sss.cryptoeconomy.client.EconomyScrollbar.draw(g,GamblingTheme.economyPalette(null),x + w - 7,top,7,view,top + (view - thumb) * displayedScroll / maximum,thumb,false);
         }
         return hover;
     }

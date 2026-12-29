@@ -33,21 +33,24 @@ final class GamblingCards {
         return new Box(modal.x() + modal.w() - 24, modal.y() + 5, 19, 18);
     }
 
+    static void closeButton(GuiGraphicsExtractor g,Box box,boolean enabled,float hover,float pressed){
+        int ink=economyPanelButton(g,box.x(),box.y(),box.w(),box.h(),enabled,false,hover,pressed,0);
+        int depth=com.sss.cryptoeconomy.client.EconomyStyle.buttonDepth(box.w(),box.h());
+        closeGlyph(g,box.x(),box.y(),box.w(),box.h(),depth,economyButtonOffset(box.w(),box.h(),enabled,pressed),ink);
+    }
+
     /** Immediate-mode dialogs use the same panel button painter as the rest of the economy UI. */
     static void modalButton(GuiGraphicsExtractor g, Font font, Box box, Component label, boolean enabled, boolean primary,
                             int mx, int my, boolean close) {
         boolean hover = enabled && box.contains(mx, my);
+        if(close){closeButton(g,box,enabled,hover?1:0,0);return;}
         boolean down = hover && com.sss.cryptoeconomy.client.GuiInput.held(0);
         int ink = economyPanelButton(g, box.x(), box.y(), box.w(), box.h(), enabled, primary,
                 hover ? 1 : 0, down ? 1 : 0, 0);
         int depth = com.sss.cryptoeconomy.client.EconomyStyle.buttonDepth(box.w(), box.h());
         float offset = economyButtonOffset(box.w(), box.h(), enabled, down ? 1 : 0);
-        if(close) {
-            closeGlyph(g,box.x(),box.y(),box.w(),box.h(),depth,offset,ink);
-        } else {
-            text(g, font, label, box.center(), box.y() + (box.h() - depth - 8) / 2 + Math.round(offset),
-                    box.w() - 6, 1, ink);
-        }
+        text(g, font, label, box.center(), box.y() + (box.h() - depth - 8) / 2 + Math.round(offset),
+                box.w() - 6, 1, ink);
     }
 
     static Box homeCell(Box grid, int count, int index) {

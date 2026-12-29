@@ -965,5 +965,12 @@
   "crypto_economy.realty.localized.5bef758f": "Reembolso pendente",
   "crypto_economy.realty.localized.6502a7e3": "Estado desconhecido",
   "crypto_economy.realty.localized.2bcc6bd2": "Fechar",
-  "crypto_economy.exchange.offline_mode": "Modo offline"
+  "crypto_economy.exchange.offline_mode": "Modo offline",
+  "crypto_economy.shop.history": "Histórico",
+  "crypto_economy.shop.history_purchases": "Compras",
+  "crypto_economy.shop.history_sales": "Vendas",
+  "crypto_economy.shop.history_empty": "Nenhuma transação registrada",
+  "crypto_economy.shop.history_retry": "Histórico indisponível. Clique para tentar novamente.",
+  "crypto_economy.shop.history_partial": "Histórico possivelmente incompleto: dados antigos ou indisponíveis.",
+  "crypto_economy.shop.history_average_unit_price": "Preço médio por unidade"
 }

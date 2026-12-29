@@ -151,6 +151,10 @@ class GamblingButton extends Button {
             renderCard(g);
             return;
         }
+        if(closeGlyph){
+            GamblingCards.closeButton(g,new GamblingCards.Box(getX(),getY(),width,height),active,hover,press);
+            return;
+        }
         if (lightning) {
             renderLightning(g, theme);
             return;
@@ -190,11 +194,6 @@ class GamblingButton extends Button {
             GamblingShapes.raised(g, getX(), getY(), width, height, 5, depth, press * (depth - .5f), shadow,
                     surface, GamblingTheme.mix(surface, theme.accent, .06f + highlight * .06f));
             if (highlight >= .55f) textColor = theme.primaryText();
-        }
-        if(closeGlyph) {
-            float faceOffset=theme.flat()?GamblingTheme.economyButtonOffset(width,height,active,press):press*(depth-.5f);
-            GamblingTheme.closeGlyph(g,getX(),getY(),width,height,depth,faceOffset,textColor);
-            return;
         }
         var font = Minecraft.getInstance().font;
         int textY = getY() + (height - depth - 8) / 2 + Math.round(persistentLip ? lipTravel(depth) : press *
@@ -510,5 +509,3 @@ class GamblingButton extends Button {
         g.fill(left + 2 * swatch, top, left + 3 * swatch, top + 6, preview.accent);
     }
 }
-
-

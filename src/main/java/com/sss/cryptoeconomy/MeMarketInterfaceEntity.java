@@ -154,9 +154,9 @@ final class MeMarketInterfaceEntity extends BlockEntity {
     }
 
     private static void recordPaid(ServerLevel server, UUID payer, UUID receipt, ItemResource resource, long count) {
-        // Item history is display only and currently bounded to int. The wallet always
+        // Item history is display only. The wallet always
         // uses exact long quantity * bundle price; history must not authorize delivery.
-        try { ShopSaleHistory.record(server.getServer(), payer, receipt, resource.toStack(), (int)Math.min(Integer.MAX_VALUE, count)); }
+        try { ShopSaleHistory.recordPurchase(server.getServer(), payer, receipt, resource.toStack(), count); }
         catch (RuntimeException unavailable) {
             com.mojang.logging.LogUtils.getLogger().warn("ME market item history unavailable for completed purchase {}", receipt, unavailable);
         }

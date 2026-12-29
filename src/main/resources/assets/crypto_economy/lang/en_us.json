@@ -964,5 +964,12 @@
   "crypto_economy.realty.localized.5bef758f": "Refund pending",
   "crypto_economy.realty.localized.6502a7e3": "Unknown status",
   "crypto_economy.realty.localized.2bcc6bd2": "Close",
-  "crypto_economy.exchange.offline_mode": "Offline mode"
+  "crypto_economy.exchange.offline_mode": "Offline mode",
+  "crypto_economy.shop.history": "History",
+  "crypto_economy.shop.history_purchases": "Purchases",
+  "crypto_economy.shop.history_sales": "Sales",
+  "crypto_economy.shop.history_empty": "No recorded transactions",
+  "crypto_economy.shop.history_retry": "History unavailable. Click to retry.",
+  "crypto_economy.shop.history_partial": "History may be incomplete: older or unavailable details.",
+  "crypto_economy.shop.history_average_unit_price": "Average unit price"
 }
