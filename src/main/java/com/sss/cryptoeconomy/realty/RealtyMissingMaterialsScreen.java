@@ -20,7 +20,7 @@ final class RealtyMissingMaterialsScreen extends Screen implements com.sss.crypt
     @Override public OwnedPanelWidgets ownedPanelWidgets(){return ownedPanelWidgets;}
 
     private final com.sss.cryptoeconomy.client.MenuNavigationPress menuNavigation = new com.sss.cryptoeconomy.client.MenuNavigationPress(
-            () -> minecraft != null && minecraft.gui.screen() == this && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this));
+            () -> minecraft != null && minecraft.gui.screen() == this && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this),()->com.sss.cryptoeconomy.client.GuiInput.held(0));
     private static final int PAD=7, INSET=4, SCROLL_GAP=3, ROW=23, BUTTON=18;
     private static final String KEY="crypto_economy.realty.order_detail.";
     private final Screen parent;
@@ -98,8 +98,8 @@ final class RealtyMissingMaterialsScreen extends Screen implements com.sss.crypt
 
     private Button footerButton(int index,int columns,int y,String key,Button.OnPress action){
         if (key.equals("skip_cancel")||key.equals("skip_back"))
-            return addRenderableWidget(EconomyStyle.navigationWidget(layout.actionX(index,columns),y,
-                    layout.actionWidth(index,columns),BUTTON,t(key),b->menuNavigation.requestClose("back",()->!applying,()->action.onPress(b)),()->menuNavigation.pressed("back")));
+            return addRenderableWidget(EconomyStyle.closeNavigationWidget(layout.actionX(index,columns),y,
+                    layout.actionWidth(index,columns),BUTTON,t(key),menuNavigation,"back",()->!applying,this::onClose));
         return addRenderableWidget(EconomyStyle.widget(layout.actionX(index,columns),y,
                 layout.actionWidth(index,columns),BUTTON,t(key),action));
     }
@@ -183,11 +183,11 @@ final class RealtyMissingMaterialsScreen extends Screen implements com.sss.crypt
     }
 
     @Override public boolean keyPressed(net.minecraft.client.input.KeyEvent ceInput) {int key=ceInput.key();
-        if(menuNavigation.pressed("back")){if((key==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,ceInput)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this))))com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key);return true;}
         if((key==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,ceInput)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this)))){
-            if(com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key)){if(back==null)onClose();else if(back.visible&&back.active&&!applying)menuNavigation.requestClose("back",()->!applying,this::onClose);}
+            if(com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key)){if(back==null)onClose();else if(back.visible&&back.active&&!applying)menuNavigation.closeNow("back",()->!applying,this::onClose);}
             return true;
         }
+        if(menuNavigation.pressed("back"))return true;
         return super.keyPressed(ceInput);
     }
 
@@ -236,6 +236,7 @@ final class RealtyMissingMaterialsScreen extends Screen implements com.sss.crypt
         return super.mouseDragged(ceInput,dx,dy);
     }
     @Override public boolean mouseReleased(net.minecraft.client.input.MouseButtonEvent ceInput) {double x=ceInput.x(),y=ceInput.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button());
+        if(com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button())==0&&menuNavigation.releaseClose(back!=null&&back.isMouseOver(ceInput.x(),ceInput.y())))return true;
         if(button==0&&draggingThumb){draggingThumb=false;return true;}
         return super.mouseReleased(ceInput);
     }

@@ -33,7 +33,7 @@ public final class RealtyPlacementScreen extends Screen implements com.sss.crypt
     @Override public OwnedPanelWidgets ownedPanelWidgets(){return ownedPanelWidgets;}
 
     private final com.sss.cryptoeconomy.client.MenuNavigationPress menuNavigation = new com.sss.cryptoeconomy.client.MenuNavigationPress(
-            () -> minecraft != null && minecraft.gui.screen() == this && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this));
+            () -> minecraft != null && minecraft.gui.screen() == this && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this),()->com.sss.cryptoeconomy.client.GuiInput.held(0));
     private static final String[] PREVIEW_KEYS={"free","match","occupied"};
     private static final int[] PREVIEW_INKS={0xff87d1ff,0xff8fcfab,0xffff6352};
     private final Screen catalog;

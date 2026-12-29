@@ -119,8 +119,10 @@ public final class GamblingPressMotionTest {
         must(calls(button,"updateHeldHoverPulse",motion,"held")==1,"held hover only observes the visual gesture");
         must(calls(screen,"queueNavigation",nav,"request")==1&&calls(screen,"requestMainClose",nav,"requestClose")==1
                 &&calls(screen,"modalClose",nav,"requestClose")==1
+                &&calls(screen,"requestMainClose",nav,"closeNow")==1&&calls(screen,"modalClose",nav,"closeNow")==1
+                &&calls(screen,"mouseReleased",nav,"releaseClose")==1
                 &&calls(screen,"extractRenderState",nav,"rendered")==3&&calls(screen,"tick",nav,"tick")==1,
-                "ordinary navigation preserved; every visible close path has its own frame gate");
+                "ordinary navigation preserved; actual close uses hold/release or immediate keyboard, not a frame gate");
         must(calls(screen,"keyPressed","com/sss/cryptoeconomy/client/MenuCloseKeys","accept")==1
                 &&calls(screen,"keyPressed",screen,"requestCurrentClose")==1,"keyboard uses same guarded close path exactly once");
     }

@@ -24,7 +24,7 @@ public final class RealtyAccessScreen extends Screen implements OwnedPanelWidget
     @Override public OwnedPanelWidgets ownedPanelWidgets(){return ownedPanelWidgets;}
 
     private final com.sss.cryptoeconomy.client.MenuNavigationPress menuNavigation = new com.sss.cryptoeconomy.client.MenuNavigationPress(
-            () -> minecraft != null && minecraft.gui.screen() == this && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this));
+            () -> minecraft != null && minecraft.gui.screen() == this && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this),()->com.sss.cryptoeconomy.client.GuiInput.held(0));
     private static final Identifier HOUSE = Identifier.fromNamespaceAndPath(CryptoEconomy.ID,
             "textures/gui/laptop_apps/realty.png");
     private static final int GOLD = 0xffdfbd57, POLL_TICKS = 40, TIMEOUT_TICKS = 240;
@@ -82,7 +82,9 @@ public final class RealtyAccessScreen extends Screen implements OwnedPanelWidget
                         l.y()+EconomyStyle.HEADER_TOP,EconomyStyle.HEADER_CLOSE_WIDTH,EconomyStyle.HEADER_HEIGHT,
                         closeLabel,b->menuNavigation.requestClose("close",()->!confirming,this::onClose),narration->narration.get()){
                     private final EconomyStyle.Motion motion=new EconomyStyle.Motion();
-                    @Override public void onPress(net.minecraft.client.input.InputWithModifiers ceInput) {motion.press();super.onPress(ceInput);}
+                    @Override public void onPress(net.minecraft.client.input.InputWithModifiers ceInput){
+                if(ceInput instanceof net.minecraft.client.input.MouseButtonEvent){motion.press();super.onPress(ceInput);}else menuNavigation.closeNow("close",()->!confirming,RealtyAccessScreen.this::onClose);
+            }
                     @Override protected void extractContents(GuiGraphicsExtractor g,int mx,int my,float partial){
             try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
                         motion.update(active&&isHoveredOrFocused());
@@ -214,12 +216,17 @@ public final class RealtyAccessScreen extends Screen implements OwnedPanelWidget
         return super.mouseClicked(event,doubleClick);
     }
 
+    @Override public boolean mouseReleased(net.minecraft.client.input.MouseButtonEvent event){
+        if(com.sss.cryptoeconomy.client.GuiInput.legacyButton(event.button())==0&&menuNavigation.releaseClose(close!=null&&close.isMouseOver(event.x(),event.y())))return true;
+        return super.mouseReleased(event);
+    }
+
     @Override public boolean keyPressed(net.minecraft.client.input.KeyEvent ceInput) {int key=ceInput.key();
-        if(menuNavigation.pressed("close")){if((key==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,ceInput)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this))))com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key);return true;}
         if((key==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,ceInput)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this)))){
-            if(com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key)){if(layout==null)onClose();else if(!confirming&&close!=null&&close.visible&&close.active)menuNavigation.requestClose("close",()->!confirming,this::onClose);}
+            if(com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key)){if(layout==null)onClose();else if(!confirming&&close!=null&&close.visible&&close.active)menuNavigation.closeNow("close",()->!confirming,this::onClose);}
             return true;
         }
+        if(menuNavigation.pressed("close"))return true;
         return super.keyPressed(ceInput);
     }
 

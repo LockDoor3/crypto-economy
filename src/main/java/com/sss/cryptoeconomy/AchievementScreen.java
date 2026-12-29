@@ -59,7 +59,7 @@ final class AchievementScreen extends Screen implements OwnedPanelWidgets.Owner 
     private AchievementProgress.Snapshot snapshot;
     private List<AchievementRules.Card> evaluated=AchievementRules.evaluate(AchievementRules.Stats.empty());
     private Button close;
-    private final MenuNavigationPress closeNavigation=new MenuNavigationPress(this::closeContext);
+    private final MenuNavigationPress closeNavigation=new MenuNavigationPress(this::closeContext,()->com.sss.cryptoeconomy.client.GuiInput.held(0));
     private boolean fits;
     private Component heading=ALL_TITLE,completion=LOADING;
 
@@ -78,6 +78,10 @@ final class AchievementScreen extends Screen implements OwnedPanelWidgets.Owner 
     private void queueClose(){
         final Category from=selected;
         closeNavigation.requestClose("close",()->selected==from,this::onClose);
+    }
+    private void closeNow(){
+        final Category from=selected;
+        closeNavigation.closeNow("close",()->selected==from,this::onClose);
     }
     @Override public void removed(){closeNavigation.cancel();super.removed();}
     private void leave(){closeNavigation.cancel();if(minecraft!=null)minecraft.gui.setScreen(sessionOpen()?parent:null);}
@@ -115,9 +119,9 @@ final class AchievementScreen extends Screen implements OwnedPanelWidgets.Owner 
             close=addRenderableWidget(new Button(panel.right()-EconomyStyle.HEADER_RIGHT-EconomyStyle.HEADER_CLOSE_WIDTH,
                     panel.y()+EconomyStyle.HEADER_TOP,EconomyStyle.HEADER_CLOSE_WIDTH,EconomyStyle.HEADER_HEIGHT,CLOSE,b->queueClose(),n->n.get()){
                 final EconomyStyle.Motion motion=new EconomyStyle.Motion();
-                @Override public void onPress(InputWithModifiers input){
-                    motion.press();super.onPress(input);
-                }
+                @Override public void onPress(net.minecraft.client.input.InputWithModifiers input){
+                if(input instanceof net.minecraft.client.input.MouseButtonEvent){motion.press();super.onPress(input);}else closeNow();
+            }
                 @Override protected void extractContents(GuiGraphicsExtractor g,int mx,int my,float partial){
                     motion.update(isHoveredOrFocused());EconomyStyle.headerClose(g,getX(),getY(),getWidth(),getHeight(),true,motion.hover(),
                         closeNavigation.closeDepression("close",motion.depression()));
@@ -181,12 +185,17 @@ final class AchievementScreen extends Screen implements OwnedPanelWidgets.Owner 
         }
         return super.mouseScrolled(mx,my,horizontal,vertical);
     }
+    @Override public boolean mouseReleased(net.minecraft.client.input.MouseButtonEvent event){
+        if(com.sss.cryptoeconomy.client.GuiInput.legacyButton(event.button())==0&&closeNavigation.releaseClose(close!=null&&close.isMouseOver(event.x(),event.y())))return true;
+        return super.mouseReleased(event);
+    }
+
     @Override public boolean keyPressed(KeyEvent event){
         int k=event.key();
-        if(closeNavigation.pending()){if((k==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,event)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this))))com.sss.cryptoeconomy.client.MenuCloseKeys.accept(k);return true;}
         if(k==InputConstants.KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,event)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this))){
-            if(com.sss.cryptoeconomy.client.MenuCloseKeys.accept(k))queueClose();return true;
+            if(com.sss.cryptoeconomy.client.MenuCloseKeys.accept(k))closeNow();return true;
         }
+        if(closeNavigation.pending())return true;
         if(layout!=null&&layout.maxFirst()>0){
             if(k==InputConstants.KEY_PAGEUP||k==InputConstants.KEY_PAGEDOWN){
                 boolean changed=page(k==InputConstants.KEY_PAGEUP?-1:1);

@@ -40,7 +40,7 @@ public final class ExchangeNavigationWiringTest {
             if(invokes(view,"onPress",SCREEN,"queueHeaderClose"))header|=invokes(view,"extractContents",NAV,"closeDepression");
             if(invokes(view,"onPress","java/lang/Runnable","run"))generic|=invokes(view,"extractContents",NAV,"pressed")&&!invokes(view,"onPress",NAV,"request");
         }
-        check(header&&invokes(screen,"queueHeaderClose",NAV,"requestClose")&&invokes(screen,"onClose",SCREEN,"queueHeaderClose"),"actual header close and keyboard route visibly press before transition");
+        check(header&&invokes(screen,"queueHeaderClose",NAV,"requestClose")&&invokes(screen,"queueHeaderClose",NAV,"closeNow")&&invokes(screen,"mouseReleased",NAV,"releaseClose")&&invokes(screen,"onClose",SCREEN,"queueHeaderClose"),"actual header press, synchronous release, and immediate keyboard close");
         check(generic,"generic trade/business widget remains immediately invoked, only explicitly wrapped navigation delays");
         for(String route:new String[]{"buildSimpleSettings","renderSimpleSettings"})
             for(String geometry:new String[]{"settingsPanel","settingsSections","settingsControls"})

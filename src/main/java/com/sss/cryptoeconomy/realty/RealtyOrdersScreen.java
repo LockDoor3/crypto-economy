@@ -21,7 +21,7 @@ public final class RealtyOrdersScreen extends Screen implements OwnedPanelWidget
     @Override public OwnedPanelWidgets ownedPanelWidgets(){return ownedPanelWidgets;}
 
     private final com.sss.cryptoeconomy.client.MenuNavigationPress menuNavigation = new com.sss.cryptoeconomy.client.MenuNavigationPress(
-            () -> minecraft != null && minecraft.gui.screen() == this && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this));
+            () -> minecraft != null && minecraft.gui.screen() == this && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this),()->com.sss.cryptoeconomy.client.GuiInput.held(0));
     private static final int PAD = RealtyBrowserLayout.INSET, ROW_GAP = 4, ROW_HEIGHT = 32, ROW_STEP = ROW_HEIGHT + ROW_GAP;
     private static final int LIST_INSET = 4;
     private static final int SCROLLBAR_WIDTH = RealtyScrollbar.WIDTH, SCROLLBAR_GAP = 2;
@@ -667,11 +667,11 @@ public final class RealtyOrdersScreen extends Screen implements OwnedPanelWidget
     }
 
     @Override public boolean keyPressed(net.minecraft.client.input.KeyEvent ceInput) {int key=ceInput.key(),scan=ceInput.keycode(),mods=ceInput.modifiers();
-        if(menuNavigation.pressed("close")){if((key==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,ceInput)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this))))com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key);return true;}
         if((key==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,ceInput)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this)))){
-            if(com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key)){if(!fits()||speedDialog||deleteDialog)onClose();else if(closeButton!=null&&closeButton.visible&&closeButton.active)queueOrderNavigation("close",this::onClose);}
+            if(com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key)){if(!fits()||speedDialog||deleteDialog)onClose();else if(closeButton!=null&&closeButton.visible&&closeButton.active)menuNavigation.closeNow("close",()->!cancelling&&!changingPause,this::onClose);}
             return true;
         }
+        if(menuNavigation.pressed("close"))return true;
         if (speedDialog) {
             if (key == com.mojang.blaze3d.platform.InputConstants.KEY_F5) { if (!speedLoading) refreshSpeedQuote(); return true; }
             return super.keyPressed(ceInput);
@@ -745,6 +745,7 @@ public final class RealtyOrdersScreen extends Screen implements OwnedPanelWidget
     }
 
     @Override public boolean mouseReleased(net.minecraft.client.input.MouseButtonEvent ceInput) {double mx=ceInput.x(),my=ceInput.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button());
+        if(com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button())==0&&menuNavigation.releaseClose(closeButton!=null&&closeButton.isMouseOver(ceInput.x(),ceInput.y())))return true;
         if (button == 0 && (draggingOrders || draggingDetail)) {
             long now=System.nanoTime();
             if(draggingOrders) orderPosition.drag(orderPosition.position(),maxOrderScroll(),now);
@@ -1245,7 +1246,9 @@ public final class RealtyOrdersScreen extends Screen implements OwnedPanelWidget
                 y + EconomyStyle.HEADER_TOP, EconomyStyle.HEADER_CLOSE_WIDTH, EconomyStyle.HEADER_HEIGHT,
                 caption, button -> queueOrderNavigation("close",this::onClose), narration -> narration.get()) {
             private final EconomyStyle.Motion motion = new EconomyStyle.Motion();
-            @Override public void onPress(net.minecraft.client.input.InputWithModifiers ceInput) { motion.press(); super.onPress(ceInput); }
+            @Override public void onPress(net.minecraft.client.input.InputWithModifiers ceInput){
+                if(ceInput instanceof net.minecraft.client.input.MouseButtonEvent){motion.press();super.onPress(ceInput);}else menuNavigation.closeNow("close",()->!cancelling&&!changingPause,RealtyOrdersScreen.this::onClose);
+            }
             @Override protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float partialTick) {
         try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
                 motion.update(active && isHoveredOrFocused());

@@ -11,21 +11,24 @@ import java.util.function.LongSupplier;
  */
 public final class MenuNavigationPress {
     static final long PRESS_NANOS=85_000_000L;
-    static final long CLOSE_VISIBLE_NANOS=120_000_000L, CLOSE_RAMP_NANOS=65_000_000L;
+    static final long CLOSE_RAMP_NANOS=46_000_000L;
     private final BooleanSupplier ownerCurrent;
     private final LongSupplier clock;
+    private final BooleanSupplier pointerHeld;
     private String key;
     private Runnable action;
     private BooleanSupplier valid;
     private long started;
     private boolean shown,visibleClose;
-    private long firstShown;
-    private int shownFrames;
 
-    public MenuNavigationPress(BooleanSupplier ownerCurrent){this(ownerCurrent,System::nanoTime);}
-    MenuNavigationPress(BooleanSupplier ownerCurrent,LongSupplier clock){
+    /** Pure default for non-pointer navigation; screens with X controls supply their native held state. */
+    public MenuNavigationPress(BooleanSupplier ownerCurrent){this(ownerCurrent,System::nanoTime,()->true);}
+    public MenuNavigationPress(BooleanSupplier ownerCurrent,BooleanSupplier pointerHeld){this(ownerCurrent,System::nanoTime,pointerHeld);}
+    MenuNavigationPress(BooleanSupplier ownerCurrent,LongSupplier clock){this(ownerCurrent,clock,()->true);}
+    MenuNavigationPress(BooleanSupplier ownerCurrent,LongSupplier clock,BooleanSupplier pointerHeld){
         this.ownerCurrent=Objects.requireNonNull(ownerCurrent);
         this.clock=Objects.requireNonNull(clock);
+        this.pointerHeld=Objects.requireNonNull(pointerHeld);
     }
 
     /** Returns true only for the first valid navigation while no navigation is pending. */
@@ -34,7 +37,7 @@ public final class MenuNavigationPress {
         return schedule(key,stillValid,action,false);
     }
 
-    /** Close controls retain a visible animated press even if extraction is delayed. */
+    /** Arm a close on pointer-down. The owning screen must releaseClose on the actual mouse-up. */
     public boolean requestClose(String key,Runnable action){return requestClose(key,()->true,action);}
     public boolean requestClose(String key,BooleanSupplier stillValid,Runnable action){
         return schedule(key,stillValid,action,true);
@@ -43,8 +46,9 @@ public final class MenuNavigationPress {
         Objects.requireNonNull(key);Objects.requireNonNull(stillValid);Objects.requireNonNull(action);
         if(key.isEmpty())throw new IllegalArgumentException("Empty menu navigation key");
         if(this.action!=null&&!check())cancel();
-        if(this.action!=null||!test(ownerCurrent)||!test(stillValid))return false;
-        this.key=key;this.valid=stillValid;this.action=action;started=clock.getAsLong();shown=false;visibleClose=close;shownFrames=0;firstShown=0;
+        if(!test(ownerCurrent)||!test(stillValid))return false;
+        if(this.action!=null){if(!close||visibleClose)return false;cancel();}
+        this.key=key;this.valid=stillValid;this.action=action;started=clock.getAsLong();shown=false;visibleClose=close;
         return true;
     }
 
@@ -52,34 +56,52 @@ public final class MenuNavigationPress {
     /** Keep the manually painted button pressed until its navigation actually occurs. */
     public boolean pressed(String key){return action!=null&&this.key.equals(key);}
 
-    /** Same smooth face travel as the native close widget; held only for visible close requests. */
+    /** Animate only while the physical press is armed, never delay a completed click. */
     public float closeDepression(String key,float fallback){
         if(!visibleClose||!pressed(key))return fallback;
-        float phase=shown ? (float)Math.max(0,Math.min(1,(clock.getAsLong()-firstShown)/(double)CLOSE_RAMP_NANOS)) : 0f;
+        float phase=(float)Math.max(0,Math.min(1,(clock.getAsLong()-started)/(double)CLOSE_RAMP_NANOS));
         return .25f+.75f*phase;
     }
 
-    /** Called only after the actual screen rendered its pressed control. */
+    /** Left release consumes the exact pending action before it runs; dragging away cancels. */
+    public boolean releaseClose(boolean inside){
+        if(!visibleClose||action==null)return false;
+        Runnable next=action;
+        boolean execute=inside&&check();
+        cancel();
+        if(execute)next.run();
+        return true;
+    }
+
+    /** Keyboard activation has no pointer hold and no artificial delay. */
+    public boolean closeNow(String key,Runnable action){return closeNow(key,()->true,action);}
+    public boolean closeNow(String key,BooleanSupplier stillValid,Runnable action){
+        Objects.requireNonNull(key);Objects.requireNonNull(stillValid);Objects.requireNonNull(action);
+        if(key.isEmpty())throw new IllegalArgumentException("Empty menu navigation key");
+        if(this.action!=null&&!check())cancel();
+        if(!test(ownerCurrent)||!test(stillValid))return false;
+        cancel();action.run();return true;
+    }
+
+    /** Only ordinary menu navigation waits for its historical visual press. */
     public void rendered(){
+        if(!check()||visibleClose)return;
+        if(!shown){shown=true;return;}
+        pump();
+    }
+
+    public void tick(){
         if(!check())return;
-        if(!shown){shown=true;firstShown=clock.getAsLong();shownFrames=1;return;}
         if(visibleClose){
-            // On extract-based GUIs this callback is still before presentation. Never navigate
-            // from extraction, and do not count time spent waiting for that very first frame.
-            if(shownFrames<2)shownFrames++;
+            // Lost release/window focus: discard the armed action, never close on a timer.
+            if(!test(pointerHeld))cancel();
             return;
         }
         pump();
     }
 
-    public void tick(){if(check())pump();}
-
     private void pump(){
-        if(!shown)return;
-        long now=clock.getAsLong();
-        if(visibleClose ? shownFrames<2||now-firstShown<CLOSE_VISIBLE_NANOS : now-started<PRESS_NANOS)return;
-        // An action may synchronously install another screen or trigger its removed callback.
-        // Consume this exact request BEFORE running it; never run it twice on render+tick.
+        if(!shown||clock.getAsLong()-started<PRESS_NANOS)return;
         Runnable next=action;
         cancel();
         next.run();
@@ -95,5 +117,5 @@ public final class MenuNavigationPress {
         try{return guard.getAsBoolean();}catch(RuntimeException invalid){return false;}
     }
 
-    public void cancel(){key=null;valid=null;action=null;shown=false;started=0;visibleClose=false;firstShown=0;shownFrames=0;}
+    public void cancel(){key=null;valid=null;action=null;shown=false;started=0;visibleClose=false;}
 }

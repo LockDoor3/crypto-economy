@@ -145,6 +145,31 @@ public final class EconomyStyle {
         };
     }
 
+    public static Button closeNavigationWidget(int x,int y,int w,int h,Component message,MenuNavigationPress nav,String key,java.util.function.BooleanSupplier valid,Runnable action) {
+        return new Button(x,y,w,h,message,b->{},narration->narration.get()) {
+            private final Motion motion = new Motion();
+            @Override public void onPress(net.minecraft.client.input.InputWithModifiers ceInput) {
+                motion.press();
+                super.onPress(ceInput);
+            }
+            @Override protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float partialTick) {
+        try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
+                motion.update(active && isHoveredOrFocused());
+                var font = Minecraft.getInstance().font;
+                float depression=nav.closeDepression(key,motion.depression());
+                int color = GamblingTheme.economyButton(g, getX(), getY(), width, height,
+                        active, false, motion.hover(), depression, 0);
+                String label = font.plainSubstrByWidth(getMessage().getString(), Math.max(0, width - 6));
+                int textY = getY() + (height - buttonDepth(width, height) - 8) / 2
+                        + Math.round(depression * Math.max(0, buttonDepth(width, height) - (theme().light() ? 0 : 1)));
+                int labelWidth = font.width(label);
+                int labelX = (width - labelWidth) / 2;
+                com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font, label, getX() + labelX, textY, color, !theme().light());
+
+        }}
+        };
+    }
+
     /** Shared right-hand chrome, matching the Gambling close button. */
     public static final int HEADER_CLOSE_WIDTH = 19, HEADER_HEIGHT = 18;
     public static final int HEADER_TOP = 7, HEADER_RIGHT = 8, HEADER_GAP = 6;

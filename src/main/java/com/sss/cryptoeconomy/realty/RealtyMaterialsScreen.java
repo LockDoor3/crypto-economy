@@ -34,7 +34,7 @@ final class RealtyMaterialsScreen extends Screen implements com.sss.cryptoeconom
     @Override public OwnedPanelWidgets ownedPanelWidgets(){return ownedPanelWidgets;}
 
     private final com.sss.cryptoeconomy.client.MenuNavigationPress menuNavigation = new com.sss.cryptoeconomy.client.MenuNavigationPress(
-            () -> minecraft != null && minecraft.gui.screen() == this && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this));
+            () -> minecraft != null && minecraft.gui.screen() == this && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this),()->com.sss.cryptoeconomy.client.GuiInput.held(0));
     private static final int ROW_HEIGHT = 23;
     private static final int HEADER_HEIGHT = 22;
     private static final int SUMMARY_HEIGHT = 32;
@@ -253,7 +253,9 @@ final class RealtyMaterialsScreen extends Screen implements com.sss.cryptoeconom
                 panelY + EconomyStyle.HEADER_TOP, EconomyStyle.HEADER_CLOSE_WIDTH, EconomyStyle.HEADER_HEIGHT,
                 label, b -> menuNavigation.requestClose("close",this::onClose), n -> n.get()) {
             private final EconomyStyle.Motion motion = new EconomyStyle.Motion();
-            @Override public void onPress(net.minecraft.client.input.InputWithModifiers ceInput) { motion.press(); super.onPress(ceInput); }
+            @Override public void onPress(net.minecraft.client.input.InputWithModifiers ceInput){
+                if(ceInput instanceof net.minecraft.client.input.MouseButtonEvent){motion.press();super.onPress(ceInput);}else menuNavigation.closeNow("close",RealtyMaterialsScreen.this::onClose);
+            }
             @Override protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float partialTick) {
         try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
                 motion.update(active && isHoveredOrFocused());
@@ -971,6 +973,7 @@ final class RealtyMaterialsScreen extends Screen implements com.sss.cryptoeconom
     }
 
     @Override public boolean mouseReleased(net.minecraft.client.input.MouseButtonEvent ceInput) {double x=ceInput.x(),y=ceInput.y(); int button=com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button());
+        if(com.sss.cryptoeconomy.client.GuiInput.legacyButton(ceInput.button())==0&&menuNavigation.releaseClose(closeButton!=null&&closeButton.isMouseOver(ceInput.x(),ceInput.y())))return true;
         if (draggingThumb && button == 0) { draggingThumb = false; return true; }
         return super.mouseReleased(ceInput);
     }
@@ -984,11 +987,11 @@ final class RealtyMaterialsScreen extends Screen implements com.sss.cryptoeconom
     }
 
     @Override public boolean keyPressed(net.minecraft.client.input.KeyEvent ceInput) {int key=ceInput.key(),scan=ceInput.keycode(),modifiers=ceInput.modifiers();
-        if(menuNavigation.pressed("close")){if((key==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,ceInput)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this))))com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key);return true;}
         if((key==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,ceInput)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this)))){
-            if(com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key)){if(fits()&&closeButton!=null&&closeButton.visible&&closeButton.active)menuNavigation.requestClose("close",this::onClose);else if(!fits())onClose();}
+            if(com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key)){if(fits()&&closeButton!=null&&closeButton.visible&&closeButton.active)menuNavigation.closeNow("close",this::onClose);else if(!fits())onClose();}
             return true;
         }
+        if(menuNavigation.pressed("close"))return true;
         if (!fits()) return super.keyPressed(ceInput);
         if(!inlineFilters&&(waitingItem==null||ListFrame.waitingStrip(panelHeight,true)>0)
                 &&header.copyHovered(minecraft,ceInput))return true;

@@ -53,7 +53,7 @@ final class LaptopThemePicker {
         transition.retarget(EconomyStyle.paint(theme),theme.ordinal(),now);
     }
 
-    LaptopThemePicker(Font font,int x,int y,int width,int height,Runnable back,Runnable balancePosition,MenuNavigationPress navigation) {
+    LaptopThemePicker(Font font,int x,int y,int width,int height,Runnable back,Runnable keyboardBack,Runnable balancePosition,MenuNavigationPress navigation) {
         this.font = font;
         this.x = x;
         this.y = y;
@@ -65,7 +65,7 @@ final class LaptopThemePicker {
         bodyTop=y+layout.frameTop();bodyHeight=layout.frameHeight();footerY=y+layout.footerY();
         int left=x+frameInset,available=layout.frameWidth(),toggleHeight=layout.toggleHeight(),toggleGap=layout.toggleGap();
         widgets.add(closeButton(x+layout.frameRight()-EconomyStyle.HEADER_CLOSE_WIDTH,y+layout.backTop(),
-                EconomyStyle.HEADER_CLOSE_WIDTH,layout.backHeight(),back,value->navigation.closeDepression(BACK,(float)value)));
+                EconomyStyle.HEADER_CLOSE_WIDTH,layout.backHeight(),back,keyboardBack,value->navigation.closeDepression(BACK,(float)value)));
 
         for(int i=0;i<THEMES.length;i++){
             int column=i%layout.columns(),row=i/layout.columns();
@@ -129,6 +129,8 @@ final class LaptopThemePicker {
     Button initialFocus() {
         return widgets.get(EconomyStyle.currentTheme().ordinal() + 1);
     }
+
+    boolean closeHit(double x,double y){return !widgets.isEmpty()&&widgets.get(0).isMouseOver(x,y);}
 
     void show(boolean visible, boolean interactive) {
         if(visible&&!shown)transition.reset(EconomyStyle.paint(EconomyStyle.currentTheme()),EconomyStyle.currentTheme().ordinal());
@@ -275,11 +277,13 @@ final class LaptopThemePicker {
         };
     }
 
-    private static Button closeButton(int x,int y,int w,int h,Runnable back,java.util.function.DoubleUnaryOperator depressionForClose){
+    private static Button closeButton(int x,int y,int w,int h,Runnable back,Runnable keyboardBack,java.util.function.DoubleUnaryOperator depressionForClose){
         Component label=Component.translatableWithFallback("crypto_economy.mining_payout.back","Back");
         var widget=new Button(x,y,w,h,label,b->back.run(),narration->narration.get()){
             private final EconomyStyle.Motion motion=new EconomyStyle.Motion();
-            @Override public void onPress(net.minecraft.client.input.InputWithModifiers ceInput) {motion.press();super.onPress(ceInput);}
+            @Override public void onPress(net.minecraft.client.input.InputWithModifiers ceInput){
+                if(ceInput instanceof net.minecraft.client.input.MouseButtonEvent){motion.press();super.onPress(ceInput);}else keyboardBack.run();
+            }
             @Override protected void extractContents(GuiGraphicsExtractor g,int mx,int my,float partial){
                 motion.update(active&&isHoveredOrFocused());
                 float depression=(float)depressionForClose.applyAsDouble(motion.depression());
