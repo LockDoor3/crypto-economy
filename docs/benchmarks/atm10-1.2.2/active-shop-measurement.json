@@ -1,0 +1,26 @@
+{
+  "scenario": "ATM10 + Crypto Economy 1.2.2 active shop catalog scrolling",
+  "timestamp": "2026-12-29 18:06:46 UTC+3",
+  "catalogue_priced_items": 32501,
+  "spark": {
+    "tps_1m": 20,
+    "mspt_med_1m": 12.0,
+    "mspt_p95_1m": 16.0,
+    "mspt_max_1m": 179.0,
+    "mc_cpu_1m_pct": 15
+  },
+  "working_set_gib": {
+    "mean": 12.260471280415853,
+    "min": 12.100543975830078,
+    "max": 12.483928680419922,
+    "samples": 60,
+    "duration_s": 60.186672
+  },
+  "private_memory_gib": {
+    "mean": 15.820969899495443,
+    "max": 15.872814178466797
+  },
+  "os_cpu_sample_pct": 15.059483739744461,
+  "post_close_fps": 312,
+  "note": "No direct FPS number for the shop screen; post-close screenshot is not an active shop FPS measurement. Player manually scrolled catalogue."
+}

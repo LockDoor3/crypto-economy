@@ -267,7 +267,9 @@ final class GamblingConfigPicker extends Screen {
 
         @Override protected void init(){rebuild();}
         private int bottom(){return height-36;}
-        private int maxScroll(){return Math.max(0,5*ROW-Math.max(0,bottom()-TOP));}
+        private int preferenceCount(){return LaptopClientSettings.jadeAvailable()?5:4;}
+        private int contentHeight(){return (preferenceCount()+1)*ROW;}
+        private int maxScroll(){return Math.max(0,contentHeight()-Math.max(0,bottom()-TOP));}
         private int rowY(int row){return TOP+row*ROW-scroll;}
         private boolean rowVisible(int row){return rowY(row)>=TOP&&rowY(row)+20<=bottom();}
         private int actionWidth(){return Math.max(12,Math.min(92,(room-7)/3));}
@@ -278,6 +280,7 @@ final class GamblingConfigPicker extends Screen {
                 case 1->Component.translatableWithFallback("gambling.config.client_hud","HUD balance");
                 case 2->LaptopClientSettings.placementCaption();
                 case 3->Component.translatableWithFallback("gambling.config.client_style","Balance style");
+                case 5->Component.translatableWithFallback("gambling.config.client_jade_prices","Block prices in Jade");
                 default->Component.translatableWithFallback("gambling.config.client_prices","Prices outside Shop");
             };
         }
@@ -297,6 +300,8 @@ final class GamblingConfigPicker extends Screen {
                     ()->LaptopClientSettings.openPlacement(minecraft,this));
             preference(3,LaptopClientSettings::styleValue,LaptopClientSettings::cycleStyle);
             preference(4,()->state(LaptopClientSettings.pricesEnabled()),LaptopClientSettings::togglePrices);
+            if(LaptopClientSettings.jadeAvailable())
+                preference(5,()->state(LaptopClientSettings.jadePricesEnabled()),LaptopClientSettings::toggleJadePrices);
             int backW=Math.min(114,Math.max(1,width-16));
             addRenderableWidget(Button.builder(Component.translatable("gui.back"),b->onClose())
                     .bounds((width-backW)/2,height-27,backW,20).build());
@@ -326,12 +331,12 @@ final class GamblingConfigPicker extends Screen {
             g.drawCenteredString(font,font.plainSubstrByWidth(subtitle.getString(),width-16),width/2,24,0xcacaca);
             if(rowVisible(0))g.fill(left,rowY(0)+17,left+Math.max(1,room-7),rowY(0)+18,0xff30363d);
             int available=Math.max(0,actionX()-left-6);
-            for(int row=1;row<=4;row++)if(rowVisible(row)&&available>0)
+            for(int row=1;row<=preferenceCount();row++)if(rowVisible(row)&&available>0)
                 g.drawString(font,font.plainSubstrByWidth(name(row).getString(),available),
                         left,rowY(row)+6,0xffffff);
             int visible=bottom()-TOP;
             if(visible>0&&maxScroll()>0){
-                int thumb=Math.min(visible,Math.max(8,visible*visible/(5*ROW)));
+                int thumb=Math.min(visible,Math.max(8,visible*visible/contentHeight()));
                 int offset=(visible-thumb)*scroll/maxScroll();
                 g.fill(left+room-4,TOP,left+room,bottom(),0xff404040);
                 g.fill(left+room-4,TOP+offset,left+room,TOP+offset+thumb,0xffaaaaaa);

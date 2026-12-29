@@ -1,0 +1,62 @@
+{
+  "scenario": "ATM10 8.8 without Crypto Economy, warmed natural world",
+  "minecraft": "1.21.1",
+  "loader": "NeoForge 21.1.268",
+  "physical_jars": 494,
+  "listed_mod_ids": 533,
+  "timestamp": "2026-12-29 17:54:27 UTC+3",
+  "cpu": "AMD Ryzen 5 7600, 6c/12t",
+  "gpu": "RTX 4070",
+  "memory_installed_GiB": 31.19,
+  "java": "21.0.3",
+  "resolution": "2560x1387",
+  "render_distance": 12,
+  "simulation_distance": 12,
+  "shaders": "off",
+  "vsync": false,
+  "fps_limit": "unlimited (Minecraft maxFps=260 sentinel)",
+  "position": [
+    134.567,
+    92.74293,
+    -109.246
+  ],
+  "yaw_pitch": [
+    -87.9,
+    5.0
+  ],
+  "spark": {
+    "tps_5s": 20,
+    "tps_10s": 20,
+    "tps_1m": 20,
+    "mspt_med_1m": 14.2,
+    "mspt_p95_1m": 18.3,
+    "mspt_max_1m": 69.6,
+    "mc_cpu_1m_pct": 15
+  },
+  "frame_graph_screenshot": {
+    "instant_fps": 305,
+    "p50_fps": 335,
+    "p98_fps": 115,
+    "p99_5_fps": 106,
+    "note": "Values shown by Minecraft/Sodium on screenshot, not a 60-second FPS average."
+  },
+  "working_set_gib": {
+    "mean": 13.041309038798014,
+    "min": 12.846111297607422,
+    "max": 13.24026870727539,
+    "samples": 60,
+    "duration_s": 60.167601
+  },
+  "private_memory_gib": {
+    "mean": 18.27498416900635,
+    "max": 18.28641128540039
+  },
+  "os_cpu_sample_pct": 15.758931178481477,
+  "evidence": [
+    "baseline-idle-no-mod.png",
+    "baseline-spark.txt",
+    "baseline-idle-memory.csv",
+    "baseline-settings.txt",
+    "baseline-options.txt"
+  ]
+}

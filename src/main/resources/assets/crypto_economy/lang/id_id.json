@@ -232,6 +232,7 @@
   "block.crypto_economy.market_interface": "Antarmuka Pasar",
   "crypto_economy.market.owner_denied": "Tidak ada akses. Pemilik: %s",
   "crypto_economy.market.owner_label": "Pemilik: %s",
+  "config.jade.plugin_crypto_economy.block_price": "Harga blok di Jade",
   "config.jade.plugin_crypto_economy.device_owner": "Pemilik perangkat",
   "crypto_economy.market.owner_unassigned": "belum ditetapkan",
   "crypto_economy.market.owner_unknown": "tidak diketahui",

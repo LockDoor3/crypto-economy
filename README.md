@@ -21,6 +21,8 @@
 > [!IMPORTANT]
 > USDT and coins are **virtual balances inside the Minecraft world**. Live quotes, when enabled, are reference data. The mod does not place real trades or provide real deposits or withdrawals.
 
+**Performance validation:** [ATM10 8.8 preliminary benchmark](docs/benchmarks/atm10-1.2.2/README.md). 20 TPS in both idle scenarios, with raw Spark evidence and screenshots (Minecraft 1.21.1).
+
 <p align="center">
   <a href="#install">Install</a> ·
   <a href="#achievements">Achievements</a> ·

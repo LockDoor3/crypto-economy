@@ -12,6 +12,8 @@ navigation:
 
 Un prezzo ti dice quanto costa un oggetto. Il contrassegno della ricerca ti dice se puoi acquistarlo. Sono due verifiche separate.
 
+Con Jade installato sul client, guardando un blocco vedrai direttamente sotto il nome il suo valore nel negozio e il tuo stato di ricerca (spunta verde o croce rossa). I blocchi senza prezzo non mostrano questa riga. Nelle impostazioni del client, i prezzi dei blocchi in Jade possono essere attivati o disattivati indipendentemente dai prezzi fuori dal negozio.
+
 Il saldo USDT viene mostrato integralmente con separatori di cifre fino a un bilione di USDT (10^12) incluso; viene abbreviato solo oltre tale soglia. Si tratta solo di formattazione.
 
 ## Dalla ricerca all'acquisto

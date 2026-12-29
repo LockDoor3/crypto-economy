@@ -41,6 +41,7 @@ jobs:
         run: |
           test -f tools/tests/test_shared_core.py
           python3 tools/shared_core.py check-local --compile
+          python3 tools/verify_mining_surface.py
           python3 -m unittest discover -s tools/tests -p 'test_shared_core.py'
 
       - name: Build and verify, including localized guides and amounts

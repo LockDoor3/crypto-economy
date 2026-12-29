@@ -244,6 +244,7 @@
   "block.crypto_economy.market_interface": "Pazar Arayüzü",
   "crypto_economy.market.owner_denied": "Erişim yok. Sahibi: %s",
   "crypto_economy.market.owner_label": "Sahip: %s",
+  "config.jade.plugin_crypto_economy.block_price": "Jade blok fiyatları",
   "config.jade.plugin_crypto_economy.device_owner": "Cihaz sahibi",
   "crypto_economy.market.owner_unassigned": "atanmamış",
   "crypto_economy.market.owner_unknown": "bilinmiyor",

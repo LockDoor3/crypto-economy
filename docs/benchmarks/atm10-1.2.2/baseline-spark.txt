@@ -1,0 +1,9 @@
+[29Dec2026 17:54:27.398] [Render thread/INFO] [net.minecraft.client.gui.components.ChatComponent/]: [CHAT] [⚡] TPS from last 5s, 10s, 1m, 5m, 15m:
+[29Dec2026 17:54:27.398] [Render thread/INFO] [net.minecraft.client.gui.components.ChatComponent/]: [CHAT] [⚡]  20.0, 20.0, 20.0, 14.57, 17.79
+[29Dec2026 17:54:27.399] [Render thread/INFO] [net.minecraft.client.gui.components.ChatComponent/]: [CHAT] [⚡]
+[29Dec2026 17:54:27.399] [Render thread/INFO] [net.minecraft.client.gui.components.ChatComponent/]: [CHAT] [⚡] Tick durations (min/med/95%ile/max ms) from last 10s, 1m:
+[29Dec2026 17:54:27.410] [Render thread/INFO] [net.minecraft.client.gui.components.ChatComponent/]: [CHAT] [⚡]  11.7/14.6/19.7/25.8;  10.6/14.2/18.3/69.6
+[29Dec2026 17:54:27.410] [Render thread/INFO] [net.minecraft.client.gui.components.ChatComponent/]: [CHAT] [⚡]
+[29Dec2026 17:54:27.410] [Render thread/INFO] [net.minecraft.client.gui.components.ChatComponent/]: [CHAT] [⚡] CPU usage from last 10s, 1m, 15m:
+[29Dec2026 17:54:27.411] [Render thread/INFO] [net.minecraft.client.gui.components.ChatComponent/]: [CHAT] [⚡]  41%, 35%, 44%  (system)
+[29Dec2026 17:54:27.411] [Render thread/INFO] [net.minecraft.client.gui.components.ChatComponent/]: [CHAT] [⚡]  20%, 15%, 22%  (process)

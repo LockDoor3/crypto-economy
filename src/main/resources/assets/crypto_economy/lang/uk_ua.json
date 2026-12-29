@@ -244,6 +244,7 @@
   "block.crypto_economy.market_interface": "Торговий інтерфейс",
   "crypto_economy.market.owner_denied": "Немає доступу. Власник: %s",
   "crypto_economy.market.owner_label": "Власник: %s",
+  "config.jade.plugin_crypto_economy.block_price": "Ціни блоків у Jade",
   "config.jade.plugin_crypto_economy.device_owner": "Власник пристрою",
   "crypto_economy.market.owner_unassigned": "не призначено",
   "crypto_economy.market.owner_unknown": "невідомо",

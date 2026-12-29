@@ -443,6 +443,7 @@
   "gambling.config.reset_failed": "Не вдалося зберегти типові налаштування.",
   "gambling.config.client_hud": "Баланс на HUD",
   "gambling.config.client_style": "Стиль балансу",
+  "gambling.config.client_jade_prices": "Ціни блоків у Jade",
   "gambling.config.client_prices": "Ціни поза магазином",
   "gambling.config.reset_client_row": "Скинути налаштування клієнта",
   "gambling.config.reset_server_row": "Скинути налаштування сервера"

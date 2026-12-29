@@ -443,6 +443,7 @@
   "gambling.config.reset_failed": "Varsayılan ayarlar kaydedilemedi.",
   "gambling.config.client_hud": "HUD bakiyesi",
   "gambling.config.client_style": "Bakiye görünümü",
+  "gambling.config.client_jade_prices": "Jade blok fiyatları",
   "gambling.config.client_prices": "Mağaza dışı fiyatlar",
   "gambling.config.reset_client_row": "İstemci ayarlarını sıfırla",
   "gambling.config.reset_server_row": "Sunucu ayarlarını sıfırla"

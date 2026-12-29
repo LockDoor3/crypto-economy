@@ -443,6 +443,7 @@
   "gambling.config.reset_failed": "기본 설정을 저장할 수 없습니다.",
   "gambling.config.client_hud": "HUD 잔액",
   "gambling.config.client_style": "잔액 표시 스타일",
+  "gambling.config.client_jade_prices": "Jade 블록 가격",
   "gambling.config.client_prices": "상점 외부 가격",
   "gambling.config.reset_client_row": "클라이언트 설정 초기화",
   "gambling.config.reset_server_row": "서버 설정 초기화"

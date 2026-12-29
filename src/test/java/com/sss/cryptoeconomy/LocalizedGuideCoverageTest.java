@@ -34,7 +34,7 @@ public final class LocalizedGuideCoverageTest {
         "lottery","market","mines","payouts","plinko","realty","realty_errors","realty_import",
         "realty_prices","realty_settings","roulette","server_miner","shop","slots","upgrader","upgrades");
     private static final Map<String,Integer> EXPECTED_KEYS=Map.of(
-        "crypto_economy",966,"crypto_exchange",437,"crypto_mining",87,"gambling",447);
+        "crypto_economy",967,"crypto_exchange",437,"crypto_mining",87,"gambling",448);
     private static final Pattern LINK=Pattern.compile("\\]\\(([a-z0-9_-]+\\.md)\\)");
     private static final Pattern FORMAT=Pattern.compile("%(?:[1-9]\\d*\\$)?s|%%|§.");
 
@@ -225,7 +225,7 @@ public final class LocalizedGuideCoverageTest {
                 System.out.println("Localized guide coverage "+locale+": 41 native pages / 1,937 native language keys");
             }
         }finally{Language.inject(previous);}
-        must(pages==615&&files==60&&keys==29_055&&tierRows==450,"Unexpected test totals");
+        must(pages==615&&files==60&&keys==29_085&&tierRows==450,"Unexpected test totals");
         System.out.println("LocalizedGuideCoverageTest PASS: "+pages+" localized native pages, "+files+
             " native language files, "+keys+" language entries, "+tierRows+" rendered tier rows");
     }
