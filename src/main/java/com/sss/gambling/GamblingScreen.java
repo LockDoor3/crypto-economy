@@ -190,7 +190,8 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
     private int previousSection;
     private int historyFilter;
     private int statsFilter, casesStatsTab, detailsStatsScroll, detailsStatsMaxScroll;
-    private int settingsScroll, settingsExtent, casesQualityHeading;
+    private int settingsScroll, settingsExtent, casesQualityHeading, displayedSettingsScroll, displayedDetailsScroll;
+    private final com.sss.cryptoeconomy.SmoothScrollPosition settingsMotion=new com.sss.cryptoeconomy.SmoothScrollPosition(), detailsMotion=new com.sss.cryptoeconomy.SmoothScrollPosition();
     private int settingsBaseWidth, settingsBaseExtent, qualityOffset;
     private final List<SettingRow> settingsRows = new ArrayList<>();
 
@@ -662,7 +663,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
                 if (!stats) openHistory(index);
                 else if (statsFilter != index) {
                     statsFilter = index;
-                    detailsStatsScroll = 0;
+                    detailsStatsScroll = 0; detailsMotion.snap(0); displayedDetailsScroll=0;
                     if (index == SLOTS) { slotsStats.best = false; slotsStats.reset(); }
                     rebuild();
                 }
@@ -679,7 +680,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
                 var name = t(tabs[i]);
                 var button = raisedButton(cell.x(), cell.y(), cell.w(), cell.h(), name, () -> {
                     casesStatsTab = tab;
-                    detailsStatsScroll = 0;
+                    detailsStatsScroll = 0; detailsMotion.snap(0); displayedDetailsScroll=0;
                     rebuild();
                 });
                 button.selected(casesStatsTab == i);
@@ -812,10 +813,11 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         }
         settingsExtent = settingsBaseExtent + delta;
         settingsScroll = Math.min(settingsScroll, settingsMaxScroll());
-        casesQualityHeading = top + qualityOffset + qualityShift - settingsScroll;
+        displayedSettingsScroll=Math.min(displayedSettingsScroll,settingsMaxScroll());
+        casesQualityHeading = top + qualityOffset + qualityShift - displayedSettingsScroll;
         for (var row : settingsRows) {
             var control = row.control;
-            control.setY(control.getY() - settingsScroll);
+            control.setY(control.getY() - displayedSettingsScroll);
             control.visible = control.getY() + control.getHeight() > top && control.getY() < settingsBottom();
         }
     }
@@ -973,6 +975,9 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
     private void drawSettings(GuiGraphics g, int mx, int my, float partial) {
         int left = body + 8, right = body + bodyWidth - 7;
         int top = settingsTop(), bottom = settingsBottom();
+        settingsMotion.update(settingsScroll,settingsMaxScroll(),System.nanoTime());
+        int next=(int)Math.round(settingsMotion.position());
+        if(next!=displayedSettingsScroll){displayedSettingsScroll=next;layoutSettings();}
         g.enableScissor(left - 1, top, right, bottom);
         try {
             draw(g, t("cases.settings.quality").getString(),
@@ -992,9 +997,8 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         if (settingsMaxScroll() != 0) {
             int track = bottom - top;
             int thumb = Math.max(12, track * track / settingsExtent);
-            panel(g, right - 4, top, 4, track, palette().background);
-            int offset = (track - thumb) * settingsScroll / settingsMaxScroll();
-            panel(g, right - 4, top + offset, 4, thumb, palette().secondaryText());
+            int offset = (track - thumb) * displayedSettingsScroll / settingsMaxScroll();
+            com.sss.cryptoeconomy.client.EconomyScrollbar.draw(g,GamblingTheme.economyPalette(null),right - 7,top,7,track,top + offset,thumb,false);
         }
     }
 
@@ -1070,9 +1074,8 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
 
         @Override public void renderWidget(GuiGraphics g, int mx, int my, float partial) {
         try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
-            panel(g, getX(), getY(), width, height, palette().background);
             int start = thumbY();
-            panel(g, getX() + 1, start, width - 2, thumb(), isHoveredOrFocused() && active ? palette().accent : palette().border);
+            com.sss.cryptoeconomy.client.EconomyScrollbar.draw(g,GamblingTheme.economyPalette(null),getX(),getY(),7,height,start,thumb(),isHoveredOrFocused() && active);
         
         }}
     }
@@ -1572,10 +1575,12 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         int content = (rows + 1) * cardHeight + rows * 6 + 30;
         detailsStatsMaxScroll = Math.max(0, content - available);
         detailsStatsScroll = Math.min(detailsStatsScroll, detailsStatsMaxScroll);
+        detailsMotion.update(detailsStatsScroll,detailsStatsMaxScroll,System.nanoTime());
+        displayedDetailsScroll=(int)Math.round(detailsMotion.position());
         int usable = room - (detailsStatsMaxScroll > 0 ? 8 : 0);
         g.enableScissor(left, top, left + usable, bottom);
         try {
-            drawStatistics(g, left, top - detailsStatsScroll, usable, mx, my >= top && my < bottom ? my : -1,
+            drawStatistics(g, left, top - displayedDetailsScroll, usable, mx, my >= top && my < bottom ? my : -1,
                     columns, cardHeight);
         } finally {
             g.disableScissor();
@@ -1748,6 +1753,11 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         } else if (changed && section == 0) {
             rebuild();
         }
+    }
+
+    private void modalClose(String key,java.util.function.BooleanSupplier valid,Runnable action){
+        // These immediate-mode X buttons were silent before; only the visual delay is new.
+        menuNavigation.request(key,()->closing==0&&valid.getAsBoolean(),action);
     }
 
     private void queueNavigation(String key,Runnable action) {
@@ -2485,17 +2495,17 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         }
         if (caseDrops) {
             flushOverlay(g);
-            casesTooltip = casesView.drawDrops(g, font, width, height, mx, my, now);
+            casesTooltip = casesView.drawDrops(g, font, width, height, mx, my, now,menuNavigation.pressed("modal-cases-close"));
             tooltipLines = List.of();
         }
         if (lottery.modal()) {
             flushOverlay(g);
             lottery.drawDialog(g, font, width, height, mx, my, now,
                 state == null ? LotteryRules.MIN_PRICE : Math.max(LotteryRules.MIN_PRICE, state.limits().min()),
-                state != null && state.limits().allows(LOTTERY));
+                state != null && state.limits().allows(LOTTERY),menuNavigation.pressed("modal-lottery-close"));
         } else if (section == SLOTS && slotsView.modal(now)) {
             flushOverlay(g);
-            slotsView.drawDialog(g, font, width, height, mx, my, number(wager), now);
+            slotsView.drawDialog(g, font, width, height, mx, my, number(wager), now,menuNavigation.pressed("modal-slots-close"));
         } else if (casesTooltip != null || !tooltipLines.isEmpty()) drawTooltip(g, mx, my);
         menuNavigation.rendered();
     }
@@ -3239,7 +3249,9 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         };
         detailsStatsMaxScroll = Math.max(0, content - (limit - top));
         detailsStatsScroll = Math.min(detailsStatsScroll, detailsStatsMaxScroll);
-        int contentY = top - detailsStatsScroll;
+        detailsMotion.update(detailsStatsScroll,detailsStatsMaxScroll,System.nanoTime());
+        displayedDetailsScroll=(int)Math.round(detailsMotion.position());
+        int contentY = top - displayedDetailsScroll;
         g.enableScissor(x, top, x + room, limit);
         try {
             if (casesStatsTab == 1) drawCasesRarities(g, x, contentY, room, stats);
@@ -3257,9 +3269,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
         if (detailsStatsMaxScroll == 0) return;
         int track = end - top;
         int thumb = Math.max(8, track * track / content);
-        GamblingShapes.rect(g, x, top, 4, track, 2, palette().inset());
-        GamblingShapes.rect(g, x, top + (track - thumb) * detailsStatsScroll / detailsStatsMaxScroll,
-                4, thumb, 2, palette().border);
+        com.sss.cryptoeconomy.client.EconomyScrollbar.draw(g,GamblingTheme.economyPalette(null),x - 2,top,7,track,top + (track - thumb) * displayedDetailsScroll / detailsStatsMaxScroll,thumb,false);
     }
     private void drawCasesRarities(GuiGraphics g, int x, int y, int width, CasesStatistics stats) {
         long total = Math.max(stats.rounds(), visible.gameTotals().get(CASES).rounds());
@@ -3517,15 +3527,28 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
                 && (fullscreenButton == null || !fullscreenButton.visible || !fullscreenButton.isMouseOver(x, y)
                     || y < settingsTop() || y >= settingsBottom())) return true;
         if (lottery.modal()) {
-            if (button == 0) lottery.clickDialog(width, height, x, y, this::repeatLottery);
+            if (menuNavigation.pressed("modal-lottery-close")) return true;
+            if (button == 0) {
+                if(lottery.closeHit(width,height,x,y)){
+                    var token=lottery.closeToken();
+                    modalClose("modal-lottery-close",()->lottery.canClose()&&lottery.closeToken()==token,lottery::dismiss);
+                }else lottery.clickDialog(width, height, x, y, this::repeatLottery);
+            }
             return true;
         }
         if (section == SLOTS && slotsView.modal(Util.getMillis())) {
-            if (button == 0) slotsView.click(font, x,y,width,height,number(wager),Util.getMillis(),state != null && state.betReady() && sent == 0, this::clickSlotsDialog, this::cancelSlotsDialog);
+            if(menuNavigation.pressed("modal-slots-close"))return true;
+            if (button == 0) {
+                if(slotsView.closeHit(font,x,y,width,height,number(wager))){
+                    var token=slotsView.closeToken();
+                    modalClose("modal-slots-close",()->section==SLOTS&&slotsView.canClose()&&slotsView.closeToken()==token,this::cancelSlotsDialog);
+                }else slotsView.click(font, x,y,width,height,number(wager),Util.getMillis(),state != null && state.betReady() && sent == 0, this::clickSlotsDialog, this::cancelSlotsDialog);
+            }
             return true;
         }
         if (caseDrops) {
-            if (button == 0 && casesView.clickDrops(x, y, width, height)) caseDrops = false;
+            if(menuNavigation.pressed("modal-cases-close"))return true;
+            if (button == 0 && casesView.clickDrops(x, y, width, height)) modalClose("modal-cases-close",()->caseDrops,()->caseDrops=false);
             return true;
         }
         if (compactViewport() && !insideViewport(x, y)) return true;
@@ -3589,13 +3612,13 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
             return true;
         }
         if (lottery.modal()) {
-            if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) lottery.dismiss();
+            if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) {menuNavigation.cancel();lottery.dismiss();}
             return true;
         }
         if (resizeTransition != null && getFocused() != fullscreenButton
                 && key != org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) return true;
         if (section == SLOTS && slotsView.modal(Util.getMillis())) {
-            if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) cancelSlotsDialog();
+            if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) {menuNavigation.cancel();cancelSlotsDialog();}
             return true;
         }
         if (!caseDrops && balanceHovered && !(getFocused() instanceof EditBox)
@@ -3616,7 +3639,7 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
             return true;
         }
         if (!caseDrops) return super.keyPressed(key, scan, modifiers);
-        if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) caseDrops = false;
+        if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) {menuNavigation.cancel();caseDrops=false;}
         return true;
     }
 
@@ -3679,16 +3702,3 @@ class GamblingScreen extends Screen implements com.sss.cryptoeconomy.client.UiEd
     @Override
     public boolean isPauseScreen() { return false; }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-

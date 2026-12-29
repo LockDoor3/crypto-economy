@@ -101,11 +101,15 @@ final class LotteryView {
         dialog = next;
     }
 
-    void drawDialog(GuiGraphics g, Font font, int width, int height, int mx, int my, long now, long minimum, boolean mayBuy) {
+    void drawDialog(GuiGraphics g, Font font, int width, int height, int mx, int my, long now, long minimum, boolean mayBuy, boolean closePressed) {
         CompoundTag item = viewed == null ? ticket : viewed;
         panels.dialog(this, g, font, width, height, mx, my, now, dialog,
-            dialog == Dialog.HISTORY || dialog == Dialog.RESULT ? LotteryState.type(item) : type(), item, repeatPending, repeatError, minimum, mayBuy);
+            dialog == Dialog.HISTORY || dialog == Dialog.RESULT ? LotteryState.type(item) : type(), item, repeatPending, repeatError, minimum, mayBuy,closePressed);
     }
+
+    Dialog closeToken(){return dialog;}
+    boolean canClose(){return dialog!=null&&!repeatPending;}
+    boolean closeHit(int width,int height,double mx,double my){return canClose()&&panels.closeHit(dialog,width,height,mx,my);}
 
     void clickDialog(int width, int height, double mx, double my, Runnable repeat) {
         if (repeatPending) return;

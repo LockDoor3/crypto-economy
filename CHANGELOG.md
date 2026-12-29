@@ -2,6 +2,13 @@
 
 ## 1.2.2
 
+- Added Shop History with All, Purchases and Sales tabs, up to 100 display groups per direction, exact totals and fixed 60-second grouping of matching item IDs. Tooltips show the weighted average unit price; transactions settle immediately and the financial journal is unchanged.
+- Добавлена история магазина с вкладками «Все», «Покупки», «Продажи», до 100 групп каждого вида, точными итогами и фиксированным 60-секундным окном для одинаковых ID предметов. Подсказка показывает среднюю цену за штуку; деньги начисляются и списываются сразу, финансовый журнал не изменён.
+- Improved rapid Shift-click sales by batching only validated, identical item stacks at the same price while preserving ownership, inventory proofs, escrow, receipt recovery and duplicate prevention.
+- Ускорена быстрая Shift-продажа: объединяются только проверенные одинаковые стаки с той же ценой. Сохранены права доступа, проверка предметов, эскроу, восстановление и защита от повторных выплат.
+- Unified owned scrollbar rendering and smooth motion with the Shop style, animated close icons, smoothed Wallet and Shop History cell corners, fixed History Escape/inventory-key navigation and reserved a stable Portfolio statistics scrollbar lane.
+- Унифицированы полосы прокрутки и плавное движение в стиле магазина, анимация крестиков, сглажены углы ячеек Wallet и History. Исправлен выход из History через Escape и клавишу инвентаря, выделено постоянное место под скроллбар статистики портфолио.
+
 - Prevented third-party native widgets from overlapping Crypto Economy's owned screen panels at initialization, without changing slots, shortcuts, economic logic, or ordinary inventory screens. Independently painted overlays are not filtered.
 - Посторонние стандартные виджеты больше не перекрывают собственные панели экранов Crypto Economy при их инициализации. Слоты, горячие клавиши, экономика и обычные инвентари не изменены; отдельно отрисовываемые оверлеи не фильтруются.
 

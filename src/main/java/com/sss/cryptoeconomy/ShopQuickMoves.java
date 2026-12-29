@@ -22,12 +22,15 @@ final class ShopQuickMoves {
     private int publishedState=-1;
     private final ArrayDeque<Request> pending=new ArrayDeque<>(CAPACITY);
     private int state=-1,expectedState=-1,discarded;
+    // IDs actually published after our own reservations, never arbitrary stale client IDs.
+    private final java.util.LinkedHashSet<Integer> ownStates=new java.util.LinkedHashSet<>();
     private long observedAt;
 
     void clear(){
         pending.clear();
         java.util.Arrays.fill(seen,null);
         state=expectedState=-1;
+        ownStates.clear();
         discarded=0;
     }
     static boolean inventorySlot(int index){return index>=0&&index<CAPACITY;}
@@ -54,6 +57,7 @@ final class ShopQuickMoves {
         if(state!=-1&&expired(now,observedAt)){
             java.util.Arrays.fill(seen,null);
             state=expectedState=-1;
+            ownStates.clear();
         }
         // Never reselect an item that has changed while waiting for the durable sale.
         for(int i=0;i<CAPACITY;i++)
@@ -72,11 +76,13 @@ final class ShopQuickMoves {
     boolean observe(int packetState,int currentState,long now,IntFunction<ItemStack> slots,Predicate<ItemStack> eligible){
         prune(now,slots);
         if(packetState<0)return false;
-        if(packetState!=currentState)return state==packetState&&expectedState==currentState;
+        if(packetState!=currentState)return expectedState==currentState
+                &&(state==packetState||ownStates.contains(packetState));
         if(publishedState!=packetState)return false;
         if(state==packetState)return true;
         java.util.Arrays.fill(seen,null);
         state=expectedState=packetState;
+        ownStates.clear();
         observedAt=now;
         for(int i=0;i<CAPACITY;i++){
             ItemStack held=slots.apply(i);
@@ -100,11 +106,29 @@ final class ShopQuickMoves {
         return true;
     }
     /** Call only after a successful reservation has been broadcast to the client. */
-    void ownReservationBroadcast(int currentState){if(state>=0)expectedState=currentState;}
+    void ownReservationBroadcast(int currentState){
+        if(state<0||publishedState!=currentState)return;
+        expectedState=currentState;
+        if(currentState!=state)ownStates.add(currentState);
+        while(ownStates.size()>CAPACITY)ownStates.remove(ownStates.iterator().next());
+    }
     boolean takeDiscarded(){boolean value=discarded>0;discarded=0;return value;}
 
     Request take(long now,IntFunction<ItemStack> slots){
         prune(now,slots);
+        return pending.pollFirst();
+    }
+
+    /** Only contiguous explicit intents with the SAME real stack identity/terms can join a
+        paid batch. Never jump across a different item/price, and never infer more slots. */
+    Request takeCompatible(Request first,long now,IntFunction<ItemStack> slots,
+                           int remaining,Predicate<Request> stillEligible){
+        prune(now,slots);
+        Request next=pending.peekFirst();
+        if(next==null||next.offer()!=first.offer()||!next.unit().equals(first.unit())
+                ||next.expected().getCount()>127||next.expected().getCount()>remaining
+                ||!ItemStack.isSameItemSameTags(first.expected(),next.expected())
+                ||!stillEligible.test(next))return null;
         return pending.pollFirst();
     }
 }

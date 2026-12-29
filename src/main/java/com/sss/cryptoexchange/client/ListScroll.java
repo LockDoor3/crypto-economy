@@ -2,6 +2,8 @@ package com.sss.cryptoexchange.client;
 
 import net.minecraft.client.gui.GuiGraphics;
 import java.util.function.IntConsumer;
+import com.sss.cryptoeconomy.client.EconomyScrollbar;
+import com.sss.cryptoeconomy.client.EconomyStyle;
 
 import static com.sss.cryptoexchange.client.ExchangeTheme.*;
 
@@ -14,16 +16,23 @@ final class ListScroll {
     private boolean dragging;
     private double dragOffset;
     private IntConsumer change;
-    private boolean shopStyle;
-
-    void shopStyle(boolean enabled){shopStyle=enabled;}
-
+    // Existing Wallet row lane is 9px (7px track, 2px gap); statistics opts into a fixed wider external lane.
+    private static final int DEFAULT_LANE=EconomyScrollbar.WIDTH+2;
 
     Area update(Area box, int rows, int height, int requested, IntConsumer changed, float speed) {
         return update(box, rows, height, requested, changed, speed, 1);
     }
 
     Area update(Area box, int rows, int height, int requested, IntConsumer changed, float speed, int step) {
+        return update(box,rows,height,requested,changed,speed,step,0);
+    }
+
+    /** The caller includes this dedicated lane in its outer box even without overflow. */
+    Area updateReserved(Area box,int rows,int height,int requested,IntConsumer changed,float speed,int reservedLane){
+        return update(box,rows,height,requested,changed,speed,1,reservedLane);
+    }
+
+    private Area update(Area box,int rows,int height,int requested,IntConsumer changed,float speed,int step,int reservedLane){
         boolean newList = area == null || !area.equals(box) || row != height;
         wheelStep = Math.max(1, step);
         area = box;
@@ -39,8 +48,9 @@ final class ListScroll {
         if (Math.abs(position - target) < .02) position = target;
         position = Math.max(0, Math.min(maximum, position));
         updated = now;
-        track = maximum == 0 || shopStyle && box.width()<14 ? null : new Area(box.right() - (shopStyle?7:6), box.y(), shopStyle?7:5, box.height());
-        return track == null ? box : new Area(box.x(), box.y(), box.width() - 9, box.height());
+        track=maximum==0||box.width()<14?null:new Area(box.right()-EconomyScrollbar.WIDTH,box.y(),EconomyScrollbar.WIDTH,box.height());
+        int lane=reservedLane>0?reservedLane:DEFAULT_LANE;
+        return track==null&&reservedLane==0?box:new Area(box.x(),box.y(),Math.max(0,box.width()-lane),box.height());
     }
 
     int first() { return (int) position; }
@@ -53,18 +63,8 @@ final class ListScroll {
     void render(GuiGraphics graphics, int mouseX, int mouseY) {
         if (track == null || track.height() <= 0) return;
         var thumb = thumb();
-        if(shopStyle){
-            var p=com.sss.cryptoeconomy.client.EconomyStyle.theme();
-            com.sss.cryptoeconomy.client.EconomyStyle.panel(graphics,track.x(),track.y(),track.width(),track.height(),p.inset(),p.border());
-            com.sss.cryptoeconomy.client.EconomyStyle.panel(graphics,thumb.x()+1,thumb.y(),thumb.width()-2,thumb.height(),
-                    dragging||thumb.contains(mouseX,mouseY)?p.accent():p.muted(),0);
-            return;
-        }
-        if (track.contains(mouseX, mouseY) || dragging) {
-            rounded(graphics, new Area(thumb.x() - 1, thumb.y(), thumb.width() + 2, thumb.height()), 3, tint(VIOLET, 65));
-        }
-        rounded(graphics, track, 2, LINE);
-        rounded(graphics, thumb, 2, dragging || thumb.contains(mouseX, mouseY) ? TEXT : VIOLET);
+        EconomyScrollbar.draw(graphics,EconomyStyle.theme(),track.x(),track.y(),track.width(),track.height(),
+                thumb.y(),thumb.height(),dragging||thumb.contains(mouseX,mouseY));
     }
 
     boolean click(double x, double y) {
@@ -100,8 +100,9 @@ final class ListScroll {
     private int clamp(int value) { return Math.max(0, Math.min(maximum, value)); }
 
     private Area thumb() {
-        int height = Math.min(track.height(), Math.max(shopStyle?7:9, track.height() * track.height() / Math.max(1, count * row)));
-        int y = track.y() + (int) Math.round((track.height() - height) * position / Math.max(1, maximum));
-        return new Area(track.x(), y, track.width(), height);
+        int visible=Math.max(1,area.height()/Math.max(1,row));
+        int height=Math.min(track.height(),Math.max(7,(int)Math.round(track.height()*visible/(double)Math.max(1,count))));
+        int y=track.y()+(int)Math.round((track.height()-height)*position/Math.max(1,maximum));
+        return new Area(track.x()+1,y,track.width()-2,height);
     }
 }

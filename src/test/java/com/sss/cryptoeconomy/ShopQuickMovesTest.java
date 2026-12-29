@@ -81,6 +81,9 @@ public final class ShopQuickMovesTest {
         ok(queue.take(now+ShopQuickMoves.TTL_NS+3,at)==null,"menu or cursor cancellation leaves no deferred sale");
         ok(!queue.observe(6,7,now+ShopQuickMoves.TTL_NS+4,at,eligible),"cancelled state cannot authorize stale request");
 
+        batchCases();
+        ownStateCases();
+
         // Verify the exact entry point and the unchanged server-owned final transaction route.
         Path source=Path.of("src/main/java/com/sss/cryptoeconomy");
         String screen=Files.readString(source.resolve("LaptopShopScreen.java"));
@@ -88,11 +91,100 @@ public final class ShopQuickMovesTest {
         ok(screen.contains("protected void slotClicked(Slot slot,int slotId,int button,ClickType type)")
                 &&screen.contains("if(!quickInventoryClick(slot,slotId,type))super.slotClicked"),"native slot hook");
         ok(menu.contains("ShopDeposit.hasPending(viewer)||lastAcceptedTick==viewer.tickCount")
-                &&menu.contains("deposit.sellInventory(chosen.copy()"),"serialized native receipt route");
+                &&menu.contains("deposit.sellInventory(chosen.copyWithCount(total)"),"serialized native receipt route");
         ok(menu.contains("!getCarried().isEmpty()")&&menu.contains("quickInventorySales.clear();"),"empty cursor and cancellation");
         ok(menu.contains("quickInventorySales.publish(getStateId(),this::inventoryAt)")
                 &&menu.contains("!quickUpdatesSuppressed"),"published states, never unsynchronized capture");
         ok(menu.contains("boolean noOpQuick=")&&menu.contains("if(observe&&!noOpQuick)"),"non-selling vanilla no-op doesn't silently cancel queued sales");
+        ok(menu.contains("quickInventorySales.takeCompatible(request,now,this::inventoryAt,maxCount-total")
+                &&menu.contains("selected.put(slots.get(next.index()),next.expected())")
+                &&menu.contains("unit.multiply(BigInteger.valueOf(total)),anchor.origin,")
+                &&menu.contains("if(selected.containsKey(other))continue;"),"batch routes only admitted slots to the existing escrow and excludes them from sweep");
         System.out.println("Shop native quick moves: "+cases+" checks passed.");
+    }
+    private static void batchCases(){
+        var queue=new ShopQuickMoves();
+        ItemStack[] slots=new ItemStack[36];
+        for(int i=0;i<36;i++)slots[i]=new ItemStack(Items.STONE,64);
+        IntFunction<ItemStack> at=i->slots[i];
+        Predicate<ItemStack> eligible=s->!s.isEmpty();
+        BigInteger unit=BigInteger.TEN;
+        long now=10;
+        queue.publish(10,at);
+        ok(queue.observe(10,10,now,at,eligible),"publish batch inventory");
+        ok(queue.enqueue(0,1,0,64,unit,slots[0],now),"admit first drag slot");
+        var first=queue.take(now,at);
+        ok(queue.takeCompatible(first,now,at,36*127-64,r->true)==null,"first click does not wait or infer 35 unclicked stacks");
+        slots[0]=ItemStack.EMPTY;
+        queue.publish(11,at);queue.ownReservationBroadcast(11);
+        ok(queue.observe(10,11,now+1,at,eligible),"settling first sale retains valid old observation");
+        for(int i=1;i<36;i++)
+            ok(queue.enqueue(i,i+1,0,64,unit,slots[i],now+1),"explicit drag intent "+i);
+        var head=queue.take(now+2,at);
+        int total=head.expected().getCount(),groups=1;
+        ShopQuickMoves.Request next;
+        while((next=queue.takeCompatible(head,now+2,at,36*127-total,r->true))!=null){
+            ok(next.index()==groups+1&&next.unchanged(slots[next.index()]),"exact FIFO batch slot "+next.index());
+            total+=next.expected().getCount();groups++;
+        }
+        ok(groups==35&&total==35*64&&!queue.hasRequests(),"35 admitted stacks form one batch, exact quantity and no extras");
+        ok(unit.multiply(BigInteger.valueOf(total)).add(unit.multiply(BigInteger.valueOf(first.expected().getCount())))
+                .equals(unit.multiply(BigInteger.valueOf(36*64))),"first + batch credits exact per-item total");
+        for(int i=1;i<36;i++)ok(slots[i].getCount()==64,"queue never removes inventory "+i);
+
+        queue.clear();
+        Arrays.fill(slots,ItemStack.EMPTY);
+        slots[0]=new ItemStack(Items.STONE,10);
+        slots[1]=new ItemStack(Items.STONE,20);
+        slots[2]=new ItemStack(Items.DIRT,30);
+        slots[3]=new ItemStack(Items.STONE,40);
+        slots[4]=new ItemStack(Items.STONE,50);
+        slots[4].setHoverName(net.minecraft.network.chat.Component.literal("variant"));
+        slots[5]=new ItemStack(Items.STONE,60);
+        slots[6]=new ItemStack(Items.STONE,64);
+        queue.publish(12,at);ok(queue.observe(12,12,now,at,eligible),"publish mixed inventory");
+        for(int i=0;i<7;i++)
+            ok(queue.enqueue(i,i+1,i==2?1:0,slots[i].getCount(),i==6?unit.add(BigInteger.ONE):unit,slots[i],now),"admit mixed explicit request "+i);
+        head=queue.take(now,at);
+        ok(queue.takeCompatible(head,now,at,19,r->true)==null,"count cap does not consume request");
+        ok(queue.takeCompatible(head,now,at,20,r->false)==null,"live eligibility refusal does not consume request");
+        ok(queue.takeCompatible(head,now,at,20,r->true).index()==1,"same raw identity and terms merge");
+        ok(queue.takeCompatible(head,now,at,999,r->true)==null,"mixed item stops FIFO batch");
+        ok(queue.take(now,at).index()==2,"different item stays next");
+        head=queue.take(now,at);
+        ok(head.index()==3&&queue.takeCompatible(head,now,at,999,r->true)==null,"same item but distinct exact component variant rejected for batching");
+        ok(queue.take(now,at).index()==4,"variant remains distinct");
+        head=queue.take(now,at);
+        ok(head.index()==5&&queue.takeCompatible(head,now,at,999,r->true)==null,"different unit price never merged");
+        ok(queue.take(now,at).index()==6,"different price remains distinct");
+    }
+
+    private static void ownStateCases(){
+        var queue=new ShopQuickMoves();
+        ItemStack[] slots=new ItemStack[36];Arrays.fill(slots,ItemStack.EMPTY);
+        for(int i=0;i<5;i++)slots[i]=new ItemStack(Items.STONE,64);
+        IntFunction<ItemStack> at=i->slots[i];
+        Predicate<ItemStack> eligible=s->!s.isEmpty();
+        BigInteger unit=BigInteger.ONE;
+        long now=10;
+        queue.publish(20,at);ok(queue.observe(20,20,now,at,eligible),"base state");
+        ok(queue.enqueue(0,1,0,64,unit,slots[0],now),"admit first state request");
+        queue.take(now,at);slots[0]=ItemStack.EMPTY;
+        queue.publish(21,at);queue.ownReservationBroadcast(21);
+        ok(queue.enqueue(1,2,0,64,unit,slots[1],now),"admit next state request");
+        queue.take(now,at);slots[1]=ItemStack.EMPTY;
+        queue.publish(22,at);queue.ownReservationBroadcast(22);
+        ok(queue.observe(21,22,now+1,at,eligible),"intermediate actual own-published state remains valid");
+        ok(!queue.observe(19,22,now+1,at,eligible),"arbitrary stale state still denied");
+        slots[2]=slots[2].copy();queue.prune(now+2,at);
+        ok(!queue.enqueue(2,3,0,64,unit,slots[2],now+2),"equal-looking replacement still denied for old state");
+        ok(queue.enqueue(3,3,0,64,unit,slots[3],now+2),"unchanged original admitted via own state");
+        ok(!queue.enqueue(3,4,0,64,unit,slots[3],now+2),"old-state replay not admitted");
+        ok(!queue.observe(21,23,now+3,at,eligible),"unrelated state advance still denied");
+        queue.prune(now+ShopQuickMoves.TTL_NS+3,at);
+        ok(queue.takeDiscarded()&&!queue.hasRequests(),"expired admitted requests still dropped");
+        ok(!queue.observe(21,22,now+ShopQuickMoves.TTL_NS+4,at,eligible),"expired intermediate state denied");
+        queue.clear();
+        ok(!queue.observe(21,22,now+ShopQuickMoves.TTL_NS+5,at,eligible),"cleared gesture cannot authorize old state");
     }
 }

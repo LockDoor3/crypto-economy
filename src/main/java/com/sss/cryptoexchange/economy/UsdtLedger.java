@@ -158,6 +158,59 @@ public final class UsdtLedger implements AutoCloseable {
     }
     private final LedgerDisplayHistory displayHistory = new LedgerDisplayHistory();
 
+    private final com.sss.cryptoeconomy.ShopHistory.StampCache shopStampCache=new com.sss.cryptoeconomy.ShopHistory.StampCache();
+
+    private void publishShopStamp(Entry entry){
+        if(entry.operation()!=Operation.SHOP_PURCHASE&&entry.operation()!=Operation.SHOP_SALE)return;
+        try{
+            UUID receipt=entry.operation()==Operation.SHOP_SALE&&entry.details()!=null
+                    ?UUID.fromString(entry.details()):entry.id();
+            shopStampCache.add(new com.sss.cryptoeconomy.ShopHistory.Stamp(receipt,entry.player(),
+                    entry.operation()==Operation.SHOP_PURCHASE,entry.amount().movePointRight(2).toBigIntegerExact(),
+                    entry.time().toEpochMilli()));
+        }catch(RuntimeException ignored){/* this auxiliary display cache cannot fail a recorded payment */}
+    }
+
+    com.sss.cryptoeconomy.ShopHistory.Stamp recentShopStamp(UUID receipt){return shopStampCache.get(receipt);}
+
+    /** Exact immutable journal lookup, used only by the storage worker for rare old receipts and legacy details. */
+    synchronized com.sss.cryptoeconomy.ShopHistory.Stamp verifiedShopStamp(UUID owner,UUID receipt){
+        ensureReadable();
+        var entry=entries.get(receipt);
+        if(entry!=null&&entry.operation()!=Operation.SHOP_PURCHASE&&entry.operation()!=Operation.SHOP_SALE
+                &&entry.operation()!=Operation.ME_CAPTURE){
+            var classified=entries.get(shopClassificationId(receipt));
+            if(classified!=null&&receipt.toString().equals(classified.details()))entry=classified;
+        }
+        if(entry==null||!owner.equals(entry.player())||entry.other()!=null||entry.amount().signum()<=0)return null;
+        boolean purchase=entry.operation()==Operation.SHOP_PURCHASE||entry.operation()==Operation.ME_CAPTURE;
+        if(!purchase&&entry.operation()!=Operation.SHOP_SALE)return null;
+        return new com.sss.cryptoeconomy.ShopHistory.Stamp(receipt,owner,purchase,
+                entry.amount().movePointRight(2).toBigIntegerExact(),entry.time().toEpochMilli());
+    }
+
+    synchronized com.sss.cryptoeconomy.ShopHistory.Result shopItemHistory(UUID owner,
+            com.sss.cryptoeconomy.ShopHistory.Snapshot details){
+        ensureReadable();
+        var legacy=new ArrayList<com.sss.cryptoeconomy.ShopHistory.StampDetail>();
+        for(var item:details.legacy().entrySet()){
+            var stamp=verifiedShopStamp(owner,item.getKey());
+            if(stamp==null)continue;
+            long since=stamp.purchase()?details.sinceBuy():details.sinceSell();
+            if(since>=0&&stamp.time()>=since)continue;
+            legacy.add(new com.sss.cryptoeconomy.ShopHistory.StampDetail(stamp,item.getValue()));
+        }
+        var old=com.sss.cryptoeconomy.ShopHistory.legacyGroups(legacy);
+        var purchases=new ArrayList<>(details.current().purchases());purchases.addAll(old.purchases());
+        var sales=new ArrayList<>(details.current().sales());sales.addAll(old.sales());
+        var newest=Comparator.comparingLong(com.sss.cryptoeconomy.ShopHistory.Row::time).reversed();
+        purchases.sort(newest);sales.sort(newest);
+        int limit=com.sss.cryptoeconomy.ShopHistory.LIMIT;
+        return new com.sss.cryptoeconomy.ShopHistory.Result(
+                purchases.subList(0,Math.min(limit,purchases.size())),sales.subList(0,Math.min(limit,sales.size())),
+                details.current().partial()||old.partial());
+    }
+
     synchronized List<HistoryRow> displayHistory(UUID player, String category, int offset) {
         ensureReadable();
         return displayHistory.page(player, category, offset);
@@ -1733,6 +1786,7 @@ public final class UsdtLedger implements AutoCloseable {
         var row=new HistoryRow(entry,newest!=null&&!newest.alternate(),asset,turnover,signedQuantity,historyProfit.get(entry.id()));
         recent.addFirst(row);
         displayHistory.add(player, row, false);
+        publishShopStamp(entry);
         if (recent.size() > HISTORY_LIMIT) {
             historyProfit.remove(recent.removeLast().entry().id());
         }
@@ -1744,6 +1798,7 @@ public final class UsdtLedger implements AutoCloseable {
         var restored=new HistoryRow(entry,false,null,null,null,null);
         rows.add(restored);
         displayHistory.add(entry.player(), restored, true);
+        publishShopStamp(entry);
         rows.sort(Comparator.comparing((HistoryRow row)->row.entry().time()).reversed());
         if(rows.size()>HISTORY_LIMIT)historyProfit.remove(rows.remove(HISTORY_LIMIT).entry().id());
         recent.clear();

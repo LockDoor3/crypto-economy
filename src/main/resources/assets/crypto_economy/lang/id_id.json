@@ -965,5 +965,12 @@
   "crypto_economy.realty.localized.5bef758f": "Pengembalian dana tertunda",
   "crypto_economy.realty.localized.6502a7e3": "Status tidak diketahui",
   "crypto_economy.realty.localized.2bcc6bd2": "Tutup",
-  "crypto_economy.exchange.offline_mode": "Mode luring"
+  "crypto_economy.exchange.offline_mode": "Mode luring",
+  "crypto_economy.shop.history": "Riwayat",
+  "crypto_economy.shop.history_purchases": "Pembelian",
+  "crypto_economy.shop.history_sales": "Penjualan",
+  "crypto_economy.shop.history_empty": "Tidak ada transaksi tercatat",
+  "crypto_economy.shop.history_retry": "Riwayat tidak tersedia. Klik untuk mencoba lagi.",
+  "crypto_economy.shop.history_partial": "Riwayat mungkin tidak lengkap: data lama atau tidak tersedia.",
+  "crypto_economy.shop.history_average_unit_price": "Harga rata-rata per unit"
 }

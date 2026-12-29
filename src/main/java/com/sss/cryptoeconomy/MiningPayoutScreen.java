@@ -48,10 +48,11 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
     private static final int QUEUED_Y = HEADER_Y + HEADER_SIZE + 1;
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd.MM HH:mm").withZone(ZoneId.systemDefault());
     private List<MiningPayoutMenu.Entry> shownHistory = List.of();
-    private static final int SCROLL_WIDTH = 6, SCROLL_X = ROW_RIGHT-SCROLL_WIDTH, SCROLL_TOP = FIRST_ROW - LABEL_INSET;
+    private static final int SCROLL_WIDTH = com.sss.cryptoeconomy.client.EconomyScrollbar.WIDTH, SCROLL_X = ROW_RIGHT-SCROLL_WIDTH, SCROLL_TOP = FIRST_ROW - LABEL_INSET;
     private static final int SCROLL_HEIGHT = (ROWS-1) * ROW_HEIGHT + ROW_FACE_HEIGHT;
     private boolean historyOpen, draggingHistory;
     private int offset, dragAnchor;
+    private final SmoothScrollPosition historyMotion=new SmoothScrollPosition();
 
     MiningPayoutScreen(MiningPayoutMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -70,7 +71,7 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
             super.init();
             addRenderableWidget(backIcon());
             addRenderableWidget(EconomyStyle.navigationWidget(leftPos + FRAME_LEFT, topPos + FOOTER_Y, 84, 18,
-                historyButtonLabel(), b -> menuNavigation.request("history",()->{historyOpen = !historyOpen; draggingHistory = false; b.setMessage(historyButtonLabel()); scroll(0);}),()->menuNavigation.pressed("history")));
+                historyButtonLabel(), b -> menuNavigation.request("history",()->{historyOpen = !historyOpen; draggingHistory = false; b.setMessage(historyButtonLabel()); scroll(0); historyMotion.snap(offset);}),()->menuNavigation.pressed("history")));
             updateHistory();
         }finally{
             ownedPanelWidgets.finish(children(),leftPos,topPos,imageWidth,imageHeight);
@@ -110,11 +111,14 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
     private void updateHistory() {
         var now = menu.snapshot().history();
         if (!now.equals(shownHistory)) {
+            int oldOffset=offset;
             if (offset > 0 && offset < shownHistory.size()) {
                 int anchor = now.indexOf(shownHistory.get(offset));
                 if (anchor >= 0) offset = anchor;
             }
             shownHistory = now;
+            // Keep the viewport anchored to the same entry when a new payout is inserted.
+            if(offset!=oldOffset)historyMotion.drag(historyMotion.position()+offset-oldOffset,maxHistoryOffset(),System.nanoTime());
         }
         scroll(0);
     }
@@ -145,8 +149,14 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
 
     private void scroll(int by) {
         offset = Math.max(0, Math.min(maxHistoryOffset(), offset + by));
+        if(historyMotion.position()>maxHistoryOffset())historyMotion.drag(maxHistoryOffset(),maxHistoryOffset(),System.nanoTime());
         if (maxHistoryOffset() == 0) draggingHistory = false;
     }
+
+    private int historyFirst(){return historyMotion.first();}
+    private int historyShift(){return historyMotion.displacement(ROW_HEIGHT);}
+    private int historyDrawCount(){return com.sss.cryptoeconomy.client.EconomyScrollbar.visibleRows(shownHistory.size(),historyFirst(),historyShift(),ROW_HEIGHT,SCROLL_HEIGHT);}
+    private int historyRowAt(int y){return com.sss.cryptoeconomy.client.EconomyScrollbar.rowAt(y,historyShift(),ROW_HEIGHT,ROW_FACE_HEIGHT,SCROLL_HEIGHT);}
 
     private int thumbHeight() {
         return Math.max(10, SCROLL_HEIGHT * ROWS / Math.max(ROWS, shownHistory.size()));
@@ -154,7 +164,7 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
 
     private int thumbOffset() {
         return maxHistoryOffset() == 0 ? 0
-            : Math.round((SCROLL_HEIGHT - thumbHeight()) * (offset / (float) maxHistoryOffset()));
+            : (int)Math.round((SCROLL_HEIGHT - thumbHeight()) * historyMotion.position() / maxHistoryOffset());
     }
 
     private boolean onHistoryTrack(double x,double y) {
@@ -166,7 +176,9 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
     private void dragHistoryTo(double y) {
         double travel=Math.max(1,SCROLL_HEIGHT-thumbHeight());
         double fraction=(y-topPos-SCROLL_TOP-dragAnchor)/travel;
-        offset=(int)Math.round(Math.max(0,Math.min(1,fraction))*maxHistoryOffset());
+        double target=Math.max(0,Math.min(1,fraction))*maxHistoryOffset();
+        offset=(int)Math.round(target);
+        historyMotion.drag(target,maxHistoryOffset(),System.nanoTime());
     }
 
     @Override public boolean mouseClicked(double x,double y,int button) {
@@ -222,25 +234,28 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
                 EconomyStyle.mix(p.border(), warn, .38f));
         }
 
-        int count = historyOpen ? Math.min(ROWS, Math.max(0, shownHistory.size() - offset)) : Math.min(ROWS, snapshot.totals().size());
+        int count = historyOpen ? historyDrawCount() : Math.min(ROWS, snapshot.totals().size());
+        if(historyOpen)g.enableScissor(leftPos+ROW_LEFT,topPos+SCROLL_TOP,leftPos+historyRowRight(),topPos+SCROLL_TOP+SCROLL_HEIGHT);
+        try {
         for (int i = 0; i < count; i++) {
-            int y = topPos + SCROLL_TOP + i * ROW_HEIGHT;
-            int row = (i & 1) == 0 ? p.inset() : EconomyStyle.mix(p.panel(), p.inset(), .48f);
+            int y = topPos + SCROLL_TOP + i * ROW_HEIGHT - (historyOpen?historyShift():0);
+            int row = ((historyOpen?i+historyFirst():i) & 1) == 0 ? p.inset() : EconomyStyle.mix(p.panel(), p.inset(), .48f);
             if (historyOpen) {
                 int rowRight=historyRowRight();
                 boolean hover = mouseX >= leftPos + ROW_LEFT && mouseX < leftPos + rowRight && mouseY >= y && mouseY < y + ROW_FACE_HEIGHT;
                 int fill = hover ? EconomyStyle.mix(row,p.hover(),.45f) : row;
-                payoutRow(g,leftPos+ROW_LEFT,y,rowRight-ROW_LEFT,fill,i,count);
+                payoutRow(g,leftPos+ROW_LEFT,y,rowRight-ROW_LEFT,historyRowAt(mouseY-topPos-SCROLL_TOP)==i?fill:row,i,count);
             } else {
                 payoutRow(g,leftPos+ROW_LEFT,y,ROW_FIRST_RIGHT-ROW_LEFT,row,i,count);
                 payoutRow(g,leftPos+ROW_SECOND,y,ROW_RIGHT-ROW_SECOND,row,i,count);
             }
         }
+        }finally{if(historyOpen)g.disableScissor();}
         if(historyOpen&&maxHistoryOffset()>0){
             int x=leftPos+SCROLL_X,y=topPos+SCROLL_TOP;
-            EconomyStyle.panel(g,x,y,SCROLL_WIDTH,SCROLL_HEIGHT,p.inset(),p.border());
-            int thumb=draggingHistory||onHistoryTrack(mouseX,mouseY)?p.accent():p.muted();
-            EconomyStyle.panel(g,x+1,y+thumbOffset(),SCROLL_WIDTH-2,thumbHeight(),thumb,thumb);
+            int thumbTop=y+thumbOffset(),thumbH=thumbHeight();
+            boolean over=mouseX>=x+1&&mouseX<x+SCROLL_WIDTH-1&&mouseY>=thumbTop&&mouseY<thumbTop+thumbH;
+            com.sss.cryptoeconomy.client.EconomyScrollbar.draw(g,p,x,y,SCROLL_WIDTH,SCROLL_HEIGHT,thumbTop,thumbH,draggingHistory||over);
         }
     }
 
@@ -328,13 +343,16 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
         com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,font.plainSubstrByWidth(historyTitle.getString(),ROW_RIGHT-ROW_LEFT),ROW_LEFT,LIST_TOP+2*LaptopLayoutGrid.UNIT,p.muted(),false);
         var entries = shownHistory;
         if (entries.isEmpty()) com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font, text("empty", "Nothing mined yet"), ROW_LEFT+LABEL_INSET, FIRST_ROW, p.muted(), false);
-        for (int i = 0; i < ROWS && i + offset < entries.size(); i++) {
-            var entry = entries.get(i + offset);
-            int y = FIRST_ROW + i * ROW_HEIGHT;
+        g.enableScissor(leftPos+ROW_LEFT,topPos+SCROLL_TOP,leftPos+historyRowRight(),topPos+SCROLL_TOP+SCROLL_HEIGHT);
+        try {
+        for (int i = 0; i < historyDrawCount(); i++) {
+            var entry = entries.get(i + historyFirst());
+            int y = FIRST_ROW + i * ROW_HEIGHT-historyShift();
             com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font, DATE.format(Instant.ofEpochMilli(entry.time())), ROW_LEFT+LABEL_INSET, y, p.muted(), false);
             currency(g,entry.asset(),126,y,p.text());
             right(g,entry.amount(),historyRowRight()-LABEL_INSET,110,y,p.positive());
         }
+        }finally{g.disableScissor();}
     }
 
     private void currency(GuiGraphics g,String asset,int x,int y,int color){
@@ -346,13 +364,13 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
 
     private List<Component> payoutTooltip(int mx,int my){
         int x=mx-leftPos,y=my-topPos-SCROLL_TOP;
-        if(y<0||y>=ROWS*ROW_HEIGHT||y%ROW_HEIGHT>=ROW_FACE_HEIGHT)return List.of();
-        int index=y/ROW_HEIGHT;
+        int index=historyOpen?historyRowAt(y):(y<0||y>=ROWS*ROW_HEIGHT||y%ROW_HEIGHT>=ROW_FACE_HEIGHT?-1:y/ROW_HEIGHT);
+        if(index<0)return List.of();
         var totals=menu.snapshot().totals();
         String symbol,amount,price;
         if(historyOpen){
-            if(x<ROW_LEFT||x>=historyRowRight()||index+offset>=shownHistory.size())return List.of();
-            var row=shownHistory.get(index+offset);
+            if(x<ROW_LEFT||x>=historyRowRight()||index+historyFirst()>=shownHistory.size())return List.of();
+            var row=shownHistory.get(index+historyFirst());
             symbol=row.asset(); amount=row.amount();
             price=totals.stream().filter(total->total.asset().equals(symbol)).map(MiningPayoutMenu.Total::spotPrice).findFirst().orElse("-");
         }else{
@@ -376,6 +394,7 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
     }
 
     @Override public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
+        if(!draggingHistory)historyMotion.update(offset,maxHistoryOffset(),System.nanoTime());
         EconomyStyle.worldBackdrop(g, width, height);
         super.render(g, mouseX, mouseY, partial);
         var lines=payoutTooltip(mouseX,mouseY);

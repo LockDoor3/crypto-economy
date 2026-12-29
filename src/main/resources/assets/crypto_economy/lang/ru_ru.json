@@ -965,5 +965,12 @@
   "crypto_economy.realty.localized.5bef758f": "Ожидает возврата",
   "crypto_economy.realty.localized.6502a7e3": "Неизвестный статус",
   "crypto_economy.realty.localized.2bcc6bd2": "Закрыть",
-  "crypto_economy.exchange.offline_mode": "Автономный режим"
+  "crypto_economy.exchange.offline_mode": "Автономный режим",
+  "crypto_economy.shop.history": "История",
+  "crypto_economy.shop.history_purchases": "Покупки",
+  "crypto_economy.shop.history_sales": "Продажи",
+  "crypto_economy.shop.history_empty": "Нет записанных операций",
+  "crypto_economy.shop.history_retry": "История недоступна. Нажмите для повтора.",
+  "crypto_economy.shop.history_partial": "История может быть неполной: старые или недоступные данные.",
+  "crypto_economy.shop.history_average_unit_price": "Средняя цена за шт."
 }

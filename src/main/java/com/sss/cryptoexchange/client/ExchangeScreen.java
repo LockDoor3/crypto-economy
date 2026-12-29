@@ -634,7 +634,6 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         var scroll=bar(ListPane.ASSETS);
         var rows=data.rows();
         visibleLists.add(scroll);
-        scroll.shopStyle(true);
         var body=scroll.update(view,rows.height(),1,simpleWalletScroll,value->simpleWalletScroll=value,prefs.animationSpeed,row);
         if(rows.items().isEmpty()){
             displayDataState(graphics,body,3,account!=null,accountUnavailable,"no_spot_assets");
@@ -2632,7 +2631,6 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
 
     private Area setupScroll(ListScroll bar, Area area, int count, int rowHeight, int offset, java.util.function.IntConsumer setOffset) {
         visibleLists.add(bar);
-        bar.shopStyle(simpleMode());
         return bar.update(area, count, rowHeight, offset, setOffset, prefs.animationSpeed);
     }
 
@@ -2683,7 +2681,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
             Area close = positionCell(tile, POSITION_HEADINGS.length - 1, closeWidth).inset(2);
             boolean hovered = area.contains(mouseX, mouseY) && tile.contains(mouseX, mouseY) && dialog == null && !welcome;
             int base = position.id().equals(selectedPosition) ? 0xff2c2850 : 0xff1b2339;
-            rounded(graphics, tile, 4, hovered ? mix(base, VIOLET, .18) : base);
+            roundedCell(graphics, tile, 4, hovered ? mix(base, VIOLET, .18) : base);
             String[] values = {position.asset().name(), label(position.side().toLowerCase(Locale.ROOT)).getString(),
                     position.leverage() + "×", CompactAmounts.usdt(CompactAmounts.money(position.margin())),
                     CompactAmounts.usdt(CompactAmounts.money(position.size())), CompactAmounts.previewQuote(position.entry()),
@@ -2794,7 +2792,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         double motion = exiting ? 0 : animate(orderHover.getOrDefault(order.id(), 0.0), hovered);
         if (!exiting) orderHover.put(order.id(), motion);
         int base = order.id().equals(selectedOrder) ? 0xff2c2850 : 0xff1b2339;
-        rounded(graphics, new Area(tile.x(), tile.y(), tile.width(), Math.max(1, tile.height() - 1)),
+        roundedCell(graphics, new Area(tile.x(), tile.y(), tile.width(), Math.max(1, tile.height() - 1)),
                 4, tint(mix(base, VIOLET, motion * .2), (int) (alpha * 255)));
         boolean buy = order.side().equals("BUY") || order.side().equals("LONG");
         String[] values = {order.asset().name(), CompactAmounts.groupedExact(order.amount()),
@@ -2886,7 +2884,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
                 marketHover[ordinal] = animate(marketHover[ordinal],
                         drawer && shown.contains(mouseX, mouseY) && body.contains(mouseX, mouseY) && row.contains(mouseX, mouseY));
                 favoriteGlow[ordinal] = animate(favoriteGlow[ordinal], favorite);
-                rounded(graphics, row, 5, mix(asset == prefs.asset ? 0xff2d2950 : (index % 2 == 0 ? 0xff171d33 : 0xff1b223a),
+                roundedCell(graphics, row, 5, mix(asset == prefs.asset ? 0xff2d2950 : (index % 2 == 0 ? 0xff171d33 : 0xff1b223a),
                         0xff38315a, marketHover[ordinal]));
                 text(graphics, Component.literal(favorite ? "★" : "☆"), body.x() + 4, y + 9, 11,
                         mix(MUTED, VIOLET, favoriteGlow[ordinal]), false);
@@ -3169,7 +3167,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
     private void portfolioRow(GuiGraphics graphics, Area body, Area tile, int index, MarketAsset asset,
                               String detail, String value, int detailColor, int valueColor, Runnable action) {
         boolean hover = body.contains(mouseX, mouseY) && tile.contains(mouseX, mouseY);
-        rounded(graphics, tile, 4, hover ? 0xff38315a : index % 2 == 0 ? 0xff1d233b : 0xff181f33);
+        roundedCell(graphics, tile, 4, hover ? 0xff38315a : index % 2 == 0 ? 0xff1d233b : 0xff181f33);
         CoinAtlas.draw(graphics, asset.name(), tile.x() + 4, tile.y() + 2, 12);
         int width = tile.width() - 22;
         int detailX = tile.x() + 19 + width * 45 / 100;
@@ -3287,7 +3285,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
     }
 
     private void renderAllocationRow(GuiGraphics graphics, Area row, PortfolioRing.Segment segment, int index, boolean hover) {
-        rounded(graphics, row, 4, hover ? 0xff38315a : index % 2 == 0 ? 0xff1d233b : 0xff181f33);
+        roundedCell(graphics, row, 4, hover ? 0xff38315a : index % 2 == 0 ? 0xff1d233b : 0xff181f33);
         int available = row.width() - 10;
         if (available < 20) return;
         int shareWidth = Math.min(42, Math.max(11, available / 5));
@@ -3353,17 +3351,20 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
 
     private void renderStatistics(GuiGraphics graphics) {
         var groups = ExchangeStatisticsModel.groups(account, statisticsMarket, statisticsPeriod, statisticsSummary, miningStats, shopStats);
-        int width = Math.min(832, content.width() - 16), height = content.height() - 57;
-        if (width < 46 || height <= 0) return;
-        Area view = new Area(content.x() + (content.width() - width) / 2, content.y() + 52, width, height);
-        // Reserve room for the scrollbar before deciding how many readable cards fit.
+        var viewport=StatisticsViewport.fit(content);
+        if(viewport==null)return;
+        Area view=viewport.scrollArea();
+        int width=viewport.contentWidth(),height=view.height();
+        // Keep the existing column thresholds and full unscrolled card width for every filter.
         int innerWidth = width - 9 - 14;
         int columns = innerWidth >= 450 ? 4 : innerWidth >= 285 ? 3 : 2;
         int cardHeight = height >= 145 ? 54 : height >= 86 ? 46 : 40;
         int gap = 6, row = cardHeight + gap, step = Math.min(15, height);
         int totalHeight = groups.stream().mapToInt(group -> statisticsGroupHeight(group, columns, row) + gap).sum();
         var scroll = bar(ListPane.STATISTICS);
-        Area body = setupScroll(scroll, view, (totalHeight + step - 1) / step, step, bodyScroll, value -> bodyScroll = value);
+        visibleLists.add(scroll);
+        Area body=scroll.updateReserved(view,(totalHeight+step-1)/step,step,bodyScroll,value->bodyScroll=value,
+                prefs.animationSpeed,StatisticsViewport.LANE);
         graphics.enableScissor(body.x(), body.y(), body.right(), body.bottom());
         try {
             int top = body.y() - scroll.first() * step - scroll.displacement();
@@ -3459,7 +3460,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
             var item = rows.get(bar.first() + offset);
             int y = top + offset * 21 - bar.displacement();
             Area tile = new Area(body.x(), y, body.width(), 19);
-            rounded(graphics, tile, 5, item.alternate() ? 0xff242840 : 0xff181f33);
+            roundedCell(graphics, tile, 5, item.alternate() ? 0xff242840 : 0xff181f33);
             var date = Instant.ofEpochMilli(item.time());
             boolean transfer = item.operation().equals("TRANSFER") || item.operation().equals("SPOT_TRANSFER");
             boolean mining = miningCredit(item);
@@ -4131,7 +4132,7 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
             String ticker = asset == null ? "USDT" : asset.name();
             var row = new Area(list.x(), list.y() + index * 16 - bar.displacement(), list.width(), 16);
             addPickerTarget(currencyPickerTargets, row, list, asset);
-            if (row.contains(mx, my)) rounded(graphics, row, 4, 0xff282d4d);
+            if (row.contains(mx, my)) roundedCell(graphics, row, 4, 0xff282d4d);
             CoinAtlas.draw(graphics, ticker, row.x() + 4, row.y() + 3, 10);
             text(graphics, Component.literal(ticker), row.x() + 20, row.y() + 4, row.width() - 24, TEXT, false);
             BigDecimal available = value == 0 ? account == null ? null : account.free() : holdings.get(value - 1).free();

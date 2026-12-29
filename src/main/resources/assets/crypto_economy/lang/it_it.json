@@ -965,5 +965,12 @@
   "crypto_economy.realty.localized.5bef758f": "Rimborso in sospeso",
   "crypto_economy.realty.localized.6502a7e3": "Stato sconosciuto",
   "crypto_economy.realty.localized.2bcc6bd2": "Chiudi",
-  "crypto_economy.exchange.offline_mode": "Modalità offline"
+  "crypto_economy.exchange.offline_mode": "Modalità offline",
+  "crypto_economy.shop.history": "Cronologia",
+  "crypto_economy.shop.history_purchases": "Acquisti",
+  "crypto_economy.shop.history_sales": "Vendite",
+  "crypto_economy.shop.history_empty": "Nessuna transazione registrata",
+  "crypto_economy.shop.history_retry": "Cronologia non disponibile. Clicca per riprovare.",
+  "crypto_economy.shop.history_partial": "Cronologia forse incompleta: dati precedenti o non disponibili.",
+  "crypto_economy.shop.history_average_unit_price": "Prezzo medio unitario"
 }

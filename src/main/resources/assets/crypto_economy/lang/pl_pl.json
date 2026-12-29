@@ -965,5 +965,12 @@
   "crypto_economy.realty.localized.5bef758f": "Zwrot oczekuje",
   "crypto_economy.realty.localized.6502a7e3": "Nieznany stan",
   "crypto_economy.realty.localized.2bcc6bd2": "Zamknij",
-  "crypto_economy.exchange.offline_mode": "Tryb offline"
+  "crypto_economy.exchange.offline_mode": "Tryb offline",
+  "crypto_economy.shop.history": "Historia",
+  "crypto_economy.shop.history_purchases": "Zakupy",
+  "crypto_economy.shop.history_sales": "Sprzedaże",
+  "crypto_economy.shop.history_empty": "Brak zapisanych transakcji",
+  "crypto_economy.shop.history_retry": "Historia niedostępna. Kliknij, aby ponowić próbę.",
+  "crypto_economy.shop.history_partial": "Historia może być niepełna: starsze lub niedostępne dane.",
+  "crypto_economy.shop.history_average_unit_price": "Średnia cena za szt."
 }

@@ -480,7 +480,7 @@ public final class GamblingConfigScreen extends Screen {
         return true;
     }
 
-    private int scrollbarX() { return left + contentWidth - 4; }
+    private int scrollbarX() { return left + contentWidth - 7; }
 
     private int thumbHeight(int visible) {
         return Math.min(visible, Math.max(8, visible * visible / CONTENT_HEIGHT));
@@ -574,8 +574,7 @@ public final class GamblingConfigScreen extends Screen {
         if (serverSettingsVisible() && visible > 0 && maxScroll > 0) {
             int thumb = thumbHeight(visible);
             int offset = thumbOffset(visible, thumb, maxScroll);
-            g.fill(left + contentWidth - 4, TOP, left + contentWidth, bottom(), 0xff404040);
-            g.fill(left + contentWidth - 4, TOP + offset, left + contentWidth, TOP + offset + thumb, 0xffaaaaaa);
+            com.sss.cryptoeconomy.client.EconomyScrollbar.draw(g,GamblingTheme.economyPalette(null),scrollbarX(),TOP,7,visible,TOP + offset,thumb,draggingScrollbar);
         }
         super.render(g, x, y, partial);
     }

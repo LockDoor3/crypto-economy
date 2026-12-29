@@ -965,5 +965,12 @@
   "crypto_economy.realty.localized.5bef758f": "退款待處理",
   "crypto_economy.realty.localized.6502a7e3": "未知狀態",
   "crypto_economy.realty.localized.2bcc6bd2": "關閉",
-  "crypto_economy.exchange.offline_mode": "離線模式"
+  "crypto_economy.exchange.offline_mode": "離線模式",
+  "crypto_economy.shop.history": "歷史記錄",
+  "crypto_economy.shop.history_purchases": "購買",
+  "crypto_economy.shop.history_sales": "出售",
+  "crypto_economy.shop.history_empty": "沒有交易記錄",
+  "crypto_economy.shop.history_retry": "歷史記錄無法取得，點擊重試。",
+  "crypto_economy.shop.history_partial": "歷史記錄可能不完整：舊資料或無法取得的資料。",
+  "crypto_economy.shop.history_average_unit_price": "平均單價"
 }

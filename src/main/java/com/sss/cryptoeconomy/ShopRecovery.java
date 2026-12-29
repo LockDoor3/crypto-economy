@@ -246,7 +246,7 @@ public final class ShopRecovery {
                                 var registry=net.minecraftforge.registries.ForgeRegistries.ITEMS;
                                 if(key!=null&&registry.containsKey(key)){
                                     var item=registry.getValue(key);
-                                    if(item!=null)ShopSaleHistory.record(p.server,p.getUUID(),e.id(),
+                                    if(item!=null)ShopSaleHistory.recordPurchase(p.server,p.getUUID(),e.id(),
                                             new net.minecraft.world.item.ItemStack(item),e.count());
                                 }
                             }

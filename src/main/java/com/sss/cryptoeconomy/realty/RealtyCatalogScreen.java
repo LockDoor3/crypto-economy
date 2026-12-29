@@ -88,6 +88,8 @@ public final class RealtyCatalogScreen extends Screen implements OwnedPanelWidge
     private int x, y, w, h, gridTop, gridHeight, columns, cardHeight;
     private RealtyBrowserLayout layout;
     private double scrollPixels, scrollbarGrab;
+    private final com.sss.cryptoeconomy.SmoothScrollPosition cardMotion=new com.sss.cryptoeconomy.SmoothScrollPosition();
+    private double scrollTarget;
     private int firstVisible = -1, lastVisible = -1;
     private boolean draggingScroll, inspecting;
     private int inspectRetryTicks, limitPollTicks;
@@ -177,7 +179,7 @@ public final class RealtyCatalogScreen extends Screen implements OwnedPanelWidge
                 search.setMaxLength(120);
                 search.setHint(words("Поиск по файлам", "Search files"));
                 search.setValue(filter);
-                search.setResponder(value -> { filter = value; scrollPixels = 0; draggingScroll = false; rebuildCards(); });
+                search.setResponder(value -> { filter = value; resetCardMotion(); draggingScroll = false; rebuildCards(); });
                 addRenderableWidget(search);
             }
             control(folderX, searchY, folderW, controlH, words("Папка", "Folder"),
@@ -200,6 +202,7 @@ public final class RealtyCatalogScreen extends Screen implements OwnedPanelWidge
     }
 
     @Override public void render(GuiGraphics g, int mx, int my, float partial) {
+        sampleCardMotion();
         EconomyStyle.worldBackdrop(g, width, height);
         if (w < 148 || h < 128) {
             hoverEstimate = null;
@@ -523,7 +526,7 @@ public final class RealtyCatalogScreen extends Screen implements OwnedPanelWidge
 
     @Override public boolean mouseScrolled(double mx, double my, double amount) {
         if (amount != 0 && insideGrid(mx, my) && maxScroll() > 0) {
-            scrollTo(scrollPixels - amount * Math.max(16, rowStep() / 2.0));
+            wheelCardScroll(scrollTarget - amount * Math.max(16, rowStep() / 2.0));
             return true;
         }
         return super.mouseScrolled(mx, my, amount);
@@ -643,12 +646,26 @@ public final class RealtyCatalogScreen extends Screen implements OwnedPanelWidge
         int travel = viewportHeight() - thumbHeight();
         if (travel > 0) scrollTo(maxScroll() * (mouseY - viewportTop() - scrollbarGrab) / travel);
     }
+    private void resetCardMotion(){scrollTarget=0;scrollPixels=0;cardMotion.snap(0);}
+    private void wheelCardScroll(double next){
+        scrollTarget=Math.max(0,Math.min(maxScroll(),next));
+    }
+    private void sampleCardMotion(){
+        if(draggingScroll||!fits())return;
+        scrollTarget=Math.max(0,Math.min(maxScroll(),scrollTarget));
+        cardMotion.update((int)Math.round(scrollTarget),maxScroll(),System.nanoTime());
+        double next=cardMotion.position();
+        if(Math.round(scrollPixels)!=Math.round(next)){
+            scrollPixels=next;updateVisibleCards(false);
+        }else scrollPixels=next;
+    }
     private void scrollTo(double next) {
-        double updated = Math.max(0, Math.min(maxScroll(), next));
-        if (scrollPixels != updated) {
-            scrollPixels = updated;
-            updateVisibleCards(false);
-        }
+        double updated=Math.max(0,Math.min(maxScroll(),next));
+        scrollTarget=(int)Math.round(updated);
+        cardMotion.drag(updated,maxScroll(),System.nanoTime());
+        if (Math.round(scrollPixels)!=Math.round(updated)) {
+            scrollPixels=updated;updateVisibleCards(false);
+        }else scrollPixels=updated;
     }
 
     private void focusCard(int index) {
@@ -666,7 +683,9 @@ public final class RealtyCatalogScreen extends Screen implements OwnedPanelWidge
     private void rebuildCards() {
         String query = filter.strip().toLowerCase(Locale.ROOT);
         filtered = entries.stream().filter(entry -> entry.searchText().contains(query)).toList();
+        scrollTarget=Math.min(scrollTarget,maxScroll());
         scrollPixels = Math.min(scrollPixels, maxScroll());
+        if(cardMotion.position()>maxScroll())cardMotion.drag(scrollPixels,maxScroll(),System.nanoTime());
         if (fits()) updateVisibleCards(true);
     }
 
@@ -737,7 +756,7 @@ public final class RealtyCatalogScreen extends Screen implements OwnedPanelWidge
             }
             entries = result.entries();
             limited = result.limited();
-            scrollPixels = 0;
+            resetCardMotion();
             if (client.screen == this) rebuildCards();
         }));
     }

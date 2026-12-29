@@ -1,6 +1,8 @@
 package com.sss.mining;
 
 import com.sss.cryptoeconomy.client.OwnedPanelWidgets;
+import com.sss.cryptoeconomy.client.EconomyStyle;
+import com.sss.cryptoeconomy.client.MenuNavigationPress;
 
 import net.minecraft.client.gui.*;
 import net.minecraft.client.gui.components.*;
@@ -35,6 +37,18 @@ final class RigScreen extends AbstractContainerScreen<Panel> implements OwnedPan
     private static final ResourceLocation DIGITAL=localGui("button_digital");
     private static final ResourceLocation INVENTORY_SLOTS=new ResourceLocation("minecraft","textures/gui/container/inventory.png");
     private boolean upgradesOpen(){return menu.upgrades;}
+    private final EconomyStyle.Motion upgradeCloseMotion=new EconomyStyle.Motion();
+    private final MenuNavigationPress upgradeCloseNavigation=new MenuNavigationPress(()->minecraft!=null&&minecraft.player!=null&&minecraft.player.containerMenu==menu&&minecraft.screen==this);
+    private boolean upgradeCloseSent;
+    private boolean closingUpgrade(){return upgradesOpen()&&(upgradeCloseNavigation.pending()||upgradeCloseSent);}
+    private void sendUpgradeClose(){
+        if(!upgradesOpen()||upgradeCloseSent)return;
+        upgradeCloseSent=true;movingWindow=false;request(2);
+    }
+    private void tickUpgradeClose(){
+        if(!upgradesOpen()){upgradeCloseNavigation.cancel();upgradeCloseSent=false;}
+        else upgradeCloseNavigation.tick();
+    }
     private static final int WINDOW_W=156, WINDOW_H=100;
     private static int rememberedWindowX=42,rememberedWindowY=24;
     private int windowX=42,windowY=24;
@@ -60,6 +74,7 @@ final class RigScreen extends AbstractContainerScreen<Panel> implements OwnedPan
         return !overUpgradeWindow(x,y)&&super.hasClickedOutside(x,y,left,top,button);
     }
     @Override public boolean mouseDragged(double x,double y,int button,double dx,double dy){
+        if(closingUpgrade())return true;
         if(movingWindow&&upgradesOpen()&&button==0){
             moveUpgradeWindow((int)Math.round(x-leftPos-dragX),(int)Math.round(y-topPos-dragY));
             rememberedWindowX=windowX;rememberedWindowY=windowY;
@@ -70,6 +85,7 @@ final class RigScreen extends AbstractContainerScreen<Panel> implements OwnedPan
         finally{menu.popupHitTest=false;}
     }
     @Override public boolean mouseReleased(double x,double y,int button){
+        if(closingUpgrade())return true;
         if(movingWindow&&button==0){movingWindow=false;return true;}
         menu.popupHitTest=overUpgradeWindow(x,y);
         try{return super.mouseReleased(x,y,button);}
@@ -144,9 +160,11 @@ final class RigScreen extends AbstractContainerScreen<Panel> implements OwnedPan
         g.fill(1,2,WINDOW_W+2,WINDOW_H+3,0x64080d14);
         RenderSystem.enableBlend();
         panel(g,WINDOW_W,WINDOW_H);
-        popupButton(g,BUTTON,CLOSE_X,CLOSE_Y,CLOSE_SIZE,CLOSE_SIZE,closeButton(mx,my)?2:1);
+        upgradeCloseMotion.update(closeButton(mx,my));
+        float push=upgradeCloseNavigation.pressed("close")||upgradeCloseSent?1f:upgradeCloseMotion.depression();
+        popupButton(g,BUTTON,CLOSE_X,CLOSE_Y,CLOSE_SIZE,CLOSE_SIZE,upgradeCloseMotion.hover()>.45f||push>.45f?2:1);
         RenderSystem.disableBlend();
-        closeGlyph(g,CLOSE_X+4,CLOSE_Y+3,0xff23303c);
+        closeGlyph(g,CLOSE_X+4,CLOSE_Y+3+Math.round(push),0xff23303c);
         String title=tr("upgrades").getString();
         fit(g,title,Math.max(20,78-font.width(title)/2),6,116,0xff404040);
         box(g,6,18,66,50,0xff4c5864,true);
@@ -272,6 +290,7 @@ final class RigScreen extends AbstractContainerScreen<Panel> implements OwnedPan
         if(restoreRecipientFocus&&!r.enabled&&!upgradesOpen()&&!drop)setFocused(name);
     }
     @Override protected void init(){
+        upgradeCloseNavigation.cancel();if(!upgradesOpen())upgradeCloseSent=false;
         ownedPanelWidgets.begin(children());
         try{
             super.init();
@@ -323,9 +342,10 @@ final class RigScreen extends AbstractContainerScreen<Panel> implements OwnedPan
         name.setEditable(!r.enabled&&!upgradesOpen());
         coin.active=apply.active=!r.enabled&&!upgradesOpen();
     }
-    protected void containerTick(){screenTicks++;name.tick();}
+    protected void containerTick(){tickUpgradeClose();screenTicks++;name.tick();}
     public boolean keyPressed(int key,int scan,int mods){
-        if(upgradesOpen()&&key==256){request(2);return true;}
+        if(upgradesOpen()&&key==256){upgradeCloseNavigation.cancel();sendUpgradeClose();return true;}
+        if(closingUpgrade())return true;
         if(drop){
             // Do not pass inventory hotkeys through the dropdown to covered slots.
             if(key==256)drop=false;
@@ -354,9 +374,10 @@ final class RigScreen extends AbstractContainerScreen<Panel> implements OwnedPan
         return -1;
     }
     public boolean mouseClicked(double x,double y,int b){
+        if(closingUpgrade())return true;
         if(upgradesOpen()){
             double u=x-leftPos-windowX,v=y-topPos-windowY;
-            if(closeButton(u,v)){if(b==0)request(2);return true;}
+            if(closeButton(u,v)){if(b==0&&upgradeCloseNavigation.request("close",this::upgradesOpen,this::sendUpgradeClose))upgradeCloseMotion.press();return true;}
             if(b==0&&u>=0&&u<WINDOW_W&&v>=0&&v<18){movingWindow=true;dragX=u;dragY=v;return true;}
             if(u>=73&&u<129&&v>=54&&v<66&&selected>=0){
                 if(b==0&&r.canChangeUpgrades())request((hasShiftDown()?33:30)+selected);return true;
@@ -380,6 +401,9 @@ final class RigScreen extends AbstractContainerScreen<Panel> implements OwnedPan
         }
         return super.mouseClicked(x,y,b);
     }
+    @Override public boolean mouseScrolled(double x,double y,double amount){return closingUpgrade()||super.mouseScrolled(x,y,amount);}
+    @Override public boolean charTyped(char c,int modifiers){return closingUpgrade()||super.charTyped(c,modifiers);}
+    @Override public void removed(){upgradeCloseNavigation.cancel();super.removed();}
     void box(GuiGraphics g,int x,int y,int w,int h,int fill,boolean inset){
         g.fill(x,y,x+w,y+h,inset?0xff444b54:0xfff0f3f5);
         g.fill(x+1,y+1,x+w,y+h,inset?0xffeff5f5:0xff424952);
@@ -439,6 +463,7 @@ final class RigScreen extends AbstractContainerScreen<Panel> implements OwnedPan
         if(upgradesOpen())window(g,x-leftPos-windowX,y-topPos-windowY);
     }
     public void render(GuiGraphics g,int mx,int my,float pt){
+        if(!upgradesOpen()){upgradeCloseNavigation.cancel();upgradeCloseSent=false;}
         renderPartial=pt;
         renderBackground(g);super.render(g,mx,my,pt);
         if(overUpgradeWindow(mx,my)){
@@ -472,5 +497,6 @@ final class RigScreen extends AbstractContainerScreen<Panel> implements OwnedPan
             int cap=r.capacity(),e=r.io.energy;
             g.renderComponentTooltip(font,List.of(Component.literal(e+" / "+cap+" FE"),Component.literal((r.status==5?r.power:0)+" FE/t"),Component.literal(100L*e/cap+"%")),mx,my);
         }else renderTooltip(g,mx,my);
+        if(upgradesOpen())upgradeCloseNavigation.rendered();
     }
 }

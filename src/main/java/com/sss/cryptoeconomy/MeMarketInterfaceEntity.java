@@ -133,7 +133,7 @@ final class MeMarketInterfaceEntity extends BlockEntity {
         // authorize and force the actual debit before handing a single item to the caller.
         var paid = MeMarketWallet.purchase(mc, owner, live.price(), requested);
         if (paid == null) return 0;
-        try { ShopSaleHistory.record(mc, owner, paid.receipt(), live.stack(), (int)paid.count()); }
+        try { ShopSaleHistory.recordPurchase(mc, owner, paid.receipt(), live.stack(), paid.count()); }
         catch (RuntimeException unavailable) {
             com.mojang.logging.LogUtils.getLogger().warn("ME market item history unavailable for completed purchase {}", paid.receipt(), unavailable);
         }

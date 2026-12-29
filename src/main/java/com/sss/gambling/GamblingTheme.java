@@ -200,6 +200,11 @@ public final class GamblingTheme {
         GamblingButton.drawBolt(g, x, y, 1, color, surface, active);
     }
 
+    /** Explicit-radius antialiased cell; preserves the caller's exact color and opacity. */
+    public static void economyRoundedCell(GuiGraphics g,float x,float y,float w,float h,float radius,int color){
+        GamblingShapes.cell(g,x,y,w,h,radius,color);
+    }
+
     public static void economyRoundedBar(GuiGraphics g, float x, float y, float w, float h, int color) {
         if(com.sss.cryptoeconomy.client.UiEditBridge.observing())com.sss.cryptoeconomy.client.UiEditBridge.paintBox(g,"bar",Math.round(x),Math.round(y),Math.round(w),Math.round(h),()->drawLayoutEconomyRoundedBar(g,x,y,w,h,color));else drawLayoutEconomyRoundedBar(g,x,y,w,h,color);
 

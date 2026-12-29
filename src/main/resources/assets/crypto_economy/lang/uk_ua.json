@@ -965,5 +965,12 @@
   "crypto_economy.realty.localized.5bef758f": "Очікування повернення",
   "crypto_economy.realty.localized.6502a7e3": "Невідомий стан",
   "crypto_economy.realty.localized.2bcc6bd2": "Закрити",
-  "crypto_economy.exchange.offline_mode": "Офлайн-режим"
+  "crypto_economy.exchange.offline_mode": "Офлайн-режим",
+  "crypto_economy.shop.history": "Історія",
+  "crypto_economy.shop.history_purchases": "Покупки",
+  "crypto_economy.shop.history_sales": "Продажі",
+  "crypto_economy.shop.history_empty": "Немає записаних операцій",
+  "crypto_economy.shop.history_retry": "Історія недоступна. Натисніть, щоб повторити.",
+  "crypto_economy.shop.history_partial": "Історія може бути неповною: старі або недоступні дані.",
+  "crypto_economy.shop.history_average_unit_price": "Середня ціна за шт."
 }

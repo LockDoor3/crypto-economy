@@ -965,5 +965,12 @@
   "crypto_economy.realty.localized.5bef758f": "Remboursement en attente",
   "crypto_economy.realty.localized.6502a7e3": "Statut inconnu",
   "crypto_economy.realty.localized.2bcc6bd2": "Fermer",
-  "crypto_economy.exchange.offline_mode": "Mode hors ligne"
+  "crypto_economy.exchange.offline_mode": "Mode hors ligne",
+  "crypto_economy.shop.history": "Historique",
+  "crypto_economy.shop.history_purchases": "Achats",
+  "crypto_economy.shop.history_sales": "Ventes",
+  "crypto_economy.shop.history_empty": "Aucune transaction enregistrée",
+  "crypto_economy.shop.history_retry": "Historique indisponible. Cliquez pour réessayer.",
+  "crypto_economy.shop.history_partial": "Historique potentiellement incomplet : données anciennes ou indisponibles.",
+  "crypto_economy.shop.history_average_unit_price": "Prix unitaire moyen"
 }
