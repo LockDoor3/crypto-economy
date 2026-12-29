@@ -1,13 +1,13 @@
 {
-  "scenario": "250 powered enabled Server Miner units, operator confirmed; CTM enabled",
+  "scenario": "280 powered enabled Server Miner units, operator confirmed; CTM enabled",
   "timestamp": "2026-12-29 19:32:20 UTC+3",
   "jar_sha256": "1DD74A1D10F2DC6EAB480EB1E1F575D78127F7A871B55C445EBC19E6B41DA75D",
   "commit": "81123fc14fd1804466e29385d2f35392a4a99a2f",
   "rig_count": {
-    "server_mining_rig": 250
+    "server_mining_rig": 280
   },
   "speed_cards_per_rig": 96,
-  "speed_cards_note": "Operator confirmed standard 96 per unit at 250; Netherite bonus not tested.",
+  "speed_cards_note": "Operator confirmed standard 96 per unit at 280; Netherite bonus not tested.",
   "spark": {
     "tps_1m": 20.0,
     "mspt_min_1m": 10.4,
@@ -30,8 +30,9 @@
   "os_cpu_sample_pct": 15.04215,
   "spark_offset_from_process_window_end_s": 32,
   "evidence": [
-    "server-250-spark.png",
-    "server-250-spark.txt",
-    "server-250-memory.csv"
-  ]
+    "server-280-spark.png",
+    "server-280-spark.txt",
+    "server-280-memory.csv"
+  ],
+  "count_correction": "Original label 250; screenshot count 28 rows x 10 and operator confirmation: 280. Samples unchanged."
 }

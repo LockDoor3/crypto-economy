@@ -102,11 +102,11 @@ Same final CTM-compatible JAR and platform as the ASIC scenario; thirty Basic Mi
 
 [Raw Spark](basic-30-spark.txt), [process samples](basic-30-memory.csv), [measurement JSON](basic-30-measurement.json).
 
-## Server Miner scaling: 30, 100 and 250 units
+## Server Miner scaling: 30, 100 and 280 units
 
-Every scenario held 20.0 TPS over the measured minute. Operators reported the Server Miners were powered and enabled, with 96 speed cards **per unit** in the 250-unit test (standard full speed without the Netherite bonus); no claim is made for 128-card bonus configurations. CTM remained enabled. Same final JAR and platform, approximately the same viewing angle; number of visible rigs increases. The FPS row is a point-in-time screenshot, not a minute mean. Spark and OS sample windows overlap, but are not perfectly aligned for 100 and 250. These are single-run observed values, not a statistical guarantee.
+Every scenario held 20.0 TPS over the measured minute. Operators reported the Server Miners were powered and enabled, with 96 speed cards **per unit** in the 280-unit test (standard full speed without the Netherite bonus); no claim is made for 128-card bonus configurations. CTM remained enabled. Same final JAR and platform, approximately the same viewing angle; number of visible rigs increases. The FPS row is a point-in-time screenshot, not a minute mean. Spark and OS sample windows overlap, but are not perfectly aligned for 100 and 280. These are single-run observed values, not a statistical guarantee.
 
-| Metric | 30 Server Miner | 100 Server Miner | 250 Server Miner |
+| Metric | 30 Server Miner | 100 Server Miner | 280 Server Miner |
 |---|---:|---:|---:|
 | TPS (1 min) | 20.0 | 20.0 | 20.0 |
 | MSPT median (1 min) | 11.9 | 12.1 | 13.0 |
@@ -117,7 +117,7 @@ Every scenario held 20.0 TPS over the measured minute. Operators reported the Se
 | Process CPU % (OS samples, mean) | 14.90 | 14.69 | 15.04 |
 | Mean working set (GiB) | 12.18 | 12.36 | 12.38 |
 
-**Result:** no sustained TPS reduction was observed up to 250 enabled Server Miners on this system and workload. Client FPS fell as more rigs were visible; isolated long ticks are shown honestly. Construction, concurrent activity, longer endurance and 500+ unit tests remain unmeasured.
+**Result:** no sustained TPS reduction was observed up to 280 enabled Server Miners on this system and workload. Client FPS fell as more rigs were visible; isolated long ticks are shown honestly. Construction, concurrent activity, longer endurance and 500+ unit tests remain unmeasured.
 
 ### 30 Server Miner
 ![30 Server Miner, Spark and F3 charts](server-30-spark.png)
@@ -129,7 +129,9 @@ Every scenario held 20.0 TPS over the measured minute. Operators reported the Se
 
 [Raw Spark](server-100-spark.txt), [process samples](server-100-memory.csv), [measurement JSON](server-100-measurement.json).
 
-### 250 Server Miner
-![250 Server Miner, Spark and F3 charts](server-250-spark.png)
+### 280 Server Miner
+![280 Server Miner, Spark and F3 charts](server-280-spark.png)
 
-[Raw Spark](server-250-spark.txt), [process samples](server-250-memory.csv), [measurement JSON](server-250-measurement.json).
+[Raw Spark](server-280-spark.txt), [process samples](server-280-memory.csv), [measurement JSON](server-280-measurement.json).
+
+Count corrected from the original operator estimate of 250 to 280 (28 rows of 10, confirmed from the screenshot and by the operator). All measured values and original screenshots are unchanged.
