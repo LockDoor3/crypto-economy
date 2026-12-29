@@ -1,0 +1,10 @@
+2026-12-29 20:36:58 +03:00
+[⚡] TPS from last 5s, 10s, 1m, 5m, 15m:
+[⚡]  *20.0, *20.0, *20.0, *20.0, *20.0
+[⚡]
+[⚡] Tick durations (min/med/95%ile/max ms) from last 10s, 1m:
+[⚡]  6.9/8.1/10.2/16.1;  6.9/8.3/10.2/18.0
+[⚡]
+[⚡] CPU usage from last 10s, 1m, 15m:
+[⚡]  25%, 26%, 27%  (system)
+[⚡]  12%, 12%, 14%  (process)

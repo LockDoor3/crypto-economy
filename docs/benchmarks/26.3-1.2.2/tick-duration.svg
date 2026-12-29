@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="430" viewBox="0 0 900 430" role="img" aria-labelledby="title desc">
+<title id="title">Server tick duration by miner count</title>
+<desc id="desc">All scenarios 20 TPS. At 1000 miners median 11.3 ms, P95 13.9 ms, max 32.1 ms, below 50 ms tick budget.</desc>
+<rect width="900" height="430" rx="18" fill="#111827"/>
+<g font-family="Arial,sans-serif" fill="#e5e7eb">
+<text x="36" y="36" font-size="24" font-weight="bold">Server tick duration | 26.3</text>
+<text x="36" y="60" font-size="14" fill="#9ca3af">All five load levels maintained 20 TPS · 1-minute Spark windows</text>
+<line x1="90" y1="344.0" x2="860" y2="344.0" stroke="#374151" stroke-width="1"/>
+<text x="72" y="348.0" text-anchor="end" font-size="12">0</text>
+<line x1="90" y1="293.0" x2="860" y2="293.0" stroke="#374151" stroke-width="1"/>
+<text x="72" y="297.0" text-anchor="end" font-size="12">10</text>
+<line x1="90" y1="242.0" x2="860" y2="242.0" stroke="#374151" stroke-width="1"/>
+<text x="72" y="246.0" text-anchor="end" font-size="12">20</text>
+<line x1="90" y1="191.0" x2="860" y2="191.0" stroke="#374151" stroke-width="1"/>
+<text x="72" y="195.0" text-anchor="end" font-size="12">30</text>
+<line x1="90" y1="140.0" x2="860" y2="140.0" stroke="#374151" stroke-width="1"/>
+<text x="72" y="144.0" text-anchor="end" font-size="12">40</text>
+<line x1="90" y1="89.00000000000003" x2="860" y2="89.00000000000003" stroke="#f59e0b" stroke-dasharray="6 5" stroke-width="1"/>
+<text x="72" y="93.00000000000003" text-anchor="end" font-size="12">50</text>
+<text x="99" y="82" font-size="12" fill="#fbbf24">50 ms tick budget</text>
+<rect x="114" y="319.0" width="30" height="25.0" rx="3" fill="#22c55e"/>
+<text x="129" y="314.0" text-anchor="middle" font-size="11">4.9</text>
+<rect x="149" y="309.8" width="30" height="34.2" rx="3" fill="#60a5fa"/>
+<text x="164" y="304.8" text-anchor="middle" font-size="11">6.7</text>
+<rect x="184" y="281.3" width="30" height="62.7" rx="3" fill="#a78bfa"/>
+<text x="199" y="276.3" text-anchor="middle" font-size="11">12.3</text>
+<text x="164" y="367" text-anchor="middle" font-size="14" font-weight="bold">0</text>
+<rect x="264" y="310.9" width="30" height="33.1" rx="3" fill="#22c55e"/>
+<text x="279" y="305.9" text-anchor="middle" font-size="11">6.5</text>
+<rect x="299" y="300.1" width="30" height="43.9" rx="3" fill="#60a5fa"/>
+<text x="314" y="295.1" text-anchor="middle" font-size="11">8.6</text>
+<rect x="334" y="277.7" width="30" height="66.3" rx="3" fill="#a78bfa"/>
+<text x="349" y="272.7" text-anchor="middle" font-size="11">13.0</text>
+<text x="314" y="367" text-anchor="middle" font-size="14" font-weight="bold">280</text>
+<rect x="414" y="306.8" width="30" height="37.2" rx="3" fill="#22c55e"/>
+<text x="429" y="301.8" text-anchor="middle" font-size="11">7.3</text>
+<rect x="449" y="296.1" width="30" height="47.9" rx="3" fill="#60a5fa"/>
+<text x="464" y="291.1" text-anchor="middle" font-size="11">9.4</text>
+<rect x="484" y="249.1" width="30" height="94.9" rx="3" fill="#a78bfa"/>
+<text x="499" y="244.1" text-anchor="middle" font-size="11">18.6</text>
+<text x="464" y="367" text-anchor="middle" font-size="14" font-weight="bold">400</text>
+<rect x="564" y="301.7" width="30" height="42.3" rx="3" fill="#22c55e"/>
+<text x="579" y="296.7" text-anchor="middle" font-size="11">8.3</text>
+<rect x="599" y="292.0" width="30" height="52.0" rx="3" fill="#60a5fa"/>
+<text x="614" y="287.0" text-anchor="middle" font-size="11">10.2</text>
+<rect x="634" y="252.2" width="30" height="91.8" rx="3" fill="#a78bfa"/>
+<text x="649" y="247.2" text-anchor="middle" font-size="11">18.0</text>
+<text x="614" y="367" text-anchor="middle" font-size="14" font-weight="bold">550</text>
+<rect x="714" y="286.4" width="30" height="57.6" rx="3" fill="#22c55e"/>
+<text x="729" y="281.4" text-anchor="middle" font-size="11">11.3</text>
+<rect x="749" y="273.1" width="30" height="70.9" rx="3" fill="#60a5fa"/>
+<text x="764" y="268.1" text-anchor="middle" font-size="11">13.9</text>
+<rect x="784" y="180.3" width="30" height="163.7" rx="3" fill="#a78bfa"/>
+<text x="799" y="175.3" text-anchor="middle" font-size="11">32.1</text>
+<text x="764" y="367" text-anchor="middle" font-size="14" font-weight="bold">1,000</text>
+<text x="450" y="389" text-anchor="middle" font-size="12" fill="#9ca3af">Powered Server Miners</text>
+<rect x="240" y="402" width="12" height="12" rx="3" fill="#22c55e"/><text x="259" y="413" font-size="12">Median</text>
+<rect x="388" y="402" width="12" height="12" rx="3" fill="#60a5fa"/><text x="407" y="413" font-size="12">P95</text>
+<rect x="512" y="402" width="12" height="12" rx="3" fill="#a78bfa"/><text x="531" y="413" font-size="12">Maximum</text>
+</g></svg>

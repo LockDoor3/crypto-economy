@@ -1,0 +1,14 @@
+ImmediatelyFast-NeoForge-1.17.2+26.3.jar
+Jade-mc26.3-NeoForge-26.3.5.jar
+MouseTweaks-neoforge-mc26.3-2.31.jar
+Powah-9.0.0-alpha.jar
+appliedenergistics2-26.3.3-alpha.jar
+cloth-config-neoforge-26.3.172.jar
+crypto-economy-1.2.2-neoforge-26.3.jar
+ferritecore-9.0.0-neoforge.jar
+guideme-26.3.7-alpha.jar
+iris-neoforge-1.12.3+mc26.3.jar
+jei-26.3-neoforge-31.25.0.136.jar
+mezz_config-26.3-neoforge-0.7.6-standalone.jar
+sodium-neoforge-0.9.4+mc26.3.jar
+spark-1.10.199-neoforge.jar
