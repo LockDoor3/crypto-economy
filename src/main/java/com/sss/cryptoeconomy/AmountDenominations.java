@@ -3,6 +3,8 @@ package com.sss.cryptoeconomy;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Locale;
+import java.util.Set;
+import java.util.function.BiFunction;
 
 /** Display-only full denomination names. Never changes the amount used for trading. */
 public final class AmountDenominations {
@@ -34,9 +36,21 @@ public final class AmountDenominations {
             {"вигинтиллион", "вигинтиллиона", "вигинтиллионов", "вигинтиллиона"}
     };
 
+    private static final Set<String> ADDITIONAL_LOCALES = Set.of("de_de", "es_es", "fr_fr", "it_it",
+            "ja_jp", "ko_kr", "nl_nl", "pl_pl", "pt_br", "tr_tr", "uk_ua", "zh_cn", "zh_tw", "cs_cz", "id_id");
+
     private AmountDenominations() {}
 
+    static boolean hasAdditionalLocale(String languageTag) {
+        return languageTag != null && ADDITIONAL_LOCALES.contains(languageTag.toLowerCase(Locale.ROOT).replace('-', '_'));
+    }
+
     public static String format(BigDecimal amount, String languageTag, int fractionDigits) {
+        return format(amount, languageTag, fractionDigits, null);
+    }
+
+    public static String format(BigDecimal amount, String languageTag, int fractionDigits,
+                                BiFunction<String, String, String> translate) {
         if (amount == null) return "-";
         int digits = Math.max(0, Math.min(8, fractionDigits));
         int exponent = amount.signum() == 0 ? 0 : amount.precision() - amount.scale() - 1;
@@ -46,6 +60,10 @@ public final class AmountDenominations {
         // Choose the denomination from the original amount, then truncate toward zero.
         BigDecimal coefficient = amount.movePointLeft(group * 3)
                 .setScale(digits, RoundingMode.DOWN).stripTrailingZeros();
+        // The Exchange already defines each exponent explicitly for both short and long scales.
+        // Reuse its active-language translations rather than mapping English -illion words.
+        if (translate != null && hasAdditionalLocale(languageTag))
+            return translate.apply("gui.crypto_exchange.scale." + group * 3, coefficient.toPlainString());
         boolean russian = languageTag != null
                 && Locale.forLanguageTag(languageTag.replace('_', '-')).getLanguage().equals("ru");
         String unit = russian ? RUSSIAN[group - 1][russianForm(coefficient)] : ENGLISH[group - 1];

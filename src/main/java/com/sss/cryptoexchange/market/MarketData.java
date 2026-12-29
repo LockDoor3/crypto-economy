@@ -1203,7 +1203,7 @@ public final class MarketData implements AutoCloseable {
         // Binance supports gzip. Compression prevents the observed Java body
         // stalls, keeping the same endpoints and exact provider JSON.
         var builder = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(5))
-                .header("Accept-Encoding", "gzip").header("User-Agent", "Crypto Economy/1.2.0").GET();
+                .header("Accept-Encoding", "gzip").header("User-Agent", "Crypto Economy/1.2.1").GET();
         if (freshSnapshot) builder.header("Cache-Control", "no-cache").header("Pragma", "no-cache");
         HttpRequest request = builder.build();
         CompletableFuture<HttpResponse<byte[]>> pending;

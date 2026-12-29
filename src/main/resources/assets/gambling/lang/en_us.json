@@ -1,5 +1,6 @@
 {
-  "gambling.config.live_crypto":"Live crypto quotes","gambling.config.live_crypto_hint":"Off: fixed spot prices, without futures or external market requests.",
+  "gambling.config.live_crypto": "Live crypto quotes",
+  "gambling.config.live_crypto_hint": "Off: fixed spot prices, without futures or external market requests.",
   "gambling.cases.settings.speed.very_fast": "Very Fast",
   "gambling.bet.waiting": "Please wait…",
   "gambling.round.cashout_multiplier": "Cashout multiplier: %s",
@@ -362,7 +363,7 @@
   "gambling.config.mining_enabled": "Enable mining",
   "gambling.config.mining_enabled_hint": "Pause mining without removing equipment, research or earned balances.",
   "gambling.config.mining_multiplier": "Payout multiplier",
-  "gambling.config.mining_multiplier_hint": "New mining payouts: 0.1\u2013100\u00d7; up to 6 decimal places. Existing earnings are unchanged.",
+  "gambling.config.mining_multiplier_hint": "New mining payouts: 0.1–100×; up to 6 decimal places. Existing earnings are unchanged.",
   "gambling.config.realty": "Realty",
   "gambling.config.realty_app_enabled": "Realty app",
   "gambling.config.realty_app_enabled_hint": "Off: the laptop tile stays visible but cannot be opened. Existing orders are not cancelled.",
@@ -439,5 +440,10 @@
   "gambling.config.reset_title": "Restore default settings?",
   "gambling.config.reset_client_confirmation": "Reset the client's HUD visibility, frame style, position and prices outside Shop? Other settings will not change.",
   "gambling.config.reset_server_confirmation": "Reset this configuration's minigames, interface access and wager limits? Other settings will not change.",
-  "gambling.config.reset_failed": "Could not save the default settings."
+  "gambling.config.reset_failed": "Could not save the default settings.",
+  "gambling.config.client_hud": "HUD balance",
+  "gambling.config.client_style": "Balance style",
+  "gambling.config.client_prices": "Prices outside Shop",
+  "gambling.config.reset_client_row": "Reset client settings",
+  "gambling.config.reset_server_row": "Reset server settings"
 }

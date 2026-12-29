@@ -2,7 +2,7 @@ license="MIT; third-party notices apply"
 
 [[mods]]
 modId="crypto_economy"
-version="1.2.0"
+version="1.2.1"
 displayName="Crypto Economy"
 logoFile="logo.png"
 iconFile="crypto_economy:textures/gui/mod_logo.png"
@@ -20,7 +20,7 @@ side="BOTH"
 [[dependencies.crypto_economy]]
 modId="neoforge"
 type="required"
-versionRange="[26.3.0.119,26.4)"
+versionRange="[26.3.0.76,26.4)"
 ordering="NONE"
 side="BOTH"
 

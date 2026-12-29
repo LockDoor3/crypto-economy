@@ -3,11 +3,11 @@ plugins {
     id 'net.neoforged.moddev' version '2.0.151'
 }
 group = 'com.sss.cryptoeconomy'
-version = '1.2.0'
+version = '1.2.1'
 base { archivesName = 'crypto-economy' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 neoForge {
-    version = '26.3.0.119'
+    version = providers.gradleProperty('neoForgeVersion').getOrElse('26.3.0.76')
     runs {
         client { client(); gameDirectory = project.file('run') }
         server { server(); gameDirectory = project.file('run-server'); programArgument '--nogui' }
@@ -146,6 +146,7 @@ def portSmokeTests = [
     'com.sss.cryptoexchange.economy.MeMarketWalletLedgerTest',
     'com.sss.cryptoexchange.economy.MeMarketCrashRecoveryTest',
     'com.sss.cryptoeconomy.MeMarketIdentityRecipeTest',
+    'com.sss.cryptoeconomy.MarketTransactionRollbackTest',
     'com.sss.cryptoeconomy.ConfigMigrationTest',
     'com.sss.mining.UpgradeInventoryTest',
     'com.sss.mining.ExactMiningTickTest',
@@ -164,3 +165,37 @@ def registeredPortChecks = portSmokeTests.collect { entrypoint ->
     }
 }
 tasks.named('check') { dependsOn registeredPortChecks }
+
+/** Intentionally explicit: default is all 15 additional locales; before staging use -PguideBaseOnly. */
+tasks.register('verifyLocalizedGuideCoverage', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.sss.cryptoeconomy.LocalizedGuideCoverageTest'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+    maxHeapSize = '512m'
+    jvmArgs '-XX:-UsePerfData'
+    if (providers.gradleProperty('guideBaseOnly').isPresent()) args '--base-only'
+}
+tasks.register('verifyEcoGuideLabelTest', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.sss.cryptoeconomy.EcoGuideLabelTest'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+    maxHeapSize = '512m'
+    jvmArgs '-XX:-UsePerfData'
+}
+
+
+// Explicit display-only amount denomination regression, separate from ordinary check.
+tasks.register('verifyLocalizedBalanceDenominationsTest', JavaExec) {
+    group = 'verification'
+    description = 'Checks exact/compact balance thresholds and localized denomination selection.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.sss.cryptoeconomy.LocalizedBalanceDenominationsTest'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+    maxHeapSize = '512m'
+    jvmArgs '-ea', '-XX:-UsePerfData'
+}

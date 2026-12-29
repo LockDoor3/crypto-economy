@@ -37,7 +37,8 @@ final class EcoGuidePages {
     static Article load(Minecraft mc,String id) {
         if(mc==null)return null;
         String filename=("home".equals(id)?"index":id)+".md";
-        String localized="ru_ru".equals(mc.getLanguageManager().getSelected())?"_ru_ru/":"";
+        String selected=mc.getLanguageManager().getSelected();
+        String localized=selected!=null && selected.matches("[a-z]{2,3}_[a-z]{2,3}") && !"en_us".equals(selected) ? "_"+selected+"/" : "";
         Article article=read(mc,localized+filename);
         return article==null&&!localized.isEmpty()?read(mc,filename):article;
     }

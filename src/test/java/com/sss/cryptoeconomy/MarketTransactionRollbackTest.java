@@ -8,7 +8,13 @@ import net.neoforged.neoforge.transfer.transaction.Transaction;
 public final class MarketTransactionRollbackTest {
     private static void ok(boolean b,String why){if(!b)throw new AssertionError(why);}
     public static void main(String[] args)throws Exception{
-        PortVanillaFixtures.ensureBootstrapped();
+        // Native item/transaction APIs in the same isolated loader used by MarketItemOwnerTest.
+        com.sss.cryptoeconomy.realty.PortRealtyBootstrap.prepare();
+        net.minecraft.SharedConstants.tryDetectVersion();
+        var boot=net.minecraft.server.Bootstrap.class.getDeclaredField("isBootstrapped");boot.setAccessible(true);boot.setBoolean(null,true);
+        net.minecraft.core.registries.BuiltInRegistries.bootStrap();
+        var lookup=net.minecraft.data.registries.VanillaRegistries.createWorldLookup();
+        com.sss.cryptoeconomy.realty.PortRealtyBootstrap.bindTestItems(lookup,Items.STONE,Items.DIRT);
         int[] dirty={0};
         MarketInventory stock=new MarketInventory(3){@Override public void setChanged(){dirty[0]++;}};
         stock.setItem(0,new ItemStack(Items.STONE,3));
