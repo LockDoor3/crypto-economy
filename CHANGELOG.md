@@ -2,13 +2,19 @@
 
 ## 1.2.2
 
+- Improved achievement progress: equal-weight condition percentages, a completed-condition counter, and per-condition progress including the next tier. Clarified the requirement to own the entire circulating supply of one cryptocurrency and display its current ownership percentage.
+- Recognize strictly harmless service metadata on shop sales, including empty vanilla storage data, empty ForgeCaps, valid tooltip visibility flags and the exact (+NBT) marker. Damage, stored contents, unknown metadata and explicitly priced variants retain their existing checks; items and economic rules are not modified.
+
+- Улучшено отображение достижений: средний процент по условиям, счётчик выполненных условий и прогресс каждого условия и следующего тира. Уточнено требование владеть всей обращающейся эмиссией одной криптовалюты, отображается доля владения.
+- Продажа в магазине учитывает безопасные служебные данные: пустые данные ванильных контейнеров, пустые ForgeCaps, допустимые флаги подсказок и точную пометку (+NBT). Прочность, содержимое, неизвестные теги и ценовые варианты сохраняют прежние проверки; предметы и правила экономики не изменены.
+
 - Refactored the Wallet, Gambling, Shop, construction and ledger presentation code into smaller, focused components, without changing gameplay, prices, odds or the existing UI.
-- Added a shared-source synchronization and drift check for 82 portable Java files across all three editions.
+- Added a shared-source synchronization and drift check for 84 portable Java files across all three editions.
 - Expanded automated regression coverage for market reservations, recovery, quotes, chart retention, shop geometry and wallet history. Added compatibility CI for minimum and control loaders.
 - Preserved all 17 languages, in-game guides, save formats and loader minimums.
 
 - Разделён код кошелька, мини-игр, магазина, строительства и отображения истории операций на отдельные компоненты без изменения механик, цен, шансов и интерфейса.
-- Добавлены синхронизация и проверка расхождений 82 общих Java-файлов между тремя версиями.
+- Добавлены синхронизация и проверка расхождений 84 общих Java-файлов между тремя версиями.
 - Расширены автоматические проверки резервов, восстановления, котировок, истории графиков, геометрии магазина и истории кошелька. Добавлен CI для минимальных и контрольных загрузчиков.
 - Сохранены все 17 языков, внутриигровые гайды, форматы сохранений и минимальные версии загрузчиков.
 

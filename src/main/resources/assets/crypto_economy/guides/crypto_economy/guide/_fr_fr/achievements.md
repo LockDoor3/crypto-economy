@@ -70,7 +70,7 @@ La valeur du minage utilise le cours de chaque versement confirmé au moment du 
 | Fer | 1 000 USDT de profit de trading réalisé et 25 000 USDT d'avoirs crypto |
 | Or | 50 000 USDT de profit de trading réalisé et 500 000 USDT d'avoirs crypto |
 | Diamant | 1 000 000 USDT de profit de trading réalisé et 25 000 000 USDT d'avoirs crypto |
-| Netherite | Posséder personnellement la totalité de l'offre en circulation d'une monnaie |
+| Netherite | Possède personnellement toutes les unités en circulation d’une cryptomonnaie |
 
 Une transaction doit être réellement réglée. Les gains du minage ne sont pas considérés comme des profits de trading ; une offre disponible nulle ne suffit pas à elle seule. Récompense : transferts personnels entre joueurs sans frais et accès à un levier de 150× sur les contrats à terme (plafond habituel de 125×).
 

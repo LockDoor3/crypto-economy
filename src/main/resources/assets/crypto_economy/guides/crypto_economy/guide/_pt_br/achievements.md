@@ -70,7 +70,7 @@ O valor de mineração usa a cotação no momento de cada pagamento confirmado, 
 | Ferro | 1.000 USDT de lucro realizado e 25.000 USDT em criptomoedas |
 | Ouro | 50.000 USDT de lucro realizado e 500.000 USDT em criptomoedas |
 | Diamante | 1.000.000 USDT de lucro realizado e 25.000.000 USDT em criptomoedas |
-| Netherita | Possuir pessoalmente toda a oferta em circulação de uma moeda |
+| Netherita | Possua pessoalmente todas as moedas em circulação de uma criptomoeda |
 
 Uma negociação precisa ser efetivamente liquidada. Ganhos de mineração não contam como lucro de negociação; oferta disponível zero sozinha não qualifica. Recompensa: transferências pessoais entre jogadores sem taxas e acesso a alavancagem de futuros de 150× (limite habitual de 125×).
 

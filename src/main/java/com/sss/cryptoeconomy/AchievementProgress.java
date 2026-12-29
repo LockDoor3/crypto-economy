@@ -1,6 +1,7 @@
 package com.sss.cryptoeconomy;
 
 import com.sss.cryptoeconomy.achievement.AchievementRules;
+import com.sss.cryptoeconomy.achievement.AchievementSupplyView;
 import com.sss.cryptoeconomy.achievement.AchievementRules.Category;
 import com.sss.cryptoexchange.economy.AchievementEconomyStats;
 import com.sss.cryptoeconomy.realty.RealtyBuild;
@@ -26,7 +27,9 @@ public final class AchievementProgress {
     private static final int ALL=(1<<AchievementRules.COUNT)-1;
     private static final ConcurrentHashMap<MinecraftServer,Store> STORES=new ConcurrentHashMap<>();
     private static final java.util.Map<ServerPlayer,State> LAST=new java.util.WeakHashMap<>();
-    public record Snapshot(int mask,AchievementRules.Stats stats,boolean miningPartial) {}
+    public record Snapshot(int mask,AchievementRules.Stats stats,boolean miningPartial,AchievementSupplyView supply) {
+        public Snapshot(int mask,AchievementRules.Stats stats,boolean miningPartial){this(mask,stats,miningPartial,AchievementSupplyView.unknown());}
+    }
     record State(int earned,boolean enabled,int visible) {}
     private static final class Store extends SavedData{
         private final ConcurrentHashMap<UUID,Integer> players=new ConcurrentHashMap<>();
@@ -127,7 +130,7 @@ public final class AchievementProgress {
                     econ.realized(),econ.cryptoValue(),econ.wholeCoin(),local.bestNetWin(),local.minimumGameRounds(),
                     local.minimumGameBestNetWin(),local.bestWinMultiplierHundredths(),local.gamblingTurnover());
                 int mask=apply(server,uuid,combined);
-                if(reply!=null)reply.accept(new Snapshot(mask,combined,error!=null||econ.miningPartial()||(paid&&econ.payouts()==0)));
+                if(reply!=null)reply.accept(new Snapshot(mask,combined,error!=null||econ.miningPartial()||(paid&&econ.payouts()==0),error!=null?AchievementSupplyView.unknown():econ.supply()));
             }));
         }catch(RuntimeException error){
             com.mojang.logging.LogUtils.getLogger().debug("Achievement snapshot unavailable for {}",uuid,error);

@@ -1,6 +1,7 @@
 package com.sss.cryptoeconomy;
 
 import com.sss.cryptoeconomy.achievement.AchievementRules;
+import com.sss.cryptoeconomy.achievement.AchievementSupplyView;
 import java.math.BigInteger;
 import java.util.UUID;
 import net.minecraft.network.FriendlyByteBuf;
@@ -20,23 +21,32 @@ final class AchievementWire {
     record Request(int menu,UUID session,UUID nonce){}
     record State(UUID owner,int mask,boolean enabled,int visible){}
     record Reply(UUID nonce,AchievementProgress.Snapshot value){
+        private static final BigInteger WIRE_MAX=BigInteger.TEN.pow(100).subtract(BigInteger.ONE);
+        private static void amount(FriendlyByteBuf b,BigInteger value){b.writeUtf(value.max(WIRE_MAX.negate()).min(WIRE_MAX).toString(),101);}
+        private static BigInteger amount(FriendlyByteBuf b){return new BigInteger(b.readUtf(101));}
         void write(FriendlyByteBuf b){
             b.writeUUID(nonce);b.writeInt(value.mask());b.writeBoolean(value.miningPartial());var s=value.stats();
             amount(b,s.wealth());b.writeLong(s.buildings());amount(b,s.buildingSpent());b.writeLong(s.studied());
             b.writeLong(s.catalogStudied());b.writeLong(s.catalogSize());b.writeLong(s.miningPayouts());amount(b,s.miningUsdt());
             b.writeLong(s.trades());amount(b,s.tradingProfit());amount(b,s.cryptoValue());b.writeBoolean(s.wholeCoin());
             amount(b,s.bestNetWin());b.writeLong(s.minimumGameRounds());amount(b,s.minimumGameBestNetWin());amount(b,s.bestWinMultiplierHundredths());amount(b,s.gamblingTurnover());
+            // Legacy clients never send a marked nonce, so they receive the exact old prefix.
+            if(AchievementSupplyView.supports(nonce)){
+                var supply=value.supply();b.writeBoolean(supply.known());
+                if(supply.known()){b.writeUtf(supply.symbol(),16);b.writeVarInt(supply.basisPoints());}
+            }
         }
         static Reply read(FriendlyByteBuf b){
             var nonce=b.readUUID();int mask=b.readInt();boolean partial=b.readBoolean();
-            return new Reply(nonce,new AchievementProgress.Snapshot(mask,new AchievementRules.Stats(amount(b),b.readLong(),amount(b),b.readLong(),
+            var stats=new AchievementRules.Stats(amount(b),b.readLong(),amount(b),b.readLong(),
                 b.readLong(),b.readLong(),b.readLong(),amount(b),b.readLong(),amount(b),amount(b),b.readBoolean(),amount(b),b.readLong(),
-                amount(b),amount(b),amount(b)),partial));
+                amount(b),amount(b),amount(b));
+            var supply=AchievementSupplyView.unknown();
+            if(AchievementSupplyView.supports(nonce)&&b.isReadable()&&b.readBoolean())
+                supply=new AchievementSupplyView(b.readUtf(16),b.readVarInt(),true);
+            return new Reply(nonce,new AchievementProgress.Snapshot(mask,stats,partial,supply));
         }
     }
-    private static final BigInteger WIRE_MAX=BigInteger.TEN.pow(100).subtract(BigInteger.ONE);
-    private static void amount(FriendlyByteBuf b,BigInteger value){b.writeUtf(value.max(WIRE_MAX.negate()).min(WIRE_MAX).toString(),101);}
-    private static BigInteger amount(FriendlyByteBuf b){return new BigInteger(b.readUtf(101));}
     private static final java.util.Map<ServerPlayer,Integer> LAST_REQUEST=new java.util.WeakHashMap<>();
     static void init(){
         NET.messageBuilder(Request.class,0,NetworkDirection.PLAY_TO_SERVER)

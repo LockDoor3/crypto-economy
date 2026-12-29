@@ -70,7 +70,7 @@ Madencilik değeri güncel fiyatı değil her onaylanan ödeme anındaki kotasyo
 | Demir | 1.000 USDT gerçekleşmiş işlem kârı ve 25.000 USDT kripto varlık |
 | Altın | 50.000 USDT gerçekleşmiş işlem kârı ve 500.000 USDT kripto varlık |
 | Elmas | 1.000.000 USDT gerçekleşmiş işlem kârı ve 25.000.000 USDT kripto varlık |
-| Netherit | Bir coinin dolaşımdaki arzının tamamına şahsen sahip olmak |
+| Netherit | Bir kripto paranın dolaşımdaki tüm coinlerine şahsen sahip ol |
 
 İşlem gerçekten sonuçlanmalıdır. Madencilik geliri işlem kârı sayılmaz; yalnızca kullanılabilir arzın sıfır olması yeterli değildir. Ödül: kişisel oyuncudan oyuncuya ücretsiz transfer ve 150× vadeli işlem kaldıracına erişim (normal sınır 125×).
 

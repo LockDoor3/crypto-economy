@@ -41,6 +41,7 @@ final class ShopSaleEligibility {
     }
     private static boolean unpricedMetadata(ItemStack stack,String key,Tag value){
         if(zeroWear(stack,key,value)||MarketItemOwner.valid(stack,key,value))return true;
+        if(ShopServiceMetadata.valid(stack,key,value))return true;
         // Anvil enchantment/repair leaves this standard non-price field on a fully repaired tool/book.
         if(key.equals("RepairCost"))return value instanceof IntTag cost&&cost.getAsInt()>=0;
         if(!key.equals("Enchantments")&&!(key.equals("StoredEnchantments")&&stack.getItem() instanceof EnchantedBookItem))return false;

@@ -70,7 +70,7 @@ De miningwaarde gebruikt de koers op het tijdstip van elke bevestigde uitbetalin
 | IJzer | 1.000 USDT gerealiseerde handelswinst en 25.000 USDT cryptobezit |
 | Goud | 50.000 USDT gerealiseerde handelswinst en 500.000 USDT cryptobezit |
 | Diamant | 1.000.000 USDT gerealiseerde handelswinst en 25.000.000 USDT cryptobezit |
-| Netheriet | Bezit persoonlijk de volledige circulerende voorraad van één munt |
+| Netheriet | Bezit zelf alle munten in omloop van één cryptovaluta |
 
 Een transactie moet daadwerkelijk zijn afgehandeld. Mininginkomsten gelden niet als handelswinst; alleen een beschikbare voorraad van nul is onvoldoende. Beloning: persoonlijke overboekingen tussen spelers zonder kosten en toegang tot 150× futureshefboom (gewone limiet 125×).
 

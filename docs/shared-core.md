@@ -46,7 +46,7 @@ Do not infer semantic equivalence of the other files from a matching filename.
 
 The refactor also adds three independently compiled and identical presentation
 helpers (trade field parsing, Crash chart state and sale feedback), bringing
-the checked set to 82 files. Shop dialogue geometry still uses a platform UI
+the checked set to 82 files. The achievement display/ownership views add two more independently compiled files (84 total). Shop dialogue geometry still uses a platform UI
 helper and is deliberately excluded.
 
 Pins use SHA-256 of source bytes after changing CRLF to LF and nothing else.

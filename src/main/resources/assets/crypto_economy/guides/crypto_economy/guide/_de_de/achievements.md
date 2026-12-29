@@ -70,7 +70,7 @@ Der Mining-Wert nutzt den Kurs zum Zeitpunkt jeder bestätigten Auszahlung, nich
 | Eisen | 1.000 USDT realisierter Handelsgewinn und Kryptobestände im Wert von 25.000 USDT |
 | Gold | 50.000 USDT realisierter Handelsgewinn und Kryptobestände im Wert von 500.000 USDT |
 | Diamant | 1.000.000 USDT realisierter Handelsgewinn und Kryptobestände im Wert von 25.000.000 USDT |
-| Netherit | Besitze persönlich den gesamten Umlaufbestand eines Coins |
+| Netherit | Besitze persönlich alle im Umlauf befindlichen Coins einer Kryptowährung |
 
 Ein Handel muss tatsächlich abgewickelt werden. Mining-Einnahmen gelten nicht als Handelsgewinn; ein verfügbares Angebot von null allein genügt nicht. Belohnung: persönliche gebührenfreie Spieler-zu-Spieler-Überweisungen und Zugang zum 150×-Futures-Hebel (übliches Limit 125×).
 

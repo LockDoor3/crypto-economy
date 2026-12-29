@@ -16,7 +16,7 @@ public final class AchievementClientState {
     }
     /** Reuse the nonce for a retry. Rotating it before a delayed response arrives can starve the screen. */
     static java.util.UUID expect(java.util.UUID retry){
-        if(retry==null||!retry.equals(pending)){pending=java.util.UUID.randomUUID();reply=null;}
+        if(retry==null||!retry.equals(pending)){pending=com.sss.cryptoeconomy.achievement.AchievementSupplyView.requestNonce();reply=null;}
         return pending;
     }
     static void accept(AchievementWire.Reply r){if(r.nonce().equals(pending)&&reply==null)reply=r;}

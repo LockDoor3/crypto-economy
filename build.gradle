@@ -223,6 +223,9 @@ tasks.register('verifyLocalizedBalanceDenominationsTest', JavaExec) {
 // Refactor regression gates: run the executable tests through the native game classpath.
 def ecoRefactorChecks = [
     'com.sss.cryptoeconomy.ShopScreenComponentsTest',
+    'com.sss.cryptoeconomy.ShopSafeServiceMetadataTest',
+    'com.sss.cryptoexchange.economy.AchievementSupplyProgressTest',
+    'com.sss.cryptoeconomy.AchievementSupplyWireTest',
     'com.sss.cryptoexchange.client.ExchangeTradeFieldsTest',
     'com.sss.cryptoexchange.client.ExchangeGraphRetentionTest',
     'com.sss.cryptoexchange.client.ExchangeNavigationWiringTest',

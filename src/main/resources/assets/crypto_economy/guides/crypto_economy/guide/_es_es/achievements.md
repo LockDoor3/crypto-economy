@@ -70,7 +70,7 @@ El valor minero usa la cotización al momento de cada pago confirmado, no el pre
 | Hierro | 1000 USDT de beneficio de operaciones realizado y 25 000 USDT en criptomonedas |
 | Oro | 50 000 USDT de beneficio de operaciones realizado y 500 000 USDT en criptomonedas |
 | Diamante | 1 000 000 USDT de beneficio de operaciones realizado y 25 000 000 USDT en criptomonedas |
-| Netherita | Poseer personalmente toda la oferta circulante de una moneda |
+| Netherita | Posee personalmente todas las monedas en circulación de una criptomoneda |
 
 Una operación debe liquidarse realmente. Los ingresos mineros no se tratan como beneficio de operaciones; que la oferta disponible sea cero no basta. Recompensa: transferencias personales entre jugadores sin comisión y acceso a apalancamiento de futuros 150× (límite habitual 125×).
 
