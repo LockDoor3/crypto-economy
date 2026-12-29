@@ -157,6 +157,7 @@ def ceBackportChecks = [
     'com.sss.cryptoeconomy.ShopHistoryGroupingTest',
     'com.sss.cryptoeconomy.ShopHistoryViewportTest',
     'com.sss.cryptoeconomy.ShopHistoryKeysTest',
+    'com.sss.cryptoeconomy.ShopCloseNavigationRegressionTest',
     'com.sss.cryptoeconomy.client.EconomyScrollbarMotionTest',
     'com.sss.gambling.GamblingUiScrollCloseTest',
     'com.sss.cryptoeconomy.GuideRigMotionTest',

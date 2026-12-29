@@ -39,12 +39,28 @@ public final class GamblingUiScrollCloseTest {
         require(source("GamblingConfigScreen").contains("scrollPosition.snap(scroll)"),"existing draggable config rail remains direct");
         require(source("SlotsView").contains("y -= displayedDialogScroll")&&source("SlotsView").contains("top - displayedDialogScroll"),"both slots dialog layouts use rendered pixels");
         require(source("LotteryPaytable").contains("body.y() - displayedScroll")&&source("LotteryPanels").contains("b.y() - displayedScroll"),"lottery panels align displayed rows");
-        for(String key:new String[]{"modal-cases-close","modal-slots-close","modal-lottery-close"})
-            require(screen.contains("modalClose(\""+key+"\"")&&screen.contains("menuNavigation.pressed(\""+key+"\")"),key+" queues and paints its actual pressed state");
-        require(screen.contains("menuNavigation.request(key,()->closing==0&&valid.getAsBoolean(),action)")
+        for(String key:new String[]{"modal-cases-close","modal-slots-close","modal-lottery-close","modal-home-close","modal-plinko-close"})
+            require(screen.contains("modalClose(\""+key+"\"")&&screen.contains("menuNavigation.closeDepression(\""+key+"\",0)"),key+" queues and paints its actual pressed state");
+        require(screen.contains("menuNavigation.requestClose(key,()->closing==0&&valid.getAsBoolean(),action)")
                 &&screen.contains("menuNavigation.rendered()")&&screen.contains("menuNavigation.tick()"),"close cannot dispatch until drawn; owner guard and tick pump");
-        require(screen.contains("menuNavigation.cancel();lottery.dismiss();")&&screen.contains("menuNavigation.cancel();cancelSlotsDialog();")
-                &&screen.contains("menuNavigation.cancel();caseDrops=false;"),"Escape cancels pending visual close and preserves immediate dismissal");
+        require(screen.contains("this::requestMainClose")&&screen.contains("menuNavigation.requestClose(\"close\"")
+                &&screen.contains("requestCurrentClose();"),"main keyboard and mouse close share visible route");
+        require(screen.contains("if(escape||inventory&&!textFocused)")
+                &&screen.contains("MenuCloseKeys.accept(key))requestCurrentClose()")
+                &&screen.contains("MenuCloseKeys.inventory(minecraft")
+                &&screen.contains(":!modal&&com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this)"),
+                "configured inventory binding and Escape share close, but actual visible text retains input");
+        require(screen.contains("if(lottery.closeHit(width,height,x,y))requestCurrentClose();")
+                &&screen.contains("if(slotsView.closeHit(font,x,y,width,height,number(wager)))requestCurrentClose();")
+                &&screen.contains("casesView.clickDrops(x, y, width, height)) requestCurrentClose();"),
+                "modal mouse and keyboard routes use the same guarded destination");
+        require(screen.contains("if(closePressPending())return true;")&&screen.contains("slotsView.closeToken()==null)cancelSlotsDialog()"),
+                "repeated actions are blocked while a close is visible; summary without X retains old Escape action");
+        for(String cfg:new String[]{"GamblingConfigPicker","GamblingConfigScreen"}){
+            String config=source(cfg);
+            require(config.contains("MenuCloseKeys.inventory(minecraft")&&config.contains("MenuCloseKeys.textFocused(this)")
+                    &&config.contains("MenuCloseKeys.accept(")&&config.contains("))onClose();"),cfg+" preserves text Back destination and typing");
+        }
         require(source("SlotsView").contains("dialog!=null&&!submitting")&&source("LotteryView").contains("dialog!=null&&!repeatPending"),
                 "transaction dialogs cannot dismiss while submitting");
         var cards=source("GamblingCards");

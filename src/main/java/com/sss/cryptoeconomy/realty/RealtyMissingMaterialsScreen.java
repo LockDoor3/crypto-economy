@@ -99,7 +99,7 @@ final class RealtyMissingMaterialsScreen extends Screen implements OwnedPanelWid
     private Button footerButton(int index,int columns,int y,String key,Button.OnPress action){
         if (key.equals("skip_cancel")||key.equals("skip_back"))
             return addRenderableWidget(EconomyStyle.navigationWidget(layout.actionX(index,columns),y,
-                    layout.actionWidth(index,columns),BUTTON,t(key),b->menuNavigation.request("back",()->!applying,()->action.onPress(b)),()->menuNavigation.pressed("back")));
+                    layout.actionWidth(index,columns),BUTTON,t(key),b->menuNavigation.requestClose("back",()->!applying,()->action.onPress(b)),()->menuNavigation.pressed("back")));
         return addRenderableWidget(EconomyStyle.widget(layout.actionX(index,columns),y,
                 layout.actionWidth(index,columns),BUTTON,t(key),action));
     }
@@ -182,6 +182,15 @@ final class RealtyMissingMaterialsScreen extends Screen implements OwnedPanelWid
         bookmarks.active=!bookmarkUnavailable&&RealtyJeiBookmarks.isLoaded()&&loaded&&!applying&&!rows.isEmpty();
     }
 
+    @Override public boolean keyPressed(int key,int scan,int mods){
+        if(menuNavigation.pressed("back")){if((key==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,key,scan)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this))))com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key);return true;}
+        if((key==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,key,scan)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this)))){
+            if(com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key)){if(back==null)onClose();else if(back.visible&&back.active&&!applying)menuNavigation.requestClose("back",()->!applying,this::onClose);}
+            return true;
+        }
+        return super.keyPressed(key,scan,mods);
+    }
+
     @Override public void onClose(){
         menuNavigation.cancel();
         if(!applying&&minecraft!=null){++generation;loading=false;minecraft.setScreen(parent);}
@@ -198,6 +207,7 @@ final class RealtyMissingMaterialsScreen extends Screen implements OwnedPanelWid
         return layout.listTop()+Math.round(travel*(scroll/(float)Math.max(1,maxScroll())));
     }
     @Override public boolean mouseScrolled(double x,double y,double delta){
+        if(menuNavigation.pressed("back"))return true;
         if(x>=layout.listLeft()&&x<layout.listRight()&&y>=layout.listTop()&&y<layout.listBottom()&&delta!=0){
             if(!draggingThumb)wheel.move(-delta*2*ROW,System.nanoTime(),maxScroll());
             return true;
@@ -205,6 +215,7 @@ final class RealtyMissingMaterialsScreen extends Screen implements OwnedPanelWid
         return super.mouseScrolled(x,y,delta);
     }
     @Override public boolean mouseClicked(double x,double y,int button){
+        if(menuNavigation.pressed("back"))return true;
         if(button==0&&maxScroll()>0&&x>=layout.trackX()&&x<layout.trackX()+RealtyScrollbar.WIDTH
                 &&y>=layout.listTop()&&y<layout.listBottom()){
             int top=thumbTop(),h=thumbHeight();
@@ -220,6 +231,7 @@ final class RealtyMissingMaterialsScreen extends Screen implements OwnedPanelWid
         if(travel>0)scroll=wheel.jump((int)Math.round(maxScroll()*(y-layout.listTop()-thumbGrab)/travel),maxScroll());
     }
     @Override public boolean mouseDragged(double x,double y,int button,double dx,double dy){
+        if(menuNavigation.pressed("back"))return true;
         if(button==0&&draggingThumb){dragThumb(y);return true;}
         return super.mouseDragged(x,y,button,dx,dy);
     }

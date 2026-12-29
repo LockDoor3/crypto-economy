@@ -4521,8 +4521,11 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
     }
 
     @Override public boolean keyPressed(int key, int scan, int modifiers) {
-        if(navigation.pending())return true;
-        if (key == 256) {
+        boolean inventoryClose=com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,key,scan);
+        boolean fieldFocused=com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this)||(activeModalField()!=null&&activeModalField().isFocused());
+        if(navigation.pending()){if(key==256||(inventoryClose&&!fieldFocused))com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key);return true;}
+        if (key == 256 || (inventoryClose&&!fieldFocused)) {
+            if(!com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key))return true;
             if(currencyPicker)currencyPicker=false;
             else if(!exchangeMenu.fromLaptop()&&!closing&&!welcome&&dialog==null&&simpleMode()&&(trading()||simplePicker!=0))simpleBack();
             else onClose();
@@ -4550,6 +4553,8 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
             var field = activeModalField();
             return field != null && field.keyPressed(key, scan, modifiers);
         }
+        // A printable inventory binding must not reach AbstractContainerScreen's close shortcut.
+        if(inventoryClose&&fieldFocused){if(getFocused()!=null)getFocused().keyPressed(key, scan, modifiers);return true;}
         return super.keyPressed(key, scan, modifiers);
     }
 
@@ -4571,7 +4576,13 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
             refreshWidgets();
             return;
         }
-        beginClose();
+        queueHeaderClose(true);
+    }
+
+    private boolean queueHeaderClose(boolean sound){
+        boolean accepted=navigation.requestClose("header_close",this::navigationAvailable,this::beginClose);
+        if(accepted&&sound)playSound();
+        return accepted;
     }
 
     private void beginClose() {
@@ -4623,14 +4634,14 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
             private final EconomyStyle.Motion motion = new EconomyStyle.Motion();
 
             @Override public void onPress() {
-                if(navigation.request("header_close",ExchangeScreen.this::navigationAvailable,ExchangeScreen.this::beginClose))motion.press();
+                if(queueHeaderClose(false))motion.press();
             }
 
             @Override protected void renderWidget(GuiGraphics graphics, int x, int y, float partial) {
         try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(graphics,"widget",getX(),getY(),getWidth(),getHeight())) {
                 boolean available = dialog == null && !welcome && !closing;
                 motion.update(available && isHoveredOrFocused());
-                float depression = available ? (navigation.pressed("header_close")?1F:motion.depression()) : 0F;
+                float depression = available ? (navigation.closeDepression("header_close",motion.depression())) : 0F;
                 EconomyStyle.headerClose(graphics, area.x(), area.y(), area.width(), area.height(),
                         true, motion.hover(), depression);
             

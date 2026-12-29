@@ -252,13 +252,13 @@ final class RealtyMaterialsScreen extends Screen implements OwnedPanelWidgets.Ow
         var label = detailText("close");
         closeButton = addRenderableWidget(new Button(panelX + panelWidth - EconomyStyle.HEADER_RIGHT - EconomyStyle.HEADER_CLOSE_WIDTH,
                 panelY + EconomyStyle.HEADER_TOP, EconomyStyle.HEADER_CLOSE_WIDTH, EconomyStyle.HEADER_HEIGHT,
-                label, b -> menuNavigation.request("close",this::onClose), n -> n.get()) {
+                label, b -> menuNavigation.requestClose("close",this::onClose), n -> n.get()) {
             private final EconomyStyle.Motion motion = new EconomyStyle.Motion();
             @Override public void onPress() { motion.press(); super.onPress(); }
             @Override protected void renderWidget(GuiGraphics g, int mx, int my, float partialTick) {
         try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
                 motion.update(active && isHoveredOrFocused());
-                EconomyStyle.headerClose(g, getX(), getY(), getWidth(), getHeight(), active, motion.hover(), menuNavigation.pressed("close")?1f:motion.depression());
+                EconomyStyle.headerClose(g, getX(), getY(), getWidth(), getHeight(), active, motion.hover(), menuNavigation.closeDepression("close",motion.depression()));
             
         }}
         });
@@ -895,6 +895,7 @@ final class RealtyMaterialsScreen extends Screen implements OwnedPanelWidgets.Ow
     }
 
     @Override public boolean mouseScrolled(double x, double y, double delta) {
+        if(menuNavigation.pressed("close"))return true;
         if (!fits()) return super.mouseScrolled(x, y, delta);
         if (x < tableX || x >= tableX + tableWidth + GUTTER || y < listTop || y >= listBottom) {
             return super.mouseScrolled(x, y, delta);
@@ -913,6 +914,7 @@ final class RealtyMaterialsScreen extends Screen implements OwnedPanelWidgets.Ow
     }
 
     @Override public boolean mouseClicked(double x, double y, int button) {
+        if(menuNavigation.pressed("close"))return true;
         if (!fits()) return super.mouseClicked(x, y, button);
         if (button != 0) return super.mouseClicked(x, y, button);
         if(waitingItem!=null&&orderId!=null&&minecraft!=null){
@@ -959,6 +961,7 @@ final class RealtyMaterialsScreen extends Screen implements OwnedPanelWidgets.Ow
     }
 
     @Override public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+        if(menuNavigation.pressed("close"))return true;
         if (draggingThumb && button == 0) { dragThumb(y); return true; }
         return super.mouseDragged(x, y, button, dx, dy);
     }
@@ -977,6 +980,11 @@ final class RealtyMaterialsScreen extends Screen implements OwnedPanelWidgets.Ow
     }
 
     @Override public boolean keyPressed(int key, int scan, int modifiers) {
+        if(menuNavigation.pressed("close")){if((key==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,key,scan)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this))))com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key);return true;}
+        if((key==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,key,scan)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this)))){
+            if(com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key)){if(fits()&&closeButton!=null&&closeButton.visible&&closeButton.active)menuNavigation.requestClose("close",this::onClose);else if(!fits())onClose();}
+            return true;
+        }
         if (!fits()) return super.keyPressed(key, scan, modifiers);
         if(!inlineFilters&&(waitingItem==null||ListFrame.waitingStrip(panelHeight,true)>0)
                 &&header.copyHovered(minecraft,key))return true;

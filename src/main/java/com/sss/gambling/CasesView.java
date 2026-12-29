@@ -446,7 +446,7 @@ final class CasesView {
         return false;
     }
 
-    CasesTooltip drawDrops(GuiGraphics g, Font font, int width, int height, int mx, int my, long now, boolean closePressed) {
+    CasesTooltip drawDrops(GuiGraphics g, Font font, int width, int height, int mx, int my, long now, float closePressed) {
         var theme = palette();
         var b = dropBounds(width, height);
         float dt = dropsFrame == 0 ? 1 : (float) -Math.expm1(-(now - dropsFrame) / 85d);
@@ -456,7 +456,7 @@ final class CasesView {
         GamblingShapes.outline(g, b.x(), b.y(), b.w(), b.h(), GamblingShapes.PANEL, theme.dialogBorder(), theme.panel);
         GamblingCards.text(g, font, t("cases.drops"), b.center(), b.y() + 8, b.w() - 51, 1.12f, theme.text);
         var close = dropClose(b);
-        GamblingCards.closeButton(g,close,true,close.contains(mx,my)?1:0,closePressed?1:0);
+        GamblingCards.closeButton(g,close,true,close.contains(mx,my)?1:0,closePressed);
         for (int i = 0; i < Difficulty.ALL.size(); i++) {
             Difficulty option = Difficulty.ALL.get(i);
             var button = difficultyTab(b, i);

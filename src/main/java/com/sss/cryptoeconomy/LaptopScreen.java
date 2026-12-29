@@ -157,7 +157,8 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
     private void requestTheme(boolean open){
         if(!ready()||themesOpen==open||themePicker==null)return;
         String key=open?LaptopThemePicker.OPEN_SETTINGS:LaptopThemePicker.BACK;
-        navigation.request(key,()->menuAvailable()&&themesOpen!=open&&themePicker!=null,()->setThemesOpen(open));
+        if(open)navigation.request(key,()->menuAvailable()&&themesOpen!=open&&themePicker!=null,()->setThemesOpen(open));
+        else navigation.requestClose(key,()->menuAvailable()&&themesOpen&&themePicker!=null,()->setThemesOpen(false));
     }
     private void requestBalancePosition(){
         if(!ready()||!themesOpen)return;
@@ -225,10 +226,11 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
     }
 
     @Override public boolean keyPressed(int key,int scanCode,int modifiers){
-        if(navigation.pending()){if(key==GLFW.GLFW_KEY_ESCAPE)navigation.cancel();else return true;}
-        if(themesOpen&&key==GLFW.GLFW_KEY_ESCAPE){
-            setThemesOpen(false);
-            return true;
+        boolean closeKey=(key==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,key,scanCode)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this)));
+        if(navigation.pending()){if(navigation.pressed(LaptopThemePicker.BACK)){if(closeKey)com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key);return true;}if(closeKey)navigation.cancel();else return true;}
+        if(closeKey){
+            if(!com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key))return true;
+            if(themesOpen&&themePicker!=null){requestTheme(false);return true;}
         }
         return super.keyPressed(key,scanCode,modifiers);
     }

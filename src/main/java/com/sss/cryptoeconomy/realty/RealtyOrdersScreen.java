@@ -621,8 +621,10 @@ public final class RealtyOrdersScreen extends Screen implements OwnedPanelWidget
 
     private void queueOrderNavigation(String key,Runnable action){
         UUID before=selected;boolean priorConfirm=confirm,priorSpeed=speedDialog,priorDelete=deleteDialog;
-        menuNavigation.request(key,()->java.util.Objects.equals(before,selected)&&priorConfirm==confirm&&
-                priorSpeed==speedDialog&&priorDelete==deleteDialog&&!cancelling&&!changingPause,action);
+        java.util.function.BooleanSupplier valid=()->java.util.Objects.equals(before,selected)&&priorConfirm==confirm&&
+                priorSpeed==speedDialog&&priorDelete==deleteDialog&&!cancelling&&!changingPause;
+        if(key.equals("close"))menuNavigation.requestClose(key,valid,action);
+        else menuNavigation.request(key,valid,action);
     }
 
     private void leaveDetails() {
@@ -666,6 +668,11 @@ public final class RealtyOrdersScreen extends Screen implements OwnedPanelWidget
     }
 
     @Override public boolean keyPressed(int key, int scan, int mods) {
+        if(menuNavigation.pressed("close")){if((key==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,key,scan)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this))))com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key);return true;}
+        if((key==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,key,scan)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this)))){
+            if(com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key)){if(!fits()||speedDialog||deleteDialog)onClose();else if(closeButton!=null&&closeButton.visible&&closeButton.active)queueOrderNavigation("close",this::onClose);}
+            return true;
+        }
         if (speedDialog) {
             if (key == GLFW.GLFW_KEY_F5) { if (!speedLoading) refreshSpeedQuote(); return true; }
             return super.keyPressed(key, scan, mods);
@@ -688,6 +695,7 @@ public final class RealtyOrdersScreen extends Screen implements OwnedPanelWidget
     }
 
     @Override public boolean mouseClicked(double mx, double my, int button) {
+        if(menuNavigation.pressed("close"))return true;
         if (speedDialog || deleteDialog) return super.mouseClicked(mx, my, button);
         if (button==GLFW.GLFW_MOUSE_BUTTON_LEFT && fits() && selected!=null && !confirm) {
             var order=find(selected);
@@ -725,6 +733,7 @@ public final class RealtyOrdersScreen extends Screen implements OwnedPanelWidget
     }
 
     @Override public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+        if(menuNavigation.pressed("close"))return true;
         if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && draggingOrders) {
             if (maxOrderScroll() > 0) dragOrders(my);
             return true;
@@ -751,6 +760,7 @@ public final class RealtyOrdersScreen extends Screen implements OwnedPanelWidget
     }
 
     @Override public boolean mouseScrolled(double mx, double my, double amount) {
+        if(menuNavigation.pressed("close"))return true;
         if (speedDialog || deleteDialog) return true;
         if (selected == null && maxOrderScroll() > 0 && amount != 0 && orderViewportContains(mx, my)) {
             changeOrderScroll(firstRow + (amount < 0 ? 1 : -1));
@@ -1237,7 +1247,7 @@ public final class RealtyOrdersScreen extends Screen implements OwnedPanelWidget
         try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
                 motion.update(active && isHoveredOrFocused());
                 EconomyStyle.headerClose(g, getX(), getY(), getWidth(), getHeight(),
-                        active, motion.hover(), menuNavigation.pressed("close")?1f:motion.depression());
+                        active, motion.hover(), menuNavigation.closeDepression("close",motion.depression()));
             
         }}
         };

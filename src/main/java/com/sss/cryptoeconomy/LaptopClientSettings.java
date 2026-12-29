@@ -141,6 +141,10 @@ public final class LaptopClientSettings {
         }
 
         @Override public boolean keyPressed(int key, int scanCode, int modifiers) {
+        if((key==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE||(com.sss.cryptoeconomy.client.MenuCloseKeys.inventory(minecraft,key,scanCode)&&!com.sss.cryptoeconomy.client.MenuCloseKeys.textFocused(this)))){
+            if(com.sss.cryptoeconomy.client.MenuCloseKeys.accept(key)){onClose();}
+            return true;
+        }
             if ((key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) && getFocused() instanceof EditBox) {
                 position.confirmFields();
                 return true;

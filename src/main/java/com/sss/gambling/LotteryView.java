@@ -101,7 +101,7 @@ final class LotteryView {
         dialog = next;
     }
 
-    void drawDialog(GuiGraphics g, Font font, int width, int height, int mx, int my, long now, long minimum, boolean mayBuy, boolean closePressed) {
+    void drawDialog(GuiGraphics g, Font font, int width, int height, int mx, int my, long now, long minimum, boolean mayBuy, float closePressed) {
         CompoundTag item = viewed == null ? ticket : viewed;
         panels.dialog(this, g, font, width, height, mx, my, now, dialog,
             dialog == Dialog.HISTORY || dialog == Dialog.RESULT ? LotteryState.type(item) : type(), item, repeatPending, repeatError, minimum, mayBuy,closePressed);
