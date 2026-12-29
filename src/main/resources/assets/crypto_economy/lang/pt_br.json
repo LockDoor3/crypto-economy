@@ -244,6 +244,7 @@
   "block.crypto_economy.market_interface": "Interface de Mercado",
   "crypto_economy.market.owner_denied": "Sem acesso. Proprietário: %s",
   "crypto_economy.market.owner_label": "Dono: %s",
+  "config.jade.plugin_crypto_economy.block_price": "Preços de blocos no Jade",
   "config.jade.plugin_crypto_economy.device_owner": "Proprietário do dispositivo",
   "crypto_economy.market.owner_unassigned": "não atribuído",
   "crypto_economy.market.owner_unknown": "desconhecido",

@@ -244,6 +244,7 @@
   "block.crypto_economy.market_interface": "Tržní rozhraní",
   "crypto_economy.market.owner_denied": "Bez přístupu. Vlastník: %s",
   "crypto_economy.market.owner_label": "Vlastník: %s",
+  "config.jade.plugin_crypto_economy.block_price": "Ceny bloků v Jade",
   "config.jade.plugin_crypto_economy.device_owner": "Vlastník zařízení",
   "crypto_economy.market.owner_unassigned": "nepřiřazen",
   "crypto_economy.market.owner_unknown": "neznámý",

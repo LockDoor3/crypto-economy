@@ -23,6 +23,7 @@ public final class CryptoEconomy {
     public static final String ID = "crypto_economy";
     private static final net.minecraftforge.common.ForgeConfigSpec.Builder CLIENT = UnifiedConfig.clientBuilder();
     static final net.minecraftforge.common.ForgeConfigSpec.BooleanValue OUTSIDE_PRICES = CLIENT.define("showPricesOutsideShop", true);
+    static final net.minecraftforge.common.ForgeConfigSpec.BooleanValue JADE_PRICES = CLIENT.define("showPricesInJade", true);
     static final net.minecraftforge.common.ForgeConfigSpec.BooleanValue SHOW_BALANCE_HUD = CLIENT.define("showBalanceHud", true);
     enum BalanceHudStyle { MINECRAFT, CRYPTO_ECONOMY }
     static final net.minecraftforge.common.ForgeConfigSpec.EnumValue<BalanceHudStyle> BALANCE_HUD_STYLE =

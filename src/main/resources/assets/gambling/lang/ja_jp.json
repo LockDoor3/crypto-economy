@@ -443,6 +443,7 @@
   "gambling.config.reset_failed": "既定の設定を保存できませんでした。",
   "gambling.config.client_hud": "HUDの残高",
   "gambling.config.client_style": "残高の表示スタイル",
+  "gambling.config.client_jade_prices": "Jade のブロック価格",
   "gambling.config.client_prices": "ショップ外の価格",
   "gambling.config.reset_client_row": "クライアント設定をリセット",
   "gambling.config.reset_server_row": "サーバー設定をリセット"

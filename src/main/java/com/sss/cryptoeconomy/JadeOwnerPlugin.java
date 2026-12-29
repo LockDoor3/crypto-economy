@@ -21,6 +21,7 @@ import snownee.jade.api.config.IPluginConfig;
 public final class JadeOwnerPlugin implements IWailaPlugin {
     static final ResourceLocation UID = new ResourceLocation("crypto_economy", "device_owner");
     static final String DATA_KEY = UID.toString();
+    static final ResourceLocation PRICE_UID = new ResourceLocation("crypto_economy", "block_price");
 
     private static List<Class<? extends Block>> blockTypes() {
         // Rack is the superclass shared by Basic, ASIC and both Server Miner halves.
@@ -35,6 +36,22 @@ public final class JadeOwnerPlugin implements IWailaPlugin {
 
     @Override public void registerClient(IWailaClientRegistration registration) {
         for (var block : blockTypes()) registration.registerBlockComponent(ClientProvider.INSTANCE, block);
+        registration.registerBlockComponent(PriceProvider.INSTANCE, Block.class);
+    }
+
+
+    /** All blocks, including ordinary vanilla blocks without a block entity. */
+    enum PriceProvider implements IBlockComponentProvider {
+        INSTANCE;
+        @Override public ResourceLocation getUid() { return PRICE_UID; }
+        // Jade's object name is -10100 and mod name is 9999 in all three supported APIs.
+        @Override public int getDefaultPriority() { return -10090; }
+        @Override public void appendTooltip(ITooltip tooltip, BlockAccessor accessor, IPluginConfig config) {
+            if (!LaptopClientSettings.jadePricesEnabled()) return;
+            var item = (accessor.isFakeBlock()?accessor.getFakeBlock():accessor.getPickedResult());
+            var line = LaptopPriceTooltips.jadeBlockPrice(item, accessor.getPlayer());
+            if (line != null) tooltip.add(Math.min(1, tooltip.size()), line, PRICE_UID);
+        }
     }
 
     // Since 1.21.6, Jade requires separate common data providers and client providers.

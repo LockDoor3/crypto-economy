@@ -442,6 +442,7 @@
   "gambling.config.reset_failed": "Не удалось сохранить настройки по умолчанию.",
   "gambling.config.client_hud":"\u0411\u0430\u043b\u0430\u043d\u0441 \u043d\u0430 HUD",
   "gambling.config.client_style":"\u0421\u0442\u0438\u043b\u044c \u0431\u0430\u043b\u0430\u043d\u0441\u0430",
+  "gambling.config.client_jade_prices":"\u0426\u0435\u043d\u044b \u0431\u043b\u043e\u043a\u043e\u0432 \u0432 Jade",
   "gambling.config.client_prices":"\u0426\u0435\u043d\u044b \u0432\u043d\u0435 \u043c\u0430\u0433\u0430\u0437\u0438\u043d\u0430",
   "gambling.config.reset_client_row":"\u0421\u0431\u0440\u043e\u0441 \u043d\u0430\u0441\u0442\u0440\u043e\u0435\u043a \u043a\u043b\u0438\u0435\u043d\u0442\u0430",
   "gambling.config.reset_server_row":"\u0421\u0431\u0440\u043e\u0441 \u043d\u0430\u0441\u0442\u0440\u043e\u0435\u043a \u0441\u0435\u0440\u0432\u0435\u0440\u0430"

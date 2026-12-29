@@ -443,6 +443,7 @@
   "gambling.config.reset_failed": "無法儲存預設設定。",
   "gambling.config.client_hud": "HUD 餘額",
   "gambling.config.client_style": "餘額顯示樣式",
+  "gambling.config.client_jade_prices": "Jade 方塊價格",
   "gambling.config.client_prices": "商店外價格",
   "gambling.config.reset_client_row": "重設用戶端設定",
   "gambling.config.reset_server_row": "重設伺服器設定"

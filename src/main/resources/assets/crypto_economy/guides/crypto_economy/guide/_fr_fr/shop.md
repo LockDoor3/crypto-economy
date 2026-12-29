@@ -12,6 +12,8 @@ navigation:
 
 Un prix indique ce que coûte un objet. La marque de recherche indique si vous pouvez l'acheter. Ce sont deux vérifications distinctes.
 
+Lorsque Jade est installé sur le client, regarder un bloc affiche juste sous son nom sa valeur en boutique et ton propre statut de recherche (coche verte ou croix rouge). Les blocs sans prix n'affichent pas cette ligne. Dans les paramètres du client, tu peux activer ou désactiver les prix des blocs dans Jade indépendamment des prix hors boutique.
+
 Le solde USDT est affiché intégralement avec séparateurs de milliers jusqu'à mille milliards d'USDT (10^12) inclus ; il n'est abrégé qu'au-delà. Il s'agit uniquement d'un format d'affichage.
 
 ## De la recherche à l'achat

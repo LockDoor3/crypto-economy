@@ -70,7 +70,7 @@ public final class LaptopPriceTooltips {
                 snapshotToken=null;
             }
         }
-        if(!requested&&lastShop==null&&CryptoEconomy.OUTSIDE_PRICES.get()){
+        if(!requested&&lastShop==null&&(CryptoEconomy.OUTSIDE_PRICES.get()||LaptopClientSettings.jadePricesEnabled())){
             requested=true;
             ShopWire.requestPrices();
         }
@@ -163,6 +163,22 @@ public final class LaptopPriceTooltips {
             lines.add(Component.translatable(STACK_PRICE,
                     Component.literal(total).withStyle(ChatFormatting.GRAY)).withStyle(ChatFormatting.GOLD));
         }
+    }
+
+    /** Uses only the already-synchronized shop price and research status for this local viewer.
+     * Jade can be installed client-only; no Jade server provider or hover packet is needed.
+     */
+    static Component jadeBlockPrice(ItemStack item,net.minecraft.world.entity.player.Player viewer){
+        var client=Minecraft.getInstance();
+        if(!client.isSameThread()||client.player==null||viewer!=client.player
+                ||connection==null||connection!=client.getConnection()
+                ||!LaptopClientSettings.jadePricesEnabled()||item==null||item.isEmpty()
+                ||MiningEquipmentTrade.blocked(item)||ShopSaleEligibility.damaged(item))return null;
+        var shown=outside.get(FireworkPrices.key(item));
+        if(shown==null)return null;
+        boolean variant=!ItemStack.isSameItemSameTags(item,shown.offer().stack());
+        // The HUD is a quote, not a sale operation: meaningful variants retain the base-value label.
+        return price(shown.offer(),shown.studied(),false,variant).copy().withStyle(ChatFormatting.GRAY);
     }
 
     private static Map<FireworkPrices.Key,IndexedOffer> index(LaptopMenu menu){

@@ -21,6 +21,9 @@ public final class LaptopClientSettings {
     public static void cycleStyle() { HudBalanceOverlay.cycleStyle(); }
     public static boolean balanceEnabled() { return CryptoEconomy.SHOW_BALANCE_HUD.get(); }
     public static boolean pricesEnabled() { return CryptoEconomy.OUTSIDE_PRICES.get(); }
+    /** Query the local loader, never load or require Jade classes from the settings screen. */
+    public static boolean jadeAvailable() { return net.minecraftforge.fml.ModList.get().isLoaded("jade"); }
+    public static boolean jadePricesEnabled() { return jadeAvailable() && CryptoEconomy.JADE_PRICES.get(); }
     public static Component styleValue() { return HudBalanceOverlay.styleName(); }
 
     private static Component caption(String key, ForgeConfigSpec.BooleanValue value) {
@@ -29,22 +32,26 @@ public final class LaptopClientSettings {
 
     public static void toggleBalance() { toggle(CryptoEconomy.SHOW_BALANCE_HUD); }
     public static void togglePrices() { toggle(CryptoEconomy.OUTSIDE_PRICES); }
+    public static void toggleJadePrices() { if (jadeAvailable()) toggle(CryptoEconomy.JADE_PRICES); }
 
     /** Reset only the client preferences presented in the mod configuration. */
     public static void resetClientOptions() {
         var visible = CryptoEconomy.SHOW_BALANCE_HUD;
         var prices = CryptoEconomy.OUTSIDE_PRICES;
+        var jadePrices = CryptoEconomy.JADE_PRICES;
         var style = CryptoEconomy.BALANCE_HUD_STYLE;
         var x = CryptoEconomy.BALANCE_HUD_X;
         var y = CryptoEconomy.BALANCE_HUD_Y;
         var oldVisible = visible.get();
         var oldPrices = prices.get();
+        var oldJadePrices = jadePrices.get();
         var oldStyle = style.get();
         var oldX = x.get();
         var oldY = y.get();
         try {
             visible.set(visible.getDefault());
             prices.set(prices.getDefault());
+            if (jadeAvailable()) jadePrices.set(jadePrices.getDefault());
             style.set(style.getDefault());
             x.set(x.getDefault());
             y.set(y.getDefault());
@@ -52,6 +59,7 @@ public final class LaptopClientSettings {
         } catch (RuntimeException error) {
             visible.set(oldVisible);
             prices.set(oldPrices);
+            if (jadeAvailable()) jadePrices.set(oldJadePrices);
             style.set(oldStyle);
             x.set(oldX);
             y.set(oldY);

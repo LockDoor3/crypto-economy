@@ -443,6 +443,7 @@
   "gambling.config.reset_failed": "Impossibile salvare le impostazioni predefinite.",
   "gambling.config.client_hud": "Saldo nell'HUD",
   "gambling.config.client_style": "Stile del saldo",
+  "gambling.config.client_jade_prices": "Prezzi dei blocchi in Jade",
   "gambling.config.client_prices": "Prezzi fuori dal negozio",
   "gambling.config.reset_client_row": "Ripristina impostazioni client",
   "gambling.config.reset_server_row": "Ripristina impostazioni server"

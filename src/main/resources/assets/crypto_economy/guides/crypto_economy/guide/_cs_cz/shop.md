@@ -12,6 +12,8 @@ navigation:
 
 Cena říká, kolik stojí jeden předmět. Značka výzkumu říká, zda jej můžete koupit. Jde o dvě samostatné kontroly.
 
+Je-li Jade nainstalovaný na klientovi, při pohledu na blok se přímo pod názvem zobrazí jeho hodnota v obchodě a váš vlastní stav výzkumu (zelená fajfka nebo červený křížek). Bloky bez ceny nemají cenový řádek. V nastavení klienta lze ceny bloků v Jade zapnout či vypnout nezávisle na cenách mimo obchod.
+
 Zůstatek USDT se zobrazuje celý s oddělením číslic až do jednoho bilionu USDT (10^12) včetně; zkracuje se pouze nad tímto prahem. Jde pouze o formát zobrazení.
 
 ## Od hledání k nákupu

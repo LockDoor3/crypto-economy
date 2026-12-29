@@ -12,6 +12,8 @@ navigation:
 
 Un precio indica cuánto cuesta un objeto. La marca de investigación indica si puedes comprarlo. Son dos comprobaciones distintas.
 
+Si Jade está instalado en el cliente, al mirar un bloque se muestran justo debajo de su nombre el valor de la tienda y tu propio estado de investigación (marca verde o cruz roja). Los bloques sin precio no muestran esa línea. En los ajustes del cliente puedes activar o desactivar los precios de bloques en Jade sin cambiar los precios fuera de la tienda.
+
 El saldo USDT se muestra completo con separadores de cifras hasta un billón de USDT (10^12) incluido; solo se abrevia por encima del umbral. Es solo formato visual.
 
 ## De la búsqueda a la compra

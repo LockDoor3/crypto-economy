@@ -12,6 +12,8 @@ navigation:
 
 Fiyat bir eşyanın maliyetini gösterir. Araştırma işareti satın alıp alamayacağınızı belirtir. Bunlar ayrı iki kontroldür.
 
+Jade istemcide kuruluysa bir bloğa baktığında adının hemen altında mağaza değeri ve kendi araştırma durumun (yeşil onay veya kırmızı çarpı) görünür. Fiyatı olmayan bloklarda fiyat satırı gösterilmez. İstemci ayarlarından Jade blok fiyatlarını mağaza dışındaki fiyatlardan bağımsız olarak açıp kapatabilirsin.
+
 USDT bakiyesi bir trilyon USDT (10^12) dahil olmak üzere basamak gruplamayla tam gösterilir; yalnızca bu sınırın üzerinde kısaltılır. Bu sadece görüntüleme biçimidir.
 
 ## Aramadan satın almaya

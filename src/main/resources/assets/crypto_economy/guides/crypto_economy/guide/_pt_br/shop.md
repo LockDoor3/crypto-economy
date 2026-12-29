@@ -12,6 +12,8 @@ navigation:
 
 Um preço informa quanto custa um item. A marca de pesquisa informa se você pode comprá-lo. São duas verificações separadas.
 
+Com Jade instalado no cliente, ao olhar para um bloco, o valor na loja e seu próprio estado de pesquisa (marca verde ou cruz vermelha) são exibidos logo abaixo do nome. Blocos sem preço não exibem essa linha. Nas configurações do cliente, os preços de blocos no Jade podem ser ativados ou desativados independentemente dos preços fora da loja.
+
 O saldo em USDT é exibido integralmente com agrupamento de dígitos até um trilhão de USDT (10^12) inclusive; é abreviado somente acima desse limite. Isso é apenas formatação visual.
 
 ## Da busca à compra
