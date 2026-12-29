@@ -26,7 +26,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
-import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -629,17 +628,6 @@ public final class RealtyBuild {
         return new Preflight(quote, false, null, blocker); // an advisory, never permission to place an unstudied block
     }
 
-    /** All positions are read on the integrated server, from chunks already loaded in range. */
-    private record Site(List<RealtyQuote.SiteCell> changes, List<LitematicReader.Cell> placements,
-                        int clears, int replaced, String error, Blocker blocker) {
-        static Site invalid(String error, String reason, BlockPos pos, Block block) {
-            return new Site(List.of(), List.of(), 0, 0, error, new Blocker(reason, pos, block));
-        }
-        static Site blocked(String reason, BlockPos pos, Block block) {
-            return invalid(RealtyChunkReadiness.terrainIssue(reason) ? reason : "blocked", reason, pos, block);
-        }
-    }
-
     private RealtyBuild() {}
 
     private static boolean initialFastFlag(RealtySpeed speed) {
@@ -655,7 +643,7 @@ public final class RealtyBuild {
                         RealtyQuote.Quote expected, String name) {
         var prior = startGate(player,request,expected);
         if (prior != null) return prior;
-        Site site = inspect(player, offer, origin, cells, replace, full, clearPositions, true);
+        var site = RealtySiteInspection.inspect(player, offer, origin, cells, replace, full, clearPositions, true);
         if (site.error() != null) return reject(site.error());
         long laborRate = speed.cents(player);
         RealtyQuote.PricedQuote pricing = RealtyQuote.calculateDetailed(player, site.placements(), laborRate);
@@ -1357,99 +1345,12 @@ public final class RealtyBuild {
     public record Preflight(RealtyQuote.Quote quote, boolean blocked, String error, Blocker blocker) {}
     static Preflight preflight(ServerPlayer player, Offer offer, BlockPos origin, List<LitematicReader.Cell> cells, RealtySpeed speed,
                                       boolean replace, boolean full, List<BlockPos> clearPositions) {
-        Site site = inspect(player, offer, origin, cells, replace, full, clearPositions, true);
-        boolean invalid = site.error() != null;
-        if (!invalid) {
-            var pricing = RealtyQuote.calculateForBuild(player, site.placements(), speed.cents(player));
-            var q = RealtyQuote.withOrderFee(full
-                    ? RealtyQuote.fullQuote(pricing, site.clears(), site.replaced(), site.changes())
-                    : replace ? RealtyQuote.withConfirmedSite(pricing, site.changes()) : pricing);
-            return researchAdmission(player, q, researchItems(site.placements()));
-        }
-        RealtyQuote.Quote q = !full && !(site.blocker() != null && "nothing_to_do".equals(site.blocker().reason()))
-                && currentOffer(player, offer) && !"settings_changed".equals(site.error())
-                && offer.range.contains(origin) && cells != null
-                && siteSizeProblem(cells.size(), 0, replace, false, offer.limits) == null
-                ? RealtyQuote.calculateForBuild(player, cells, speed.cents(player)) : new RealtyQuote.Quote(0, 0, 0, List.of());
-        q = RealtyQuote.withOrderFee(q);
-        return invalid ? new Preflight(q, true, site.error(), site.blocker())
-                : researchAdmission(player, q, researchItems(cells));
+        return RealtySiteInspection.preflight(player, offer, origin, cells, speed, replace, full, clearPositions);
     }
     /** Same site checks as start(), but no pricing, wallet reads, plan allocations or chunk generation. */
     static Blocker siteBlocker(ServerPlayer player, Offer offer, BlockPos origin, List<LitematicReader.Cell> cells,
                                boolean replace, boolean full, List<BlockPos> clearPositions) {
-        return inspect(player, offer, origin, cells, replace, full, clearPositions, false).blocker();
-    }
-
-    private static Site inspect(ServerPlayer player, Offer offer, BlockPos origin, List<LitematicReader.Cell> cells,
-                                boolean replace, boolean full, List<BlockPos> clearPositions, boolean collect) {
-        if (!currentOffer(player, offer) || cells == null || clearPositions == null)
-            return Site.invalid("unavailable", "unavailable", null, null);
-        if (!RealtyLimits.snapshot().permits(offer.limits))
-            return Site.invalid("settings_changed", "settings_changed", null, null);
-        if (!offer.range.contains(origin)) return Site.blocked("too_far", origin, null);
-        var level = player.level();
-        if (!level.isInWorldBounds(origin) || !level.getWorldBorder().isWithinBounds(origin))
-            return Site.blocked("outside_world", origin, null);
-        if (full && !player.getAbilities().mayBuild) return Site.blocked("no_permission", null, null);
-        String sizeProblem = siteSizeProblem(cells.size(), clearPositions.size(), replace, full, offer.limits);
-        if (sizeProblem != null) return Site.invalid(sizeProblem, sizeProblem, null, null);
-        var seen = new LongOpenHashSet();
-        var moves = collect ? new ArrayList<RealtyQuote.SiteCell>() : null;
-        var solids = collect ? new ArrayList<LitematicReader.Cell>() : null;
-        var bedFootprint=new RealtyBedFootprint();
-        int operations = 0, clears = 0, replaced = 0;
-        for (var cell : cells) {
-            BlockPos pos = cell == null ? null : cell.pos();
-            if (pos == null || cell.state() == null || cell.state().isAir()) return Site.blocked("invalid_cell", pos, null);
-            String unreadable = unreadableReason(player, level, offer.range, pos);
-            if (unreadable != null) return Site.blocked(unreadable, pos, null);
-            if (!seen.add(pos.asLong())) return Site.blocked("duplicate_cell", pos, null);
-            var chunk = RealtyChunkReadiness.loadedChunk(level, pos);
-            if (chunk == null) return Site.blocked(RealtyChunkReadiness.missingReason(level, pos), pos, null);
-            BlockState before = chunk.getBlockState(pos);
-            if ((waterSatisfiedByPlant(cell.state(),before,false)||RealtyFirePlacement.sameFire(cell.state(),before))&&level.getBlockEntity(pos)==null) continue; // existing source, preserve the plant
-            boolean matches = placementMatches(cell.state(), before);
-            if (skipMatchingCell(replace, full, matches)) continue; // no work, research or payment
-            if (matches) return Site.blocked("already_matches", pos, before.getBlock());
-            if (RealtyTechnicalBlocks.omitImportedOutput(cell.state())) return Site.blocked("unsafe_output", pos, cell.state().getBlock());
-            before=quotedPlacementBefore(level,pos,before,cell.state());
-            FullAction action = FullAction.at(before.isAir(), false, false);
-            if (intersectsPlayer(player, pos))
-                return Site.blocked("player_in_way", pos, before.isAir() ? null : before.getBlock());
-            String obstacle = existingBlocker(level, pos, before, replace || full);
-            if (obstacle != null) return Site.blocked(obstacle, pos, before.getBlock());
-            if(!bedFootprint.accept(pos,before))return Site.blocked("bed_pair_required",pos,before.getBlock());
-            if (++operations > offer.limits.changes()) return Site.invalid("too_large", "too_large", null, null);
-            if (collect) {
-                moves.add(new RealtyQuote.SiteCell(pos, before, cell.state()));
-                solids.add(cell);
-            }
-            if (full && action.removesBlock()) replaced++;
-        }
-        if (full) for (var raw : clearPositions) {
-            if (raw == null) return Site.blocked("invalid_cell", null, null);
-            String unreadable = unreadableReason(player, level, offer.range, raw);
-            if (unreadable != null) return Site.blocked(unreadable, raw, null);
-            BlockPos pos = raw.immutable();
-            if (!seen.add(pos.asLong())) return Site.blocked("duplicate_cell", pos, null);
-            var chunk = RealtyChunkReadiness.loadedChunk(level, pos);
-            if (chunk == null) return Site.blocked(RealtyChunkReadiness.missingReason(level, pos), pos, null);
-            BlockState before = chunk.getBlockState(pos);
-            if (FullAction.at(before.isAir(), true, false) == FullAction.NONE || skipTransientFlowClear(level,pos,before)) continue;
-            if (intersectsPlayer(player, pos)) return Site.blocked("player_in_way", pos, before.getBlock());
-            String obstacle = existingBlocker(level, pos, before, true);
-            if (obstacle != null) return Site.blocked(obstacle, pos, before.getBlock());
-            if(!bedFootprint.accept(pos,before))return Site.blocked("bed_pair_required",pos,before.getBlock());
-            if (++operations > offer.limits.changes()) return Site.invalid("too_large", "too_large", null, null);
-            if (collect) moves.add(new RealtyQuote.SiteCell(pos, before, Blocks.AIR.defaultBlockState()));
-            clears++;
-            replaced++;
-        }
-        var unmatchedBed=bedFootprint.missing();
-        if(unmatchedBed!=null)return Site.blocked("bed_pair_required",unmatchedBed,null);
-        if (operations == 0) return Site.blocked("nothing_to_do", null, null);
-        return new Site(collect ? moves : List.of(), collect ? solids : List.of(), clears, replaced, null, null);
+        return RealtySiteInspection.inspect(player, offer, origin, cells, replace, full, clearPositions, false).blocker();
     }
 
     static boolean sameConfirmedSite(List<RealtyQuote.SiteCell> expected, List<RealtyQuote.SiteCell> actual) {
@@ -1603,121 +1504,68 @@ public final class RealtyBuild {
                 && block != Blocks.NETHER_PORTAL && block != Blocks.MOVING_PISTON;
     }
 
-    static boolean looseFluid(BlockState state){return state.is(Blocks.WATER) || state.is(Blocks.LAVA) || state.is(Blocks.BUBBLE_COLUMN);}
-    static boolean waterSource(BlockState state){
-        return (state.is(Blocks.WATER)||state.is(Blocks.BUBBLE_COLUMN))&&state.getFluidState().isSourceOfType(net.minecraft.world.level.material.Fluids.WATER);
+    static boolean looseFluid(BlockState state) {
+        return RealtyPlacementRules.looseFluid(state);
     }
 
-    static boolean aquaticPlant(BlockState target){
-        // Vanilla plants carrying an intrinsic water source, not a generic fluid-bearing mod block.
-        return target.is(Blocks.KELP)||target.is(Blocks.KELP_PLANT)
-                ||target.is(Blocks.SEAGRASS)||target.is(Blocks.TALL_SEAGRASS);
+    static boolean waterSource(BlockState state) {
+        return RealtyPlacementRules.waterSource(state);
     }
 
-    /** A vanilla aquatic plant already contains the intended ordinary source. This is a no-work
-     * destination test ONLY, never a match for frozen removal consent or a paid placement. */
-    static boolean waterSatisfiedByPlant(BlockState target,BlockState observed,boolean hasBlockEntity){
-        return !hasBlockEntity && target.is(Blocks.WATER) && waterSource(target) && aquaticPlant(observed)
-                && observed.getFluidState().isSourceOfType(net.minecraft.world.level.material.Fluids.WATER);
+    static boolean aquaticPlant(BlockState target) {
+        return RealtyPlacementRules.aquaticPlant(target);
     }
 
-    static boolean retainsWaterSource(BlockState observed,BlockState target){
-        if(!waterSource(observed)||target.hasBlockEntity()||target.getFluidState()!=observed.getFluidState())return false;
-        return aquaticPlant(target)
-                || (target.getBlock() instanceof net.minecraft.world.level.block.SimpleWaterloggedBlock
-                && "minecraft".equals(BuiltInRegistries.BLOCK.getKey(target.getBlock()).getNamespace())
-                && target.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED)
-                && target.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED));
+    static boolean waterSatisfiedByPlant(BlockState target,BlockState observed,boolean hasBlockEntity) {
+        return RealtyPlacementRules.waterSatisfiedByPlant(target, observed, hasBlockEntity);
     }
 
-    /** Site consent for a paid placement. A transient flow can change or naturally vanish before
-     * mutation without adding a removal fee. Only a retained water source is not destroyed. Every other
-     * observed state stays exact, especially an ordinary source in front of a dry target. */
-    static BlockState quotedPlacementBefore(BlockState observed,BlockState target,boolean hasBlockEntity){
-        return !hasBlockEntity&&!target.isAir()&&!RealtyTechnicalBlocks.unsupportedOutput(target)
-                &&(looseFlow(observed)||retainsWaterSource(observed,target))?Blocks.AIR.defaultBlockState():observed;
-    }
-    static BlockState quotedPlacementBefore(ServerLevel level,BlockPos pos,BlockState observed,BlockState target){
-        return looseFluid(observed)?quotedPlacementBefore(observed,target,level.getBlockEntity(pos)!=null):observed;
-    }
-    /** No paid clear of ephemeral standalone flow, whether water or lava. Keep sources,
-     * waterlogged solids, entities, and hidden/protected unknown cells distinct. */
-    static boolean skipTransientFlowClear(ServerLevel level,BlockPos pos,BlockState observed){
-        return looseFlow(observed)&&level.getBlockEntity(pos)==null;
+    static boolean retainsWaterSource(BlockState observed,BlockState target) {
+        return RealtyPlacementRules.retainsWaterSource(observed, target);
     }
 
-    static boolean looseFlow(BlockState state){
-        // Vanilla source = 0, including neither horizontal nor falling flow (levels 1..15).
-        return (state.is(Blocks.WATER)||state.is(Blocks.LAVA)) && state.getValue(net.minecraft.world.level.block.LiquidBlock.LEVEL)>0;
+    static BlockState quotedPlacementBefore(BlockState observed,BlockState target,boolean hasBlockEntity) {
+        return RealtyPlacementRules.quotedPlacementBefore(observed, target, hasBlockEntity);
     }
 
-    // Confirmed replacement covers the same block and wiring, not a transient signal.
-    // Legacy orders can still use exact matching; recovery of already applied steps is separate.
+    static BlockState quotedPlacementBefore(ServerLevel level,BlockPos pos,BlockState observed,BlockState target) {
+        return RealtyPlacementRules.quotedPlacementBefore(level, pos, observed, target);
+    }
+
+    static boolean skipTransientFlowClear(ServerLevel level,BlockPos pos,BlockState observed) {
+        return RealtyPlacementRules.skipTransientFlowClear(level, pos, observed);
+    }
+
+    static boolean looseFlow(BlockState state) {
+        return RealtyPlacementRules.looseFlow(state);
+    }
+
     static boolean frozenBeforeMatches(BlockState before, BlockState actual, boolean confirmed) {
-        // A live piston extension occupies another cell. Its geometry must remain exactly what was confirmed.
-        return confirmed && !(before.getBlock() instanceof net.minecraft.world.level.block.piston.PistonBaseBlock)
-                ? placementMatches(before, actual) : before == actual;
+        return RealtyPlacementRules.frozenBeforeMatches(before, actual, confirmed);
     }
 
-    // Narrow full-replacement tolerance. No unquoted solid removal, no new container/paired-block
-    // consent, no technical, fluid or modded block exception, and no fabricated payment.
     static boolean ordinaryDriftBlock(BlockState state) {
-        Block block=state.getBlock();
-        return !state.isAir() && !state.hasBlockEntity() && !RealtyTechnicalBlocks.unsupportedOutput(state) && !RealtyFirePlacement.fire(state)
-                && state.getFluidState().isEmpty()
-                && "minecraft".equals(BuiltInRegistries.BLOCK.getKey(block).getNamespace())
-                && !(block instanceof net.minecraft.world.level.block.piston.PistonBaseBlock)
-                && !state.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.DOUBLE_BLOCK_HALF)
-                && !state.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.BED_PART);
-    }
-
-    private static boolean grassOrDirt(BlockState state) {
-        return state.is(Blocks.DIRT) || state.is(Blocks.GRASS_BLOCK);
+        return RealtyPlacementRules.ordinaryDriftBlock(state);
     }
 
     static boolean eligibleSatisfiedExisting(Step step) {
-        return (step.before().isAir() || ordinaryDriftBlock(step.before()))
-                && (step.after().isAir() || ordinaryDriftBlock(step.after()));
+        return RealtyPlacementRules.eligibleSatisfiedExisting(step);
     }
 
     static boolean eligibleMissingReplacement(Step step) {
-        return ordinaryDriftBlock(step.before()) && !step.after().isAir()
-                && step.breakFee()>0 && !RealtyTechnicalBlocks.unsupportedOutput(step.after());
+        return RealtyPlacementRules.eligibleMissingReplacement(step);
     }
 
     static boolean safeTerrainBeforeMatches(Step step, BlockState observed, boolean hasEntity, boolean fullExact) {
-        if (!fullExact || hasEntity) return false;
-        BlockState before=step.before();
-        // Dirt and grass can change (including the snowy bit) while earlier cells are being built.
-        // Air variants are equivalent for placement. A different new solid is never authorized.
-        return before.isAir() && observed.isAir()
-                || grassOrDirt(before) && grassOrDirt(observed);
+        return RealtyPlacementRules.safeTerrainBeforeMatches(step, observed, hasEntity, fullExact);
     }
 
-    // Vanilla recalculates live redstone fields synchronously. Do not accept a different block,
-    // a different connection shape or changed user settings such as repeater delay.
     static boolean placementMatches(BlockState desired, BlockState observed) {
-        return desired == observed || (waterSource(desired)&&waterSource(observed)) || (desired.getBlock() == observed.getBlock()
-                && placementIdentity(desired) == placementIdentity(observed));
+        return RealtyPlacementRules.placementMatches(desired, observed);
     }
 
-    private static BlockState placementIdentity(BlockState state){
-        Block block=state.getBlock();
-        // Sugar cane's hidden tick counter is not crop maturity or a selectable growth/shape setting.
-        // Keep the schematic's age on import; comparisons never erase it from a world block.
-        if(block==Blocks.SUGAR_CANE)return state.setValue(net.minecraft.world.level.block.SugarCaneBlock.AGE,0);
-        if(RealtyFirePlacement.fire(state))return block.defaultBlockState(); // live native age/side flags only
-        if((block instanceof net.minecraft.world.level.block.DoorBlock || block instanceof net.minecraft.world.level.block.TrapDoorBlock
-                || block instanceof net.minecraft.world.level.block.FenceGateBlock)
-                &&"minecraft".equals(BuiltInRegistries.BLOCK.getKey(block).getNamespace()))
-            return state.setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.POWERED,false);
-        // OPEN, HALF, HINGE, IN_WALL/shape, facing, fluid level and waterlogging still compare exactly.
-        return LitematicReader.inactiveRedstoneState(state);
-    }
-
-    /** Recovery verifies what is already present; a paid receipt never grants another placement. */
     static boolean paidPlacementVisible(BlockState desired, BlockState observed, boolean hasBlockEntity) {
-        return !hasBlockEntity && !desired.isAir() && placementMatches(desired,observed);
+        return RealtyPlacementRules.paidPlacementVisible(desired, observed, hasBlockEntity);
     }
 
     private static void playPlacementSound(ServerLevel level, ServerPlayer player, Step step) {
