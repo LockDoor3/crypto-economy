@@ -1,5 +1,7 @@
 package com.sss.cryptoeconomy;
 
+import com.sss.cryptoeconomy.client.OwnedPanelWidgets;
+
 import com.sss.cryptoeconomy.client.EconomyStyle;
 import com.sss.gambling.GamblingTheme;
 import net.minecraft.Util;
@@ -14,7 +16,10 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 
 @EventBusSubscriber(modid=CryptoEconomy.ID,bus=EventBusSubscriber.Bus.MOD,value=Dist.CLIENT)
-public final class MarketInterfaceScreen extends AbstractContainerScreen<MarketInterfaceMenu> {
+public final class MarketInterfaceScreen extends AbstractContainerScreen<MarketInterfaceMenu> implements OwnedPanelWidgets.Owner {
+    private final OwnedPanelWidgets ownedPanelWidgets=new OwnedPanelWidgets();
+    @Override public OwnedPanelWidgets ownedPanelWidgets(){return ownedPanelWidgets;}
+
     private Button sale,buy,less,more;
     private MarketInterfaceLayout layout;
     private final MarketSaleAnimation saleAnimation=new MarketSaleAnimation();
@@ -31,20 +36,25 @@ public final class MarketInterfaceScreen extends AbstractContainerScreen<MarketI
         }
     }
     @Override protected void init(){
-        super.init();
-        int lanes=MarketSlotLayout.lanes(menu.advanced);
-        var inputFirst=menu.slots.get(0);
-        var inputLast=menu.slots.get(lanes-1);
-        var outputFirst=menu.slots.get(lanes);
-        var outputLast=menu.slots.get(2*lanes-1);
-        var inventoryFirst=menu.slots.get(2*lanes+1);
-        layout=MarketInterfaceLayout.fromSlots(inputFirst.x,inputLast.x,outputFirst.x,outputLast.x,
-                Math.max(inputLast.y,outputLast.y),inventoryFirst.y);
-        sale=toggle(layout.sellX(),"sell_off",MarketInterfaceEntity.SELL);
-        buy=toggle(layout.buyX(),"buy_off",MarketInterfaceEntity.BUY);
-        less=stockControl(layout.lessX(),"less",false,MarketInterfaceEntity.LESS);
-        more=stockControl(layout.moreX(),"more",true,MarketInterfaceEntity.MORE);
-        refresh();
+        ownedPanelWidgets.begin(children());
+        try{
+            super.init();
+            int lanes=MarketSlotLayout.lanes(menu.advanced);
+            var inputFirst=menu.slots.get(0);
+            var inputLast=menu.slots.get(lanes-1);
+            var outputFirst=menu.slots.get(lanes);
+            var outputLast=menu.slots.get(2*lanes-1);
+            var inventoryFirst=menu.slots.get(2*lanes+1);
+            layout=MarketInterfaceLayout.fromSlots(inputFirst.x,inputLast.x,outputFirst.x,outputLast.x,
+                    Math.max(inputLast.y,outputLast.y),inventoryFirst.y);
+            sale=toggle(layout.sellX(),"sell_off",MarketInterfaceEntity.SELL);
+            buy=toggle(layout.buyX(),"buy_off",MarketInterfaceEntity.BUY);
+            less=stockControl(layout.lessX(),"less",false,MarketInterfaceEntity.LESS);
+            more=stockControl(layout.moreX(),"more",true,MarketInterfaceEntity.MORE);
+            refresh();
+        }finally{
+            ownedPanelWidgets.finish(children(),leftPos,topPos,imageWidth,imageHeight);
+        }
     }
     private Button toggle(int x,String name,int action){
         return addRenderableWidget(EconomyStyle.widget(leftPos+x,topPos+layout.toggleY(),

@@ -2,6 +2,9 @@
 
 ## 1.2.2
 
+- Prevented third-party native widgets from overlapping Crypto Economy's owned screen panels at initialization, without changing slots, shortcuts, economic logic, or ordinary inventory screens. Independently painted overlays are not filtered.
+- Посторонние стандартные виджеты больше не перекрывают собственные панели экранов Crypto Economy при их инициализации. Слоты, горячие клавиши, экономика и обычные инвентари не изменены; отдельно отрисовываемые оверлеи не фильтруются.
+
 - Configuration Cards now copy the saved ON/OFF switch of ASIC Rock, Basic Mining Rig, and Server Miner. Legacy cards without this field leave the destination switch unchanged; owner/type validation, energy, hardware, and earnings are unchanged.
 - Карты конфигурации теперь сохраняют и применяют состояние Вкл/Выкл ASIC Rock, Basic Mining Rig и Server Miner. Старые карты без нового поля оставляют переключатель целевого устройства без изменений; права доступа, энергия, оборудование и доход не изменены.
 

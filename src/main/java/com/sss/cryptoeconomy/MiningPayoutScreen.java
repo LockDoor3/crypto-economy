@@ -1,5 +1,7 @@
 package com.sss.cryptoeconomy;
 
+import com.sss.cryptoeconomy.client.OwnedPanelWidgets;
+
 import com.sss.cryptoeconomy.client.EconomyStyle;
 import static com.sss.cryptoeconomy.MiningPayoutLayout.*;
 import com.sss.cryptoeconomy.client.MiningValueTooltip;
@@ -21,7 +23,10 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 
 @EventBusSubscriber(modid = CryptoEconomy.ID, bus = EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
-public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayoutMenu> implements com.sss.cryptoeconomy.client.UiEditBridge.Page {
+public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayoutMenu> implements com.sss.cryptoeconomy.client.UiEditBridge.Page, OwnedPanelWidgets.Owner {
+    private final OwnedPanelWidgets ownedPanelWidgets=new OwnedPanelWidgets();
+    @Override public OwnedPanelWidgets ownedPanelWidgets(){return ownedPanelWidgets;}
+
     private final com.sss.cryptoeconomy.client.MenuNavigationPress menuNavigation = new com.sss.cryptoeconomy.client.MenuNavigationPress(
             () -> minecraft != null && minecraft.screen == this && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this));
     private static final int FIRST_ROW=FIRST_TEXT_Y,WINDOW_WIDTH=WIDTH;
@@ -48,12 +53,17 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
     }
 
     @Override protected void init() {
-        menuNavigation.cancel();
-        super.init();
-        addRenderableWidget(backIcon());
-        addRenderableWidget(EconomyStyle.navigationWidget(leftPos+LEFT_CARD,topPos+FOOTER_Y, 84, 18,
-            historyButtonLabel(), b -> menuNavigation.request("history",()->{historyOpen = !historyOpen; draggingHistory = false; b.setMessage(historyButtonLabel()); scroll(0);}),()->menuNavigation.pressed("history")));
-        updateHistory();
+        ownedPanelWidgets.begin(children());
+        try{
+            menuNavigation.cancel();
+            super.init();
+            addRenderableWidget(backIcon());
+            addRenderableWidget(EconomyStyle.navigationWidget(leftPos+LEFT_CARD,topPos+FOOTER_Y, 84, 18,
+                historyButtonLabel(), b -> menuNavigation.request("history",()->{historyOpen = !historyOpen; draggingHistory = false; b.setMessage(historyButtonLabel()); scroll(0);}),()->menuNavigation.pressed("history")));
+            updateHistory();
+        }finally{
+            ownedPanelWidgets.finish(children(),leftPos,topPos,imageWidth,imageHeight);
+        }
     }
 
     private Button backIcon() {

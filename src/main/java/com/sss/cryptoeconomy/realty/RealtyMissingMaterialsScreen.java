@@ -1,5 +1,7 @@
 package com.sss.cryptoeconomy.realty;
 
+import com.sss.cryptoeconomy.client.OwnedPanelWidgets;
+
 import com.sss.cryptoeconomy.realty.RealtyOrdersCodec.Op;
 
 import com.sss.cryptoeconomy.client.EconomyStyle;
@@ -13,7 +15,10 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
-final class RealtyMissingMaterialsScreen extends Screen {
+final class RealtyMissingMaterialsScreen extends Screen implements OwnedPanelWidgets.Owner {
+    private final OwnedPanelWidgets ownedPanelWidgets=new OwnedPanelWidgets();
+    @Override public OwnedPanelWidgets ownedPanelWidgets(){return ownedPanelWidgets;}
+
     private final com.sss.cryptoeconomy.client.MenuNavigationPress menuNavigation = new com.sss.cryptoeconomy.client.MenuNavigationPress(
             () -> minecraft != null && minecraft.screen == this && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this));
     private static final int PAD=7, INSET=4, SCROLL_GAP=3, ROW=23, BUTTON=18;
@@ -64,26 +69,31 @@ final class RealtyMissingMaterialsScreen extends Screen {
     @Override public boolean isPauseScreen(){return false;}
 
     @Override protected void init(){
-        menuNavigation.cancel();
-        layout=ModalLayout.fit(width,height);
-        draggingThumb=false;
-        int x=layout.listLeft(),w=layout.listRight()-x,y=layout.footer();
-        if(w>=60&&layout.height()>=65){
-            if(layout.stackedFooter()){
-                back=footerButton(0,2,y,"skip_cancel",b->onClose());
-                skip=footerButton(1,2,y,"skip_stock",b->select());
-                bookmarks=footerButton(0,2,layout.bookmarkY(),w>=300?"bookmark_missing":"bookmark_short",b->bookmark());
-                deposit=footerButton(1,2,layout.bookmarkY(),"deposit_stock",b->deposit());
-            }else{
-                back=footerButton(0,4,y,"skip_back",b->onClose());
-                bookmarks=footerButton(1,4,y,"bookmark_short",b->bookmark());
-                skip=footerButton(2,4,y,"skip_stock_short",b->select());
-                deposit=footerButton(3,4,y,"deposit_short",b->deposit());
-            }
-        }else{back=skip=bookmarks=deposit=null;}
-        scroll=wheel.limit(maxScroll());
-        sync();
-        refresh();
+        ownedPanelWidgets.begin(children());
+        try{
+            menuNavigation.cancel();
+            layout=ModalLayout.fit(width,height);
+            draggingThumb=false;
+            int x=layout.listLeft(),w=layout.listRight()-x,y=layout.footer();
+            if(w>=60&&layout.height()>=65){
+                if(layout.stackedFooter()){
+                    back=footerButton(0,2,y,"skip_cancel",b->onClose());
+                    skip=footerButton(1,2,y,"skip_stock",b->select());
+                    bookmarks=footerButton(0,2,layout.bookmarkY(),w>=300?"bookmark_missing":"bookmark_short",b->bookmark());
+                    deposit=footerButton(1,2,layout.bookmarkY(),"deposit_stock",b->deposit());
+                }else{
+                    back=footerButton(0,4,y,"skip_back",b->onClose());
+                    bookmarks=footerButton(1,4,y,"bookmark_short",b->bookmark());
+                    skip=footerButton(2,4,y,"skip_stock_short",b->select());
+                    deposit=footerButton(3,4,y,"deposit_short",b->deposit());
+                }
+            }else{back=skip=bookmarks=deposit=null;}
+            scroll=wheel.limit(maxScroll());
+            sync();
+            refresh();
+        }finally{
+            ownedPanelWidgets.finish(children(),layout==null||layout.width()<52||layout.height()<65?null:new OwnedPanelWidgets.Bounds(layout.x(),layout.y(),layout.width(),layout.height()));
+        }
     }
 
     private Button footerButton(int index,int columns,int y,String key,Button.OnPress action){
