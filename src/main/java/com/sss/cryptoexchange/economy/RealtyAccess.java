@@ -7,7 +7,6 @@ import java.math.BigInteger;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
-import java.util.concurrent.CompletionException;
 import java.util.function.Supplier;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -22,7 +21,9 @@ public final class RealtyAccess {
 
     private RealtyAccess() {}
 
-    public record Status(boolean available, boolean unlocked, BigInteger balanceCents, long priceCents) {}
+    public record Status(boolean available, boolean unlocked, BigInteger balanceCents, long priceCents,UUID fundingTeam) {
+        public Status(boolean available,boolean unlocked,BigInteger balanceCents,long priceCents){this(available,unlocked,balanceCents,priceCents,null);}
+    }
     public record Result(String code, Status status) {}
     record Fee(boolean enabled, long priceCents) {}
 
@@ -45,8 +46,9 @@ public final class RealtyAccess {
         if (world == null) return UNAVAILABLE;
         UUID owner = player.getUUID();
         try {
-            return world.submit(ledger -> status(ledger, owner, fee())).join();
-        } catch (CompletionException failure) {
+            UUID team=TeamWallet.activeShopTeam(player.server,owner);
+            return world.submit(ledger -> status(ledger, owner, fee(),team)).join();
+        } catch (RuntimeException failure) {
             return fee().enabled() ? UNAVAILABLE : FREE;
         }
     }
@@ -54,42 +56,54 @@ public final class RealtyAccess {
     public static boolean unlocked(ServerPlayer player) { return status(player).unlocked(); }
 
     /** Server-only confirmation of the displayed fee, which is never used to set the debit amount. */
-    public static Result confirm(ServerPlayer player, long agreedPriceCents) {
+    public static Result confirm(ServerPlayer player,long agreedPriceCents){
+        UUID team;
+        try{team=TeamWallet.activeShopTeam(player.server,player.getUUID());}
+        catch(RuntimeException unavailable){return new Result("unavailable",UNAVAILABLE);}
+        return confirm(player,agreedPriceCents,team);
+    }
+    public static Result confirm(ServerPlayer player, long agreedPriceCents,UUID displayedTeam) {
         if (!supported(player) || !RealtyAccessSettings.appEnabled()) return new Result("unavailable", UNAVAILABLE);
         if (!fee().enabled()) return new Result("already_unlocked", FREE);
         var world = EconomyLifecycle.get(player.server);
         if (world == null) return new Result("unavailable", UNAVAILABLE);
         UUID owner = player.getUUID();
         try {
-            return world.submit(ledger -> confirm(ledger, owner, agreedPriceCents, RealtyAccess::fee)).join();
-        } catch (CompletionException failure) {
+            UUID team=TeamWallet.activeShopTeam(player.server,owner);
+            if(!java.util.Objects.equals(team,displayedTeam))return new Result("price_changed",status(player));
+            return world.submit(ledger -> confirm(ledger, owner, agreedPriceCents, RealtyAccess::fee,team)).join();
+        } catch (RuntimeException failure) {
             return fee().enabled() ? new Result("unavailable", UNAVAILABLE) : new Result("already_unlocked", FREE);
         }
     }
 
     static UUID receipt(UUID owner) { return GameWallet.receipt(owner, ACCESS_OPERATION); }
 
-    static Status status(UsdtLedger ledger, UUID owner, Fee fee) {
+    static Status status(UsdtLedger ledger, UUID owner, Fee fee) {return status(ledger,owner,fee,null);}
+    static Status status(UsdtLedger ledger, UUID owner, Fee fee,UUID team) {
         if (!fee.enabled()) return FREE;
         // A previous positive debit under this access-only receipt remains valid after price changes.
         boolean paid = ledger.hasGameWalletDebit(receipt(owner), owner);
-        var cents = ledger.freeUsdt(owner).max(BigDecimal.ZERO).movePointRight(2)
+        var cents = ledger.freeUsdt(owner,team).max(BigDecimal.ZERO).movePointRight(2)
                 .setScale(0, RoundingMode.DOWN).toBigIntegerExact();
-        return new Status(true, paid, cents, fee.priceCents());
+        return new Status(true, paid, cents, fee.priceCents(),team);
     }
 
     static Result confirm(UsdtLedger ledger, UUID owner, long agreedPriceCents, Supplier<Fee> settings) throws IOException {
+        return confirm(ledger,owner,agreedPriceCents,settings,null);
+    }
+    static Result confirm(UsdtLedger ledger, UUID owner, long agreedPriceCents, Supplier<Fee> settings,UUID team) throws IOException {
         Fee fee = settings.get();
         if (!fee.enabled()) return new Result("already_unlocked", FREE);
-        Status current = status(ledger, owner, fee);
+        Status current = status(ledger, owner, fee,team);
         if (current.unlocked()) return new Result("already_unlocked", current);
         Fee latest = settings.get();
         if (!latest.enabled()) return new Result("already_unlocked", FREE);
         if (fee.priceCents() != agreedPriceCents || !fee.equals(latest))
-            return new Result("price_changed", status(ledger, owner, latest));
+            return new Result("price_changed", status(ledger, owner, latest,team));
         if (current.balanceCents().compareTo(BigInteger.valueOf(fee.priceCents())) < 0)
             return new Result("insufficient_funds", current);
-        ledger.gameWallet(receipt(owner), owner, BigDecimal.valueOf(fee.priceCents(), 2), BigDecimal.ZERO);
-        return new Result("unlocked", status(ledger, owner, fee));
+        ledger.gameWallet(receipt(owner), owner, BigDecimal.valueOf(fee.priceCents(), 2), BigDecimal.ZERO,team);
+        return new Result("unlocked", status(ledger, owner, fee,team));
     }
 }

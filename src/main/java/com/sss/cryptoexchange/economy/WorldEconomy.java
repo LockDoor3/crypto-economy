@@ -32,7 +32,7 @@ public final class WorldEconomy {
     final Map<UUID, TransferDraft> transferDrafts = new HashMap<>();
     final Map<UUID, FuturesCommands.Draft> futuresDrafts = new HashMap<>();
 
-    record TransferDraft(UUID id, UUID recipient, String recipientName, MarketAsset asset, TransferTerms terms, long expiresAt) {}
+    record TransferDraft(UUID id, UUID recipient, String recipientName, MarketAsset asset, TransferTerms terms, long expiresAt, UUID sourceTeam, UUID targetTeam) {}
     private static final Logger LOG = LogUtils.getLogger();
     private final ExecutorService worker = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(128), job -> new Thread(job, "Crypto Exchange storage"));
@@ -44,7 +44,10 @@ public final class WorldEconomy {
 
     public WorldEconomy(MinecraftServer server, Path path) {
         this.server = server;
-        hudFeed = new WalletHudFeed(server::execute);
+        hudFeed = new WalletHudFeed(server::execute,owner->{
+            var team=com.sss.cryptoeconomy.teams.TeamData.publishedEffectiveTeam(server,owner);
+            return team!=null&&team.sharedBalance()?team.id():null;
+        },()->com.sss.cryptoeconomy.teams.TeamData.publishedEffectiveAvailable(server));
         markets = new MarketData(path.resolveSibling(com.sss.cryptoeconomy.WorldDataPaths.MARKET_SUPPLY), ExchangeConfig.marketSettings(),
                 ExchangeConfig::liveCryptoEnabled);
         portfolio = new PortfolioSnapshots(path.resolveSibling(com.sss.cryptoeconomy.WorldDataPaths.PORTFOLIO));

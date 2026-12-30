@@ -78,7 +78,7 @@ public final class MeMarketWallet {
         if (server == null || owner == null || !server.isSameThread()) return new Budget(-1, BigInteger.ZERO);
         var world = EconomyLifecycle.get(server);
         var ledger = world == null ? null : world.ledgerIfReady();
-        try { return ledger == null ? new Budget(-1, BigInteger.ZERO) : ledger.meBudget(owner); }
+        try { return ledger == null ? new Budget(-1, BigInteger.ZERO) : ledger.meBudget(owner,TeamWallet.activeShopTeam(server,owner)); }
         catch (RuntimeException unavailable) { return new Budget(-1, BigInteger.ZERO); }
     }
 
@@ -86,7 +86,7 @@ public final class MeMarketWallet {
         if (server == null || owner == null || price == null || requested <= 0 || !server.isSameThread()) return null;
         var world = EconomyLifecycle.get(server);
         if (world == null || world.ledgerIfReady() == null) return null;
-        try { return world.submit(ledger -> ledger.meReserve(owner, price, requested, description)).join(); }
+        try { UUID team=TeamWallet.activeShopTeam(server,owner);return world.submit(ledger -> ledger.meReserve(owner, price, requested, description,team)).join(); }
         catch (RuntimeException unavailable) { return null; }
     }
 
@@ -111,7 +111,7 @@ public final class MeMarketWallet {
         if (server == null || owner == null || price == null || requested <= 0 || !server.isSameThread()) return null;
         var world = EconomyLifecycle.get(server);
         if (world == null || world.ledgerIfReady() == null) return null;
-        try { return world.submit(ledger -> ledger.meDirectPurchase(owner, price, requested)).join(); }
+        try { UUID team=TeamWallet.activeShopTeam(server,owner);return world.submit(ledger -> ledger.meDirectPurchase(owner, price, requested,team)).join(); }
         catch (RuntimeException unavailable) { return null; }
     }
 

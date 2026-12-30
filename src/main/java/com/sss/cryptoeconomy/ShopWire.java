@@ -18,7 +18,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
 final class ShopWire {
     static final int CHUNK=64;
     // The HUD request now toggles an owner-scoped balance subscription.
-    private static final String VERSION="19";
+    private static final String VERSION="20";
     private static final SimpleChannel NET=NetworkRegistry.newSimpleChannel(
             new ResourceLocation(CryptoEconomy.ID,"shop"),()->VERSION,VERSION::equals,VERSION::equals);
     private record Offers(int menu,UUID session,int start,List<LaptopCatalog.Offer> entries,long learnedMask){}
@@ -33,6 +33,7 @@ final class ShopWire {
     private record Buy(int menu,UUID session,int sequence,int offer,int quantity){}
     private record Study(int menu,UUID session,int sequence,LaptopMenu.StudyQuote quote,boolean withStack){}
     private record Studied(int menu,UUID session,int offer){}
+    private record ResearchMask(int menu,UUID session,int start,int count,long mask){}
     private record Deposit(int menu,UUID session,int sequence,int offer,int observed,int quantity,int generation){}
     private record AutoToggle(int menu,UUID session,int sequence,boolean enabled){}
     private record AutoState(int menu,UUID session,boolean enabled){}
@@ -118,6 +119,12 @@ final class ShopWire {
                 .encoder((r,b)->{b.writeVarInt(r.menu());b.writeUUID(r.session());b.writeVarInt(r.offer());})
                 .decoder(b->new Studied(b.readVarInt(),b.readUUID(),b.readVarInt()))
                 .consumerMainThread((r,c)->Receive.studied(r)).add();
+        NET.messageBuilder(ResearchMask.class,24,NetworkDirection.PLAY_TO_CLIENT)
+                .encoder((r,b)->{b.writeVarInt(r.menu());b.writeUUID(r.session());b.writeVarInt(r.start());b.writeVarInt(r.count());b.writeLong(r.mask());})
+                .decoder(b->{int menu=b.readVarInt();UUID session=b.readUUID();int start=b.readVarInt(),count=b.readVarInt();long mask=b.readLong();
+                    if(start<0||count<1||count>CHUNK)throw new IllegalArgumentException("Invalid research mask");
+                    return new ResearchMask(menu,session,start,count,mask);})
+                .consumerMainThread((r,c)->Receive.researchMask(r)).add();
         NET.messageBuilder(Deposit.class,5,NetworkDirection.PLAY_TO_SERVER)
                 .encoder((r,b)->{
                     b.writeVarInt(r.menu());b.writeUUID(r.session());b.writeVarInt(r.sequence());b.writeVarInt(r.offer());
@@ -374,6 +381,17 @@ final class ShopWire {
         NET.send(PacketDistributor.PLAYER.with(()->player),new DepositGeneration(menu,session,generation));
     }
 
+    static void researchMask(ServerPlayer player,int menu,UUID session,int start,int count,long mask){
+        NET.send(PacketDistributor.PLAYER.with(()->player),new ResearchMask(menu,session,start,count,mask));
+    }
+
+    static void refreshResearch(ServerPlayer player){
+        if(player.connection==null||!player.connection.isAcceptingMessages())return;
+        invalidatePriceSnapshot(player);
+        NET.send(PacketDistributor.PLAYER.with(()->player),new PriceInvalidated());
+        if(player.containerMenu instanceof LaptopMenu menu)menu.syncResearchMask(player);
+    }
+
     static void studied(ServerPlayer player,int menu,UUID session,int offer){
         NET.send(PacketDistributor.PLAYER.with(()->player),new Studied(menu,session,offer));
     }
@@ -438,6 +456,11 @@ final class ShopWire {
         static void balance(Balance message){
             var menu=current(message.menu());
             if(menu!=null)menu.acceptBalance(message.session(),message.value());
+        }
+
+        static void researchMask(ResearchMask message){
+            var menu=current(message.menu());
+            if(menu!=null)menu.acceptResearchMask(message.session(),message.start(),message.count(),message.mask());
         }
 
         static void studied(Studied message){

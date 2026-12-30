@@ -74,9 +74,10 @@ final class SpotCommands {
         var owner = source.getPlayerOrException().getUUID();
         var market = EconomyCommands.asset(context);
         var economy = EconomyLifecycle.get(source.getServer());
+        UUID fundingTeam=TeamWallet.activeShopTeam(source.getServer(),owner);
         return submit(source, economy, ledger -> Component.translatable("command.crypto_exchange.spot_balance",
                 market.name(), plain(ledger.freeTokens(owner, market)), plain(ledger.spotBalance(owner, market)),
-                plain(ledger.freeUsdt(owner)), plain(ledger.balance(owner).available())));
+                plain(ledger.freeUsdt(owner,fundingTeam)), plain(ledger.fundedBalance(owner,fundingTeam).available())));
     }
 
     private static int create(CommandContext<CommandSourceStack> context, boolean buy) throws CommandSyntaxException {
@@ -93,8 +94,9 @@ final class SpotCommands {
         } catch (IllegalArgumentException invalid) {
             throw BAD_ORDER.create();
         }
+        UUID fundingTeam=TeamWallet.activeShopTeam(source.getServer(),player);
         return submitOrder(source, economy, ledger ->
-                save(economy, ledger, UUID.randomUUID(), player, asset, kind, buy, quantity, trigger));
+                save(economy, ledger, UUID.randomUUID(), player, asset, kind, buy, quantity, trigger,fundingTeam));
     }
 
     private static int edit(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
@@ -105,14 +107,15 @@ final class SpotCommands {
         UUID id = id(context);
         var quantity = EconomyCommands.readDecimal(context, "quantity");
         var trigger = readTrigger(context);
+        UUID fundingTeam=TeamWallet.activeShopTeam(source.getServer(),owner);
         return submitOrder(source, economy, ledger -> {
             var order = ledger.spotOrder(owner, id);
-            return save(economy, ledger, id, owner, order.asset(), order.kind(), order.buy(), quantity, trigger);
+            return save(economy, ledger, id, owner, order.asset(), order.kind(), order.buy(), quantity, trigger,fundingTeam);
         });
     }
 
     private static Component save(WorldEconomy economy, UsdtLedger ledger, UUID id, UUID owner, MarketAsset asset,
-                                  SpotOrder.Kind kind, boolean buy, BigDecimal quantity, BigDecimal trigger)
+                                  SpotOrder.Kind kind, boolean buy, BigDecimal quantity, BigDecimal trigger,UUID fundingTeam)
             throws IOException {
         var quote = economy.markets.liveTradeQuote(asset, Instant.now());
         if (quote == null) {
@@ -129,7 +132,7 @@ final class SpotCommands {
             var supply = economy.markets.supply(asset);
             ledger.requireSpotSupply(asset, quantity, supply == null ? null : supply.circulating());
         }
-        ledger.saveSpotOrder(order);
+        ledger.saveSpotOrder(order,fundingTeam);
         economy.processSpotOrders(ledger, asset);
         return Component.translatable("command.crypto_exchange.order_saved", id.toString());
     }

@@ -14,7 +14,9 @@ import net.minecraft.server.MinecraftServer;
  * prove that a neighbouring hopper's independent source debit reached disk. */
 public final class MarketSettlementWallet {
     public enum Credit { SETTLED, RETIRED, REJECTED, RETRY, HOLD }
-    public record Sale(UUID operation, BigInteger cents, boolean restored) {}
+    public record Sale(UUID operation, BigInteger cents, boolean restored,UUID fundingTeam) {
+        public Sale(UUID operation,BigInteger cents,boolean restored){this(operation,cents,restored,null);}
+    }
     private MarketSettlementWallet(){}
 
     static Credit settle(UsdtLedger ledger,UUID owner,Sale request) throws IOException {
@@ -25,6 +27,7 @@ public final class MarketSettlementWallet {
             if(prior==ShopWallet.ReceiptState.UNAVAILABLE)return Credit.RETRY;
             if(prior==ShopWallet.ReceiptState.CONFLICT)return Credit.HOLD;
             if(prior==ShopWallet.ReceiptState.APPLIED){
+                if(!java.util.Objects.equals(ledger.receiptFunding(owner,receipt),request.fundingTeam()))return Credit.HOLD;
                 // Only an already-persisted reservation may be retired without payment.
                 // A fresh stack against an old receipt means a checkpoint disagreement.
                 if(!request.restored())return Credit.HOLD;
@@ -39,9 +42,15 @@ public final class MarketSettlementWallet {
             if(request.restored())return Credit.HOLD;
             if(value.signum()<=0||value.compareTo(ExchangeRates.MAX_USDT)>0)return Credit.REJECTED;
             try{
-                ledger.shopSale(receipt,owner,value);
+                if(request.fundingTeam()!=null){
+                    if(!request.fundingTeam().equals(ledger.teamSaleAccount(receipt)))return Credit.HOLD;
+                    ledger.teamShopSale(owner,request.fundingTeam(),receipt,value);
+                }else {
+                    if(ledger.teamSaleAccount(receipt)!=null)return Credit.HOLD;
+                    ledger.shopSale(receipt,owner,value);
+                }
                 return Credit.SETTLED;
-            }catch(IllegalArgumentException denied){return Credit.REJECTED;}
+            }catch(IllegalArgumentException denied){return request.fundingTeam()==null?Credit.REJECTED:Credit.HOLD;}
         }
     }
 

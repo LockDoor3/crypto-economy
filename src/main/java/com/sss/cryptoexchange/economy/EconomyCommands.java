@@ -186,6 +186,7 @@ final class EconomyCommands {
         MarketAsset asset = asset(context);
         BigDecimal quantity = readAmount(context);
         UUID id = UUID.randomUUID();
+        UUID fundingTeam = TeamWallet.activeShopTeam(source.getServer(), player);
         economy.submit(ledger -> {
             var quote = economy.markets.tradeQuote(asset, Instant.now());
             if (quote == null) {
@@ -193,7 +194,7 @@ final class EconomyCommands {
             }
             var supply = economy.markets.supply(asset);
             return ledger.spotTrade(id, player, asset, buy, quantity, quote.price(),
-                    supply == null ? null : supply.circulating());
+                    supply == null ? null : supply.circulating(), fundingTeam);
         }).whenComplete((settled, error) -> source.getServer().execute(() -> {
             if (error != null) {
                 reject("exchange",buy?"spot_buy":"spot_sell","operation_failed");
@@ -291,9 +292,15 @@ final class EconomyCommands {
             return;
         }
         UUID request = UUID.randomUUID();
+        UUID sourceTeam = asset == null ? TeamWallet.activeShopTeam(source.getServer(), sender.getUUID()) : null;
+        UUID targetTeam = asset == null ? TeamWallet.activeShopTeam(source.getServer(), recipient) : null;
+        if(sourceTeam != null && sourceTeam.equals(targetTeam)) {
+            source.sendFailure(Component.translatable("command.crypto_exchange.invalid_amount"));
+            return;
+        }
         var terms = TransferTerms.of(amount, asset,com.sss.cryptoeconomy.AchievementProgress.hasNetherite(sender,com.sss.cryptoeconomy.achievement.AchievementRules.Category.EXCHANGE));
         economy.transferDrafts.put(sender.getUUID(), new WorldEconomy.TransferDraft(request, recipient, name, asset, terms,
-                System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(30)));
+                System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(30), sourceTeam,targetTeam));
         Component confirm = Component.translatable("chat.crypto_exchange.transfer_confirm_action").withStyle(style ->
                 style.withColor(net.minecraft.ChatFormatting.GREEN).withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND,
                         CryptoEconomyCommands.CRYPTO_CLICK_PREFIX + "transfer_confirm " + request)));
@@ -320,6 +327,9 @@ final class EconomyCommands {
         }
         economy.transferDrafts.remove(sender.getUUID());
         UUID senderId = sender.getUUID();
+        UUID sourceTeam = draft.asset() == null ? TeamWallet.activeShopTeam(source.getServer(),senderId) : null;
+        UUID targetTeam = draft.asset() == null ? TeamWallet.activeShopTeam(source.getServer(),draft.recipient()) : null;
+        if(!java.util.Objects.equals(sourceTeam,draft.sourceTeam()) || !java.util.Objects.equals(targetTeam,draft.targetTeam()) || (sourceTeam != null && sourceTeam.equals(targetTeam))) throw INVALID_AMOUNT.create();
         String senderName = sender.getGameProfile().getName();
         economy.submit(ledger -> {
                     BigDecimal price = null;
@@ -332,7 +342,7 @@ final class EconomyCommands {
                     if(TransferTerms.of(draft.terms().gross(),draft.asset(),free).fee().compareTo(draft.terms().fee())!=0)
                         throw new IllegalArgumentException("Transfer quote changed; request a new quote");
                     boolean applied = ledger.transfer(draft.id(), senderId, senderName, draft.recipient(),
-                            draft.recipientName(), draft.asset(), draft.terms().gross(), price,free);
+                            draft.recipientName(), draft.asset(), draft.terms().gross(), price,free,sourceTeam,targetTeam);
                     return applied ? TransferResult.APPLIED : TransferResult.REPEATED;
                 })
                 .whenComplete((result, error) -> source.getServer().execute(() -> {

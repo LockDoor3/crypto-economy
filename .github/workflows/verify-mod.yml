@@ -54,4 +54,4 @@ jobs:
         shell: bash
         run: |
           ./gradlew --no-daemon --max-workers=2 --stacktrace --console=plain -p gradle/fixtures/realty-multiplayer "-PforgeVersion=$LOADER" runGameTestServer
-          python3 .github/ci/require-gametests.py "build/realty-mp-fixture-server-$LOADER/logs/latest.log" 21
+          python3 .github/ci/require-gametests.py "build/realty-mp-fixture-server-$LOADER/logs/latest.log" 30

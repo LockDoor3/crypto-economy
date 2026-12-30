@@ -21,6 +21,13 @@ public final class MiningPayoutRowLayoutTest {
     }
     public static void main(String[] args) throws Exception {
         wiring();
+        ok(HEIGHT==236&&ROW_STEP==16&&ROW_FACE_HEIGHT==15,"nine roomy rows");
+        for(int i=0;i<ROWS;i++){
+            int y=rowY(i,0);
+            ok(iconY(y)-y==2&&y+ROW_FACE_HEIGHT-iconY(y)-COIN_SIZE==2,"coin centered with two-pixel margins");
+            ok(textY(y)-y==3&&y+ROW_FACE_HEIGHT-textY(y)-TEXT_HEIGHT==3,"label centered with three-pixel margins");
+        }
+        ok(rowY(ROWS-1,0)+ROW_FACE_HEIGHT+GAP==LIST_BOTTOM&&LIST_BOTTOM+GAP<=FOOTER_Y,"rows and footer do not overlap");
         int views=0;
         ok(ROW_CORNER==4&&ROW_CORNER<12/2,"small exterior radius");
         ok(rowCornerRadius(0,0,true)==0&&rowCornerRadius(0,0,false)==0,"empty list");

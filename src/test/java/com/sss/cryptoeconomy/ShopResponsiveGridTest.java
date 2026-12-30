@@ -80,7 +80,15 @@ public final class ShopResponsiveGridTest {
             if(tile>=35)check(c.priceVisible()&&c.iconSize()>=16,"normal cards show both full icon and price");
             contents++;
         }
+        for(int depth:new int[]{0,1,3})for(int press=0;press<=depth;press++){
+            var bounds=new ShopDialogGeometry.Rect(23,31,16,15);
+            var icon=LaptopShopToolbar.categoryGlyph(bounds.x(),bounds.y(),bounds.w(),bounds.h(),depth,press);
+            check(icon.x()-bounds.x()==bounds.right()-icon.right(),"category menu icon horizontally centered");
+            check(Math.abs((icon.y()-bounds.y()-press)-(bounds.y()+bounds.h()-depth+press-icon.y()-icon.h()))<=1,"category menu icon centered on animated face");
+            check(icon.w()==6&&icon.h()==5&&icon.y()>=bounds.y()&&icon.y()+icon.h()<=bounds.y()+bounds.h(),"three compact bars remain inside control");
+        }
         String shop=Files.readString(Path.of("src/main/java/com/sss/cryptoeconomy/LaptopShopScreen.java"));
+        check(shop.contains("drawCategoryToggle(g,mx,my);")&&shop.contains("LaptopShopToolbar.categoryGlyph(b.x(),b.y(),b.w(),b.h(),EconomyStyle.buttonDepth(b.w(),b.h()),Math.round(controlOffset(key,b,true)))"),"compact category icon uses native press offset");
         check(shop.contains("LaptopShopTileGrid.fit(pane.x(),pane.y(),pane.right(),gridBottom(),gridPadding(),minimumTile())")
                 &&shop.contains("new Rect(grid.tileX(i),grid.tileY(i),tile,tile)"),"actual rendered native tile boxes use fitter");
         check(shop.contains("double dx=mouseX-first.x(),dy=mouseY-first.y()+gridShift()")

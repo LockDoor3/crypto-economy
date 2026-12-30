@@ -90,7 +90,8 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     private final boolean[] tileLearned=new boolean[MAX_VISIBLE];
     private final ShopStudyLock[] tileLocks=new ShopStudyLock[MAX_VISIBLE];
     private final int[] tilePriceInk=new int[MAX_VISIBLE];
-    private int scrollRow,columns=1,rows=1,tile=28,sort=2,keyboardTile=-1,quantity=1,learnedSeen=-1;
+    private int scrollRow,columns=1,rows=1,tile=28,sort=2,keyboardTile=-1,quantity=1;
+    private long learnedSeen=-1;
     private final SmoothScrollPosition gridPosition=new SmoothScrollPosition(), categoryPosition=new SmoothScrollPosition();
     private int panelX,panelY,panelWidth,panelHeight;
     private int gridGap=6;
@@ -493,7 +494,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         tilePrices=new TilePrice[all.size()];
         rebuildCategories();
         layoutGrid();
-        learnedSeen=menu.learnedCount();
+        learnedSeen=menu.learnedRevision();
         refilter();
     }
 
@@ -514,7 +515,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     }
 
     private void refreshLearnedOrder(){
-        int learned=menu.learnedCount();
+        long learned=menu.learnedRevision();
         if(!menu.offersReady()||learnedSeen==learned)return;
         int focused=keyboardTile>=0&&keyboardTile<shown()?entry(keyboardTile).serverId():-1;
         learnedSeen=learned;
@@ -734,7 +735,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     private void drawCategories(GuiGraphics g,int mx,int my){
         if(categoryWidth()==0)return;
         if(compactCategoryRail()){
-            button(g,"categoryToggle",categoryToggle(),Component.literal("≡"),mx,my,categoryDrawer,true);
+            drawCategoryToggle(g,mx,my);
             if(!categoryDrawer){hoveredCategory=-1;return;}
         }
         var theme=EconomyStyle.theme();
@@ -1458,6 +1459,15 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
                 .update(over&&enabled,mouseDown()))motion.press();
         motion.update(over&&enabled);
         return motion;
+    }
+
+    private void drawCategoryToggle(GuiGraphics g,int mx,int my){
+        String key="categoryToggle";Rect b=categoryToggle();
+        try(var layoutPart=com.sss.cryptoeconomy.client.UiEditBridge.namedWidget(g,"shop.control/"+key,b.x(),b.y(),b.w(),b.h(),true)){
+            int color=paintButton(g,key,b,mx,my,categoryDrawer,true);
+            var glyph=LaptopShopToolbar.categoryGlyph(b.x(),b.y(),b.w(),b.h(),EconomyStyle.buttonDepth(b.w(),b.h()),Math.round(controlOffset(key,b,true)));
+            for(int y=glyph.y();y<glyph.y()+glyph.h();y+=2)g.fill(glyph.x(),y,glyph.right(),y+1,color);
+        }
     }
 
     private void button(GuiGraphics g,String key,Rect b,Component label,int mx,int my,boolean selected,boolean enabled){

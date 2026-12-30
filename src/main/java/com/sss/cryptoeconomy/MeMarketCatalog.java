@@ -47,6 +47,8 @@ final class MeMarketCatalog {
         final List<Row> rows;
         final Map<Key, Row> index;
         private MeMarketWallet.Budget budget = new MeMarketWallet.Budget(-1, BigInteger.ZERO);
+        private long teamBudgetRevision=-1;
+        private UUID budgetFundingTeam;
         private List<Available> stacks = List.of();
         private BigInteger stacksCents;
 
@@ -62,7 +64,15 @@ final class MeMarketCatalog {
         BigInteger available(MinecraftServer server, UUID owner) {
             long revision = MeMarketWallet.revision(server);
             if (revision < 0) return BigInteger.ZERO;
-            if (budget.revision() != revision) budget = MeMarketWallet.budget(server, owner);
+            if(!com.sss.cryptoeconomy.teams.TeamData.effectiveAvailable(server))return BigInteger.ZERO;
+            var team=com.sss.cryptoeconomy.teams.TeamData.effectiveTeam(server,owner);
+            UUID funding=team!=null&&team.sharedBalance()?team.id():null;
+            long teamRevision=team==null?0:com.sss.cryptoeconomy.teams.TeamData.researchRevision(server);
+            if(budget.revision()!=revision||teamBudgetRevision!=teamRevision||!java.util.Objects.equals(budgetFundingTeam,funding)){
+                budget=MeMarketWallet.budget(server,owner);
+                teamBudgetRevision=teamRevision;
+                budgetFundingTeam=funding;
+            }
             return budget.cents();
         }
 

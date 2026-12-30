@@ -29,10 +29,10 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
 
     private final com.sss.cryptoeconomy.client.MenuNavigationPress menuNavigation = new com.sss.cryptoeconomy.client.MenuNavigationPress(
             () -> minecraft != null && minecraft.screen == this && !com.sss.cryptoeconomy.client.UiEditBridge.previewing(this),()->com.sss.cryptoeconomy.client.MenuCloseKeys.pointerHeld(minecraft));
-    private static final int ROWS = 9, FIRST_ROW = 58, ROW_HEIGHT = 14;
+    private static final int ROWS = MiningPayoutLayout.ROWS, ROW_HEIGHT = MiningPayoutLayout.ROW_STEP;
     // Dense nine-row list: preserve row count, using an intentional half-unit gap.
-    private static final int ROW_FACE_HEIGHT=ROW_HEIGHT-LaptopLayoutGrid.GAP/2;
-    private static final int LIST_TOP = 9 * LaptopLayoutGrid.UNIT, LIST_BOTTOM = 46 * LaptopLayoutGrid.UNIT, FOOTER_Y = 48 * LaptopLayoutGrid.UNIT;
+    private static final int ROW_FACE_HEIGHT=MiningPayoutLayout.ROW_FACE_HEIGHT;
+    private static final int LIST_TOP = MiningPayoutLayout.LIST_TOP, LIST_BOTTOM = MiningPayoutLayout.LIST_BOTTOM, FOOTER_Y = MiningPayoutLayout.FOOTER_Y;
     private static final int WINDOW_WIDTH = 308;
     private static final int FRAME_LEFT=LaptopLayoutGrid.PAD, FRAME_RIGHT=WINDOW_WIDTH-LaptopLayoutGrid.PAD;
     private static final int FRAME_COLUMN=(FRAME_RIGHT-FRAME_LEFT-LaptopLayoutGrid.GAP)/2;
@@ -48,7 +48,7 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
     private static final int QUEUED_Y = HEADER_Y + HEADER_SIZE + 1;
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd.MM HH:mm").withZone(ZoneId.systemDefault());
     private List<MiningPayoutMenu.Entry> shownHistory = List.of();
-    private static final int SCROLL_WIDTH = com.sss.cryptoeconomy.client.EconomyScrollbar.WIDTH, SCROLL_X = ROW_RIGHT-SCROLL_WIDTH, SCROLL_TOP = FIRST_ROW - LABEL_INSET;
+    private static final int SCROLL_WIDTH = com.sss.cryptoeconomy.client.EconomyScrollbar.WIDTH, SCROLL_X = ROW_RIGHT-SCROLL_WIDTH, SCROLL_TOP = MiningPayoutLayout.ROW_TOP;
     private static final int SCROLL_HEIGHT = (ROWS-1) * ROW_HEIGHT + ROW_FACE_HEIGHT;
     private boolean historyOpen, draggingHistory;
     private int offset, dragAnchor;
@@ -58,7 +58,7 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
     MiningPayoutScreen(MiningPayoutMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
         imageWidth = WINDOW_WIDTH;
-        imageHeight = 218;
+        imageHeight = MiningPayoutLayout.HEIGHT;
     }
 
     @SubscribeEvent public static void register(FMLClientSetupEvent event) {
@@ -331,38 +331,38 @@ public final class MiningPayoutScreen extends AbstractContainerScreen<MiningPayo
             com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font, queued, 15, QUEUED_Y + 1, warning(p), false);
         }
         if (!historyOpen) {
-            com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,font.plainSubstrByWidth(text("this_minute","This minute").getString(),FRAME_COLUMN-2*LaptopLayoutGrid.GAP),ROW_LEFT,LIST_TOP+2*LaptopLayoutGrid.UNIT,p.muted(),false);
-            com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,font.plainSubstrByWidth(text("credited_lifetime","Credited · all time").getString(),FRAME_COLUMN-2*LaptopLayoutGrid.GAP),ROW_SECOND,LIST_TOP+2*LaptopLayoutGrid.UNIT,p.muted(),false);
+            com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,font.plainSubstrByWidth(text("this_minute","This minute").getString(),FRAME_COLUMN-2*LaptopLayoutGrid.GAP),ROW_LEFT,MiningPayoutLayout.HEADING_Y,p.muted(),false);
+            com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,font.plainSubstrByWidth(text("credited_lifetime","Credited · all time").getString(),FRAME_COLUMN-2*LaptopLayoutGrid.GAP),ROW_SECOND,MiningPayoutLayout.HEADING_Y,p.muted(),false);
             var totals = snapshot.totals();
             for (int i = 0; i < Math.min(ROWS,totals.size()); i++) {
                 var total = totals.get(i);
-                int y = FIRST_ROW + i * ROW_HEIGHT;
+                int y = MiningPayoutLayout.rowY(i,0),textY=MiningPayoutLayout.textY(y);
                 currency(g,total.asset(),ROW_LEFT+LABEL_INSET,y,p.text());
-                right(g,total.amount(),ROW_FIRST_RIGHT-LABEL_INSET,93,y,p.text());
+                right(g,total.amount(),ROW_FIRST_RIGHT-LABEL_INSET,93,textY,p.text());
                 currency(g,total.asset(),ROW_SECOND+LABEL_INSET,y,p.text());
-                right(g,total.credited(),ROW_RIGHT-LABEL_INSET,93,y,p.positive());
+                right(g,total.credited(),ROW_RIGHT-LABEL_INSET,93,textY,p.positive());
             }
             return;
         }
         Component historyTitle = snapshot.previousMinute() ? text("last_minute_history","Previous minute") : text("history","Mining history");
-        com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,font.plainSubstrByWidth(historyTitle.getString(),ROW_RIGHT-ROW_LEFT),ROW_LEFT,LIST_TOP+2*LaptopLayoutGrid.UNIT,p.muted(),false);
+        com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,font.plainSubstrByWidth(historyTitle.getString(),ROW_RIGHT-ROW_LEFT),ROW_LEFT,MiningPayoutLayout.HEADING_Y,p.muted(),false);
         var entries = shownHistory;
-        if (entries.isEmpty()) com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font, text("empty", "Nothing mined yet"), ROW_LEFT+LABEL_INSET, FIRST_ROW, p.muted(), false);
+        if (entries.isEmpty()) com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font, text("empty", "Nothing mined yet"), ROW_LEFT+LABEL_INSET, MiningPayoutLayout.textY(SCROLL_TOP), p.muted(), false);
         g.enableScissor(leftPos+ROW_LEFT,topPos+SCROLL_TOP,leftPos+historyRowRight(),topPos+SCROLL_TOP+SCROLL_HEIGHT);
         try {
         for (int i = 0; i < historyDrawCount(); i++) {
             var entry = entries.get(i + historyFirst());
-            int y = FIRST_ROW + i * ROW_HEIGHT-historyShift();
-            com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font, DATE.format(Instant.ofEpochMilli(entry.time())), ROW_LEFT+LABEL_INSET, y, p.muted(), false);
+            int y = MiningPayoutLayout.rowY(i,historyShift()),textY=MiningPayoutLayout.textY(y);
+            com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font, DATE.format(Instant.ofEpochMilli(entry.time())), ROW_LEFT+LABEL_INSET, textY, p.muted(), false);
             currency(g,entry.asset(),126,y,p.text());
-            right(g,entry.amount(),historyRowRight()-LABEL_INSET,110,y,p.positive());
+            right(g,entry.amount(),historyRowRight()-LABEL_INSET,110,textY,p.positive());
         }
         }finally{g.disableScissor();}
     }
 
     private void currency(GuiGraphics g,String asset,int x,int y,int color){
-        if(CoinAtlas.hasIcon(asset))CoinAtlas.draw(g,asset,x,y-1,11);
-        else com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,asset,x,y,color,false);
+        if(CoinAtlas.hasIcon(asset))CoinAtlas.draw(g,asset,x,MiningPayoutLayout.iconY(y),MiningPayoutLayout.COIN_SIZE);
+        else com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font,asset,x,MiningPayoutLayout.textY(y),color,false);
     }
 
     private int historyRowRight(){return maxHistoryOffset()>0?SCROLL_X-LaptopLayoutGrid.GAP:ROW_RIGHT;}

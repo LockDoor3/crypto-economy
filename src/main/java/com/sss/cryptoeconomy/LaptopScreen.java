@@ -42,7 +42,8 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
     private long nextActionAt;
     private int headerHeight,pad;
     private boolean compact, themesOpen;
-    private Button themeSettings,achievementButton,expandedExchange,realty;
+    private Button themeSettings,achievementButton,teamButton,expandedExchange,realty;
+    private Boolean teamTooltipMultiplayer;
     private boolean generalAchievement;
     private final LaptopAppGlyphGlow[] appGlows={new LaptopAppGlyphGlow(),new LaptopAppGlyphGlow(),
             new LaptopAppGlyphGlow(),new LaptopAppGlyphGlow(),new LaptopAppGlyphGlow()};
@@ -85,7 +86,7 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
             pad=LaptopLayoutGrid.fitGap(Math.max(0,imageWidth/20),compact?LaptopLayoutGrid.PAD:2*LaptopLayoutGrid.PAD);
             if(pad>=LaptopLayoutGrid.UNIT)pad=LaptopLayoutGrid.floorToUnit(pad);
             headerHeight=compact?Math.min(40,Math.max(16,LaptopLayoutGrid.floorToUnit(imageHeight/4))):64;
-            themeSettings=null;achievementButton=null;
+            themeSettings=null;achievementButton=null;teamButton=null;teamTooltipMultiplayer=null;
             generalAchievement=AchievementClientState.hasNetherite(com.sss.cryptoeconomy.achievement.AchievementRules.Category.GENERAL);
             themePicker=null;
             if(imageWidth>=118&&imageHeight>=110){
@@ -106,6 +107,24 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
                         }
                     });
                 achievementButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(awardTitle));
+                // The social launcher shares the native achievement header geometry and motion.
+                if(imageWidth>=174){
+                    var teamTitle=TeamScreen.t("title");
+                    teamButton=addRenderableWidget(new Button(achievementButton.getX()-EconomyStyle.HEADER_GAP-EconomyStyle.HEADER_CLOSE_WIDTH,
+                            themeSettings.getY(),EconomyStyle.HEADER_CLOSE_WIDTH,EconomyStyle.HEADER_HEIGHT,teamTitle,b->{
+                        if(ready()&&menuAvailable()&&teamScope()&&!themesOpen)
+                            navigation.request("laptop.teams",()->menuAvailable()&&teamScope()&&!themesOpen,()->minecraft.setScreen(new TeamScreen(this,menu)));
+                    },n->n.get()){
+                        private final EconomyStyle.Motion motion=new EconomyStyle.Motion();
+                        @Override public void onPress(){motion.press();super.onPress();}
+                        @Override public void renderWidget(GuiGraphics g,int mx,int my,float partial){
+                            motion.update(active&&isHoveredOrFocused());int color=EconomyStyle.button(g,getX(),getY(),getWidth(),getHeight(),false,active,motion);
+                            int shift=Math.round(motion.depression()*2f);TeamScreen.glyph(g,getX()+(getWidth()-9)/2,getY()+(getHeight()-11)/2+shift,9,color);
+                        }
+                    });
+                    // Set context-dependent tooltip in syncControls (also handles LAN publishing).
+                }
+
                 themePicker=new LaptopThemePicker(font,leftPos,topPos,imageWidth,imageHeight,()->requestTheme(false),this::closeThemeNow,this::requestBalancePosition,navigation);
                 for(var control:themePicker.widgets())addRenderableWidget(control);
             }else{
@@ -153,6 +172,7 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
         }
     }
 
+    private boolean teamScope(){return minecraft!=null&&(minecraft.getSingleplayerServer()==null||minecraft.getSingleplayerServer().isPublished());}
     private boolean menuAvailable(){return minecraft!=null&&minecraft.gameMode!=null&&minecraft.player!=null&&minecraft.player.containerMenu==menu;}
     private void requestTheme(boolean open){
         if(!ready()||themesOpen==open||themePicker==null)return;
@@ -225,6 +245,17 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
             themeSettings.active=themeSettings.visible;
         }
         if(achievementButton!=null){achievementButton.visible=!themesOpen&&interactive&&AchievementClientState.enabled();achievementButton.active=achievementButton.visible;}
+        if(teamButton!=null){
+            // Achievement visibility can change while the laptop is open; close the empty slot.
+            teamButton.setX(themeSettings.getX()-EconomyStyle.HEADER_GAP-EconomyStyle.HEADER_CLOSE_WIDTH
+                    -(AchievementClientState.enabled()?EconomyStyle.HEADER_CLOSE_WIDTH+EconomyStyle.HEADER_GAP:0));
+            teamButton.visible=!themesOpen&&interactive;
+            boolean multiplayer=teamScope();teamButton.active=teamButton.visible&&multiplayer;
+            if(teamTooltipMultiplayer==null||teamTooltipMultiplayer!=multiplayer){
+                teamTooltipMultiplayer=multiplayer;
+                teamButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(TeamScreen.t(multiplayer?"title":"multiplayer_only")));
+            }
+        }
         if(themePicker!=null)themePicker.show(themesOpen,interactive);
     }
 
@@ -439,10 +470,14 @@ public final class LaptopScreen extends AbstractContainerScreen<LaptopMenu> impl
         int top=labelTop(subtitle);
         // Keep the original label gutter when switching to the 19 px header control.
         int reserve=themeSettings==null?0:EconomyStyle.HEADER_CLOSE_WIDTH+4+(AchievementClientState.enabled()?EconomyStyle.HEADER_CLOSE_WIDTH+EconomyStyle.HEADER_GAP:0);
-        int width=Math.max(1,imageWidth-2*(pad+reserve));
+        int fullReserve=reserve+(teamButton!=null?EconomyStyle.HEADER_CLOSE_WIDTH+EconomyStyle.HEADER_GAP:0);
+        int width=Math.max(1,imageWidth-2*(pad+fullReserve));
+        boolean centered=width>=72||teamButton==null;
+        if(!centered)width=Math.max(1,teamButton.getX()-leftPos-pad-4);
+        int titleX=centered?imageWidth/2:pad;
         var palette=EconomyStyle.theme();
-        label(g,Component.translatable("crypto_economy.laptop.title"),imageWidth/2,top,width,palette.text(),true);
-        if(subtitle)label(g,Component.translatable("crypto_economy.laptop.subtitle"),imageWidth/2,top+SUBTITLE_OFFSET,width,palette.muted(),true);
+        label(g,Component.translatable("crypto_economy.laptop.title"),titleX,top,width,palette.text(),centered);
+        if(subtitle)label(g,Component.translatable("crypto_economy.laptop.subtitle"),titleX,top+SUBTITLE_OFFSET,width,palette.muted(),centered);
     }
 
     @Override protected void containerTick(){super.containerTick();navigation.tick();

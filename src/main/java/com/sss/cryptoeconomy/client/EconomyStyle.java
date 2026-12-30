@@ -101,6 +101,17 @@ public final class EconomyStyle {
         return rowLabelWidget(x, y, w, h, 0, message, selected, action);
     }
 
+    /** The same native-style widget, with per-control motion retained across a screen rebuild. */
+    public static Button widget(int x,int y,int w,int h,Component message,boolean selected,Button.OnPress action,Motion retainedMotion){
+        return rowLabelWidget(x,y,w,h,0,message,selected,action,null,java.util.Objects.requireNonNull(retainedMotion));
+    }
+
+    /** Identical native-style widget, clipped to a scroll viewport supplied by its owning screen. */
+    public static Button viewportWidget(int x,int y,int w,int h,Component message,boolean selected,Button.OnPress action,
+                                        Motion retainedMotion,java.util.function.Supplier<int[]> viewport){
+        return rowLabelWidget(x,y,w,h,0,message,selected,action,null,java.util.Objects.requireNonNull(retainedMotion),viewport);
+    }
+
     /** Center on a full row without extending the leading button's hit area into a trailing control. */
     public static Button rowLabelWidget(int x, int y, int w, int h, int trailingSpace,
             Component message, Button.OnPress action) {
@@ -119,13 +130,22 @@ public final class EconomyStyle {
 
     private static Button rowLabelWidget(int x, int y, int w, int h, int trailingSpace,
             Component message, boolean selected, Button.OnPress action,java.util.function.BooleanSupplier forcedPressed) {
+        return rowLabelWidget(x,y,w,h,trailingSpace,message,selected,action,forcedPressed,new Motion(),null);
+    }
+    private static Button rowLabelWidget(int x,int y,int w,int h,int trailingSpace,Component message,boolean selected,Button.OnPress action,java.util.function.BooleanSupplier forcedPressed,Motion retainedMotion){
+        return rowLabelWidget(x,y,w,h,trailingSpace,message,selected,action,forcedPressed,retainedMotion,null);
+    }
+    private static Button rowLabelWidget(int x,int y,int w,int h,int trailingSpace,Component message,boolean selected,Button.OnPress action,java.util.function.BooleanSupplier forcedPressed,Motion retainedMotion,java.util.function.Supplier<int[]> viewport){
         return new Button(x, y, w, h, message, action, narration -> narration.get()) {
-            private final Motion motion = new Motion();
+            private final Motion motion = retainedMotion;
             @Override public void onPress() {
                 motion.press();
                 super.onPress();
             }
             @Override protected void renderWidget(GuiGraphics g, int mx, int my, float partialTick) {
+                int[] clip=viewport==null?null:viewport.get();
+                if(clip!=null){if(getX()<clip[0]||getY()<clip[1]||getX()+getWidth()>clip[2]||getY()+getHeight()>clip[3])isHovered=false;g.enableScissor(clip[0],clip[1],clip[2],clip[3]);}
+                try{
         try(var layoutPreview = com.sss.cryptoeconomy.client.UiEditBridge.box(g,"widget",getX(),getY(),getWidth(),getHeight())) {
                 motion.update(active && isHoveredOrFocused());
                 var font = Minecraft.getInstance().font;
@@ -141,7 +161,7 @@ public final class EconomyStyle {
                 if (trailingSpace > 0) labelX = Math.min(labelX, Math.max(3, width - 3 - labelWidth));
                 com.sss.cryptoeconomy.client.UiEditBridge.drawString(g,font, label, getX() + labelX, textY, color, !theme().light());
             
-        }}
+        } } finally {if(clip!=null)g.disableScissor();} }
         };
     }
 

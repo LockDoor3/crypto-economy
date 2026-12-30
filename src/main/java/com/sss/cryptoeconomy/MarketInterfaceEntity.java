@@ -52,11 +52,10 @@ final class MarketInterfaceEntity extends BlockEntity {
         }
     }
     private static final java.util.Map<net.minecraft.server.MinecraftServer,SaleBudget> BUY_BUDGETS=new java.util.WeakHashMap<>();
-    private record PendingPurchase(UUID machine,int sequence,ItemStack goods,int quantity,BigInteger cents){}
-    private record PendingSale(UUID receipt,ItemStack goods,BigInteger cents,int slot,boolean restored,boolean held){
-        PendingSale(UUID receipt,ItemStack goods,BigInteger cents,int slot){this(receipt,goods,cents,slot,false,false);}
-        PendingSale hold(){return new PendingSale(receipt,goods,cents,slot,restored,true);}
-        MarketSettlementWallet.Sale request(){return new MarketSettlementWallet.Sale(receipt,cents,restored);}
+    private record PendingPurchase(UUID machine,int sequence,ItemStack goods,int quantity,BigInteger cents,UUID fundingTeam){}
+    private record PendingSale(UUID receipt,ItemStack goods,BigInteger cents,int slot,boolean restored,boolean held,UUID fundingTeam){
+        PendingSale hold(){return new PendingSale(receipt,goods,cents,slot,restored,true,fundingTeam);}
+        MarketSettlementWallet.Sale request(){return new MarketSettlementWallet.Sale(receipt,cents,restored,fundingTeam);}
     }
     private PendingPurchase pendingBuy;
     private CompletableFuture<ShopWallet.MarketDebit> buyResult;
@@ -164,7 +163,7 @@ final class MarketInterfaceEntity extends BlockEntity {
         if(!simulate){
             if(budget==null)budget=SALE_BUDGETS.computeIfAbsent(minecraft,key->new SaleBudget());
             if(!budget.acquire(tick))return stack;
-            reserveSale(server,budget,INPUT,stack.copyWithCount(count),cents);
+            if(!reserveSale(server,budget,INPUT,stack.copyWithCount(count),cents))return stack;
         }
         return accepted==stack.getCount()?ItemStack.EMPTY:stack.copyWithCount(stack.getCount()-accepted);
     }
@@ -184,7 +183,7 @@ final class MarketInterfaceEntity extends BlockEntity {
         if(unit.signum()<=0)return stack;
         if(!simulate){
             int count=staged.getCount()+accepted;
-            reserveAdvanced(slot,stack.copyWithCount(count),unit.multiply(BigInteger.valueOf(count)));
+            if(!reserveAdvanced(server,slot,stack.copyWithCount(count),unit.multiply(BigInteger.valueOf(count))))return stack;
         }
         return accepted==stack.getCount()?ItemStack.EMPTY:stack.copyWithCount(stack.getCount()-accepted);
     }
@@ -327,9 +326,11 @@ final class MarketInterfaceEntity extends BlockEntity {
         if(advanced)for(var order:advancedSales)if(order!=null&&order.held())return true;
         return false;
     }
-    private void reportHold(ServerLevel server,UUID receipt,String side,int slot){
-        LOG.warn("Market {} held for reconciliation: dimension={}, block={}, machine={}, slot={}, receipt={}",
-                side,server.dimension().location(),worldPosition,machine,slot,receipt);
+    private void reportHold(ServerLevel server,UUID receipt,String side,int slot,UUID fundingTeam){
+        LOG.warn("Market {} held for reconciliation: dimension={}, block={}, machine={}, slot={}, receipt={}, team={}",
+                side,server.dimension().location(),worldPosition,machine,slot,receipt,fundingTeam);
+        if(fundingTeam!=null)
+            LOG.warn("A team sale pin is not proof of independently persisted item removal. Preserve evidence; inspect /crypto_economy team_market recovery team {}.",fundingTeam);
         setChanged();
     }
     boolean hasPendingTrade(){return saleLocked()||pendingBuy!=null;}
@@ -347,7 +348,7 @@ final class MarketInterfaceEntity extends BlockEntity {
         var order=pendingSale;
         if(result==MarketSettlementWallet.Credit.HOLD){
             pendingSale=order.hold();
-            reportHold(server,ShopWallet.saleReceipt(owner,order.receipt()),"sale",order.slot());
+            reportHold(server,ShopWallet.saleReceipt(owner,order.receipt()),"sale",order.slot(),order.fundingTeam());
             return;
         }
         pendingSale=null;
@@ -364,11 +365,38 @@ final class MarketInterfaceEntity extends BlockEntity {
         }
     }
 
-    private void reserveSale(ServerLevel server,SaleBudget budget,int slot,ItemStack goods,BigInteger cents){
-        pendingSale=new PendingSale(saleId(),goods,cents,slot);
+    private PendingSale prepareSale(ServerLevel server,int slot,ItemStack goods,BigInteger cents){
+        var minecraft=server.getServer();
+        UUID team;
+        try{team=com.sss.cryptoexchange.economy.TeamWallet.activeShopTeam(minecraft,owner);}
+        catch(RuntimeException unavailable){return null;}
+        UUID receipt=saleId();
+        if(team!=null){
+            UUID walletReceipt=ShopWallet.saleReceipt(owner,receipt);
+            var outcome=com.sss.cryptoexchange.economy.TeamWallet.pinMarketSale(minecraft,owner,team,walletReceipt,cents);
+            if(outcome!=com.sss.cryptoexchange.economy.TeamWallet.Result.APPLIED){
+                // A restored machine may repeat a pre-crash operation number. Never turn its
+                // old ambiguous pin into a fresh sale, and never consume today's input on failure.
+                if(outcome==com.sss.cryptoexchange.economy.TeamWallet.Result.UNAVAILABLE
+                        ||outcome==com.sss.cryptoexchange.economy.TeamWallet.Result.CONFLICT){
+                    LOG.warn("Uncertain market team sale pin; input untouched in this attempt: dimension={}, block={}, machine={}, slot={}, receipt={}, team={}, outcome={}",
+                            server.dimension().location(),worldPosition,machine,slot,walletReceipt,team,outcome);
+                    LOG.warn("Inspect /crypto_economy team_market recovery team {}. Old evidence must not be automatically released.",team);
+                    advance();
+                }
+                return null;
+            }
+        }
+        return new PendingSale(receipt,goods,cents,slot,false,false,team);
+    }
+
+    private boolean reserveSale(ServerLevel server,SaleBudget budget,int slot,ItemStack goods,BigInteger cents){
+        pendingSale=prepareSale(server,slot,goods,cents);
+        if(pendingSale==null){budget.inFlight.decrementAndGet();nextSaleTick=server.getGameTime()+SALE_RETRY;return false;}
         items.setStackInSlot(slot,ItemStack.EMPTY);
         advance();
         startSale(server,budget);
+        return true;
     }
 
     private void startSale(ServerLevel server,SaleBudget budget){
@@ -385,10 +413,12 @@ final class MarketInterfaceEntity extends BlockEntity {
         });
     }
 
-    private void reserveAdvanced(int slot,ItemStack goods,BigInteger cents){
-        advancedSales[slot]=new PendingSale(saleId(),goods,cents,slot);
+    private boolean reserveAdvanced(ServerLevel server,int slot,ItemStack goods,BigInteger cents){
+        advancedSales[slot]=prepareSale(server,slot,goods,cents);
+        if(advancedSales[slot]==null){advancedSaleRetry[slot]=server.getGameTime()+SALE_RETRY;return false;}
         items.setStackInSlot(slot,ItemStack.EMPTY);
         advance();
+        return true;
     }
 
     private void finishAdvancedSale(ServerLevel server,long now){
@@ -404,7 +434,7 @@ final class MarketInterfaceEntity extends BlockEntity {
             if(outcome==MarketSettlementWallet.Credit.RETRY){advancedSaleRetry[order.slot()]=now+SALE_RETRY;continue;}
             if(outcome==MarketSettlementWallet.Credit.HOLD){
                 advancedSales[order.slot()]=order.hold();
-                reportHold(server,ShopWallet.saleReceipt(owner,order.receipt()),"sale",order.slot());
+                reportHold(server,ShopWallet.saleReceipt(owner,order.receipt()),"sale",order.slot(),order.fundingTeam());
                 continue;
             }
             advancedSales[order.slot()]=null;
@@ -436,7 +466,7 @@ final class MarketInterfaceEntity extends BlockEntity {
                 var input=items.getStackInSlot(slot);
                 if(input.isEmpty()||reservedInput(slot)||now<advancedSaleRetry[slot])continue;
                 var unit=saleUnitCents(input);
-                if(unit.signum()>0)reserveAdvanced(slot,input.copy(),unit.multiply(BigInteger.valueOf(input.getCount())));
+                if(unit.signum()>0)reserveAdvanced(server,slot,input.copy(),unit.multiply(BigInteger.valueOf(input.getCount())));
             }
         }
         if(advancedSaleResult!=null)return;
@@ -558,7 +588,7 @@ final class MarketInterfaceEntity extends BlockEntity {
         if(result==ShopWallet.MarketDebit.ALREADY||result==ShopWallet.MarketDebit.CONFLICT){
             buyHeld=true;buyResult=null;
             if(level instanceof ServerLevel server)
-                reportHold(server,ShopWallet.purchaseReceipt(owner,order.machine(),order.sequence()),"purchase",-1);
+                reportHold(server,ShopWallet.purchaseReceipt(owner,order.machine(),order.sequence()),"purchase",-1,order.fundingTeam());
             return;
         }
         if(result==ShopWallet.MarketDebit.NEW){
@@ -625,7 +655,10 @@ final class MarketInterfaceEntity extends BlockEntity {
             var cents=quote.cents().multiply(BigInteger.valueOf(bundles));
             if(cents.signum()<=0){buyStatus=3;nextBuyTick=now+SALE_RETRY;return;}
             if(!budget.acquire(tick))return;
-            pendingBuy=new PendingPurchase(machine,nextOperation,quote.stack().copyWithCount(1),quantity,cents);
+            UUID team;
+            try{team=com.sss.cryptoexchange.economy.TeamWallet.activeShopTeam(minecraft,owner);}
+            catch(RuntimeException unavailable){budget.inFlight.decrementAndGet();nextBuyTick=now+SALE_RETRY;return;}
+            pendingBuy=new PendingPurchase(machine,nextOperation,quote.stack().copyWithCount(1),quantity,cents,team);
             // Reserve capacity; other paths can only extract from the output, not insert.
             advance();
         }else{
@@ -635,7 +668,7 @@ final class MarketInterfaceEntity extends BlockEntity {
             if(!budget.acquire(tick))return;
         }
         var order=pendingBuy;
-        var result=ShopWallet.marketDebitOnceAsync(minecraft,owner,order.machine(),order.sequence(),order.cents());
+        var result=ShopWallet.marketDebitOnceAsync(minecraft,owner,order.machine(),order.sequence(),order.cents(),order.fundingTeam());
         buyResult=result;
         result.whenComplete((outcome,failure)->{
             budget.inFlight.decrementAndGet();
@@ -673,6 +706,7 @@ final class MarketInterfaceEntity extends BlockEntity {
                 saved.putInt("Slot",order.slot());
                 saved.putUUID("Receipt",order.receipt());
                 if(order.held())saved.putBoolean("RecoveryHold",true);
+                if(order.fundingTeam()!=null)saved.putUUID("FundingTeam",order.fundingTeam());
                 saved.put("Goods",order.goods().save(new CompoundTag()));
                 writeCents(saved,"Cents",order.cents());
                 sales.add(saved);
@@ -686,12 +720,14 @@ final class MarketInterfaceEntity extends BlockEntity {
             if(pendingSale.slot()!=INPUT)tag.putInt("PendingSaleSlot",pendingSale.slot());
             stored.getList("Items",Tag.TAG_COMPOUND).add(stack);
             if(pendingSale.held())tag.putBoolean("SaleRecoveryHold",true);
+            if(pendingSale.fundingTeam()!=null)tag.putUUID("SaleFundingTeam",pendingSale.fundingTeam());
             tag.putUUID("PendingSale",pendingSale.receipt());writeCents(tag,"PendingCents",pendingSale.cents());
         }
         tag.put("MarketItems",stored);
         if(pendingBuy!=null){
             var order=new CompoundTag();
             if(buyHeld)order.putBoolean("RecoveryHold",true);
+            if(pendingBuy.fundingTeam()!=null)order.putUUID("FundingTeam",pendingBuy.fundingTeam());
             order.putUUID("Machine",pendingBuy.machine());order.putInt("Sequence",pendingBuy.sequence());
             // Minecraft 1.20.1 saves ItemStack.Count in one byte. Keep large counts in an int field.
             int count=pendingBuy.quantity();
@@ -702,6 +738,8 @@ final class MarketInterfaceEntity extends BlockEntity {
             tag.put("PendingPurchase",order);
         }
     }
+    private static boolean invalidFunding(CompoundTag tag,String key){return tag.contains(key)&&!tag.hasUUID(key);}
+    private static UUID readFunding(CompoundTag tag,String key){return tag.hasUUID(key)?tag.getUUID(key):null;}
     private static void writeCents(CompoundTag tag,String key,BigInteger value){
         // Keep the old format for amounts that fit, even on a world reopened in 0.1.13.
         if(value.bitLength()<=63)tag.putLong(key,value.longValueExact());
@@ -747,7 +785,7 @@ final class MarketInterfaceEntity extends BlockEntity {
         var reserved=MarketSlotLayout.isInput(savedSlot,advanced)?items.getStackInSlot(savedSlot):ItemStack.EMPTY;
         var pendingCents=readCents(tag,"PendingCents",reserved.getCount());
         pendingSale=owner!=null&&pendingCents.signum()>0&&!reserved.isEmpty()&&tag.hasUUID("PendingSale")
-                ?new PendingSale(tag.getUUID("PendingSale"),reserved.copy(),pendingCents,savedSlot,true,tag.getBoolean("SaleRecoveryHold")):null;
+                ?new PendingSale(tag.getUUID("PendingSale"),reserved.copy(),pendingCents,savedSlot,true,tag.getBoolean("SaleRecoveryHold")||invalidFunding(tag,"SaleFundingTeam"),readFunding(tag,"SaleFundingTeam")):null;
         if(pendingSale!=null){
             items.setStackInSlot(savedSlot,ItemStack.EMPTY);
             if(advanced){advancedSales[savedSlot]=pendingSale;pendingSale=null;}
@@ -765,7 +803,7 @@ final class MarketInterfaceEntity extends BlockEntity {
                 var saleCents=readCents(saved,"Cents",saleGoods.getCount());
                 if(saleGoods.isEmpty()||saleGoods.getCount()>saleGoods.getMaxStackSize()||saleCents.signum()<=0)continue;
                 UUID receipt=saved.getUUID("Receipt");
-                if(receipts.add(receipt))advancedSales[slot]=new PendingSale(receipt,saleGoods,saleCents,slot,true,saved.getBoolean("RecoveryHold"));
+                if(receipts.add(receipt))advancedSales[slot]=new PendingSale(receipt,saleGoods,saleCents,slot,true,saved.getBoolean("RecoveryHold")||invalidFunding(saved,"FundingTeam"),readFunding(saved,"FundingTeam"));
             }
         }
         var order=tag.getCompound("PendingPurchase");
@@ -776,7 +814,7 @@ final class MarketInterfaceEntity extends BlockEntity {
         var cents=count>0&&count<=max?readCents(order,"Cents",count):BigInteger.ZERO;
         pendingBuy=owner!=null&&order.hasUUID("Machine")&&sequence>0&&cents.signum()>0&&!goods.isEmpty()
                 &&goods.getCount()<=goods.getMaxStackSize()?
-                new PendingPurchase(order.getUUID("Machine"),sequence,goods.copyWithCount(1),count,cents):null;
-        buyHeld=pendingBuy!=null&&order.getBoolean("RecoveryHold");
+                new PendingPurchase(order.getUUID("Machine"),sequence,goods.copyWithCount(1),count,cents,readFunding(order,"FundingTeam")):null;
+        buyHeld=pendingBuy!=null&&(order.getBoolean("RecoveryHold")||invalidFunding(order,"FundingTeam"));
     }
 }

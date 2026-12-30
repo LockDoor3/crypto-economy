@@ -116,6 +116,12 @@ public final class CryptoEconomy {
         RECIPES.register(bus);
         ShopWire.init();
         AchievementWire.init();
+        TeamWire.init();
+        ShopResearch.initTeamResearch();
+        com.sss.cryptoeconomy.teams.TeamData.setBalanceChangedHook(server->{
+            LaptopMenu.refreshShopAccounts(server);
+            com.sss.cryptoexchange.economy.TeamExchangeBalances.refresh(server);
+        });
         com.sss.cryptoeconomy.realty.RealtyMultiplayer.init();
         com.sss.cryptoeconomy.realty.RealtyOrdersWire.init();
         TABS.register(bus);

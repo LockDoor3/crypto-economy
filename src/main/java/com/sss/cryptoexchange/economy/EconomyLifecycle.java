@@ -98,6 +98,7 @@ public final class EconomyLifecycle {
         if (event.getEntity() instanceof ServerPlayer player) {
             WorldEconomy economy = get(player.server);
             if (economy != null) {
+                com.sss.cryptoeconomy.teams.TeamData.effectiveAvailable(player.server);
                 economy.transferChat.deliver(player.server, economy, player.getUUID());
             }
         }

@@ -31,6 +31,14 @@ public final class ExchangeWireTest {
         if (!original.equals(restored)) {
             throw new AssertionError("UI packet snapshot did not survive serialization exactly");
         }
+        var fundingTeam=java.util.UUID.randomUUID();
+        var shared = new Account(account.emc(),account.free(),account.total(),account.pending(),account.equity(),
+                account.partial(),account.holdings(),account.positions(),account.spotOrders(),account.futuresOrders(),
+                account.stats(),account.series(),account.markerAsset(),account.markers(),account.rates(),account.allocation(),
+                account.portfolio(),account.futuresCapacity(),fundingTeam);
+        if(!fundingTeam.equals(gson.fromJson(gson.toJson(shared),Account.class).fundingTeam()))throw new AssertionError("Shared account marker lost");
+        var oldAccount=gson.toJsonTree(account).getAsJsonObject();oldAccount.remove("fundingTeam");
+        if(gson.fromJson(oldAccount,Account.class).sharedBalance())throw new AssertionError("Old packet must default to personal");
         System.out.println("UI packet preserves exact amounts, server status and unavailable quotes.");
     }
 }
