@@ -1032,5 +1032,11 @@
   "gui.crypto_economy.teams.history_personal_note": "Riwayat hanya menampilkan dana pribadi",
   "gui.crypto_economy.teams.invited_options": "Riset: %s · Saldo: %s",
   "gui.crypto_economy.teams.invite_changed": "Pengaturan undangan berubah. Periksa undangan yang diperbarui:",
-  "gui.crypto_economy.teams.multiplayer_only": "Teman tersedia dalam permainan multipemain atau dunia LAN."
+  "gui.crypto_economy.teams.multiplayer_only": "Teman tersedia dalam permainan multipemain atau dunia LAN.",
+  "gui.crypto_economy.teams.balance_off_help": "Saldo bersama dinonaktifkan. Hanya pendiri yang dapat menarik dana dari saldo tim.",
+  "gui.crypto_economy.teams.cooldown": "Tersedia dalam %s dtk",
+  "gui.crypto_economy.teams.result.cooldown": "Pengaturan dapat diubah sekali per menit",
+  "gui.crypto_economy.teams.anonymous": "Saldo anonim",
+  "gui.crypto_economy.teams.anonymous_help": "Aktif menyembunyikan saldo dari orang lain, kecuali pendiri tim saat ini. Nonaktif menampilkan saldo kepada pemain daring.",
+  "gui.crypto_economy.teams.balance_visible": "Saldo: %s"
 }

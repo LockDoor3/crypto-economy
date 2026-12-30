@@ -45,6 +45,28 @@ public final class TeamMembershipGameTest {
         }
     }
 
+    /** Decode an older schema-2 snapshot without cooldown or privacy fields; never alter the fixture world file. */
+    private static void verifyLegacySettings(MinecraftServer server,UUID owner,UUID member)throws Exception{
+        var save=TeamData.class.getDeclaredMethod("save");save.setAccessible(true);
+        var old=(net.minecraft.nbt.CompoundTag)save.invoke(TeamData.get(server));
+        old.remove("PublicBalances");
+        for(var tag:old.getListOrEmpty("Teams")){
+            var group=(net.minecraft.nbt.CompoundTag)tag;
+            group.remove("ResearchChanged");group.remove("BalanceChanged");
+        }
+        var ctor=TeamData.class.getDeclaredConstructor(java.nio.file.Path.class,net.minecraft.nbt.CompoundTag.class);ctor.setAccessible(true);
+        var decoded=ctor.newInstance(java.nio.file.Path.of("fixture-legacy-schema2-not-written.dat"),old);
+        var rf=TeamData.class.getDeclaredField("registry");rf.setAccessible(true);var registry=rf.get(decoded);
+        var teamMethod=registry.getClass().getDeclaredMethod("team",UUID.class);teamMethod.setAccessible(true);
+        var group=teamMethod.invoke(registry,owner);
+        must(group!=null&&group.equals(teamMethod.invoke(registry,member)),"Old schema2 retains exact membership");
+        var remain=group.getClass().getDeclaredMethod("remaining",boolean.class,long.class);remain.setAccessible(true);
+        long now=System.currentTimeMillis();
+        must((long)remain.invoke(group,true,now)==0L&&(long)remain.invoke(group,false,now)==0L,"Old schema2 begins without cooldown");
+        var anonymous=registry.getClass().getDeclaredMethod("balanceAnonymous",UUID.class);anonymous.setAccessible(true);
+        must((boolean)anonymous.invoke(registry,owner)&&(boolean)anonymous.invoke(registry,member),"Old schema2 defaults to anonymous");
+    }
+
     public static void realPeersMembershipAndReload(GameTestHelper h)throws Exception{
         var a=TeamFixturePeer.peer(h,"EcoTeamOwner");
         var b=TeamFixturePeer.peer(h,"EcoTeamFriend");
@@ -66,20 +88,43 @@ public final class TeamMembershipGameTest {
         must("ok".equals(action(server,b,TeamData.Command.ACCEPT,NONE,invitation,false)),"Invitee accepts");
         must(!"ok".equals(action(server,b,TeamData.Command.ACCEPT,NONE,invitation,false)),"Invitation cannot be replayed");
         must(TeamData.team(server,friend).id().equals(team.id())&&TeamData.team(server,friend).members().size()==2,"Same team id/member set");
+        verifyLegacySettings(server,owner,friend);
         must(!"ok".equals(action(server,b,TeamData.Command.SHARE_BALANCE,NONE,NONE,true)),"Only founder can enable balance");
         must(!"ok".equals(action(server,b,TeamData.Command.KICK,owner,NONE,false)),"Member cannot kick owner");
         must(!"ok".equals(action(server,c,TeamData.Command.INVITE,friend,NONE,false)),"Cannot invite current member");
         must("ok".equals(action(server,a,TeamData.Command.SHARE_BALANCE,NONE,NONE,true)),"Founder enables main team balance");
         must(TeamData.team(server,friend).sharedBalance(),"Member sees same wallet setting");
+        var initialCooldown=TeamData.settingCooldowns(server,owner);
+        must(initialCooldown.balanceMs()>0&&initialCooldown.researchMs()==0,"Independent balance cooldown starts");
+        must("cooldown".equals(action(server,a,TeamData.Command.SHARE_BALANCE,NONE,NONE,false)),"Immediate toggle denied");
+        must("ok".equals(action(server,a,TeamData.Command.SHARE_BALANCE,NONE,NONE,true)),"Same setting is no-op");
+        must(TeamData.settingCooldowns(server,owner).balanceMs()<=initialCooldown.balanceMs(),"No-op does not refill cooldown");
         must("ok".equals(action(server,a,TeamData.Command.SHARE_RESEARCH,NONE,NONE,false)),"Founder can disable research");
         must(TeamData.researchMembers(server,friend).equals(java.util.List.of(friend)),"Personal-only research when disabled");
+        must("cooldown".equals(action(server,a,TeamData.Command.SHARE_RESEARCH,NONE,NONE,true)),"Research independently restricted");
+        must(TeamData.balanceAnonymous(server,friend)&&TeamData.balanceAnonymous(server,owner)&&TeamData.balanceAnonymous(server,outsider),"Private defaults");
+        must(TeamData.mayViewBalance(server,owner,friend),"Founder sees private own member");
+        must(!TeamData.mayViewBalance(server,friend,owner)&&!TeamData.mayViewBalance(server,outsider,friend),"Member and outsider cannot see anonymous target");
+        must("ok".equals(action(server,b,TeamData.Command.ANONYMOUS_BALANCE,owner,NONE,false)),"Member publishes own balance only");
+        must(!TeamData.balanceAnonymous(server,friend)&&TeamData.balanceAnonymous(server,owner)&&TeamData.mayViewBalance(server,outsider,friend),"Public opt-in actor only");
+        must("ok".equals(action(server,b,TeamData.Command.ANONYMOUS_BALANCE,NONE,NONE,true)),"Privacy immediately enabled again");
+        must(!TeamData.mayViewBalance(server,outsider,friend)&&TeamData.mayViewBalance(server,owner,friend),"Founder exception remains");
+        must("ok".equals(action(server,c,TeamData.Command.ANONYMOUS_BALANCE,NONE,NONE,false)),"No-team player can publish own balance");
         // Evict the in-memory registry and load from the actual durable team world file.
         invalidateCache(server);
         var reloaded=TeamData.team(server,friend);
         must(reloaded!=null&&reloaded.id().equals(team.id())&&reloaded.sharedBalance()&&!reloaded.sharedResearch(),"Durable membership/settings reload");
+        var afterReload=TeamData.settingCooldowns(server,owner);
+        must(afterReload.balanceMs()>0&&afterReload.researchMs()>0,"Both cooldowns persist across cache reload");
+        must("cooldown".equals(action(server,a,TeamData.Command.SHARE_BALANCE,NONE,NONE,false)),"Reload cannot bypass");
+        must(TeamData.balanceAnonymous(server,friend)&&!TeamData.balanceAnonymous(server,outsider),"Privacy persists independently of group");
+        TeamFixturePeer.expireSettingCooldown(server,owner,false);
+        must("ok".equals(action(server,a,TeamData.Command.SHARE_BALANCE,NONE,NONE,false)),"Balance changes after simulated minute");
+        must(TeamData.settingCooldowns(server,owner).researchMs()>0,"Research cooldown not reset by balance");
         must(!"ok".equals(action(server,a,TeamData.Command.LEAVE,NONE,NONE,false)),"Owner cannot orphan member group");
         must("ok".equals(action(server,b,TeamData.Command.LEAVE,NONE,NONE,false)),"Member can leave");
         must(TeamData.team(server,friend)==null&&TeamData.team(server,owner).members().equals(java.util.List.of(owner)),"Leave removes only member");
+        must(TeamData.balanceAnonymous(server,friend)&&!TeamData.mayViewBalance(server,owner,friend),"Founder no longer sees former anonymous member");
         h.succeed();
     }
 

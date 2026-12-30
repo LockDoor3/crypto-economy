@@ -1032,5 +1032,11 @@
   "gui.crypto_economy.teams.history_personal_note": "Historia pokazuje tylko środki osobiste",
   "gui.crypto_economy.teams.invited_options": "Badania: %s · Saldo: %s",
   "gui.crypto_economy.teams.invite_changed": "Ustawienia zaproszenia się zmieniły. Sprawdź zaktualizowane zaproszenie:",
-  "gui.crypto_economy.teams.multiplayer_only": "Znajomi są dostępni w trybie wieloosobowym lub świecie LAN."
+  "gui.crypto_economy.teams.multiplayer_only": "Znajomi są dostępni w trybie wieloosobowym lub świecie LAN.",
+  "gui.crypto_economy.teams.balance_off_help": "Wspólne saldo jest wyłączone. Tylko założyciel może wypłacić środki drużyny.",
+  "gui.crypto_economy.teams.cooldown": "Dostępne za %s s",
+  "gui.crypto_economy.teams.result.cooldown": "Ustawienia można zmieniać raz na minutę",
+  "gui.crypto_economy.teams.anonymous": "Anonimowe saldo",
+  "gui.crypto_economy.teams.anonymous_help": "Włączenie ukrywa saldo przed innymi poza założycielem obecnej drużyny. Wyłączenie pokazuje je graczom online.",
+  "gui.crypto_economy.teams.balance_visible": "Saldo: %s"
 }

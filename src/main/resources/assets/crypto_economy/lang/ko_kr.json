@@ -1032,5 +1032,11 @@
   "gui.crypto_economy.teams.history_personal_note": "기록에는 개인 자금만 표시됩니다",
   "gui.crypto_economy.teams.invited_options": "연구: %s · 잔액: %s",
   "gui.crypto_economy.teams.invite_changed": "초대 설정이 변경되었습니다. 업데이트된 초대를 확인하세요:",
-  "gui.crypto_economy.teams.multiplayer_only": "친구 기능은 멀티플레이 또는 LAN 월드에서 사용할 수 있습니다."
+  "gui.crypto_economy.teams.multiplayer_only": "친구 기능은 멀티플레이 또는 LAN 월드에서 사용할 수 있습니다.",
+  "gui.crypto_economy.teams.balance_off_help": "공유 잔액이 꺼져 있습니다. 창설자만 팀 잔액에서 출금할 수 있습니다.",
+  "gui.crypto_economy.teams.cooldown": "%s초 후 변경 가능",
+  "gui.crypto_economy.teams.result.cooldown": "설정은 분당 한 번 변경할 수 있습니다",
+  "gui.crypto_economy.teams.anonymous": "익명 잔액",
+  "gui.crypto_economy.teams.anonymous_help": "켜면 현재 팀의 창설자를 제외한 다른 사람에게 잔액을 숨깁니다. 끄면 온라인 플레이어에게 표시합니다.",
+  "gui.crypto_economy.teams.balance_visible": "잔액: %s"
 }

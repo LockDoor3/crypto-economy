@@ -1032,5 +1032,11 @@
   "gui.crypto_economy.teams.history_personal_note": "O histórico mostra apenas fundos pessoais",
   "gui.crypto_economy.teams.invited_options": "Pesquisa: %s · Saldo: %s",
   "gui.crypto_economy.teams.invite_changed": "As configurações mudaram. Confira o convite atualizado:",
-  "gui.crypto_economy.teams.multiplayer_only": "Amigos estão disponíveis no multijogador ou em mundos LAN."
+  "gui.crypto_economy.teams.multiplayer_only": "Amigos estão disponíveis no multijogador ou em mundos LAN.",
+  "gui.crypto_economy.teams.balance_off_help": "O saldo compartilhado está desativado. Apenas o fundador pode sacar os fundos da equipe.",
+  "gui.crypto_economy.teams.cooldown": "Disponível em %s s",
+  "gui.crypto_economy.teams.result.cooldown": "As configurações podem ser alteradas uma vez por minuto",
+  "gui.crypto_economy.teams.anonymous": "Saldo anônimo",
+  "gui.crypto_economy.teams.anonymous_help": "Ativado oculta seu saldo dos outros, exceto do fundador da equipe atual. Desativado mostra o saldo aos jogadores online.",
+  "gui.crypto_economy.teams.balance_visible": "Saldo: %s"
 }

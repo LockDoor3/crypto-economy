@@ -85,6 +85,86 @@ public final class TeamRegistryTest {
         eq("rate_limited",cooldownCopy.invite(a,"Alice",b,"Bob",t+2));
         eq("rate_limited",provisional.invite(a,"Alice",b,"Bob",t+2));
 
+        // Independent, durable setting windows: a successful mutation starts its own timer only.
+        var settings=new TeamRegistry();
+        eq("ok",settings.invite(a,"Alice",b,"Bob",t));
+        var legacy=settings.team(a);
+        eq(TeamRegistry.NEVER_CHANGED,legacy.researchChangedAt());eq(TeamRegistry.NEVER_CHANGED,legacy.balanceChangedAt());
+        eq(0L,legacy.remaining(true,t));eq(0L,legacy.remaining(false,t));
+        eq("denied",settings.settings(b,true,false,t));eq("ok",settings.settings(a,true,false,t));
+        eq(t,settings.team(a).researchChangedAt());eq(TeamRegistry.NEVER_CHANGED,settings.team(a).balanceChangedAt());
+        eq("ok",settings.settings(a,false,true,t+5)); // different flag can change in the same tick
+        eq(t+5,settings.team(a).balanceChangedAt());
+        long settingsRevision=settings.revision();
+        eq("ok",settings.settings(a,true,false,t+1));eq(settingsRevision,settings.revision());
+        eq(t,settings.team(a).researchChangedAt()); // no-op does not renew
+        eq("cooldown",settings.settings(a,true,true,t+59_999));eq(1L,settings.team(a).remaining(true,t+59_999));
+        eq("cooldown",settings.settings(a,false,false,t+60_004));eq(1L,settings.team(a).remaining(false,t+60_004));
+        eq("cooldown",settings.settings(a,true,true,t-1));
+        eq(TeamRegistry.SETTING_COOLDOWN,settings.team(a).remaining(true,t-1)); // rollback cannot bypass
+        eq(settingsRevision,settings.revision());
+        var settingsReload=new TeamRegistry(settings.revision(),settings.groups(),settings.invites());
+        eq("cooldown",settingsReload.settings(a,true,true,t+59_999));
+        eq("ok",settingsReload.settings(a,true,true,t+60_000));eq(t+60_000,settingsReload.team(a).researchChangedAt());
+        eq("cooldown",settingsReload.settings(a,false,false,t+60_004));
+        eq("ok",settingsReload.settings(a,false,false,t+60_005));eq(t+60_005,settingsReload.team(a).balanceChangedAt());
+        long acceptedResearch=settingsReload.team(a).researchChangedAt(),acceptedBalance=settingsReload.team(a).balanceChangedAt();
+        eq("ok",settingsReload.accept(b,"Bob",settingsReload.invites().get(0).id(),t+60_006));
+        eq(acceptedResearch,settingsReload.team(a).researchChangedAt());eq(acceptedBalance,settingsReload.team(a).balanceChangedAt());
+        eq("denied",settingsReload.settings(b,true,false,t+120_000));
+        eq("ok",settingsReload.leave(b));eq(acceptedBalance,settingsReload.team(a).balanceChangedAt());
+        yes(settingsReload.updateName(a,"AliceNew"));eq(acceptedResearch,settingsReload.team(a).researchChangedAt());
+        // Balance merge uses a copy; failed preflight must not consume the committed cooldown.
+        var mergeCandidate=settingsReload.copy();
+        eq("ok",mergeCandidate.settings(a,false,true,t+120_005));
+        eq(t+120_005,mergeCandidate.team(a).balanceChangedAt());
+        eq(acceptedBalance,settingsReload.team(a).balanceChangedAt());yes(!settingsReload.team(a).balance());
+
+        // Personal privacy is opt-in public, survives independent teams and never costs the founder cooldown.
+        var privacy=new TeamRegistry();
+        yes(privacy.balanceAnonymous(a)&&privacy.balanceAnonymous(b));
+        eq("ok",privacy.setAnonymousBalance(a,false));yes(!privacy.balanceAnonymous(a)&&privacy.balanceAnonymous(b));
+        long privacyRevision=privacy.revision();eq("ok",privacy.setAnonymousBalance(a,false));eq(privacyRevision,privacy.revision());
+        eq("ok",privacy.setAnonymousBalance(b,false));yes(!privacy.balanceAnonymous(a)&&!privacy.balanceAnonymous(b));
+        var privacyCopy=privacy.copy();eq("ok",privacyCopy.setAnonymousBalance(a,true));yes(privacyCopy.balanceAnonymous(a)&&!privacy.balanceAnonymous(a));
+        eq("ok",privacy.invite(a,"Alice",b,"Bob",t));
+        eq("ok",privacy.accept(b,"Bob",privacy.invites().get(0).id(),t+1));
+        eq("ok",privacy.settings(a,false,true,t+2));
+        eq("ok",privacy.setAnonymousBalance(a,true));yes(privacy.balanceAnonymous(a)&&!privacy.balanceAnonymous(b));
+        eq("ok",privacy.leave(b));eq("ok",privacy.disband(a,true));
+        yes(privacy.balanceAnonymous(a)&&!privacy.balanceAnonymous(b));
+        var privacyReload=new TeamRegistry(privacy.revision(),privacy.groups(),privacy.invites(),new ArrayList<>(privacy.publicBalances()));
+        yes(privacyReload.balanceAnonymous(a)&&!privacyReload.balanceAnonymous(b)&&privacyReload.balanceAnonymous(c));
+        var legacyPrivacy=new TeamRegistry(privacy.revision(),privacy.groups(),privacy.invites());yes(legacyPrivacy.balanceAnonymous(b));
+        eq("ok",privacyReload.setAnonymousBalance(b,true));yes(privacyReload.publicBalances().isEmpty());
+        try{new TeamRegistry(1,List.of(),List.of(),List.of(a,a));throw new AssertionError("Duplicate public player accepted");}catch(IllegalArgumentException expected){checks++;}
+        try{new TeamRegistry(1,List.of(),List.of(),Collections.nCopies(TeamRegistry.MAX_PUBLIC_BALANCES+1,a));throw new AssertionError("Oversized public list accepted");}catch(IllegalArgumentException expected){checks++;}
+        var publicCap=new ArrayList<UUID>();
+        for(int i=1;i<=TeamRegistry.MAX_PUBLIC_BALANCES;i++)publicCap.add(new UUID(1,i));
+        var fullPrivacy=new TeamRegistry(1,List.of(),List.of(),publicCap);
+        eq("full",fullPrivacy.setAnonymousBalance(a,false));eq(1L,fullPrivacy.revision());yes(fullPrivacy.balanceAnonymous(a));
+        eq("ok",fullPrivacy.setAnonymousBalance(publicCap.get(0),true));eq("ok",fullPrivacy.setAnonymousBalance(a,false));yes(!fullPrivacy.balanceAnonymous(a));
+
+        // Anonymous targets have precisely one exception: the founder of their actual current team.
+        var visibility=new TeamRegistry();
+        yes(!visibility.mayViewBalance(a,b)&&!visibility.mayViewBalance(a,a));
+        eq("ok",visibility.invite(a,"Alice",b,"Bob",t));
+        eq("ok",visibility.invite(a,"Alice",c,"Carol",t));
+        var bVisibilityInvite=visibility.invites().stream().filter(i->i.target().equals(b)).findFirst().orElseThrow().id();
+        var cVisibilityInvite=visibility.invites().stream().filter(i->i.target().equals(c)).findFirst().orElseThrow().id();
+        eq("ok",visibility.accept(b,"Bob",bVisibilityInvite,t+1));
+        eq("ok",visibility.accept(c,"Carol",cVisibilityInvite,t+1));
+        yes(visibility.mayViewBalance(a,b)&&visibility.mayViewBalance(a,c));
+        yes(!visibility.mayViewBalance(c,b)&&!visibility.mayViewBalance(b,a)&&!visibility.mayViewBalance(d,b));
+        eq("ok",visibility.setAnonymousBalance(b,false));
+        yes(visibility.mayViewBalance(c,b)&&visibility.mayViewBalance(d,b)&&!visibility.mayViewBalance(b,b));
+        eq("ok",visibility.setAnonymousBalance(b,true));
+        yes(!visibility.mayViewBalance(c,b)&&!visibility.mayViewBalance(d,b)&&visibility.mayViewBalance(a,b));
+        eq("ok",visibility.leave(b));yes(!visibility.mayViewBalance(a,b));
+        eq("ok",visibility.kick(a,c));yes(!visibility.mayViewBalance(a,c));
+        eq("ok",visibility.disband(a,true));yes(!visibility.mayViewBalance(a,b)&&!visibility.mayViewBalance(a,c));
+        eq("ok",visibility.setAnonymousBalance(b,false));yes(visibility.mayViewBalance(a,b)&&visibility.mayViewBalance(d,b));
+
         // Corrupt persisted state must not create duplicate invitations or an overflowing revision.
         var dirty=new TeamRegistry();
         eq("ok",dirty.invite(a,"Alice",b,"Bob",t));

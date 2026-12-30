@@ -1032,5 +1032,11 @@
   "gui.crypto_economy.teams.history_personal_note": "历史仅显示个人资金",
   "gui.crypto_economy.teams.invited_options": "研究：%s · 余额：%s",
   "gui.crypto_economy.teams.invite_changed": "邀请设置已变更，请查看更新的邀请：",
-  "gui.crypto_economy.teams.multiplayer_only": "好友功能仅在多人游戏或局域网世界中可用。"
+  "gui.crypto_economy.teams.multiplayer_only": "好友功能仅在多人游戏或局域网世界中可用。",
+  "gui.crypto_economy.teams.balance_off_help": "共享余额已关闭。只有创始人可以提取团队余额中的资金。",
+  "gui.crypto_economy.teams.cooldown": "%s 秒后可用",
+  "gui.crypto_economy.teams.result.cooldown": "设置每分钟只能更改一次",
+  "gui.crypto_economy.teams.anonymous": "匿名余额",
+  "gui.crypto_economy.teams.anonymous_help": "开启后，除当前团队的创始人外，其他人无法查看你的余额。关闭后，在线玩家可以查看。",
+  "gui.crypto_economy.teams.balance_visible": "余额：%s"
 }

@@ -1031,5 +1031,11 @@
   "gui.crypto_economy.teams.history_personal_note": "History shows personal funds only",
   "gui.crypto_economy.teams.invited_options": "Research: %s · Balance: %s",
   "gui.crypto_economy.teams.invite_changed": "Invitation settings changed. Review the updated invitation:",
-  "gui.crypto_economy.teams.multiplayer_only": "Friends are available in multiplayer or LAN worlds."
+  "gui.crypto_economy.teams.multiplayer_only": "Friends are available in multiplayer or LAN worlds.",
+  "gui.crypto_economy.teams.balance_off_help": "Shared balance is off. Only the founder can withdraw funds from the team balance.",
+  "gui.crypto_economy.teams.cooldown": "Available in %s s",
+  "gui.crypto_economy.teams.result.cooldown": "Settings can be changed once per minute",
+  "gui.crypto_economy.teams.anonymous": "Anonymous balance",
+  "gui.crypto_economy.teams.anonymous_help": "On hides your balance from others, except the founder of your current team. Off shows your balance to online players.",
+  "gui.crypto_economy.teams.balance_visible": "Balance: %s"
 }

@@ -63,6 +63,8 @@ public final class TeamServicesGameTest {
         must(TeamWallet.pinMarketSale(server,member,team,saleReceipt,cents(3000))==TeamWallet.Result.CONFLICT,"Old market pin cannot be fresh again");
         shared(server,owner,member,25000);
 
+        must("cooldown".equals(action(server,a,TeamData.Command.SHARE_BALANCE,NONE,NONE,false)),"Minute blocks early switch off");
+        TeamFixturePeer.expireSettingCooldown(server,owner,false);
         must("ok".equals(action(server,a,TeamData.Command.SHARE_BALANCE,NONE,NONE,false)),"Disable sharing with all operations pending");
         must("ok".equals(action(server,b,TeamData.Command.LEAVE,NONE,NONE,false)),"Member leaves before settlements");
         must(GameWallet.balance(server,owner).signum()==0&&GameWallet.balance(server,member).signum()==0,"Disabling/leaving never automatically pays out shared funds");

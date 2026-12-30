@@ -80,7 +80,9 @@ public final class TeamResearchGameTest {
         must("ok".equals(apply(alice,TeamData.Command.SHARE_RESEARCH,NONE,NONE,false)),"Founder disables shared study");
         must(!ShopResearch.knows(bob,stone)&&!ShopResearch.knows(alice,dirt),"Toggle removes borrowed unlocks immediately");
         must(ShopResearch.knows(bob,dirt)&&ShopResearch.knows(alice,stone),"Both personal unlocks survive disabling");
-        must("ok".equals(apply(alice,TeamData.Command.SHARE_RESEARCH,NONE,NONE,true)),"Founder reenables sharing");
+        must("cooldown".equals(apply(alice,TeamData.Command.SHARE_RESEARCH,NONE,NONE,true)),"Minute blocks early reenable");
+        TeamFixturePeer.expireSettingCooldown(server,alice.getUUID(),true);
+        must("ok".equals(apply(alice,TeamData.Command.SHARE_RESEARCH,NONE,NONE,true)),"Founder reenables sharing after minute");
         must(ShopResearch.knows(bob,stone)&&ShopResearch.knows(alice,dirt),"Reenable restores dynamic shared access");
 
         // The departed online owner still owns his account and market interface; entitlement must follow

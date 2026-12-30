@@ -22,3 +22,8 @@ Baseline: Crypto Economy Release 1.2.2 (d1326ced0d61a7ab378678139627b7936c86a40f
 - Test on a throwaway world, not any user save. No graphical client, profile replacement, or push without user's request.
 - Stress invariants: stale sessions, offline members, repeated operations, toggles with pending sale, leaving/kicking with pending sale, full treasury, corrupted/missing data, reservation and restart behavior. UI bounds and translation keys checked; actual graphical review remains a separate manual step.
 - Preserve all three stable release repositories/JARs unchanged.
+## Post-test GUI and privacy changes
+
+Both founder-owned sharing controls have independent durable 60-second cooldowns. Personal privacy defaults anonymous, independent of team membership, and can be changed by the authenticated actor only. Current founder can view an anonymous member; a public online target is visible to others. All other viewers receive no amount. Resolve active USDT funding server-side with a bounded targeted hover request and revalidate permission, target, original session and account before sending an asynchronous reply. Client retains only currently hovered scoped short-lived result. Network protocol v2 requires matching client and server.
+
+Settings use the existing native panel/widget/scrollbar style, retain per-control native motion across rebuilds, and keep a personal privacy frame available to teamless multiplayer players.

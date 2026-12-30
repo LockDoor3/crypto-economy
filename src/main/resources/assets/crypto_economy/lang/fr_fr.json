@@ -1032,5 +1032,11 @@
   "gui.crypto_economy.teams.history_personal_note": "L’historique affiche uniquement les fonds personnels",
   "gui.crypto_economy.teams.invited_options": "Recherche : %s · Solde : %s",
   "gui.crypto_economy.teams.invite_changed": "Les paramètres ont changé. Vérifiez l’invitation mise à jour :",
-  "gui.crypto_economy.teams.multiplayer_only": "Les amis sont disponibles en multijoueur ou sur le réseau local."
+  "gui.crypto_economy.teams.multiplayer_only": "Les amis sont disponibles en multijoueur ou sur le réseau local.",
+  "gui.crypto_economy.teams.balance_off_help": "Le solde commun est désactivé. Seul le fondateur peut retirer les fonds de l’équipe.",
+  "gui.crypto_economy.teams.cooldown": "Disponible dans %s s",
+  "gui.crypto_economy.teams.result.cooldown": "Les paramètres peuvent être modifiés une fois par minute",
+  "gui.crypto_economy.teams.anonymous": "Solde anonyme",
+  "gui.crypto_economy.teams.anonymous_help": "Activé masque votre solde aux autres, sauf au fondateur de votre équipe actuelle. Désactivé le montre aux joueurs en ligne.",
+  "gui.crypto_economy.teams.balance_visible": "Solde : %s"
 }

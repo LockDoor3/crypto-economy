@@ -1032,5 +1032,11 @@
   "gui.crypto_economy.teams.history_personal_note": "Der Verlauf zeigt nur persönliche Mittel",
   "gui.crypto_economy.teams.invited_options": "Forschung: %s · Guthaben: %s",
   "gui.crypto_economy.teams.invite_changed": "Einladungseinstellungen geändert. Prüfe die aktualisierte Einladung:",
-  "gui.crypto_economy.teams.multiplayer_only": "Freunde sind im Mehrspielermodus oder im LAN verfügbar."
+  "gui.crypto_economy.teams.multiplayer_only": "Freunde sind im Mehrspielermodus oder im LAN verfügbar.",
+  "gui.crypto_economy.teams.balance_off_help": "Gemeinsames Guthaben ist deaktiviert. Nur der Gründer kann Geld vom Teamguthaben abheben.",
+  "gui.crypto_economy.teams.cooldown": "Verfügbar in %s s",
+  "gui.crypto_economy.teams.result.cooldown": "Einstellungen können einmal pro Minute geändert werden",
+  "gui.crypto_economy.teams.anonymous": "Anonymes Guthaben",
+  "gui.crypto_economy.teams.anonymous_help": "An verbirgt dein Guthaben vor anderen, außer dem Gründer deines aktuellen Teams. Aus zeigt es Online-Spielern.",
+  "gui.crypto_economy.teams.balance_visible": "Guthaben: %s"
 }

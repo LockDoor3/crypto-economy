@@ -74,10 +74,13 @@ public final class TeamMergeRecoveryGameTest {
         must(GameWallet.balance(server,owner).equals(cents(1400))&&GameWallet.balance(server,member).equals(cents(1400)),"First crash boundary recovered exact combined amount");
         must(GameWallet.balance(server,owner,null).signum()==0&&GameWallet.balance(server,member,null).signum()==0,"Personal funds pooled once");
 
+        must("cooldown".equals(action(server,a,TeamData.Command.SHARE_BALANCE,NONE,NONE,false)),"Recovered cooldown remains authoritative");
+        TeamFixturePeer.expireSettingCooldown(server,owner,false);
         must("ok".equals(action(server,a,TeamData.Command.SHARE_BALANCE,NONE,NONE,false)),"Disable sharing");
         must(GameWallet.balance(server,owner,team).equals(cents(1400)),"No automatic redistribution");
         must(GameWallet.change(server,owner,UUID.randomUUID(),BigInteger.ZERO,cents(400)),"New personal founder funds");
         must(GameWallet.change(server,member,UUID.randomUUID(),BigInteger.ZERO,cents(200)),"New personal member funds");
+        TeamFixturePeer.expireSettingCooldown(server,owner,false);
         UUID second=persistIntent(server,owner,team,members);
         must(TeamWallet.merge(server,second,team,members)==TeamWallet.Result.APPLIED,"Crash after ledger commit, before marker removed");
         must(GameWallet.balance(server,owner,team).equals(cents(2000)),"Second pool applied once");

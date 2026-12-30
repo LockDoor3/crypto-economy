@@ -36,6 +36,8 @@ public final class TeamFixtureTests {
             register.register(key("teams_solo"),run(TeamSoloGameTest::nativePrivateMode));
             register.register(key("teams_recovery"),run(TeamRecoveryGameTest::nativeInterruptedMembershipWrite));
             register.register(key("teams_merge_recovery"),run(TeamMergeRecoveryGameTest::nativeInterruptedMerge));
+            register.register(key("teams_hover_privacy"),run(TeamBalanceHoverGameTest::nativeHoverPrivacy));
+            register.register(key("teams_hover_revocation"),run(TeamBalanceHoverGameTest::nativeHoverRevocation));
         });
     }
     @SubscribeEvent public static void tests(RegisterGameTestsEvent event){
@@ -53,5 +55,11 @@ public final class TeamFixtureTests {
         Holder<TestEnvironmentDefinition<?>> mergeRecovery=event.registerEnvironment(Identifier.fromNamespaceAndPath(CryptoEconomy.ID,"teams_merge_recovery_fixture"),new TestEnvironmentDefinition.AllOf());
         event.registerTest(Identifier.fromNamespaceAndPath(CryptoEconomy.ID,"teams_merge_recovery"),
             new FunctionGameTestInstance(key("teams_merge_recovery"),new TestData<>(mergeRecovery,Identifier.fromNamespaceAndPath(CryptoEconomy.ID,"empty"),600,1,true)));
+        Holder<TestEnvironmentDefinition<?>> hover=event.registerEnvironment(Identifier.fromNamespaceAndPath(CryptoEconomy.ID,"teams_hover_fixture"),new TestEnvironmentDefinition.AllOf());
+        event.registerTest(Identifier.fromNamespaceAndPath(CryptoEconomy.ID,"teams_hover_privacy"),
+            new FunctionGameTestInstance(key("teams_hover_privacy"),new TestData<>(hover,Identifier.fromNamespaceAndPath(CryptoEconomy.ID,"empty"),600,1,true)));
+        Holder<TestEnvironmentDefinition<?>> revocation=event.registerEnvironment(Identifier.fromNamespaceAndPath(CryptoEconomy.ID,"teams_hover_revocation_fixture"),new TestEnvironmentDefinition.AllOf());
+        event.registerTest(Identifier.fromNamespaceAndPath(CryptoEconomy.ID,"teams_hover_revocation"),
+            new FunctionGameTestInstance(key("teams_hover_revocation"),new TestData<>(revocation,Identifier.fromNamespaceAndPath(CryptoEconomy.ID,"empty"),600,1,true)));
     }
 }

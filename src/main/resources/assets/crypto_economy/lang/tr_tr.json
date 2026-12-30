@@ -1032,5 +1032,11 @@
   "gui.crypto_economy.teams.history_personal_note": "Geçmiş yalnızca kişisel parayı gösterir",
   "gui.crypto_economy.teams.invited_options": "Araştırma: %s · Bakiye: %s",
   "gui.crypto_economy.teams.invite_changed": "Davet ayarları değişti. Güncellenen daveti incele:",
-  "gui.crypto_economy.teams.multiplayer_only": "Arkadaşlar çok oyunculu veya LAN dünyalarında kullanılabilir."
+  "gui.crypto_economy.teams.multiplayer_only": "Arkadaşlar çok oyunculu veya LAN dünyalarında kullanılabilir.",
+  "gui.crypto_economy.teams.balance_off_help": "Ortak bakiye kapalı. Takım bakiyesinden yalnızca kurucu para çekebilir.",
+  "gui.crypto_economy.teams.cooldown": "%s sn sonra kullanılabilir",
+  "gui.crypto_economy.teams.result.cooldown": "Ayarlar dakikada bir kez değiştirilebilir",
+  "gui.crypto_economy.teams.anonymous": "Anonim bakiye",
+  "gui.crypto_economy.teams.anonymous_help": "Açıkken bakiyen mevcut takımının kurucusu dışında herkesten gizlenir. Kapalıyken çevrimiçi oyunculara gösterilir.",
+  "gui.crypto_economy.teams.balance_visible": "Bakiye: %s"
 }

@@ -29,6 +29,8 @@ import net.neoforged.neoforge.network.registration.NetworkRegistry;
 public final class TeamFixturePeer {
     private TeamFixturePeer(){}
     private static final Map<UUID,TeamWire.Snapshot> SNAPSHOTS=new HashMap<>();
+    private static final Map<UUID,TeamBalanceWire.Reply> BALANCES=new HashMap<>();
+    static TeamBalanceWire.Reply balance(UUID viewer){return BALANCES.get(viewer);}
     private static final Map<UUID,List<Component>> CHAT=new HashMap<>();
     static TeamWire.Snapshot snapshot(UUID viewer){return SNAPSHOTS.get(viewer);}
     public static List<Component> chat(UUID viewer){return List.copyOf(CHAT.getOrDefault(viewer,List.of()));}
@@ -43,7 +45,34 @@ public final class TeamFixturePeer {
                 if(bytes.readableBytes()!=0)throw new AssertionError("Snapshot codec left trailing bytes");
                 SNAPSHOTS.put(viewer,decoded);
             }finally{bytes.release();}
+        }else if(pkt instanceof ClientboundCustomPayloadPacket custom&&custom.payload() instanceof TeamBalanceWire.Reply reply){
+            var bytes=new FriendlyByteBuf(Unpooled.buffer());
+            try{
+                TeamBalanceWire.Reply.CODEC.encode(bytes,reply);
+                var decoded=TeamBalanceWire.Reply.CODEC.decode(bytes);
+                if(bytes.readableBytes()!=0)throw new AssertionError("Hover balance codec left trailing bytes");
+                BALANCES.put(viewer,decoded);
+            }finally{bytes.release();}
         }
+    }
+    /** Advance one setting's durable clock in this isolated fixture without waiting a real minute. */
+    @SuppressWarnings("unchecked")
+    public static void expireSettingCooldown(net.minecraft.server.MinecraftServer server,UUID owner,boolean research)throws Exception{
+        var data=com.sss.cryptoeconomy.teams.TeamData.get(server);
+        var registryField=data.getClass().getDeclaredField("registry");registryField.setAccessible(true);
+        var registry=registryField.get(data);
+        var groupsField=registry.getClass().getDeclaredField("groups");groupsField.setAccessible(true);
+        var groups=(Map<UUID,Object>)groupsField.get(registry);
+        var team=com.sss.cryptoeconomy.teams.TeamData.team(server,owner);
+        if(team==null||!team.owner().equals(owner))throw new AssertionError("Fixture owner required");
+        var old=groups.get(team.id());var type=old.getClass();
+        var ctor=type.getDeclaredConstructor(UUID.class,UUID.class,boolean.class,boolean.class,Map.class,long.class,long.class);ctor.setAccessible(true);
+        var members=type.getDeclaredMethod("members");members.setAccessible(true);
+        var researchTime=type.getDeclaredMethod("researchChangedAt");researchTime.setAccessible(true);
+        var balanceTime=type.getDeclaredMethod("balanceChangedAt");balanceTime.setAccessible(true);
+        long oldEnough=System.currentTimeMillis()-60_000L;
+        groups.put(team.id(),ctor.newInstance(team.id(),owner,team.sharedResearch(),team.sharedBalance(),members.invoke(old),
+                research?oldEnough:(long)researchTime.invoke(old),research?(long)balanceTime.invoke(old):oldEnough));
     }
     public static ServerPlayer peer(GameTestHelper h,String name)throws Exception {
         var server=h.getLevel().getServer();

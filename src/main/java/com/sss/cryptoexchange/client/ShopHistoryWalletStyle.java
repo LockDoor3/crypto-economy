@@ -69,6 +69,13 @@ public final class ShopHistoryWalletStyle {
                 .append(": ").append(unitMoney).append("\n").append(label("history_amount")).append(": ").append(signed);
     }
 
+    /** Same themed wallet tooltip surface for short, explicitly separated row labels. */
+    public static void rowTooltip(Font font,GuiGraphicsExtractor graphics,java.util.List<Component> lines,int mouseX,int mouseY,
+                                  int screenWidth,int screenHeight,int panelX,int panelY,int panelWidth,int panelHeight){
+        ExchangeTooltipRenderer.drawSimpleLines(font,graphics,lines,mouseX,mouseY,screenWidth,screenHeight,
+                new Area(panelX,panelY,panelWidth,panelHeight));
+    }
+
     public static void tooltip(Font font,GuiGraphicsExtractor graphics,int mouseX,int mouseY,
                                int screenWidth,int screenHeight,int panelX,int panelY,int panelWidth,int panelHeight,
                                long time,boolean purchase,String item,BigInteger quantity,BigInteger cents){

@@ -29,10 +29,11 @@ public final class TeamData {
     public record TeamView(UUID id,UUID owner,boolean sharedResearch,boolean sharedBalance,List<UUID> members) {
         public TeamView{members=List.copyOf(members);}
     }
+    public record SettingCooldowns(long researchMs,long balanceMs){}
     public record PlayerRow(UUID id,String name,boolean online,boolean eligible){}
     public record InviteView(UUID id,UUID teamId,UUID inviter,UUID target,String inviterName,String targetName,boolean sharedResearch,boolean sharedBalance,long expiresAt){}
-    public enum Command{INVITE,ACCEPT,DECLINE,CANCEL,LEAVE,KICK,SHARE_RESEARCH,SHARE_BALANCE,DISBAND}
-    private record Published(long revision,boolean multiplayer,boolean available,boolean merging,Map<UUID,TeamView> teams){}
+    public enum Command{INVITE,ACCEPT,DECLINE,CANCEL,LEAVE,KICK,SHARE_RESEARCH,SHARE_BALANCE,DISBAND,ANONYMOUS_BALANCE}
+    private record Published(long revision,boolean multiplayer,boolean available,boolean merging,Map<UUID,TeamView> teams,Set<UUID> publicBalances){}
     private record MergeIntent(UUID id,UUID team,List<UUID> members){
         MergeIntent{
             members=List.copyOf(members);
@@ -75,13 +76,21 @@ public final class TeamData {
                 var m=(CompoundTag)member;
                 if(members.putIfAbsent(PortNbt.uuid(m,"Id"),m.getStringOr("Name",""))!=null)throw new IllegalArgumentException("Duplicate member");
             }
-            groups.add(new TeamRegistry.Group(PortNbt.uuid(t,"Id"),PortNbt.uuid(t,"Owner"),t.getBooleanOr("Research",true),t.getBooleanOr("Balance",false),members));
+            groups.add(new TeamRegistry.Group(PortNbt.uuid(t,"Id"),PortNbt.uuid(t,"Owner"),t.getBooleanOr("Research",true),t.getBooleanOr("Balance",false),members,
+                settingTimestamp(t,"ResearchChanged"),settingTimestamp(t,"BalanceChanged")));
         }
         for(Tag item:inviteTags){
             var t=(CompoundTag)item;
             invites.add(new TeamRegistry.Invite(PortNbt.uuid(t,"Id"),PortNbt.uuid(t,"Team"),PortNbt.uuid(t,"Inviter"),PortNbt.uuid(t,"Target"),t.getStringOr("InviterName",""),t.getStringOr("TargetName",""),t.getLongOr("Created",-1),t.getLongOr("Expires",-1)));
         }
-        registry=new TeamRegistry(nbt.getLongOr("Revision",-1),groups,invites);
+        var publicBalances=new ArrayList<UUID>();
+        if(nbt.contains("PublicBalances")){
+            if(!PortNbt.contains(nbt,"PublicBalances",Tag.TAG_LIST))throw new IllegalArgumentException("Malformed public balance list");
+            var list=PortNbt.list(nbt,"PublicBalances",Tag.TAG_COMPOUND);
+            if(list.size()!=nbt.getListOrEmpty("PublicBalances").size()||list.size()>TeamRegistry.MAX_PUBLIC_BALANCES)throw new IllegalArgumentException("Invalid public balance list");
+            for(Tag item:list)publicBalances.add(PortNbt.uuid((CompoundTag)item,"Id"));
+        }
+        registry=new TeamRegistry(nbt.getLongOr("Revision",-1),groups,invites,publicBalances);
         if(nbt.contains("Merge")){
             if(!PortNbt.contains(nbt,"Merge",Tag.TAG_COMPOUND))throw new IllegalArgumentException("Malformed merge intent");
             var merge=nbt.getCompoundOrEmpty("Merge");
@@ -95,6 +104,13 @@ public final class TeamData {
             if(proposed==null||!proposed.balance()||!proposed.members().keySet().containsAll(pending.members()))throw new IllegalArgumentException("Merge intent does not match proposed team");
         }
     }
+    private static long settingTimestamp(CompoundTag tag,String key){
+        if(!tag.contains(key))return TeamRegistry.NEVER_CHANGED; // Earlier schema2 worlds remain intact.
+        if(!PortNbt.contains(tag,key,Tag.TAG_LONG))throw new IllegalArgumentException("Invalid setting cooldown timestamp");
+        long value=tag.getLongOr(key,TeamRegistry.NEVER_CHANGED);
+        if(value<TeamRegistry.NEVER_CHANGED)throw new IllegalArgumentException("Invalid setting cooldown timestamp");
+        return value;
+    }
     private static boolean booleanField(CompoundTag t,String key){
         return PortNbt.contains(t,key,Tag.TAG_BYTE)&&(t.getByteOr(key,(byte)-1)==0||t.getByteOr(key,(byte)-1)==1);
     }
@@ -103,6 +119,7 @@ public final class TeamData {
         var groups=new ListTag();
         for(var g:registry.groups()){
             var t=new CompoundTag();PortNbt.putUuid(t,"Id",g.id());PortNbt.putUuid(t,"Owner",g.owner());t.putBoolean("Research",g.research());t.putBoolean("Balance",g.balance());
+            t.putLong("ResearchChanged",g.researchChangedAt());t.putLong("BalanceChanged",g.balanceChangedAt());
             var members=new ListTag();
             g.members().forEach((id,name)->{var m=new CompoundTag();PortNbt.putUuid(m,"Id",id);m.putString("Name",name);members.add(m);});
             t.put("Members",members);groups.add(t);
@@ -113,6 +130,11 @@ public final class TeamData {
             var t=new CompoundTag();PortNbt.putUuid(t,"Id",i.id());PortNbt.putUuid(t,"Team",i.team());PortNbt.putUuid(t,"Inviter",i.inviter());PortNbt.putUuid(t,"Target",i.target());t.putString("InviterName",i.inviterName());t.putString("TargetName",i.targetName());t.putLong("Created",i.createdAt());t.putLong("Expires",i.expiresAt());invites.add(t);
         }
         nbt.put("Invites",invites);
+        var publicBalances=new ListTag();
+        for(UUID id:registry.publicBalances().stream().sorted().toList()){
+            var player=new CompoundTag();PortNbt.putUuid(player,"Id",id);publicBalances.add(player);
+        }
+        nbt.put("PublicBalances",publicBalances);
         if(pending!=null){
             var merge=new CompoundTag();PortNbt.putUuid(merge,"Id",pending.id());PortNbt.putUuid(merge,"Team",pending.team());
             var members=new ListTag();
@@ -196,7 +218,7 @@ public final class TeamData {
             var view=view(g);
             for(UUID member:view.members())index.put(member,view);
         }
-        PUBLISHED.put(server,new Published(registry.revision(),multiplayer(server),usable(),merging(),Map.copyOf(index)));
+        PUBLISHED.put(server,new Published(registry.revision(),multiplayer(server),usable(),merging(),Map.copyOf(index),usable()&&multiplayer(server)?registry.publicBalances():Set.of()));
     }
     private boolean changed(MinecraftServer server,boolean research){return changed(server,research,false);}
     private boolean changed(MinecraftServer server,boolean research,boolean balance){
@@ -220,6 +242,25 @@ public final class TeamData {
         return group==null?null:new TeamView(group.id(),group.owner(),group.research(),group.balance(),List.copyOf(group.members().keySet()));
     }
     public static TeamView team(MinecraftServer server,UUID player){var d=get(server);return !d.usable()?null:view(d.registry.team(player));}
+    /** Actor opts in explicitly; unknown, offline-mode, absent or unresolved state cannot leak a balance. */
+    public static boolean balanceAnonymous(MinecraftServer server,UUID player){
+        var d=get(server);return !multiplayer(server)||!d.usable()||d.registry.balanceAnonymous(player);
+    }
+    /** Hover visibility authority; re-evaluate on the server thread before releasing a balance. */
+    public static boolean mayViewBalance(MinecraftServer server,UUID viewer,UUID target){
+        if(!multiplayer(server))return false;
+        var d=get(server);
+        return d.usable()&&d.registry.mayViewBalance(viewer,target);
+    }
+    public static boolean publishedBalanceAnonymous(MinecraftServer server,UUID player){
+        var p=PUBLISHED.get(server);return player==null||p==null||!p.multiplayer()||!p.available()||p.merging()||!p.publicBalances().contains(player);
+    }
+    public static SettingCooldowns settingCooldowns(MinecraftServer server,UUID player){
+        var d=get(server);var g=d.registry.team(player);
+        if(!multiplayer(server)||!d.usable()||g==null)return new SettingCooldowns(0L,0L);
+        long now=System.currentTimeMillis();
+        return new SettingCooldowns(g.remaining(true,now),g.remaining(false,now));
+    }
     public static TeamView effectiveTeam(MinecraftServer server,UUID player){var d=get(server);return multiplayer(server)&&d.usable()?view(d.registry.team(player)):null;}
     public static TeamView publishedEffectiveTeam(MinecraftServer server,UUID player){
         var p=PUBLISHED.get(server);return p==null||!p.multiplayer()||!p.available()?null:p.teams().get(player);
@@ -305,8 +346,9 @@ public final class TeamData {
             case CANCEL->candidate.decline(player,invitation,true);
             case LEAVE->candidate.leave(player);
             case KICK->candidate.kick(player,subject);
-            case SHARE_RESEARCH->candidate.settings(player,true,enabled);
-            case SHARE_BALANCE->candidate.settings(player,false,enabled);
+            case SHARE_RESEARCH->candidate.settings(player,true,enabled,now);
+            case SHARE_BALANCE->candidate.settings(player,false,enabled,now);
+            case ANONYMOUS_BALANCE->candidate.setAnonymousBalance(player,enabled);
             case DISBAND->{
                 boolean safe=before!=null&&before.owner().equals(player)&&before.members().size()==1&&disbandGuard.test(server,before.id());
                 yield candidate.disband(player,safe);

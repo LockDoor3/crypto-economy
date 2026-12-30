@@ -53,6 +53,8 @@ public final class TeamExchangeGameTest {
             amount("160",ledger.freeUsdt(owner,team));return null;
         }).join();
         must(GameWallet.balance(server,owner).equals(cents(16000))&&GameWallet.balance(server,member).equals(cents(16000))&&GameWallet.balance(server,newcomer).equals(cents(16000)),"Shared primary spendable account includes shared order reservation");
+        must("cooldown".equals(action(server,a,TeamData.Command.SHARE_BALANCE,NONE,NONE,false)),"Minute blocks early switch off");
+        TeamFixturePeer.expireSettingCooldown(server,owner,false);
         must("ok".equals(action(server,a,TeamData.Command.SHARE_BALANCE,NONE,NONE,false)),"Disable sharing after order authorized");
         must(GameWallet.balance(server,owner).signum()==0&&GameWallet.balance(server,member).signum()==0&&GameWallet.balance(server,newcomer).signum()==0,"Turning sharing OFF exposes personal balance without automatic payout");
         must("ok".equals(action(server,b,TeamData.Command.LEAVE,NONE,NONE,false)),"Member leaves before pending order settlement");

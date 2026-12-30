@@ -102,11 +102,11 @@ public final class LocalizedGuideCoverageTest {
         }
         for(String module:MODULES){
             var en=language(module,"en_us");
-            int expected=Map.of("crypto_economy",1034,"crypto_exchange",437,"crypto_mining",87,"gambling",448).get(module);
+            int expected=Map.of("crypto_economy",1040,"crypto_exchange",437,"crypto_mining",87,"gambling",448).get(module);
             must(en.size()==expected,"Incorrect native EN key count "+module+": "+en.size());
             String teamsPrefix="gui.crypto_economy.teams.";
             var teams=en.keySet().stream().filter(k->k.startsWith(teamsPrefix)).collect(java.util.stream.Collectors.toUnmodifiableSet());
-            if("crypto_economy".equals(module))must(teams.size()==60,"Incorrect native Teams key count: "+teams.size());
+            if("crypto_economy".equals(module))must(teams.size()==66,"Incorrect native Teams key count: "+teams.size());
             for(String locale:locales){
                 var tr=language(module,locale);
                 must(tr.keySet().containsAll(en.keySet()),"Missing native language keys "+module+"/"+locale);

@@ -95,9 +95,16 @@ final class ExchangeTooltipRenderer {
 
     private static void drawSimpleTooltip(Font font, GuiGraphicsExtractor graphics, Component message, int mx, int my,
                                           int width, int height, Area window) {
+        drawSimpleLines(font,graphics,List.of(message),mx,my,width,height,window);
+    }
+
+    /** Separate components represent logical lines without embedding newline glyphs. */
+    static void drawSimpleLines(Font font, GuiGraphicsExtractor graphics, List<Component> messages, int mx, int my,
+                                int width, int height, Area window) {
         int max=Math.min(218,Math.min(width,window.width())-20);
         if(max<=0)return;
-        var lines=font.split(message,max);
+        var lines=new ArrayList<net.minecraft.util.FormattedCharSequence>();
+        for(Component message:messages)lines.addAll(font.split(message,max));
         int lineHeight=font.lineHeight+2;
         int slots=Math.max(0,(Math.min(height,window.height())-18)/lineHeight);
         int limit=Math.min(lines.size(),slots);

@@ -1032,5 +1032,11 @@
   "gui.crypto_economy.teams.history_personal_note": "De geschiedenis toont alleen persoonlijk geld",
   "gui.crypto_economy.teams.invited_options": "Onderzoek: %s · Saldo: %s",
   "gui.crypto_economy.teams.invite_changed": "Uitnodigingsinstellingen gewijzigd. Bekijk de bijgewerkte uitnodiging:",
-  "gui.crypto_economy.teams.multiplayer_only": "Vrienden zijn beschikbaar in multiplayer- of LAN-werelden."
+  "gui.crypto_economy.teams.multiplayer_only": "Vrienden zijn beschikbaar in multiplayer- of LAN-werelden.",
+  "gui.crypto_economy.teams.balance_off_help": "Het gedeelde saldo staat uit. Alleen de oprichter kan geld uit het teamsaldo opnemen.",
+  "gui.crypto_economy.teams.cooldown": "Beschikbaar over %s s",
+  "gui.crypto_economy.teams.result.cooldown": "Instellingen kunnen één keer per minuut worden gewijzigd",
+  "gui.crypto_economy.teams.anonymous": "Anoniem saldo",
+  "gui.crypto_economy.teams.anonymous_help": "Aan verbergt je saldo voor anderen, behalve de oprichter van je huidige team. Uit maakt het zichtbaar voor online spelers.",
+  "gui.crypto_economy.teams.balance_visible": "Saldo: %s"
 }

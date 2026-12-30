@@ -1032,5 +1032,11 @@
   "gui.crypto_economy.teams.history_personal_note": "Historie zobrazuje pouze osobní prostředky",
   "gui.crypto_economy.teams.invited_options": "Výzkum: %s · Zůstatek: %s",
   "gui.crypto_economy.teams.invite_changed": "Nastavení pozvánky se změnilo. Zkontroluj aktualizovanou pozvánku:",
-  "gui.crypto_economy.teams.multiplayer_only": "Přátelé jsou dostupní ve hře více hráčů nebo ve světě LAN."
+  "gui.crypto_economy.teams.multiplayer_only": "Přátelé jsou dostupní ve hře více hráčů nebo ve světě LAN.",
+  "gui.crypto_economy.teams.balance_off_help": "Sdílený zůstatek je vypnutý. Týmové prostředky může vybrat pouze zakladatel.",
+  "gui.crypto_economy.teams.cooldown": "Dostupné za %s s",
+  "gui.crypto_economy.teams.result.cooldown": "Nastavení lze změnit jednou za minutu",
+  "gui.crypto_economy.teams.anonymous": "Anonymní zůstatek",
+  "gui.crypto_economy.teams.anonymous_help": "Zapnuto skryje tvůj zůstatek před ostatními kromě zakladatele aktuálního týmu. Vypnuto jej zobrazí online hráčům.",
+  "gui.crypto_economy.teams.balance_visible": "Zůstatek: %s"
 }

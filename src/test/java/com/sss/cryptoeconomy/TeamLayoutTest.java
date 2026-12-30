@@ -4,6 +4,7 @@ package com.sss.cryptoeconomy;
 public final class TeamLayoutTest {
     private static int checks;
     static void check(boolean b,String label){checks++;if(!b)throw new AssertionError(label);}
+    static boolean inside(ShopDialogGeometry.Rect outer,ShopDialogGeometry.Rect inner){return inner.x()>=outer.x()&&inner.right()<=outer.right()&&inner.y()>=outer.y()&&inner.y()+inner.h()<=outer.y()+outer.h();}
     public static void main(String[] args)throws Exception{
         for(int w=210;w<=500;w+=5)for(int h=180;h<=340;h+=4)for(int count:new int[]{0,1,2,32,1024}){
             var l=new TeamLayout(w,h,0,count);
@@ -20,15 +21,31 @@ public final class TeamLayoutTest {
             var row=l.row(0,0);
             for(int n:new int[]{1,2})for(int i=0;i<n;i++){
                 var a=TeamLayout.action(row,i,n);check(a.x()>=row.x()+32&&a.right()<=row.right(),"avatar/text/action gap");
-                check(a.y()>=row.y()&&a.y()+a.h()<=row.y()+24,"action above details");
+                check(a.y()-row.y()==row.y()+row.h()-(a.y()+a.h()),"equal action vertical padding");
+                check(TeamLayout.identityText(row,n).right()+TeamLayout.GAP<=a.x(),"both identity lines clear of action");
                 if(i>0)check(a.x()-TeamLayout.action(row,i-1,n).right()==TeamLayout.GAP,"action gap");
             }
-            // Settings at the minimum supported 180 GUI height: all controls stay above footer.
-            int y=l.tabs.y()+l.tabs.h()+2*TeamLayout.GAP;
-            check(y+60+18+4<=l.footerY-TeamLayout.GAP,"wallet input bounds");
-            int right=l.list.right()-TeamLayout.GAP,x=l.list.x()+TeamLayout.GAP;
-            int bw=Math.min(70,(l.list.w()-TeamLayout.GAP*2)/3);
-            check(right-x-2*(bw+TeamLayout.GAP)>0,"amount width");
+            var head=TeamLayout.head(row);check(head.y()-row.y()==row.y()+row.h()-(head.y()+head.h()),"centered head");
+            var id=TeamLayout.identityText(row,2);check(inside(row,id)&&id.x()-head.right()==TeamLayout.GAP&&Math.abs((id.y()-row.y())-(row.y()+row.h()-id.y()-id.h()))<=1,"centered identity block with equal horizontal gap");
+            var leave=l.leaveButton();check(l.panel.right()-leave.right()==TeamLayout.PAD&&l.panel.y()+l.panel.h()-leave.y()-leave.h()==TeamLayout.PAD,"matched 8px footer inset");
+            check(l.list.y()+l.list.h()+TeamLayout.GAP<=leave.y(),"list gap before footer");
+            var settings=l.settings();check(settings.fits(),"settings fit minimum viewport");
+            for(var frame:java.util.List.of(settings.anonymousFrame(),settings.researchFrame(),settings.balanceFrame(),settings.walletFrame())){
+                int scroll=Math.clamp(frame.y()+frame.h()-settings.viewport().y()-settings.viewport().h(),0,settings.maximum());
+                check(inside(settings.viewport(),settings.displayed(frame,scroll)),"every settings section fully reachable by scrolling");
+            }
+            check(settings.anonymousFrame().y()+settings.anonymousFrame().h()+TeamLayout.GAP==settings.researchFrame().y(),"personal frame gap");
+            var personal=l.settings(false);check(personal.maximum()==0&&inside(personal.viewport(),personal.anonymousFrame()),"teamless privacy always fits");
+            check(inside(settings.anonymousFrame(),settings.anonymousToggle()),"anonymous toggle framed");
+            check(settings.maximum()==0||settings.viewport().right()+TeamLayout.GAP==settings.track().x(),"settings native scroll lane");
+            check(settings.researchFrame().y()+settings.researchFrame().h()+TeamLayout.GAP==settings.balanceFrame().y()&&settings.balanceFrame().y()+settings.balanceFrame().h()+TeamLayout.GAP==settings.walletFrame().y(),"uniform frames gap");
+            check(inside(settings.researchFrame(),settings.researchToggle())&&inside(settings.balanceFrame(),settings.balanceToggle()),"toggles framed");
+            check(settings.researchToggle().y()-settings.researchFrame().y()==settings.researchFrame().y()+settings.researchFrame().h()-settings.researchToggle().y()-settings.researchToggle().h(),"centered research toggle");
+            check(settings.balanceToggle().y()-settings.balanceFrame().y()==settings.balanceFrame().y()+settings.balanceFrame().h()-settings.balanceToggle().y()-settings.balanceToggle().h(),"centered balance toggle");
+            check(inside(settings.walletFrame(),settings.teamLine())&&inside(settings.walletFrame(),settings.personalLine())&&inside(settings.walletFrame(),settings.amount())&&inside(settings.walletFrame(),settings.deposit())&&inside(settings.walletFrame(),settings.withdraw()),"all wallet controls framed");
+            check(settings.teamLine().y()+settings.teamLine().h()<=settings.personalLine().y()&&settings.personalLine().y()+settings.personalLine().h()<=settings.amount().y(),"wallet lines and input separated");
+            check(settings.amount().w()>0&&settings.deposit().w()>0&&settings.withdraw().w()>0&&settings.amount().right()+TeamLayout.GAP==settings.deposit().x()&&settings.deposit().right()+TeamLayout.GAP==settings.withdraw().x(),"wallet controls uniform gap");
+            check(settings.walletFrame().y()+settings.walletFrame().h()-settings.amount().y()-settings.amount().h()==TeamLayout.GAP,"wallet bottom inset");
         }
         // Source-level wiring regression complements the native client compile. Scope is checked on both entry and delayed action.
         var source=java.nio.file.Path.of("src/main/java/com/sss/cryptoeconomy");
@@ -39,8 +56,8 @@ public final class TeamLayoutTest {
         check(launcher.contains("multiplayer?\"title\":\"multiplayer_only\""),"solo tooltip");
         check(screen.contains("!sessionOpen()||!multiplayerScope()")&&screen.contains("sessionOpen()&&multiplayerScope()"),"open screen closes, packets gated");
         check(screen.contains("presented=false;active=false;")&&screen.contains("presented=full;active=full")&&screen.contains("if(command!=null&&presented&&full&&active)"),"new row needs first painted frame");
-        check(screen.contains("layout.body.has(mx,my)&&isMouseOver(mx,my)")&&screen.contains("if(body.has(mx,my)&&r.has(mx,my))"),"tooltip viewport clipping");
-        check(screen.contains("append(name).append(\"\\n\").append(info)")&&screen.contains("Component.literal(row.name()).append"),"full row identity tooltip");
+        check(screen.contains("if(body.has(mx,my)&&r.has(mx,my)&&!dragging)")&&screen.contains("action.y()>=body.y()&&action.y()+action.h()<=body.y()+body.h()"),"tooltip viewport clipping");
+        check(screen.contains("identity.has(mx,my)&&clipped)rowTooltip=List.of(name,row.detail())")&&screen.contains("ShopHistoryWalletStyle.rowTooltip(font,g,rowTooltip")&&!screen.contains("setTooltipForNextFrame(font,rowTooltip"),"truncated identity uses existing themed discrete-line tooltip");
         check(screen.contains("close.setTooltip(Tooltip.create(t(\"close\")))"),"close tooltip");
         check(TeamLayout.initialTab(false,false)==TeamLayout.Tab.ONLINE,"first-time player sees online candidates");
         check(TeamLayout.initialTab(true,false)==TeamLayout.Tab.FRIENDS,"team member sees friends");
@@ -49,7 +66,7 @@ public final class TeamLayoutTest {
         check(screen.contains("if(snapshot!=null&&!initialTabChosen){initialTabChosen=true;tab=TeamLayout.initialTab"),"choose only after first snapshot");
         check(screen.contains("changeTab(Tab next){initialTabChosen=true;if(tab==next)return;"),"even deliberate click on current tab before snapshot prevents auto-switch");
         check(screen.contains("if(action==Action.SHARE_BALANCE&&!flag)askConsent(c,null)")&&screen.contains("if(command.action()==Action.ACCEPT)askConsent"),"merge opt-in and invitations use visible confirmation");
-        check(screen.contains("consentYes.active=false;")&&screen.contains("consentPresented=true;consentYes.active=true;")&&screen.contains("if(!consentPresented||command==null"),"confirmation waits for full visible disclosure");
+        check(screen.contains("consentYes.active=false;")&&screen.contains("consentPresented=true;consentYes.active=pendingConsent.action()!=Action.SHARE_BALANCE||cooldownSeconds(Action.SHARE_BALANCE)==0;")&&screen.contains("if(!consentPresented||command==null"),"confirmation waits for full visible disclosure");
         check(screen.contains("snapshot.revision()!=consentRevision")&&screen.contains("if(changedConsent)clearConsent()"),"changed consent revision cancels confirmation");
         check(screen.contains("pendingConsent!=null&&sessionOpen()&&multiplayerScope()")&&screen.contains("clearConsent();rebuildWidgets();return;"),"close returns to current team tab only while session remains valid");
         // The launcher follows the exact trophy geometry, native press and rendering, not a bespoke button.
@@ -57,6 +74,18 @@ public final class TeamLayoutTest {
         check(launcher.contains("TeamScreen.glyph(g,getX()+(getWidth()-9)/2,getY()+(getHeight()-11)/2+shift,9,color)")&&launcher.contains("AchievementScreen.trophy(g,getX()+(getWidth()-9)/2,getY()+(getHeight()-11)/2+shift,9,color)"),"single centered icon same envelope and depression");
         check(screen.contains("FRIEND_GLYPH={\"...###...\",\"..#####..\",\"..#####..\",\"...###...\",\"....#....\",\"..#####..\",\".#######.\",\"#########\",\"#########\"}"),"one recognizable symmetric person glyph");
         check(TeamLayout.PAD==LaptopLayoutGrid.PAD&&TeamLayout.GAP==LaptopLayoutGrid.GAP&&screen.contains("EconomyStyle.widget(")&&screen.contains("EconomyStyle.window(")&&screen.contains("EconomyStyle.panel(")&&screen.contains("ShopHistoryWalletStyle.row(")&&screen.contains("EconomyScrollbar.draw(")&&screen.contains("new SmoothScrollPosition()"),"shared catalogue style and smooth scroll, no bespoke frame");
+        check(screen.contains("BalanceAmounts.exact(cents)")&&screen.contains("shared?theme.text():theme.muted()")&&screen.contains("shared?theme.muted():theme.text()"),"exact grouped balances with active source distinction");
+        check(screen.contains("if(view.has(mx,my)&&teamLine.has(mx,my))")&&screen.contains("if(!shared)balanceTooltip=clipped?List.of(team,t(\"balance_off_help\")):List.of(t(\"balance_off_help\"))"),"founder-only OFF tooltip only on team balance row");
+        var style=java.nio.file.Files.readString(source.resolve("client/EconomyStyle.java"));
+        check(screen.contains("switchMotion.computeIfAbsent(id,k->new EconomyStyle.Motion())")&&screen.contains("switchWidget(\"tab.\"+item.name()")&&screen.contains("settingsWidget(\"setting.\"+action.name()"),"tab and setting widgets share stable motion ids across rebuilds");
+        check(style.contains("private final Motion motion = retainedMotion;")&&style.contains("motion.press();\n                super.onPress(ceInput);"),"retained motion uses original press callback and native painter");
+        check(screen.contains("snapshot.researchCooldownMillis():snapshot.balanceCooldownMillis()")&&screen.contains("snapshotReceivedNanos=System.nanoTime()"),"each setting has server duration and monotonic display anchor");
+        check(screen.contains("researchToggle.active=owner()&&research==0")&&screen.contains("balanceToggle.active=owner()&&balance==0"),"independent founder cooldown disable states");
+        check(screen.contains("t(\"cooldown\",research)")&&screen.contains("t(\"cooldown\",balance)"),"localized countdown tooltip");
+        check(screen.contains("for(var item:Tab.values()){")&&screen.contains("layout.tab(item.ordinal(),4)")&&screen.contains("if(tab==Tab.SETTINGS){if(settingsFits()&&snapshot!=null)settingsWidgets()"),"settings always available to multiplayer players");
+        check(screen.contains("anonymousToggle=toggle(settings.anonymousToggle(),\"anonymous\",snapshot.anonymousBalance(),Action.ANONYMOUS_BALANCE)")&&screen.contains("if(inTeam()){\n            researchToggle="),"personal privacy control independent of team founder controls");
+        check(screen.contains("m.online()&&m.balanceVisible()")&&screen.contains("if(!overAction&&row.balanceVisible())balanceTarget=row.id();")&&screen.contains("TeamBalanceWire.hover(menu,balanceTarget,balanceTarget!=null)"),"only actual permitted online hover requests active balance");
+        check(screen.contains("t(\"balance_visible\",money(hoveredBalance)).copy().withStyle")&&screen.contains("theme.positive()&0xffffff")&&screen.contains("TeamBalanceWire.clear();"),"green wallet hover line and privacy cache invalidation");
         System.out.println("Team layout: "+checks+" checks passed");
     }
 }

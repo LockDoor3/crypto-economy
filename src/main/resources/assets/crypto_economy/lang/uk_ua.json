@@ -1032,5 +1032,11 @@
   "gui.crypto_economy.teams.history_personal_note": "Історія враховує лише особисті кошти",
   "gui.crypto_economy.teams.invited_options": "Дослідження: %s · Баланс: %s",
   "gui.crypto_economy.teams.invite_changed": "Налаштування змінилися. Перевірте оновлене запрошення:",
-  "gui.crypto_economy.teams.multiplayer_only": "Друзі доступні в мережевій грі або у світі, відкритому через LAN."
+  "gui.crypto_economy.teams.multiplayer_only": "Друзі доступні в мережевій грі або у світі, відкритому через LAN.",
+  "gui.crypto_economy.teams.balance_off_help": "Спільний баланс вимкнено. Лише засновник може вивести кошти з балансу команди.",
+  "gui.crypto_economy.teams.cooldown": "Доступно через %s с",
+  "gui.crypto_economy.teams.result.cooldown": "Налаштування можна змінювати раз на хвилину",
+  "gui.crypto_economy.teams.anonymous": "Анонімний баланс",
+  "gui.crypto_economy.teams.anonymous_help": "Увімкнено: баланс приховано від інших, крім засновника вашої поточної команди. Вимкнено: баланс бачать онлайн-гравці.",
+  "gui.crypto_economy.teams.balance_visible": "Баланс: %s"
 }

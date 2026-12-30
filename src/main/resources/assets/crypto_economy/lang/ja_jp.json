@@ -1032,5 +1032,11 @@
   "gui.crypto_economy.teams.history_personal_note": "履歴には個人資金のみ表示されます",
   "gui.crypto_economy.teams.invited_options": "研究: %s · 残高: %s",
   "gui.crypto_economy.teams.invite_changed": "招待設定が変更されました。新しい招待内容を確認してください：",
-  "gui.crypto_economy.teams.multiplayer_only": "フレンド機能はマルチプレイまたはLANワールドで利用できます。"
+  "gui.crypto_economy.teams.multiplayer_only": "フレンド機能はマルチプレイまたはLANワールドで利用できます。",
+  "gui.crypto_economy.teams.balance_off_help": "共有残高はオフです。チーム残高から出金できるのは創設者のみです。",
+  "gui.crypto_economy.teams.cooldown": "あと%s秒で変更可能",
+  "gui.crypto_economy.teams.result.cooldown": "設定は1分に1回変更できます",
+  "gui.crypto_economy.teams.anonymous": "残高を非公開",
+  "gui.crypto_economy.teams.anonymous_help": "オンで現在のチームの創設者以外に残高を非公開にします。オフでオンラインプレイヤーに公開します。",
+  "gui.crypto_economy.teams.balance_visible": "残高: %s"
 }

@@ -1032,5 +1032,11 @@
   "gui.crypto_economy.teams.history_personal_note": "紀錄僅顯示個人資金",
   "gui.crypto_economy.teams.invited_options": "研究：%s · 餘額：%s",
   "gui.crypto_economy.teams.invite_changed": "邀請設定已變更，請查看更新的邀請：",
-  "gui.crypto_economy.teams.multiplayer_only": "好友功能僅在多人遊戲或區域網路世界中可用。"
+  "gui.crypto_economy.teams.multiplayer_only": "好友功能僅在多人遊戲或區域網路世界中可用。",
+  "gui.crypto_economy.teams.balance_off_help": "共享餘額已關閉。只有創辦人可以提領團隊餘額中的資金。",
+  "gui.crypto_economy.teams.cooldown": "%s 秒後可用",
+  "gui.crypto_economy.teams.result.cooldown": "設定每分鐘只能變更一次",
+  "gui.crypto_economy.teams.anonymous": "匿名餘額",
+  "gui.crypto_economy.teams.anonymous_help": "開啟後，除目前團隊的創辦人外，其他人無法查看你的餘額。關閉後，上線玩家可查看。",
+  "gui.crypto_economy.teams.balance_visible": "餘額：%s"
 }

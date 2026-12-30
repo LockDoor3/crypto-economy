@@ -73,7 +73,9 @@ public final class TeamWalletGameTest {
         var pending=b.getPersistentData().getCompoundOrEmpty(Player.PERSISTED_NBT_TAG).getCompoundOrEmpty(ShopSaleRemovalProof.DEPOSIT).getCompoundOrEmpty("Pending");
         UUID operation=PortNbt.uuid(pending,"Id");must(operation!=null&&team.equals(PortNbt.uuid(pending,"TeamAccount")),"Native escrow pins team");
         UUID saleReceipt=ShopWallet.saleReceipt(member,operation);
-        must("ok".equals(action(server,a,TeamData.Command.SHARE_BALANCE,NONE,NONE,false)),"Switch off during sale settlement");
+        must("cooldown".equals(action(server,a,TeamData.Command.SHARE_BALANCE,NONE,NONE,false)),"Minute blocks early switch off");
+        TeamFixturePeer.expireSettingCooldown(server,owner,false);
+        must("ok".equals(action(server,a,TeamData.Command.SHARE_BALANCE,NONE,NONE,false)),"Switch off during sale settlement after minute");
         h.succeedWhen(()->{
             h.assertTrue(ShopRecovery.finished(b,saleReceipt)&&!ShopDeposit.hasPending(b),"Native sale settled");
             h.assertTrue(GameWallet.balance(server,owner).signum()==0&&GameWallet.balance(server,member).signum()==0,"Off does not split treasury or refund personal contributions");

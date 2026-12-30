@@ -18,11 +18,15 @@ public final class TeamWire {
     private TeamWire(){}
     private static final UUID NONE=new UUID(0,0);
     private static final int MAX_ROWS=1024,MAX_MEMBERS=32,MAX_INVITES=32,MAX_AMOUNT_DIGITS=128;
-    public enum Action{INVITE,ACCEPT,DECLINE,CANCEL,LEAVE,KICK,SHARE_RESEARCH,SHARE_BALANCE,DISBAND}
-    public record PlayerRow(UUID id,String name,boolean online,boolean eligible){}
+    public enum Action{INVITE,ACCEPT,DECLINE,CANCEL,LEAVE,KICK,SHARE_RESEARCH,SHARE_BALANCE,DISBAND,ANONYMOUS_BALANCE}
+    public record PlayerRow(UUID id,String name,boolean online,boolean eligible,boolean balanceVisible){}
     public record InviteView(UUID id,UUID teamId,UUID inviter,UUID target,String inviterName,String targetName,boolean sharedResearch,boolean sharedBalance,long expiresAt){}
-    public record Snapshot(UUID owner,int menu,UUID session,long revision,TeamData.TeamView team,List<PlayerRow> members,List<PlayerRow> players,List<InviteView> incoming,List<InviteView> outgoing,String result,BigInteger personalCents,BigInteger treasuryCents) implements CustomPacketPayload{
-        public Snapshot{members=List.copyOf(members);players=List.copyOf(players);incoming=List.copyOf(incoming);outgoing=List.copyOf(outgoing);}
+    public record Snapshot(UUID owner,int menu,UUID session,long revision,TeamData.TeamView team,List<PlayerRow> members,List<PlayerRow> players,List<InviteView> incoming,List<InviteView> outgoing,String result,BigInteger personalCents,BigInteger treasuryCents,long researchCooldownMillis,long balanceCooldownMillis,boolean anonymousBalance) implements CustomPacketPayload{
+        public Snapshot{
+            members=List.copyOf(members);players=List.copyOf(players);incoming=List.copyOf(incoming);outgoing=List.copyOf(outgoing);
+            if(researchCooldownMillis<0||researchCooldownMillis>60_000||balanceCooldownMillis<0||balanceCooldownMillis>60_000)
+                throw new IllegalArgumentException("Invalid team cooldown");
+        }
         static final Type<Snapshot> TYPE=id("snapshot");
         static final StreamCodec<FriendlyByteBuf,Snapshot> CODEC=StreamCodec.ofMember(Snapshot::write,Snapshot::read);
         public Type<Snapshot> type(){return TYPE;}
@@ -35,7 +39,7 @@ public final class TeamWire {
             }
             rows(b,members,MAX_MEMBERS);rows(b,players,MAX_ROWS);
             invites(b,incoming);invites(b,outgoing);b.writeUtf(result,32);
-            amount(b,personalCents);amount(b,treasuryCents);
+            amount(b,personalCents);amount(b,treasuryCents);b.writeVarInt((int)researchCooldownMillis);b.writeVarInt((int)balanceCooldownMillis);b.writeBoolean(anonymousBalance);
         }
         static Snapshot read(FriendlyByteBuf b){
             UUID owner=b.readUUID();int menu=b.readVarInt();UUID session=b.readUUID();long revision=b.readLong();
@@ -45,7 +49,7 @@ public final class TeamWire {
                 int n=count(b,MAX_MEMBERS);var group=new ArrayList<UUID>(n);for(int i=0;i<n;i++)group.add(b.readUUID());
                 team=new TeamData.TeamView(id,founder,research,balance,group);
             }
-            return new Snapshot(owner,menu,session,revision,team,rows(b,MAX_MEMBERS),rows(b,MAX_ROWS),invites(b),invites(b),b.readUtf(32),amount(b),amount(b));
+            return new Snapshot(owner,menu,session,revision,team,rows(b,MAX_MEMBERS),rows(b,MAX_ROWS),invites(b),invites(b),b.readUtf(32),amount(b),amount(b),b.readVarInt(),b.readVarInt(),b.readBoolean());
         }
     }
     record Request(int menu,UUID session) implements CustomPacketPayload{
@@ -75,10 +79,10 @@ public final class TeamWire {
     private static int count(FriendlyByteBuf b,int max){int n=b.readVarInt();if(n<0||n>max)throw new IllegalArgumentException("Invalid team rows");return n;}
     private static void rows(FriendlyByteBuf b,List<PlayerRow> rows,int max){
         if(rows.size()>max)throw new IllegalArgumentException("Too many team rows");
-        b.writeVarInt(rows.size());for(var p:rows){b.writeUUID(p.id());b.writeUtf(p.name(),32);b.writeBoolean(p.online());b.writeBoolean(p.eligible());}
+        b.writeVarInt(rows.size());for(var p:rows){b.writeUUID(p.id());b.writeUtf(p.name(),32);b.writeBoolean(p.online());b.writeBoolean(p.eligible());b.writeBoolean(p.balanceVisible());}
     }
     private static List<PlayerRow> rows(FriendlyByteBuf b,int max){
-        int n=count(b,max);var rows=new ArrayList<PlayerRow>(n);for(int i=0;i<n;i++)rows.add(new PlayerRow(b.readUUID(),b.readUtf(32),b.readBoolean(),b.readBoolean()));return List.copyOf(rows);
+        int n=count(b,max);var rows=new ArrayList<PlayerRow>(n);for(int i=0;i<n;i++)rows.add(new PlayerRow(b.readUUID(),b.readUtf(32),b.readBoolean(),b.readBoolean(),b.readBoolean()));return List.copyOf(rows);
     }
     private static void invites(FriendlyByteBuf b,List<InviteView> invites){
         if(invites.size()>MAX_INVITES)throw new IllegalArgumentException("Too many invites");
@@ -116,7 +120,7 @@ public final class TeamWire {
         bus.addListener(TeamWire::register);
     }
     private static void register(RegisterPayloadHandlersEvent e){
-        var r=e.registrar("1");
+        var r=e.registrar("2"); // experimental snapshot includes cooldown and viewer-specific privacy
         r.playToServer(Request.TYPE,Request.CODEC,(v,c)->{
             if(!(c.player() instanceof ServerPlayer p))return;
             var m=menu(p,v.menu(),v.session());
@@ -148,6 +152,7 @@ public final class TeamWire {
             send(p,m,switch(result){case APPLIED->"ok";case REJECTED,CONFLICT->"denied";case UNAVAILABLE->"busy";});
         });
         r.playToClient(Snapshot.TYPE,Snapshot.CODEC,(v,c)->Client.accept(v));
+        TeamBalanceWire.register(r);
     }
     private static TeamSnapshotFlight.Scope scope(ServerPlayer p,LaptopMenu m){
         var server=p.level().getServer();long revision=TeamData.revision(server);var team=TeamData.team(server,p.getUUID());
@@ -208,16 +213,18 @@ public final class TeamWire {
             var incoming=TeamData.invites(server,owner,true).stream().map(TeamWire::invite).toList();
             var outgoing=TeamData.invites(server,owner,false).stream().map(TeamWire::invite).toList();
             var team=TeamData.team(server,owner);
-            var members=TeamData.members(server,owner).stream().map(TeamWire::row).toList();
-            var players=TeamData.players(server,owner).stream().map(TeamWire::row).toList();
+            var members=TeamData.members(server,owner).stream().map(row->row(server,owner,row)).toList();
+            var players=TeamData.players(server,owner).stream().map(row->row(server,owner,row)).toList();
             var current=scope(p,m);
             if(!before.equals(current))continue;
+            var cooldown=TeamData.settingCooldowns(server,owner);
             PacketDistributor.sendToPlayer(p,new Snapshot(owner,m.containerId,m.achievementSession(),current.revision(),team,
-                members,players,incoming,outgoing,result,wallet==null?null:wallet.personalCents(),wallet==null?null:wallet.treasuryCents()));
+                members,players,incoming,outgoing,result,wallet==null?null:wallet.personalCents(),wallet==null?null:wallet.treasuryCents(),
+                cooldown.researchMs(),cooldown.balanceMs(),TeamData.balanceAnonymous(server,owner)));
             return;
         }
     }
-    private static PlayerRow row(TeamData.PlayerRow p){return new PlayerRow(p.id(),p.name(),p.online(),p.eligible());}
+    private static PlayerRow row(net.minecraft.server.MinecraftServer server,UUID viewer,TeamData.PlayerRow r){return new PlayerRow(r.id(),r.name(),r.online(),r.eligible(),r.online()&&TeamData.mayViewBalance(server,viewer,r.id()));}
     private static InviteView invite(TeamData.InviteView i){return new InviteView(i.id(),i.teamId(),i.inviter(),i.target(),i.inviterName(),i.targetName(),i.sharedResearch(),i.sharedBalance(),i.expiresAt());}
     static void request(LaptopMenu m){Client.send(new Request(m.containerId,m.achievementSession()));}
     static void action(LaptopMenu m,Action action,UUID subject,UUID invitation,long revision,boolean value){
