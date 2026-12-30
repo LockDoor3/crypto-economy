@@ -87,10 +87,9 @@ public final class TeamWalletGameTest {
             h.assertTrue("ok".equals(action(server,b,TeamData.Command.LEAVE,NONE,NONE,false)),"Member can leave after settlement");
             h.assertTrue("ok".equals(action(server,a,TeamData.Command.KICK,offline,NONE,false)),"Founder can remove offline member");
             h.assertTrue(GameWallet.balance(server,offline,null).signum()==0,"No automatic offline refund");
-            h.assertTrue(!"ok".equals(action(server,a,TeamData.Command.DISBAND,NONE,NONE,false)),"Funded single-member team cannot disband");
-            h.assertTrue(TeamWallet.transfer(server,owner,UUID.randomUUID(),cents(24900),true)==TeamWallet.Result.APPLIED,"Founder can recover funds while sharing off");
-            h.assertTrue(GameWallet.balance(server,owner).equals(cents(24900))&&GameWallet.balance(server,member).signum()==0,"Conserved total funds after explicit recovery");
-            h.assertTrue("ok".equals(action(server,a,TeamData.Command.DISBAND,NONE,NONE,false)),"Empty team without outstanding obligations can disband");
+            h.assertTrue("ok".equals(action(server,a,TeamData.Command.DISBAND,NONE,NONE,false)),"Funded single-member team disbands automatically");
+            h.assertTrue(GameWallet.balance(server,owner).equals(cents(24900))&&GameWallet.balance(server,member).signum()==0,"Conserved total funds after automatic payout");
+            h.assertTrue(!"ok".equals(action(server,a,TeamData.Command.DISBAND,NONE,NONE,false)),"Disband replay denied");
         });
     }
 }

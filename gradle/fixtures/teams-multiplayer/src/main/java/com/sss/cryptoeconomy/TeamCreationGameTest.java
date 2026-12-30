@@ -116,21 +116,24 @@ public final class TeamCreationGameTest {
             var team=TeamData.team(s,a.getUUID());
             must(team!=null&&!team.sharedResearch()&&team.sharedBalance(),"Exact initial shared team");
             noCooldown(s,a.getUUID());
-            must(GameWallet.balance(s,a.getUUID()).equals(cents(1123))&&GameWallet.balance(s,a.getUUID(),null).signum()==0,"Founder only automatically merged");
+            must(GameWallet.balance(s,a.getUUID()).signum()==0&&GameWallet.balance(s,a.getUUID(),null).equals(cents(1123)),"Founder personal balance unchanged");
             must(GameWallet.balance(s,b.getUUID()).equals(cents(240))&&TeamData.team(s,b.getUUID())==null,"Invitee funds untouched before accepting");
-            must(TeamWallet.snapshot(s,a.getUUID()).treasuryCents().equals(cents(1123)),"Founder-only treasury");
+            must(TeamWallet.snapshot(s,a.getUUID()).treasuryCents().signum()==0,"New treasury starts empty");
             must(TeamChatCommands.respond(b,i.id(),true,true,true)==0,"Incorrect selected research consent rejected");
             must(GameWallet.balance(s,b.getUUID(),null).equals(cents(240)),"Invalid consent does not pool");
             must(TeamChatCommands.respond(b,i.id(),true,false,true)==1,"Exact displayed options accepted");
-            must(GameWallet.balance(s,a.getUUID()).equals(cents(1363))&&GameWallet.balance(s,b.getUUID()).equals(cents(1363)),"Invitee funds merged only on acceptance");
+            must(GameWallet.balance(s,a.getUUID()).equals(cents(240))&&GameWallet.balance(s,b.getUUID()).equals(cents(240)),"Invitee funds merged only on acceptance");
             must(GameWallet.balance(s,b.getUUID(),null).signum()==0,"Personal contribution removed exactly once");
             must(TeamChatCommands.respond(b,i.id(),true,false,true)==0,"Invitation replay refused");
-            must(GameWallet.balance(s,a.getUUID()).equals(cents(1363)),"Replay cannot duplicate");
+            must(GameWallet.balance(s,a.getUUID()).equals(cents(240)),"Replay cannot duplicate");
             noCooldown(s,a.getUUID());
             must("ok".equals(set(s,a,TeamData.Command.SHARE_BALANCE,false)),"First actual balance change allowed immediately");
             must(TeamData.settingCooldowns(s,a.getUUID()).balanceMs()>0&&TeamData.settingCooldowns(s,a.getUUID()).researchMs()==0,"Change starts isolated balance cooldown");
-            must(GameWallet.balance(s,a.getUUID()).signum()==0&&GameWallet.balance(s,b.getUUID()).signum()==0,"OFF does not pay back initial contributions");
-            must(TeamWallet.snapshot(s,a.getUUID()).treasuryCents().equals(cents(1363)),"Treasury remains conserved");
+            must(GameWallet.balance(s,a.getUUID()).equals(cents(1123))&&GameWallet.balance(s,b.getUUID()).signum()==0,"OFF restores untouched founder funds without refunding invitee");
+            must(TeamWallet.snapshot(s,a.getUUID()).treasuryCents().equals(cents(240)),"Treasury remains conserved");
+            must("ok".equals(set(s,b,TeamData.Command.LEAVE,false)),"Member leaves without payout");
+            must("ok".equals(set(s,a,TeamData.Command.DISBAND,false)),"Disband automatically pays founder");
+            must(GameWallet.balance(s,a.getUUID()).equals(cents(1363))&&GameWallet.balance(s,b.getUUID()).signum()==0,"Exactly conserved founder personal and treasury funds");
         });
     }
 }

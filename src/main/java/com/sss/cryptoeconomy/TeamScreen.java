@@ -112,7 +112,7 @@ final class TeamScreen extends Screen implements OwnedPanelWidgets.Owner {
                 rows.add(new Row(m.id(),m.name(),info,owner()&&!self?List.of(cmd(Action.KICK,m.id(),null,false,"kick")):List.of(),m.online()&&m.balanceVisible()&&!self));
             }}
             case ONLINE -> {for(var m:snapshot.players())if(!m.id().equals(snapshot.owner())){
-                rows.add(new Row(m.id(),m.name(),t(m.eligible()?"online":"unavailable"),m.eligible()?List.of(cmd(Action.INVITE,m.id(),null,false,"invite")):List.of(),m.online()&&m.balanceVisible()));
+                rows.add(new Row(m.id(),m.name(),t(switch(m.inviteStatus()){case AVAILABLE->"online";case IN_TEAM->"in_team";case FOUNDER_ONLY->"founder_only";case TEAM_FULL->"team_full";case UNAVAILABLE->"unavailable";}),m.eligible()?List.of(cmd(Action.INVITE,m.id(),null,false,"invite")):List.of(),m.online()&&m.balanceVisible()));
             }}
             case SETTINGS -> {}
             case INVITES -> {
@@ -205,8 +205,7 @@ final class TeamScreen extends Screen implements OwnedPanelWidgets.Owner {
         }
         consentYes=widget(boxes.confirm(),t("confirm"),false,b->{
             if(!creationValid()||!consentPresented)return;
-            if(initialBalance){configuringInvite=false;rebuildWidgets();}
-            else {Command command=pendingConsent;clearConsent();send(command);rebuildWidgets();}
+            Command command=pendingConsent;clearConsent();send(command);rebuildWidgets();
         });
         consentYes.active=false;consentYes.setTooltip(Tooltip.create(t(initialBalance?"create_balance_help":"create_balance_off_help")));
         widget(boxes.cancel(),t("cancel"),false,b->{clearConsent();rebuildWidgets();});
@@ -230,14 +229,14 @@ final class TeamScreen extends Screen implements OwnedPanelWidgets.Owner {
             if(!consentPresented||command==null||snapshot==null||snapshot.revision()!=consentRevision||command.action()==Action.SHARE_BALANCE&&cooldownSeconds(Action.SHARE_BALANCE)>0)return;
             clearConsent();send(command);rebuildWidgets();
         });
-        consentYes.active=false;consentYes.setTooltip(Tooltip.create(t(pendingConsent.action()==Action.CREATE_INVITE?"create_balance_help":"balance_help")));
+        consentYes.active=false;consentYes.setTooltip(Tooltip.create(t("balance_help")));
         widget(new Rect(list.x()+2*TeamLayout.GAP+w,y,w,18),t("cancel"),false,b->{clearConsent();rebuildWidgets();});
     }
     private void renderConsent(GuiGraphicsExtractor g,EconomyStyle.Palette theme){
         var list=layout.list;
         int x=list.x()+TeamLayout.GAP,y=list.y()+TeamLayout.GAP,room=list.w()-2*TeamLayout.GAP;
         if(layout.panel.h()<164){consentPresented=false;consentYes.active=false;text(g,t("reduce_scale"),x,y,room,theme.muted());return;}
-        Component message=(consentContext==null?t("balance"):consentContext).copy().append("\n").append(t(pendingConsent.action()==Action.CREATE_INVITE?"create_balance_help":pendingConsent.action()==Action.SHARE_BALANCE?"balance_help":"balance_note"));
+        Component message=(consentContext==null?t("balance"):consentContext).copy().append("\n").append(t(pendingConsent.action()==Action.SHARE_BALANCE?"balance_help":"balance_note"));
         int available=Math.max(1,list.h()-18-3*TeamLayout.GAP);float scale=1f;
         var lines=font.split(message,room);
         while(lines.size()*font.lineHeight*scale>available&&scale>.72f){scale-=.05f;lines=font.split(message,Math.max(1,(int)(room/scale)));}
@@ -391,6 +390,17 @@ final class TeamScreen extends Screen implements OwnedPanelWidgets.Owner {
         var connection=minecraft.getConnection();var info=connection==null?null:connection.getPlayerInfo(id);
         PlayerFaceExtractor.extractRenderState(g,info==null?DefaultPlayerSkin.get(id):info.getSkin(),x,y,20);
     }
+    private Component balanceLine(String key,BigInteger cents,EconomyStyle.Palette theme){
+        return t(key,Component.literal(money(cents)).withStyle(style->style.withColor(theme.positive()&0xffffff)));
+    }
+    private void balanceText(GuiGraphicsExtractor g,Component message,Rect line,int color){
+        if(font.width(message)<=line.w()){EconomyStyle.label(g,font,message,line.x(),line.y(),color);return;}
+        int room=Math.max(0,line.w()-font.width("..."));
+        var trimmed=font.substrByWidth(message,room);
+        var visual=net.minecraft.locale.Language.getInstance().getVisualOrder(trimmed);
+        UiEditBridge.drawString(g,font,visual,line.x(),line.y(),color,!EconomyStyle.theme().light());
+        EconomyStyle.label(g,font,Component.literal("..."),line.x()+font.width(trimmed),line.y(),color);
+    }
     private String money(BigInteger cents){return cents==null?"-":BalanceAmounts.exact(cents)+" USDT";}
     @Override public void extractRenderState(GuiGraphicsExtractor g,int mx,int my,float partial){
         extractBlurredBackground(g);EconomyStyle.worldBackdrop(g,width,height);var theme=EconomyStyle.theme();var p=layout.panel;EconomyStyle.window(g,p.x(),p.y(),p.w(),p.h());
@@ -421,8 +431,8 @@ final class TeamScreen extends Screen implements OwnedPanelWidgets.Owner {
                     if(treasury()){
                         Rect frame=settings.displayed(settings.walletFrame(),shift),teamLine=settings.displayed(settings.teamLine(),shift),personalLine=settings.displayed(settings.personalLine(),shift);
                         EconomyStyle.panel(g,frame.x(),frame.y(),frame.w(),frame.h(),theme.panel(),theme.border());
-                        Component team=t("treasury",money(snapshot.treasuryCents())),personal=t("personal",money(snapshot.personalCents()));boolean shared=snapshot.team().sharedBalance();
-                        text(g,team,teamLine.x(),teamLine.y(),teamLine.w(),shared?theme.text():theme.muted());text(g,personal,personalLine.x(),personalLine.y(),personalLine.w(),shared?theme.muted():theme.text());
+                        Component team=balanceLine("treasury",snapshot.treasuryCents(),theme),personal=balanceLine("personal",snapshot.personalCents(),theme);boolean shared=snapshot.team().sharedBalance();
+                        balanceText(g,team,teamLine,shared?theme.text():theme.muted());balanceText(g,personal,personalLine,shared?theme.muted():theme.text());
                         if(view.has(mx,my)&&teamLine.has(mx,my)){
                             boolean clipped=font.width(team)>teamLine.w();if(!shared)balanceTooltip=clipped?List.of(team,t("balance_off_help")):List.of(t("balance_off_help"));else if(clipped)balanceTooltip=List.of(team);
                         }else if(view.has(mx,my)&&personalLine.has(mx,my)&&font.width(personal)>personalLine.w())balanceTooltip=List.of(personal);

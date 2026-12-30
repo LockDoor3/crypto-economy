@@ -17,7 +17,7 @@ final class TeamLayout {
         tabs=new Rect(x,y,inner,TAB);
         int top=y+TAB+GAP+reserved;
         footerY=panel.y()+h-PAD-TAB;
-        int listHeight=Math.max(0,footerY-GAP-top);
+        int listHeight=Math.max(0,footerY-PAD-top);
         list=new Rect(x,top,inner,listHeight);
         int px=x+GAP,py=top+GAP,available=Math.max(0,listHeight-2*GAP);
         visible=Math.max(0,(available+2)/STEP);
@@ -55,9 +55,9 @@ final class TeamLayout {
     Settings settings(){return settings(true);}
     Settings settings(boolean teamMember){
         int x=panel.x()+PAD,w=panel.w()-2*PAD,y=tabs.y()+tabs.h()+GAP;
-        int available=Math.max(0,footerY-GAP-y);
+        int available=Math.max(0,footerY-PAD-y);
         boolean compact=available<140;
-        int rowH=compact?22:26,walletH=compact?48:54,inside=compact?GAP:PAD;
+        int rowH=compact?22:26,inside=compact?GAP:PAD,walletH=2*inside+2*9+2*GAP+TAB;
         int content=teamMember?3*rowH+3*GAP+walletH:rowH;
         int max=Math.max(0,content-available),lane=LaptopShopTileGrid.SCROLLBAR_WIDTH;
         Rect track=new Rect(x+w-lane,y,lane,available);int fw=w-(max>0?lane+GAP:0);
@@ -68,8 +68,8 @@ final class TeamLayout {
         Rect rt=new Rect(research.right()-inside-toggleW,research.y()+(rowH-TAB)/2,toggleW,TAB);
         Rect bt=new Rect(balance.right()-inside-toggleW,balance.y()+(rowH-TAB)/2,toggleW,TAB);
         int innerLeft=wallet.x()+inside,innerRight=wallet.right()-inside,span=innerRight-innerLeft;
-        Rect team=new Rect(innerLeft,wallet.y()+GAP,span,9),personal=new Rect(innerLeft,wallet.y()+(compact?14:16),span,9);
-        int by=wallet.y()+(compact?26:32),bw=Math.min(70,(span-2*GAP)/3);
+        Rect team=new Rect(innerLeft,wallet.y()+inside,span,9),personal=new Rect(innerLeft,team.y()+team.h()+GAP,span,9);
+        int by=personal.y()+personal.h()+GAP,bw=Math.min(70,(span-2*GAP)/3);
         Rect withdraw=new Rect(innerRight-bw,by,bw,TAB),deposit=new Rect(withdraw.x()-GAP-bw,by,bw,TAB);
         Rect amount=new Rect(innerLeft,by,Math.max(1,deposit.x()-GAP-innerLeft),TAB);
         boolean fit=available>=rowH&&fw>=132&&amount.w()>0;

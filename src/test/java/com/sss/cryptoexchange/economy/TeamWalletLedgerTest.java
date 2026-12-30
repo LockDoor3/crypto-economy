@@ -87,6 +87,45 @@ public final class TeamWalletLedgerTest {
         }
     }
 
+    private static void automaticDisband()throws Exception{
+        UUID owner=UUID.randomUUID(),random=UUID.randomUUID(),transition=UUID.randomUUID(),obligation=UUID.randomUUID();
+        UUID team=new UUID((random.getMostSignificantBits()&~0xf000L)|0x8000L,random.getLeastSignificantBits());
+        var path=Files.createTempDirectory("team-disband-").resolve("ledger");
+        try(var ledger=new UsdtLedger(path)){
+            ledger.apply(UUID.randomUUID(),UsdtLedger.Operation.GIVE,owner,null,v("5.12345678"));
+            ok(ledger.teamMerge(UUID.randomUUID(),team,java.util.List.of(owner))==TeamWallet.Result.APPLIED);
+            ledger.apply(UUID.randomUUID(),UsdtLedger.Operation.GIVE,owner,null,v("2.00000001"));
+            ok(ledger.teamPinObligation(owner,team,obligation));
+            ok(!ledger.teamDisbandPreflight(team,owner));
+            ok(ledger.teamDisband(transition,team,owner)==TeamWallet.Result.REJECTED);
+            eq("5.12345678",ledger.teamUsdt(team));eq("2.00000001",ledger.balance(owner).available());
+            ok(ledger.teamReleaseObligation(owner,team,obligation));
+            ok(ledger.teamDisbandPreflight(team,owner));
+            ok(ledger.teamDisband(transition,team,owner)==TeamWallet.Result.APPLIED);
+            eq("7.12345679",ledger.balance(owner).available());eq("0",ledger.teamUsdt(team));
+            ok(ledger.teamDisband(transition,team,owner)==TeamWallet.Result.APPLIED);
+            ok(ledger.teamDisband(transition,team,UUID.randomUUID())==TeamWallet.Result.CONFLICT);
+            denied(()->ledger.teamTransfer(UUID.randomUUID(),owner,team,false,v("1")));
+        }
+        try(var ledger=new UsdtLedger(path)){
+            eq("7.12345679",ledger.balance(owner).available());eq("0",ledger.teamUsdt(team));
+            ok(ledger.teamDisband(transition,team,owner)==TeamWallet.Result.APPLIED);
+            ok(ledger.teamDisband(UUID.randomUUID(),team,owner)==TeamWallet.Result.CONFLICT);
+            denied(()->ledger.gameWallet(UUID.randomUUID(),owner,v("0"),v("1"),team));
+            denied(()->ledger.prepareExchange(UUID.randomUUID(),owner,true,v("1"),null,team));
+            denied(()->ledger.teamPinSale(owner,team,UUID.randomUUID(),v("1")));
+            denied(()->ledger.teamPinObligation(owner,team,UUID.randomUUID()));
+            ok(ledger.meReserve(owner,MeMarketWallet.Price.of(BigInteger.valueOf(100),1),1,"closed",team)==null);
+            ledger.apply(UUID.randomUUID(),UsdtLedger.Operation.GIVE,owner,null,v("1"));
+            ok(ledger.teamDisband(transition,team,owner)==TeamWallet.Result.APPLIED);
+            eq("8.12345679",ledger.balance(owner).available());
+            UUID r=UUID.randomUUID(),other=new UUID((r.getMostSignificantBits()&~0xf000L)|0x8000L,r.getLeastSignificantBits());
+            ledger.teamTransfer(UUID.randomUUID(),owner,other,false,v("1"));
+            ledger.apply(UUID.randomUUID(),UsdtLedger.Operation.SET,owner,null,ExchangeRates.MAX_USDT);
+            ok(!ledger.teamDisbandPreflight(other,owner));ok(ledger.teamDisband(UUID.randomUUID(),other,owner)==TeamWallet.Result.REJECTED);
+            eq("1",ledger.teamUsdt(other));
+        }
+    }
     public static void main(String[] args)throws Exception{
         var a=UUID.randomUUID();var b=UUID.randomUUID();
         var random=UUID.randomUUID();UUID team=new UUID((random.getMostSignificantBits()&~0xf000L)|0x8000L,random.getLeastSignificantBits());
@@ -141,6 +180,7 @@ public final class TeamWalletLedgerTest {
             eq("925",ledger.balance(a).available());eq("0",ledger.teamUsdt(team));ok(ledger.teamCanDisband(team));
             ok(ledger.shopReceiptState(b,sale,ShopWallet.ReceiptKind.SALE,v("10"))==ShopWallet.ReceiptState.APPLIED);
         }
+        automaticDisband();
         nearCapEmc();
         untouchedSaleRelease();
         System.out.println("TeamWalletLedgerTest: treasury, exact retry, shared holds, persistent obligations and replay passed");

@@ -49,7 +49,7 @@ public final class UsdtLedger implements AutoCloseable {
         SHOP_PURCHASE, SHOP_SALE, REALTY_PURCHASE, REALTY_REFUND,
         REALTY_FUND_ORDER, REALTY_CAPTURE_FEE, REALTY_RELEASE_FEE,
         ME_RESERVE, ME_CAPTURE, ME_RELEASE,
-        TEAM_DEPOSIT, TEAM_WITHDRAW, TEAM_SHOP_BUY, TEAM_STUDY, TEAM_SALE_PIN, TEAM_SHOP_SALE, TEAM_OBLIGATION_PIN, TEAM_OBLIGATION_RELEASE, TEAM_SALE_RELEASE, TEAM_MERGE }
+        TEAM_DEPOSIT, TEAM_WITHDRAW, TEAM_SHOP_BUY, TEAM_STUDY, TEAM_SALE_PIN, TEAM_SHOP_SALE, TEAM_OBLIGATION_PIN, TEAM_OBLIGATION_RELEASE, TEAM_SALE_RELEASE, TEAM_MERGE, TEAM_DISBAND }
 
     public record Balance(BigDecimal available, BigDecimal pending) {
         private static final Balance EMPTY = new Balance(BigDecimal.ZERO, BigDecimal.ZERO);
@@ -99,6 +99,7 @@ public final class UsdtLedger implements AutoCloseable {
     private final Map<UUID, Balance> balances = new HashMap<>();
     // Separate namespace: a team ID can never become a player account or own another player's orders.
     private final Map<UUID, Balance> teamBalances = new HashMap<>();
+    private final java.util.Set<UUID> closedTeams = new java.util.HashSet<>();
     private final Map<UUID, Entry> teamSalePins = new HashMap<>();
     private final Map<UUID, BigDecimal> teamIncoming = new HashMap<>();
     private final Map<UUID, ArrayDeque<Instant>> teamTransfers = new HashMap<>();
@@ -565,7 +566,7 @@ public final class UsdtLedger implements AutoCloseable {
 
     private static boolean teamOperation(Operation op){
         return op==Operation.TEAM_DEPOSIT||op==Operation.TEAM_WITHDRAW||op==Operation.TEAM_SHOP_BUY
-                ||op==Operation.TEAM_STUDY||op==Operation.TEAM_SALE_PIN||op==Operation.TEAM_SHOP_SALE||op==Operation.TEAM_OBLIGATION_PIN||op==Operation.TEAM_OBLIGATION_RELEASE||op==Operation.TEAM_SALE_RELEASE||op==Operation.TEAM_MERGE;
+                ||op==Operation.TEAM_STUDY||op==Operation.TEAM_SALE_PIN||op==Operation.TEAM_SHOP_SALE||op==Operation.TEAM_OBLIGATION_PIN||op==Operation.TEAM_OBLIGATION_RELEASE||op==Operation.TEAM_SALE_RELEASE||op==Operation.TEAM_MERGE||op==Operation.TEAM_DISBAND;
     }
 
     synchronized BigDecimal teamUsdt(UUID team){
@@ -574,11 +575,38 @@ public final class UsdtLedger implements AutoCloseable {
     }
     synchronized boolean teamCanDisband(UUID team){
         Balance b=fundedBalance(team,team);
-        return b.available().signum()==0&&b.pending().signum()==0
-                &&teamIncoming.getOrDefault(team,BigDecimal.ZERO).signum()==0
+        return b.available().signum()==0&&b.pending().signum()==0&&teamUnobligated(team);
+    }
+    private boolean teamUnobligated(UUID team){
+        return !closedTeams.contains(team)&&teamIncoming.getOrDefault(team,BigDecimal.ZERO).signum()==0
                 &&teamReserved.getOrDefault(team,BigDecimal.ZERO).signum()==0
                 &&!spotFunding.containsValue(team)&&!futureFunding.containsValue(team)&&!realtyFunding.containsValue(team)
                 &&teamObligations.values().stream().noneMatch(entry->team.equals(entry.other()));
+    }
+    synchronized boolean teamDisbandPreflight(UUID team,UUID founder){
+        ensureReadable();
+        if(team==null||team.version()!=8||founder==null||founder.equals(team)||founder.equals(new UUID(0,0))
+                ||!teamUnobligated(team)||prepared.containsKey(founder))return false;
+        Balance shared=teamBalances.getOrDefault(team,Balance.EMPTY),personal=balance(founder);
+        BigDecimal value=shared.available().add(shared.pending());
+        return value.signum()==0||personal.available().add(personal.pending()).add(value).compareTo(ExchangeRates.MAX_USDT)<=0;
+    }
+    synchronized TeamWallet.Result teamDisband(UUID transition,UUID team,UUID founder)throws IOException{
+        ensureReadable();if(transition==null||transition.version()!=4)return TeamWallet.Result.REJECTED;
+        UUID id=UUID.nameUUIDFromBytes(("crypto_economy:team-disband:"+transition).getBytes(StandardCharsets.UTF_8));
+        Entry entry=new Entry(id,clock.instant(),Operation.TEAM_DISBAND,founder,team,normalize(Operation.TEAM_DISBAND,BigDecimal.ZERO));
+        Entry previous=entries.get(id);
+        if(previous!=null)return previous.operation()==entry.operation()&&previous.player().equals(founder)&&Objects.equals(previous.other(),team)
+                &&previous.amount().signum()==0&&previous.details()==null?TeamWallet.Result.APPLIED:TeamWallet.Result.CONFLICT;
+        if(closedTeams.contains(team))return TeamWallet.Result.CONFLICT;
+        if(!teamDisbandPreflight(team,founder))return TeamWallet.Result.REJECTED;
+        record(entry);return TeamWallet.Result.APPLIED;
+    }
+    private Change evaluateDisband(Entry e){
+        if(e.amount().signum()!=0||e.details()!=null||e.fundingTeam()!=null||e.recipientTeam()!=null||!teamDisbandPreflight(e.other(),e.player()))
+            throw new IllegalArgumentException("Invalid team disband receipt");
+        Balance shared=teamBalances.getOrDefault(e.other(),Balance.EMPTY),personal=balance(e.player());
+        return new Change(e,personal.credit(shared.available().add(shared.pending())),Balance.EMPTY);
     }
     synchronized void teamTransfer(UUID id,UUID actor,UUID team,boolean withdraw,BigDecimal value)throws IOException{
         ensureReadable();
@@ -608,7 +636,7 @@ public final class UsdtLedger implements AutoCloseable {
     }
     synchronized boolean teamMergePreflight(UUID team,List<UUID> members){
         ensureReadable();
-        return mergeMembers(team,members).stream().noneMatch(prepared::containsKey);
+        return !closedTeams.contains(team)&&mergeMembers(team,members).stream().noneMatch(prepared::containsKey);
     }
     synchronized TeamWallet.Result teamMerge(UUID transition,UUID team,List<UUID> members)throws IOException{
         ensureReadable();
@@ -777,6 +805,8 @@ public final class UsdtLedger implements AutoCloseable {
         else teamBalances.put(team,clipTeamBalance(balance,teamIncoming.getOrDefault(team,BigDecimal.ZERO)));
     }
     private Change evaluateTeam(Entry e){
+        if(e.operation()==Operation.TEAM_DISBAND)return evaluateDisband(e);
+        if(closedTeams.contains(e.other()))throw new IllegalArgumentException("Closed treasury");
         if(e.operation()==Operation.TEAM_MERGE)return evaluateMerge(e);
         UUID actor=e.player(),team=e.other();
         BigDecimal value=e.amount();
@@ -839,6 +869,7 @@ public final class UsdtLedger implements AutoCloseable {
         UUID team=e.other();
         switch(e.operation()){
             case TEAM_MERGE -> balances.putAll(change.merged());
+            case TEAM_DISBAND -> {balances.put(e.player(),change.first());closedTeams.add(team); }
             case TEAM_DEPOSIT,TEAM_WITHDRAW -> {
                 balances.put(e.player(),change.first());
                 ArrayDeque<Instant> times=teamTransfers.computeIfAbsent(e.player(),unused->new ArrayDeque<>());
@@ -1701,6 +1732,7 @@ public final class UsdtLedger implements AutoCloseable {
 
     private Change evaluate(Entry entry) {
         if(teamOperation(entry.operation()))return evaluateTeam(entry);
+        if(closedTeams.contains(entry.fundingTeam())||closedTeams.contains(entry.recipientTeam()))throw new IllegalArgumentException("Closed treasury");
         boolean transfer = entry.operation() == Operation.TRANSFER || entry.operation() == Operation.SPOT_TRANSFER;
         if (transfer != (entry.other() != null) || entry.player().equals(entry.other())) {
             reject("wallet","transfer","invalid_recipient");
@@ -2039,7 +2071,7 @@ public final class UsdtLedger implements AutoCloseable {
                 // Membership publication refreshes the active balance; do not grant any
                 // personal achievements merely because another member deposited funds.
             }
-            if(change.entry().operation()==Operation.TEAM_DEPOSIT||change.entry().operation()==Operation.TEAM_WITHDRAW){
+            if(change.entry().operation()==Operation.TEAM_DEPOSIT||change.entry().operation()==Operation.TEAM_WITHDRAW||change.entry().operation()==Operation.TEAM_DISBAND){
                 if(hudFeed!=null)hudFeed.sample(this,change.entry().player());
                 if(achievementObserver!=null){try{achievementObserver.accept(this,change.entry().player());}
                     catch(RuntimeException ignored){}}
@@ -2431,7 +2463,7 @@ public final class UsdtLedger implements AutoCloseable {
                 && operation != Operation.SPOT_CANCEL && operation != Operation.FUT_CLOSE
                 && operation != Operation.FUT_AUTO_CLOSE && operation != Operation.FUT_LIQUIDATE
                 && operation != Operation.FUT_PROTECT && operation != Operation.FUT_TRAIL
-                && operation != Operation.FUT_CANCEL_LIMIT && operation != Operation.GAME_WALLET && operation != Operation.TEAM_MERGE) || canonical.scale() > 8
+                && operation != Operation.FUT_CANCEL_LIMIT && operation != Operation.GAME_WALLET && operation != Operation.TEAM_MERGE && operation != Operation.TEAM_DISBAND) || canonical.scale() > 8
                 || canonical.compareTo(maximum) > 0) {
             throw new IllegalArgumentException("Invalid USDT amount");
         }

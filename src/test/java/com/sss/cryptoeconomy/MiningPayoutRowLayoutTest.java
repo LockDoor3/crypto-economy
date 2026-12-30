@@ -1,12 +1,25 @@
 package com.sss.cryptoeconomy;
 
 import static com.sss.cryptoeconomy.MiningPayoutLayout.*;
+import com.sss.cryptoeconomy.client.EconomyScrollbar;
 
 public final class MiningPayoutRowLayoutTest {
     private static void ok(boolean value,String why){if(!value)throw new AssertionError(why);}
     public static void main(String[] args) {
         int views=0;
         ok(ROW_CORNER==4&&ROW_CORNER<ROW_HEIGHT/2,"small exterior radius");
+        ok(ROW_HEIGHT>=COIN_SIZE+4,"coin has two pixels of clearance on both edges");
+        ok(ROW_STEP%LaptopLayoutGrid.UNIT==0&&ROW_STEP>ROW_HEIGHT,"consistent grid pitch and distinct row gutter");
+        ok(WIDTH<=320-2*GAP&&HEIGHT<=240-GAP,"fits minimum normal GUI size");
+        ok(HEADING_Y+TEXT_HEIGHT<ROW_TOP&&LIST_TOP<HEADING_Y,"heading clear of rows");
+        ok(ROW_TOP+SCROLL_HEIGHT+GAP==LIST_BOTTOM&&LIST_BOTTOM+GAP<=FOOTER_Y,"list and footer never collide");
+        ok(FOOTER_Y+18+PAD==HEIGHT,"bottom action and original window padding remain intact");
+        for(int i=0;i<ROWS;i++){
+            int y=rowY(i,0);
+            ok(iconY(y)-y==y+ROW_HEIGHT-iconY(y)-COIN_SIZE,"all nine icons precisely centered");
+            ok(textY(y)-y==y+ROW_HEIGHT-textY(y)-TEXT_HEIGHT,"all nine texts precisely centered");
+            ok(rowIndex(iconY(y))==i&&rowIndex(iconY(y)+COIN_SIZE-1)==i,"icons stay inside the row hitbox");
+        }
         ok(rowCornerRadius(0,0,true)==0&&rowCornerRadius(0,0,false)==0,"empty list");
         for(int entries=0;entries<=200;entries++){
             for(int offset=0;offset<=Math.max(0,entries-ROWS);offset++){
@@ -28,6 +41,24 @@ public final class MiningPayoutRowLayoutTest {
             }
         }
         ok(historyRight(true)+GAP==SCROLL_X,"scrollbar lane unchanged");
-        System.out.println("MiningPayoutRowLayoutTest PASS: "+views+" viewport cases, outer-only caps and unchanged bounds");
+        int scrollPixels=0;
+        for(int shift=0;shift<ROW_STEP;shift++){
+            int count=EconomyScrollbar.visibleRows(200,20,shift,ROW_STEP,SCROLL_HEIGHT);
+            ok(count>=ROWS&&count<=ROWS+1,"fractional scroll renders all intersecting rows");
+            for(int y=-1;y<=SCROLL_HEIGHT;y++){
+                int hit=EconomyScrollbar.rowAt(y,shift,ROW_STEP,ROW_HEIGHT,SCROLL_HEIGHT);
+                int drawn=-1;
+                if(y>=0&&y<SCROLL_HEIGHT){
+                    for(int i=0;i<count;i++){
+                        int top=rowY(i,shift)-ROW_TOP;
+                        if(y>=top&&y<top+ROW_HEIGHT){drawn=i;break;}
+                    }
+                }
+                ok(hit==drawn,"history hitbox matches the shifted/clipped row geometry");
+                scrollPixels++;
+            }
+        }
+        System.out.println("MiningPayoutRowLayoutTest PASS: "+views+" viewport cases, "+scrollPixels
+                +" scrolling pixels, centered coin/text, footer and safe GUI bounds");
     }
 }

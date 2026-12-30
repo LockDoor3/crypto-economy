@@ -78,6 +78,16 @@ public final class TeamWallet {
             catch(IllegalArgumentException rejected){return Result.REJECTED;}
         }).exceptionally(error->Result.UNAVAILABLE).join();
     }
+    public static Result disbandPreflight(MinecraftServer server,UUID team,UUID founder){
+        if(!valid(server,founder)||team==null)return Result.REJECTED;
+        var world=EconomyLifecycle.get(server);if(world==null)return Result.UNAVAILABLE;
+        return world.submit(ledger->ledger.teamDisbandPreflight(team,founder)?Result.APPLIED:Result.REJECTED).exceptionally(error->Result.UNAVAILABLE).join();
+    }
+    public static Result disband(MinecraftServer server,UUID transition,UUID team,UUID founder){
+        if(!valid(server,founder)||team==null||transition==null)return Result.REJECTED;
+        var world=EconomyLifecycle.get(server);if(world==null)return Result.UNAVAILABLE;
+        return world.submit(ledger->ledger.teamDisband(transition,team,founder)).exceptionally(error->Result.UNAVAILABLE).join();
+    }
     /** Called before a server-thread team removal. There is no destructive rollback path. */
     public static boolean canDisband(MinecraftServer server,UUID team){
         var world=EconomyLifecycle.get(server);

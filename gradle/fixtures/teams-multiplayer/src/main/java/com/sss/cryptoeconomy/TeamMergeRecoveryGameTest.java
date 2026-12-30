@@ -93,6 +93,20 @@ public final class TeamMergeRecoveryGameTest {
         evict(server);
         must(TeamData.team(server,owner).sharedBalance()&&!TeamData.mergePending(server),"Final durable marker cleared");
         must(GameWallet.balance(server,owner).equals(cents(2000)),"Final reload retains exact total");
+        must("ok".equals(action(server,b,TeamData.Command.LEAVE,NONE,NONE,false)),"Member leaves before disband");
+        var data=TeamData.get(server);var type=Class.forName("com.sss.cryptoeconomy.teams.TeamData$DisbandIntent");
+        var ctor=type.getDeclaredConstructor(UUID.class,UUID.class,UUID.class);ctor.setAccessible(true);
+        UUID close=UUID.randomUUID();field(TeamData.class,"pendingDisband").set(data,ctor.newInstance(close,team,owner));
+        method(TeamData.class,"persist").invoke(data);method(TeamData.class,"publish",MinecraftServer.class).invoke(data,server);
+        evict(server);data=TeamData.get(server);
+        must(TeamData.mergePending(server)&&!TeamWallet.routingAvailable(server),"Durable disband marker blocks new funding before journal");
+        must(TeamWallet.disband(server,close,team,owner)==TeamWallet.Result.APPLIED,"Crash after disband ledger commit before registry remove");
+        must(GameWallet.balance(server,owner,null).equals(cents(2050)),"Founder received treasury exactly once");
+        evict(server);data=TeamData.get(server);
+        must(TeamData.mergePending(server)&&!TeamWallet.routingAvailable(server),"Restored pending disband remains unpublished");
+        must(Boolean.TRUE.equals(method(TeamData.class,"retryDisband",MinecraftServer.class).invoke(data,server)),"Exact disband replay removes group");
+        must(GameWallet.balance(server,owner,null).equals(cents(2050)),"No double payout on recovery");
+        evict(server);must(!TeamData.mergePending(server)&&TeamData.team(server,owner)==null,"Final disband persisted");
         h.succeed();
     }
 }

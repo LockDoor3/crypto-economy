@@ -19,7 +19,7 @@ public final class TeamWire {
     private static final UUID NONE=new UUID(0,0);
     private static final int MAX_ROWS=1024,MAX_MEMBERS=32,MAX_INVITES=32,MAX_AMOUNT_DIGITS=128;
     public enum Action{INVITE,ACCEPT,DECLINE,CANCEL,LEAVE,KICK,SHARE_RESEARCH,SHARE_BALANCE,DISBAND,ANONYMOUS_BALANCE,CREATE_INVITE}
-    public record PlayerRow(UUID id,String name,boolean online,boolean eligible,boolean balanceVisible){}
+    public record PlayerRow(UUID id,String name,boolean online,boolean eligible,boolean balanceVisible,TeamData.InviteStatus inviteStatus){}
     public record InviteView(UUID id,UUID teamId,UUID inviter,UUID target,String inviterName,String targetName,boolean sharedResearch,boolean sharedBalance,long expiresAt){}
     public record Snapshot(UUID owner,int menu,UUID session,long revision,TeamData.TeamView team,List<PlayerRow> members,List<PlayerRow> players,List<InviteView> incoming,List<InviteView> outgoing,String result,BigInteger personalCents,BigInteger treasuryCents,long researchCooldownMillis,long balanceCooldownMillis,boolean anonymousBalance) implements CustomPacketPayload{
         public Snapshot{
@@ -85,10 +85,10 @@ public final class TeamWire {
     private static int count(FriendlyByteBuf b,int max){int n=b.readVarInt();if(n<0||n>max)throw new IllegalArgumentException("Invalid team rows");return n;}
     private static void rows(FriendlyByteBuf b,List<PlayerRow> rows,int max){
         if(rows.size()>max)throw new IllegalArgumentException("Too many team rows");
-        b.writeVarInt(rows.size());for(var p:rows){b.writeUUID(p.id());b.writeUtf(p.name(),32);b.writeBoolean(p.online());b.writeBoolean(p.eligible());b.writeBoolean(p.balanceVisible());}
+        b.writeVarInt(rows.size());for(var p:rows){b.writeUUID(p.id());b.writeUtf(p.name(),32);b.writeBoolean(p.online());b.writeBoolean(p.eligible());b.writeBoolean(p.balanceVisible());b.writeEnum(p.inviteStatus());}
     }
     private static List<PlayerRow> rows(FriendlyByteBuf b,int max){
-        int n=count(b,max);var rows=new ArrayList<PlayerRow>(n);for(int i=0;i<n;i++)rows.add(new PlayerRow(b.readUUID(),b.readUtf(32),b.readBoolean(),b.readBoolean(),b.readBoolean()));return List.copyOf(rows);
+        int n=count(b,max);var rows=new ArrayList<PlayerRow>(n);for(int i=0;i<n;i++)rows.add(new PlayerRow(b.readUUID(),b.readUtf(32),b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readEnum(TeamData.InviteStatus.class)));return List.copyOf(rows);
     }
     private static void invites(FriendlyByteBuf b,List<InviteView> invites){
         if(invites.size()>MAX_INVITES)throw new IllegalArgumentException("Too many invites");
@@ -122,11 +122,10 @@ public final class TeamWire {
         limits.put(p,tick);return false;
     }
     public static void init(IEventBus bus){
-        TeamData.setDisbandGuard(TeamWallet::canDisband);
         bus.addListener(TeamWire::register);
     }
     private static void register(RegisterPayloadHandlersEvent e){
-        var r=e.registrar("3"); // explicit initial group settings in the command codec
+        var r=e.registrar("4"); // explicit invitation status in player rows
         r.playToServer(Request.TYPE,Request.CODEC,(v,c)->{
             if(!(c.player() instanceof ServerPlayer p))return;
             var m=menu(p,v.menu(),v.session());
@@ -230,7 +229,7 @@ public final class TeamWire {
             return;
         }
     }
-    private static PlayerRow row(net.minecraft.server.MinecraftServer server,UUID viewer,TeamData.PlayerRow r){return new PlayerRow(r.id(),r.name(),r.online(),r.eligible(),r.online()&&TeamData.mayViewBalance(server,viewer,r.id()));}
+    private static PlayerRow row(net.minecraft.server.MinecraftServer server,UUID viewer,TeamData.PlayerRow r){return new PlayerRow(r.id(),r.name(),r.online(),r.eligible(),r.online()&&TeamData.mayViewBalance(server,viewer,r.id()),r.inviteStatus());}
     private static InviteView invite(TeamData.InviteView i){return new InviteView(i.id(),i.teamId(),i.inviter(),i.target(),i.inviterName(),i.targetName(),i.sharedResearch(),i.sharedBalance(),i.expiresAt());}
     static void request(LaptopMenu m){Client.send(new Request(m.containerId,m.achievementSession()));}
     static void action(LaptopMenu m,Action action,UUID subject,UUID invitation,long revision,boolean value){

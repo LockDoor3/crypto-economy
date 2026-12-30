@@ -28,7 +28,7 @@ public final class TeamLayoutTest {
             var head=TeamLayout.head(row);check(head.y()-row.y()==row.y()+row.h()-(head.y()+head.h()),"centered head");
             var id=TeamLayout.identityText(row,2);check(inside(row,id)&&id.x()-head.right()==TeamLayout.GAP&&Math.abs((id.y()-row.y())-(row.y()+row.h()-id.y()-id.h()))<=1,"centered identity block with equal horizontal gap");
             var leave=l.leaveButton();check(l.panel.right()-leave.right()==TeamLayout.PAD&&l.panel.y()+l.panel.h()-leave.y()-leave.h()==TeamLayout.PAD,"matched 8px footer inset");
-            check(l.list.y()+l.list.h()+TeamLayout.GAP<=leave.y(),"list gap before footer");
+            check(l.list.y()+l.list.h()+TeamLayout.PAD==leave.y(),"list gap before footer");
             var creation=l.creation();check(creation.fits(),"creation fits minimum viewport");
             check(inside(l.list,creation.researchFrame())&&inside(l.list,creation.balanceFrame()),"creation framed rows fit list");
             check(inside(creation.researchFrame(),creation.researchToggle())&&inside(creation.balanceFrame(),creation.balanceToggle()),"creation toggles framed");
@@ -51,7 +51,10 @@ public final class TeamLayoutTest {
             check(inside(settings.walletFrame(),settings.teamLine())&&inside(settings.walletFrame(),settings.personalLine())&&inside(settings.walletFrame(),settings.amount())&&inside(settings.walletFrame(),settings.deposit())&&inside(settings.walletFrame(),settings.withdraw()),"all wallet controls framed");
             check(settings.teamLine().y()+settings.teamLine().h()<=settings.personalLine().y()&&settings.personalLine().y()+settings.personalLine().h()<=settings.amount().y(),"wallet lines and input separated");
             check(settings.amount().w()>0&&settings.deposit().w()>0&&settings.withdraw().w()>0&&settings.amount().right()+TeamLayout.GAP==settings.deposit().x()&&settings.deposit().right()+TeamLayout.GAP==settings.withdraw().x(),"wallet controls uniform gap");
-            check(settings.walletFrame().y()+settings.walletFrame().h()-settings.amount().y()-settings.amount().h()==TeamLayout.GAP,"wallet bottom inset");
+            int inset=settings.compact()?TeamLayout.GAP:TeamLayout.PAD;
+            check(settings.walletFrame().y()+settings.walletFrame().h()-settings.amount().y()-settings.amount().h()==inset,"wallet bottom inset");
+            check(settings.teamLine().y()-settings.walletFrame().y()==inset&&settings.teamLine().x()-settings.walletFrame().x()==inset&&settings.amount().x()==settings.teamLine().x(),"wallet uniform outer padding");
+            check(settings.personalLine().y()-settings.teamLine().y()-settings.teamLine().h()==TeamLayout.GAP&&settings.amount().y()-settings.personalLine().y()-settings.personalLine().h()==TeamLayout.GAP,"wallet consistent text and controls gaps");
         }
         // Source-level wiring regression complements the native client compile. Scope is checked on both entry and delayed action.
         var source=java.nio.file.Path.of("src/main/java/com/sss/cryptoeconomy");
@@ -94,9 +97,11 @@ public final class TeamLayoutTest {
         check(screen.contains("t(\"balance_visible\",money(hoveredBalance)).copy().withStyle")&&screen.contains("theme.positive()&0xffffff")&&screen.contains("TeamBalanceWire.clear();"),"green wallet hover line and privacy cache invalidation");
         check(screen.contains("else if(command.action()==Action.INVITE&&!inTeam())configureInvite(command,nickname);else send(command);"),"first invitation opens configuration; existing team invites directly");
         check(screen.contains("initialBalance=false;configuringInvite=true;")&&screen.contains("pendingConsent=cmd(Action.CREATE_INVITE,command.subject(),null,true,\"invite\");"),"creation defaults research on balance off");
-        check(screen.contains("if(initialBalance){configuringInvite=false;rebuildWidgets();}")&&screen.contains("t(pendingConsent.action()==Action.CREATE_INVITE?\"create_balance_help\""),"enabled creation requires separate full disclosure");
+        check(screen.contains("Command command=pendingConsent;clearConsent();send(command);rebuildWidgets();")&&!screen.contains("if(initialBalance){configuringInvite=false;rebuildWidgets();}"),"creation confirms once, founder funds untouched");
         check(screen.contains("!inTeam()&&snapshot.revision()==consentRevision&&sessionOpen()&&multiplayerScope()")&&screen.contains("if(!creationValid()||!consentPresented)return;"),"creation revision scope and presentation verified before confirmation");
         check(screen.contains("snapshot.revision(),cmd.value(),initialBalance)")&&screen.contains("else TeamWire.action("),"creation sends both flags; normal actions retain old contract");
+        check(screen.contains("Component.literal(money(cents)).withStyle(style->style.withColor(theme.positive()&0xffffff))")&&screen.contains("font.substrByWidth(message,room)")&&screen.contains("balanceText(g,team,teamLine,shared?theme.text():theme.muted())"),"only actual amount styled green, labels retain active/source style and truncation retains color");
+        check(screen.contains("case IN_TEAM->\"in_team\";case FOUNDER_ONLY->\"founder_only\";case TEAM_FULL->\"team_full\""),"online status uses exact server reason, independent of hover permission");
         System.out.println("Team layout: "+checks+" checks passed");
     }
 }

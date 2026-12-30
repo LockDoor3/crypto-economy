@@ -55,6 +55,7 @@ tasks.register("writePortTestClasspath") {
 tasks.named('test', Test) { failOnNoDiscoveredTests = false }
 def portSmokeTests = [
     'com.sss.cryptoeconomy.TeamBalanceWireTest',
+    'com.sss.cryptoeconomy.TeamWireStatusTest',
     'com.sss.cryptoexchange.economy.TeamWalletMergeTest',
     'com.sss.cryptoexchange.economy.TeamLegacyJournalFixtureTest',
     'com.sss.cryptoexchange.economy.TeamTreasuryStressTest',

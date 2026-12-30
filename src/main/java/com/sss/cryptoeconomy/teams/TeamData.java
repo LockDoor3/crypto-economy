@@ -30,7 +30,8 @@ public final class TeamData {
         public TeamView{members=List.copyOf(members);}
     }
     public record SettingCooldowns(long researchMs,long balanceMs){}
-    public record PlayerRow(UUID id,String name,boolean online,boolean eligible){}
+    public enum InviteStatus{AVAILABLE,IN_TEAM,FOUNDER_ONLY,TEAM_FULL,UNAVAILABLE}
+    public record PlayerRow(UUID id,String name,boolean online,boolean eligible,InviteStatus inviteStatus){}
     public record InviteView(UUID id,UUID teamId,UUID inviter,UUID target,String inviterName,String targetName,boolean sharedResearch,boolean sharedBalance,long expiresAt){}
     public enum Command{INVITE,ACCEPT,DECLINE,CANCEL,LEAVE,KICK,SHARE_RESEARCH,SHARE_BALANCE,DISBAND,ANONYMOUS_BALANCE,CREATE_INVITE}
     private record Published(long revision,boolean multiplayer,boolean available,boolean merging,Map<UUID,TeamView> teams,Set<UUID> publicBalances){}
@@ -41,6 +42,7 @@ public final class TeamData {
                     ||new HashSet<>(members).size()!=members.size()||members.contains(TeamRegistry.NONE))throw new IllegalArgumentException("Invalid merge intent");
         }
     }
+    private record DisbandIntent(UUID id,UUID team,UUID founder){}
     private static final Map<MinecraftServer,Published> PUBLISHED=Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<MinecraftServer,TeamData> DATA=new WeakHashMap<>();
     private static final long MAX_DATA_BYTES=64L*1024*1024;
@@ -54,13 +56,14 @@ public final class TeamData {
     private final Path file;
     private boolean disabled,mergeUncertain;
     private MergeIntent pending;
+    private DisbandIntent pendingDisband;
     private int lastMergeAttempt=Integer.MIN_VALUE;
     private TeamWallet.Result lastMergeResult;
     private TeamData(Path file){this.file=file;registry=new TeamRegistry();}
     private TeamData(Path file,CompoundTag nbt){
         this.file=file;
         int schema=nbt.getIntOr("Schema",0);
-        if((schema!=SCHEMA&&schema!=1)||(schema==1&&nbt.contains("Merge"))||!PortNbt.contains(nbt,"Revision",Tag.TAG_LONG)||!PortNbt.contains(nbt,"Teams",Tag.TAG_LIST)||!PortNbt.contains(nbt,"Invites",Tag.TAG_LIST))throw new IllegalArgumentException("Invalid team data schema");
+        if((schema!=SCHEMA&&schema!=1&&schema!=3)||(schema==1&&nbt.contains("Merge"))||!PortNbt.contains(nbt,"Revision",Tag.TAG_LONG)||!PortNbt.contains(nbt,"Teams",Tag.TAG_LIST)||!PortNbt.contains(nbt,"Invites",Tag.TAG_LIST))throw new IllegalArgumentException("Invalid team data schema");
         var groups=new ArrayList<TeamRegistry.Group>();
         var invites=new ArrayList<TeamRegistry.Invite>();
         var groupTags=PortNbt.list(nbt,"Teams",Tag.TAG_COMPOUND);
@@ -103,6 +106,14 @@ public final class TeamData {
             var proposed=registry.group(pending.team());
             if(proposed==null||!proposed.balance()||!proposed.members().keySet().containsAll(pending.members()))throw new IllegalArgumentException("Merge intent does not match proposed team");
         }
+        if(nbt.contains("Disband")||schema==3){
+            if(schema!=3||pending!=null||!PortNbt.contains(nbt,"Disband",Tag.TAG_COMPOUND))throw new IllegalArgumentException("Malformed disband intent");
+            var marker=nbt.getCompoundOrEmpty("Disband");
+            var id=PortNbt.uuid(marker,"Id");var team=PortNbt.uuid(marker,"Team");var founder=PortNbt.uuid(marker,"Founder");
+            var group=registry.group(team);
+            if(id==null||id.version()!=4||team==null||team.version()!=8||founder==null||group==null||!group.owner().equals(founder)||group.members().size()!=1||registry.revision()>=Long.MAX_VALUE-1)throw new IllegalArgumentException("Invalid disband intent");
+            pendingDisband=new DisbandIntent(id,team,founder);
+        }
     }
     private static long settingTimestamp(CompoundTag tag,String key){
         if(!tag.contains(key))return TeamRegistry.NEVER_CHANGED; // Earlier schema2 worlds remain intact.
@@ -115,7 +126,7 @@ public final class TeamData {
         return PortNbt.contains(t,key,Tag.TAG_BYTE)&&(t.getByteOr(key,(byte)-1)==0||t.getByteOr(key,(byte)-1)==1);
     }
     private CompoundTag save(){
-        var nbt=new CompoundTag();nbt.putInt("Schema",SCHEMA);nbt.putLong("Revision",registry.revision());
+        var nbt=new CompoundTag();nbt.putInt("Schema",pendingDisband!=null?3:SCHEMA);nbt.putLong("Revision",registry.revision());
         var groups=new ListTag();
         for(var g:registry.groups()){
             var t=new CompoundTag();PortNbt.putUuid(t,"Id",g.id());PortNbt.putUuid(t,"Owner",g.owner());t.putBoolean("Research",g.research());t.putBoolean("Balance",g.balance());
@@ -141,6 +152,7 @@ public final class TeamData {
             for(var id:pending.members()){var member=new CompoundTag();PortNbt.putUuid(member,"Id",id);members.add(member);}
             merge.put("Members",members);nbt.put("Merge",merge);
         }
+        if(pendingDisband!=null){var marker=new CompoundTag();PortNbt.putUuid(marker,"Id",pendingDisband.id());PortNbt.putUuid(marker,"Team",pendingDisband.team());PortNbt.putUuid(marker,"Founder",pendingDisband.founder());nbt.put("Disband",marker);}
         return nbt;
     }
     private static Path temp(Path file){return file.resolveSibling(file.getFileName()+".tmp");}
@@ -192,8 +204,8 @@ public final class TeamData {
         return data;
     }
     public static boolean multiplayer(MinecraftServer server){return server!=null&&TeamAccessPolicy.multiplayer(server.isSingleplayer(),server.isPublished());}
-    private boolean usable(){return !disabled&&pending==null&&!mergeUncertain;}
-    private boolean merging(){return pending!=null||mergeUncertain;}
+    private boolean usable(){return !disabled&&pending==null&&pendingDisband==null&&!mergeUncertain;}
+    private boolean merging(){return pending!=null||pendingDisband!=null||mergeUncertain;}
     public static boolean available(MinecraftServer server){return get(server).usable();}
     public static boolean mergePending(MinecraftServer server){return get(server).merging();}
     public static boolean effectiveAvailable(MinecraftServer server){var d=get(server);return TeamAccessPolicy.effectiveAvailable(multiplayer(server),!d.disabled,d.merging());}
@@ -207,9 +219,9 @@ public final class TeamData {
         var server=event.getServer();var p=PUBLISHED.get(server);
         if(p==null||p.multiplayer()!=multiplayer(server))get(server);
         var d=DATA.get(server);
-        if(d!=null&&d.pending!=null&&!d.disabled){
+        if(d!=null&&(d.pending!=null||d.pendingDisband!=null)&&!d.disabled){
             int tick=server.getTickCount();
-            if(d.lastMergeAttempt==Integer.MIN_VALUE||tick-d.lastMergeAttempt<0||tick-d.lastMergeAttempt>=100)d.retryMerge(server);
+            if(d.lastMergeAttempt==Integer.MIN_VALUE||tick-d.lastMergeAttempt<0||tick-d.lastMergeAttempt>=100){if(d.pendingDisband!=null)d.retryDisband(server);else d.retryMerge(server);}
         }
     }
     private void publish(MinecraftServer server){
@@ -321,6 +333,36 @@ public final class TeamData {
         publish(server);refresh(server,true,true);
         return true;
     }
+    private String beginDisband(MinecraftServer server,TeamRegistry.Group group){
+        if(registry.revision()>=Long.MAX_VALUE-1)return "busy";
+        var check=TeamWallet.disbandPreflight(server,group.id(),group.owner());
+        if(check!=TeamWallet.Result.APPLIED)return check==TeamWallet.Result.REJECTED?"funded":"busy";
+        pendingDisband=new DisbandIntent(UUID.randomUUID(),group.id(),group.owner());lastMergeAttempt=Integer.MIN_VALUE;lastMergeResult=null;
+        try{persist();}catch(IOException|RuntimeException ex){disabled=true;mergeUncertain=true;publish(server);refresh(server,true,true);LOG.error("Unable to persist team disband intent",ex);return "busy";}
+        publish(server);refresh(server,true,true);
+        return retryDisband(server)?"ok":"busy";
+    }
+    private boolean retryDisband(MinecraftServer server){
+        if(pendingDisband==null||disabled)return false;
+        lastMergeAttempt=server.getTickCount();var intent=pendingDisband;
+        var result=TeamWallet.disband(server,intent.id(),intent.team(),intent.founder());
+        // The registry has not changed yet. A definitive ledger rejection (no receipt and
+        // no closed treasury) can safely cancel this intent instead of freezing everyone.
+        if(result==TeamWallet.Result.REJECTED){
+            pendingDisband=null;
+            try{persist();}catch(IOException|RuntimeException ex){pendingDisband=intent;disabled=true;mergeUncertain=true;LOG.error("Unable to cancel rejected disband intent",ex);}
+            publish(server);refresh(server,true,true);return false;
+        }
+        if(result!=TeamWallet.Result.APPLIED){
+            if(result!=lastMergeResult)LOG.warn("Pending team disband {} remains blocked: {}",intent.id(),result);
+            lastMergeResult=result;if(result==TeamWallet.Result.CONFLICT){disabled=true;mergeUncertain=true;publish(server);refresh(server,true,true);}return false;
+        }
+        var before=registry;var candidate=registry.copy();
+        if(!"ok".equals(candidate.disband(intent.founder(),true))){disabled=true;mergeUncertain=true;publish(server);refresh(server,true,true);return false;}
+        registry=candidate;pendingDisband=null;
+        try{persist();}catch(IOException|RuntimeException ex){registry=before;pendingDisband=intent;disabled=true;mergeUncertain=true;publish(server);refresh(server,true,true);LOG.error("Wallet disband committed but team publication failed",ex);return false;}
+        lastMergeResult=null;mergeUncertain=false;publish(server);refresh(server,true,true);return true;
+    }
     public static String apply(MinecraftServer server,ServerPlayer actor,Command action,UUID subject,UUID invitation,long expectedRevision,boolean enabled){
         return apply(server,actor,action,subject,invitation,expectedRevision,enabled,false);
     }
@@ -338,8 +380,7 @@ public final class TeamData {
         boolean enableMerge=action==Command.SHARE_BALANCE&&enabled&&before!=null&&!before.balance()&&before.owner().equals(player);
         boolean joinMerge=action==Command.ACCEPT&&before==null&&d.registry.invites().stream()
             .filter(i->i.id().equals(invitation)&&i.target().equals(player)).map(i->d.registry.group(i.team())).anyMatch(g->g!=null&&g.balance());
-        boolean createMerge=action==Command.CREATE_INVITE&&before==null&&initialBalance;
-        var candidate=enableMerge||joinMerge||createMerge?d.registry.copy():d.registry;
+        var candidate=enableMerge||joinMerge?d.registry.copy():d.registry;
         String result=switch(action){
             case INVITE,CREATE_INVITE->{
                 if(action==Command.CREATE_INVITE&&before!=null)yield "already_member";
@@ -360,12 +401,14 @@ public final class TeamData {
             case SHARE_BALANCE->candidate.settings(player,false,enabled,now);
             case ANONYMOUS_BALANCE->candidate.setAnonymousBalance(player,enabled);
             case DISBAND->{
-                boolean safe=before!=null&&before.owner().equals(player)&&before.members().size()==1&&disbandGuard.test(server,before.id());
-                yield candidate.disband(player,safe);
+                if(before==null||!before.owner().equals(player))yield "denied";
+                if(before.members().size()!=1)yield "owner";
+                yield d.beginDisband(server,before);
             }
         };
+        if(action==Command.DISBAND)return result;
         if(rev!=candidate.revision()){
-            if(enableMerge||joinMerge||createMerge){
+            if(enableMerge||joinMerge){
                 var after=candidate.team(player);
                 if(!"ok".equals(result)||after==null||!after.balance())return "busy";
                 var members=enableMerge?List.copyOf(after.members().keySet()):List.of(player);
@@ -382,15 +425,19 @@ public final class TeamData {
         var rows=new ArrayList<PlayerRow>();
         g.members().forEach((id,savedName)->{
             var online=server.getPlayerList().getPlayer(id);
-            rows.add(new PlayerRow(id,eligiblePlayer(online)?online.getGameProfile().name():savedName,eligiblePlayer(online),false));
+            rows.add(new PlayerRow(id,eligiblePlayer(online)?online.getGameProfile().name():savedName,eligiblePlayer(online),false,InviteStatus.IN_TEAM));
         });
         return List.copyOf(rows);
     }
+    public static InviteStatus invitationStatus(boolean targetInTeam,boolean canInviteAsFounder,boolean full){
+        return targetInTeam?InviteStatus.IN_TEAM:!canInviteAsFounder?InviteStatus.FOUNDER_ONLY:full?InviteStatus.TEAM_FULL:InviteStatus.AVAILABLE;
+    }
     public static List<PlayerRow> players(MinecraftServer server,UUID actor){
         if(!multiplayer(server))return List.of();var d=get(server);if(!d.usable())return List.of();var g=d.registry.team(actor);
-        boolean canInvite=g==null||g.owner().equals(actor)&&g.members().size()<TeamRegistry.MAX_MEMBERS;
+        boolean founder=g==null||g.owner().equals(actor),full=g!=null&&g.members().size()>=TeamRegistry.MAX_MEMBERS;
         return server.getPlayerList().getPlayers().stream().filter(TeamData::eligiblePlayer).filter(p->!p.getUUID().equals(actor))
-            .map(p->new PlayerRow(p.getUUID(),p.getGameProfile().name(),true,canInvite&&d.registry.team(p.getUUID())==null))
+            .map(p->{InviteStatus status=invitationStatus(d.registry.team(p.getUUID())!=null,founder,full);
+                return new PlayerRow(p.getUUID(),p.getGameProfile().name(),true,status==InviteStatus.AVAILABLE,status);})
             .sorted(Comparator.comparing(PlayerRow::name,String.CASE_INSENSITIVE_ORDER).thenComparing(PlayerRow::id)).limit(1024).toList();
     }
     public static List<InviteView> invites(MinecraftServer server,UUID actor,boolean incoming){
