@@ -1461,7 +1461,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
         String key="categoryToggle";Rect b=categoryToggle();
         try(var layoutPart=com.sss.cryptoeconomy.client.UiEditBridge.namedWidget(g,"shop.control/"+key,b.x(),b.y(),b.w(),b.h(),true)){
             int color=paintButton(g,key,b,mx,my,categoryDrawer,true);
-            Rect glyph=LaptopShopToolbar.categoryGlyph(b,EconomyStyle.buttonDepth(b.w(),b.h()),Math.round(controlOffset(key,b,true)));
+            var glyph=LaptopShopToolbar.categoryGlyph(b.x(),b.y(),b.w(),b.h(),EconomyStyle.buttonDepth(b.w(),b.h()),Math.round(controlOffset(key,b,true)));
             for(int y=glyph.y();y<glyph.y()+glyph.h();y+=2)g.fill(glyph.x(),y,glyph.right(),y+1,color);
         }
     }

@@ -731,7 +731,12 @@ public final class UsdtLedger implements AutoCloseable {
         Entry applied=entries.get(receipt);
         if(applied!=null&&applied.operation()==Operation.TEAM_SHOP_SALE)return applied.other();
         Entry pin=teamSalePins.get(receipt);
-        return pin==null?null:pin.other();
+        if(pin!=null)return pin.other();
+        // A positively released pin is terminal, not a new unowned personal sale.
+        // Keep its account identity even after capacity is returned to the treasury.
+        Entry released=entries.get(teamSaleReleaseId(receipt));
+        return released!=null&&released.operation()==Operation.TEAM_SALE_RELEASE
+                &&receipt.toString().equals(released.details())?released.other():null;
     }
     synchronized UUID receiptFunding(UUID actor,UUID receipt){
         ensureReadable();
@@ -978,6 +983,7 @@ public final class UsdtLedger implements AutoCloseable {
 
     synchronized void shopSale(UUID id,UUID player,BigDecimal value) throws IOException {
         ensureReadable();
+        if(teamSaleAccount(id)!=null)throw new IllegalArgumentException("Team sale requires its exact pinned settlement");
         BigDecimal normalized=normalize(Operation.SHOP_SALE,value);
         if(hasLegacyShopSale(id,player,normalized)){
             // Only a reserved sale that still carries the original shop operation UUID can prove this receipt.
@@ -1824,6 +1830,7 @@ public final class UsdtLedger implements AutoCloseable {
                         purchase ? BigDecimal.ZERO : amount), null);
             }
             case SHOP_SALE -> {
+                if(teamSaleAccount(entry.id())!=null)throw new IllegalArgumentException("Personal credit conflicts with team sale namespace");
                 if(entry.details()==null)yield new Change(entry,walletChange(first,available,BigDecimal.ZERO,amount),null);
                 UUID original=UUID.fromString(entry.details());
                 if(!shopClassificationId(original).equals(entry.id())

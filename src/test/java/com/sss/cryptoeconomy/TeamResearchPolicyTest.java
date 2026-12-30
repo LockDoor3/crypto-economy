@@ -41,6 +41,10 @@ public final class TeamResearchPolicyTest {
         check(LaptopMenu.applyResearchMask(mask,0,4,0b0010)&&mask.cardinality()==1&&!mask.get(0)&&mask.get(1),"equal-count replacement still invalidates studied filter");
         check(!LaptopMenu.applyResearchMask(mask,0,4,0b0010),"identical mask does not invalidate");
         check(LaptopMenu.applyResearchMask(mask,0,4,0)&&mask.isEmpty(),"revocation clears learned state");
+        var raw=new CompoundTag();raw.putBoolean("minecraft:chain",true);raw.putBoolean("minecraft:stone",true);
+        var eligible=ShopResearch.withoutPending(raw,Set.of("minecraft:iron_chain"));
+        check(!eligible.contains("minecraft:chain")&&eligible.getBooleanOr("minecraft:stone",false),"pending canonical alias withheld");
+        check(raw.getBooleanOr("minecraft:chain",false),"raw native proof remains untouched");
         System.out.println("Team research policy: "+assertions+" checks passed.");
     }
 }

@@ -162,15 +162,15 @@ public final class TeamData {
         throw new IOException("Cannot determine team file status");
     }
     private static TeamData load(MinecraftServer server){
-        Path directory=WorldDataPaths.directory(server.getWorldPath(LevelResource.ROOT));
-        Path file=directory.resolve("teams.dat");
-        boolean uncertain=false;
+        return loadFile(WorldDataPaths.directory(server.getWorldPath(LevelResource.ROOT)).resolve("teams.dat"));
+    }
+    private static TeamData loadFile(Path file){
         try{
-            if(!Files.isDirectory(directory,LinkOption.NOFOLLOW_LINKS)){uncertain=!Files.notExists(file,LinkOption.NOFOLLOW_LINKS);throw new IOException("Invalid team data directory");}
-            if(present(temp(file))){uncertain=true;throw new IOException("Unfinished team data write");}
+            if(!Files.isDirectory(file.getParent(),LinkOption.NOFOLLOW_LINKS))throw new IOException("Invalid team data directory");
+            if(present(temp(file)))throw new IOException("Unfinished team data write");
+            // Only a positively verified absence in a valid directory is a fresh world.
+            // Unknown file status is not evidence that a merge/disband intent is absent.
             if(!present(file))return new TeamData(file);
-            // An unreadable established file may be hiding a durable merge marker. Never assume solo is safe.
-            uncertain=true;
             if(!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS)||Files.size(file)>MAX_DATA_BYTES)throw new IOException("Invalid team file");
             try(var in=Files.newInputStream(file,LinkOption.NOFOLLOW_LINKS)){
                 var nbt=NbtIo.readCompressed(in,NbtAccounter.create(MAX_DATA_BYTES));
@@ -178,7 +178,7 @@ public final class TeamData {
             }
         }catch(IOException|RuntimeException ex){
             LOG.error("Crypto Economy team data unavailable; refusing team operations, original files retained",ex);
-            var data=new TeamData(file);data.disabled=true;data.mergeUncertain=uncertain;return data;
+            var data=new TeamData(file);data.disabled=true;data.mergeUncertain=true;return data;
         }
     }
     private void persist()throws IOException{

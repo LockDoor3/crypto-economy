@@ -65,6 +65,10 @@ public final class TeamWalletLedgerTest {
             ok(!ledger.freshTeamSalePin(actor,team,receipt,v("10")));
             ok(!ledger.teamCanDisband(team));
             ok(ledger.pendingSalePins(team).size()==1);
+            // An incorrectly routed or direct personal receipt cannot consume the team pin.
+            denied(()->ledger.shopSale(receipt,actor,v("10")));
+            ok(ShopWallet.settleReserved(ledger,actor,receipt,BigInteger.valueOf(1000),null)==ShopWallet.ReservedCredit.HOLD);
+            eq("0",ledger.balance(actor).available());
             ok(!ledger.teamReleaseSalePin(other,team,receipt,v("10")));
             ok(!ledger.teamReleaseSalePin(actor,team,receipt,v("11")));
             eq("0",ledger.teamUsdt(team));
@@ -74,6 +78,11 @@ public final class TeamWalletLedgerTest {
             ok(ledger.releaseProvenUntouchedSale(actor,receipt,v("10")));
             ok(ledger.releaseProvenUntouchedSale(actor,receipt,v("10")));
             ok(ledger.teamCanDisband(team));
+            ok(team.equals(ledger.teamSaleAccount(receipt)));
+            denied(()->ledger.shopSale(receipt,actor,v("10")));
+            ok(ShopWallet.settleReserved(ledger,actor,receipt,BigInteger.valueOf(1000),null)==ShopWallet.ReservedCredit.HOLD);
+            ok(ShopWallet.settleReserved(ledger,actor,receipt,BigInteger.valueOf(1000),team)==ShopWallet.ReservedCredit.HOLD);
+            eq("0",ledger.balance(actor).available());
             denied(()->ledger.teamPinSale(actor,team,receipt,v("10")));
             denied(()->ledger.teamShopSale(actor,team,receipt,v("10")));
             eq("0",ledger.teamUsdt(team));
@@ -83,6 +92,10 @@ public final class TeamWalletLedgerTest {
             ok(ledger.releaseProvenUntouchedSale(actor,receipt,v("10"))); // crash after release before checkpoint abort
             ok(ledger.teamCanDisband(team));
             ok(ledger.pendingSalePins(team).isEmpty());
+            ok(team.equals(ledger.teamSaleAccount(receipt)));
+            denied(()->ledger.shopSale(receipt,actor,v("10")));
+            ok(ShopWallet.settleReserved(ledger,actor,receipt,BigInteger.valueOf(1000),null)==ShopWallet.ReservedCredit.HOLD);
+            eq("0",ledger.balance(actor).available());
             ok(ledger.shopReceiptState(actor,receipt,ShopWallet.ReceiptKind.SALE,v("10"))==ShopWallet.ReceiptState.ABSENT);
         }
     }
@@ -126,6 +139,38 @@ public final class TeamWalletLedgerTest {
             eq("1",ledger.teamUsdt(other));
         }
     }
+    private static void gamblingRecoveryWithoutRouting()throws Exception{
+        UUID actor=UUID.randomUUID(),random=UUID.randomUUID(),round=UUID.randomUUID(),stake=UUID.randomUUID(),terminal=UUID.randomUUID();
+        UUID team=new UUID((random.getMostSignificantBits()&~0xf000L)|0x8000L,random.getLeastSignificantBits());
+        var path=Files.createTempDirectory("team-gambling-routing-").resolve("ledger");
+        try{
+            try(var ledger=new UsdtLedger(path)){
+                ledger.apply(UUID.randomUUID(),UsdtLedger.Operation.GIVE,actor,null,v("100"));
+                ledger.teamTransfer(UUID.randomUUID(),actor,team,false,v("50"));
+                ok(GameWallet.changeRoundLedger(ledger,actor,round,stake,stake,"stake",1000,0,team,true));
+                eq("40",ledger.teamUsdt(team));eq("50",ledger.balance(actor).available());
+            }
+            try(var ledger=new UsdtLedger(path)){
+                // The old receipt must verify even if no valid new transaction can route.
+                ok(GameWallet.changeRoundLedger(ledger,actor,round,stake,stake,"stake",1000,0,null,false));
+                ok(!GameWallet.changeRoundLedger(ledger,actor,round,stake,stake,"stake",999,0,null,false));
+                var fresh=UUID.randomUUID();
+                ok(!GameWallet.changeRoundLedger(ledger,actor,UUID.randomUUID(),fresh,fresh,"stake",1000,0,null,false));
+                ok(!ledger.hasGameWalletChange(fresh,actor));
+                eq("40",ledger.teamUsdt(team));eq("50",ledger.balance(actor).available());
+                ok(GameWallet.changeRoundLedger(ledger,actor,round,terminal,stake,"terminal",0,2500,null,false));
+                ok(GameWallet.changeRoundLedger(ledger,actor,round,terminal,stake,"terminal",0,2500,null,false));
+                eq("65",ledger.teamUsdt(team));eq("50",ledger.balance(actor).available());
+                ok(ledger.obligationFunding(actor,round)==null);
+            }
+            try(var ledger=new UsdtLedger(path)){
+                ok(GameWallet.changeRoundLedger(ledger,actor,round,stake,stake,"stake",1000,0,null,false));
+                ok(GameWallet.changeRoundLedger(ledger,actor,round,terminal,stake,"terminal",0,2500,null,false));
+                eq("65",ledger.teamUsdt(team));eq("50",ledger.balance(actor).available());
+            }
+        }finally{Files.deleteIfExists(path);Files.deleteIfExists(path.getParent());}
+    }
+
     public static void main(String[] args)throws Exception{
         var a=UUID.randomUUID();var b=UUID.randomUUID();
         var random=UUID.randomUUID();UUID team=new UUID((random.getMostSignificantBits()&~0xf000L)|0x8000L,random.getLeastSignificantBits());
@@ -183,6 +228,7 @@ public final class TeamWalletLedgerTest {
         automaticDisband();
         nearCapEmc();
         untouchedSaleRelease();
+        gamblingRecoveryWithoutRouting();
         System.out.println("TeamWalletLedgerTest: treasury, exact retry, shared holds, persistent obligations and replay passed");
     }
 }

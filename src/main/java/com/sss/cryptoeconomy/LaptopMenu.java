@@ -1135,6 +1135,8 @@ final class LaptopMenu extends AbstractContainerMenu {
         if(!transactionCursorClear(buyer))return;
         ItemStack canonical=catalogue.get(id).stack();
         if(ShopResearch.knows(buyer,canonical)){ShopWire.studied(buyer,containerId,session,id);return;}
+        // An applied but unproved study must not consume/pay a second time.
+        if(ShopResearch.pending(buyer,canonical)){notify(buyer,"recovery_pending");return;}
         ItemStack prerequisite=missingStudyPrerequisite(canonical);
         if(!prerequisite.isEmpty()){
             buyer.sendSystemMessage(studyPrerequisiteMessage(prerequisite,false),true);
@@ -1152,7 +1154,7 @@ final class LaptopMenu extends AbstractContainerMenu {
                 return;
             }
             var proof=new ShopPurchaseEvidence(buyer.registryAccess()).study(itemId(canonical));
-            if(!applyPaid(buyer,sequence,canonical,1,fee,true,proof,()->ShopResearch.mark(buyer,canonical)))return;
+            if(!applyPaid(buyer,sequence,canonical,1,fee,true,proof,()->ShopResearch.markPending(buyer,canonical)))return;
             // Unlocking via the catalogue must not trigger sale of a GPU left in the manual slot.
             if(ItemStack.isSameItemSameComponents(queuedAuto,canonical))queuedAuto=ItemStack.EMPTY;
             ShopResearch.publishCommitted(buyer);
@@ -1180,7 +1182,7 @@ final class LaptopMenu extends AbstractContainerMenu {
                 deposit.setItem(0,source.copyWithCount(source.getCount()-fromDeposit));
                 depositGeneration++;
             }
-            ShopResearch.mark(buyer,canonical);
+            ShopResearch.markPending(buyer,canonical);
             ShopResearch.publishStackStudy(buyer,canonical,quote.deposit()?deposited():null);
             finishStudy(buyer,id,canonical,quote.deposit());
             return;
@@ -1216,7 +1218,7 @@ final class LaptopMenu extends AbstractContainerMenu {
                 inv.setItem(inventorySlot,remains);
                 inv.setChanged();
             }
-            ShopResearch.mark(buyer,canonical);
+            ShopResearch.markPending(buyer,canonical);
         }))return;
         ShopResearch.publishCommitted(buyer);
         finishStudy(buyer,id,canonical,quote.deposit());

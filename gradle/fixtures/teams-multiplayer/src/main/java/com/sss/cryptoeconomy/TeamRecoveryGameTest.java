@@ -32,6 +32,19 @@ public final class TeamRecoveryGameTest {
         }
     }
     public static void nativeInterruptedMembershipWrite(GameTestHelper h)throws Exception{
+        // A non-directory parent can make even Files.notExists appear conclusive; it is not
+        // a trustworthy team-store absence. Test only disposable fixture paths.
+        var probe=Files.createTempDirectory("team-unavailable-parent-");
+        var blocked=probe.resolve("not-a-directory");Files.writeString(blocked,"fixture");
+        try{
+            var load=TeamData.class.getDeclaredMethod("loadFile",java.nio.file.Path.class);load.setAccessible(true);
+            var merging=TeamData.class.getDeclaredMethod("merging");merging.setAccessible(true);
+            var usable=TeamData.class.getDeclaredMethod("usable");usable.setAccessible(true);
+            var healthy=load.invoke(null,probe.resolve("teams.dat"));
+            must(Boolean.TRUE.equals(usable.invoke(healthy))&&Boolean.FALSE.equals(merging.invoke(healthy)),"Verified absent file in healthy directory is fresh");
+            var unknown=load.invoke(null,blocked.resolve("teams.dat"));
+            must(Boolean.FALSE.equals(usable.invoke(unknown))&&Boolean.TRUE.equals(merging.invoke(unknown)),"Invalid or inaccessible parent never permits guessed private routing");
+        }finally{Files.delete(blocked);Files.delete(probe);}
         var a=TeamFixturePeer.peer(h,"TeamRecoverA");var b=TeamFixturePeer.peer(h,"TeamRecoverB");
         var server=h.getLevel().getServer();UUID owner=a.getUUID(),member=b.getUUID();
         must(GameWallet.change(server,owner,UUID.randomUUID(),BigInteger.ZERO,cents(500)),"Personal seed");

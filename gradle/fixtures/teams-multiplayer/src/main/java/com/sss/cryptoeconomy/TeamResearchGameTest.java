@@ -39,7 +39,7 @@ public final class TeamResearchGameTest {
         // Real item loss and verified native save, prior to membership.
         bob.getInventory().setItem(0,new ItemStack(Items.DIRT,64));
         must(ShopResearch.consume(bob.getInventory(),dirt,64),"Stack study consumes personal items");
-        ShopResearch.mark(bob,dirt);
+        ShopResearch.markPending(bob,dirt);
         ShopResearch.publishStackStudy(bob,dirt,null);
         var persisted=ShopRecovery.readNative(server.getWorldPath(LevelResource.PLAYER_DATA_DIR)
                 .resolve(bob.getUUID()+".dat"),32L*1024*1024);
@@ -65,8 +65,10 @@ public final class TeamResearchGameTest {
         must(ShopRecovery.begin(alice,receipt,ShopRecovery.Kind.STUDY,fee,"minecraft:stone",1),"Begin paid research checkpoint");
         must(ShopWallet.studyDebitOnceAsync(server,alice.getUUID(),session,1,fee).join()==ShopWallet.MarketDebit.NEW,"Protected debit succeeds");
         must(ShopResearch.consume(alice.getInventory(),stone,1),"Paid study consumes exact source");
-        ShopResearch.mark(alice,stone);
+        ShopResearch.markPending(alice,stone);
         must(!ShopResearch.knows(bob,stone),"Unsealed study not borrowed");
+        must(!ShopResearch.knows(alice,stone)&&!ShopResearch.knowsMarket(h.getLevel(),alice.getUUID(),stone)&&ShopResearch.missingMaterials(alice,Set.of(Items.STONE)).count()==1,"Unsealed raw flag is not an entitlement even for its owner");
+        must(ShopResearch.pending(alice,stone),"Second study cannot charge while proof is pending");
         ShopResearch.publishCommitted(alice);
         must(!ShopResearch.knows(bob,stone),"Pending checkpoint cannot force publication");
         var proof=new ShopPurchaseEvidence(alice.registryAccess()).study("minecraft:stone").slot(0,ItemStack.EMPTY);
@@ -89,7 +91,23 @@ public final class TeamResearchGameTest {
 
         // The departed online owner still owns his account and market interface; entitlement must follow
         // live membership, not a copied set saved on the secondary player's machine.
+        // Simulate a crash window: native unlearn has been verified, while an older
+        // SavedData mirror still contains the revoked item. First-use offline validation wins.
+        var cobble=new ItemStack(Items.COBBLESTONE);
+        must(ShopResearch.grant(alice,java.util.List.of(cobble))==1&&ShopResearch.knows(bob,cobble),"Admin grant is shared after verified native save");
+        must(ShopResearch.revoke(alice,"minecraft:cobblestone")==1&&!ShopResearch.knows(bob,cobble),"Admin revoke invalidates shared cache");
         server.getPlayerList().remove(alice);
+        var mirrorType=Class.forName("com.sss.cryptoeconomy.ShopResearch$MarketUnlocks");
+        var getMirror=mirrorType.getDeclaredMethod("get",net.minecraft.server.level.ServerLevel.class);getMirror.setAccessible(true);
+        var mirror=getMirror.invoke(null,h.getLevel());
+        var verifiedField=mirrorType.getDeclaredField("verifiedPlayers");verifiedField.setAccessible(true);
+        var verified=(net.minecraft.nbt.CompoundTag)verifiedField.get(mirror);
+        var stale=verified.getCompoundOrEmpty(alice.getUUID().toString()).copy();
+        stale.putBoolean("minecraft:cobblestone",true);verified.put(alice.getUUID().toString(),stale);
+        var validatedField=mirrorType.getDeclaredField("validated");validatedField.setAccessible(true);
+        ((Set<?>)validatedField.get(mirror)).remove(alice.getUUID());
+        ShopResearch.teamResearchChanged(server);
+        must(!ShopResearch.knowsMarket(h.getLevel(),alice.getUUID(),cobble)&&!ShopResearch.knows(bob,cobble),"Stale offline mirror cannot resurrect revoked entitlement");
         must(server.getPlayerList().getPlayer(alice.getUUID())==null,"Owner offline in real player list");
         must(ShopResearch.knowsMarket(h.getLevel(),alice.getUUID(),dirt),"Offline market receives current borrowed research");
         must(ShopResearch.knows(bob,stone),"Online peer borrows the offline owner's verified personal research");
@@ -97,6 +115,15 @@ public final class TeamResearchGameTest {
         must(!ShopResearch.knows(bob,stone)&&!ShopResearch.knowsMarket(h.getLevel(),alice.getUUID(),dirt),"Leave removes both borrowed entitlements, including offline machine");
         must(ShopResearch.knows(bob,dirt)&&ShopResearch.knowsMarket(h.getLevel(),alice.getUUID(),stone),"Both personal entitlements preserved");
         must(!personally(bob,"minecraft:stone"),"Borrower never received a permanent copy");
+        var untouched=TeamFixturePeer.peer(h,"TeamResearchC");
+        var absentId=UUID.randomUUID();
+        must(ShopRecovery.begin(untouched,absentId,ShopRecovery.Kind.STUDY,BigInteger.ONE,"minecraft:dirt",1),"Start an untouched study without debit");
+        must(ShopRecovery.abortUntouched(untouched,absentId)&&ShopRecovery.ready(untouched),"Ordinary absent debit and untouched player can abort");
+        var disputedId=UUID.randomUUID();
+        must(ShopRecovery.begin(untouched,disputedId,ShopRecovery.Kind.STUDY,BigInteger.ONE,"minecraft:stone",1),"Start another study intent without debit");
+        ShopResearch.markPending(untouched,stone);
+        must(ShopResearch.rawStudy(untouched,"minecraft:stone")&&!ShopResearch.knows(untouched,stone),"Raw provisional bit exists, but not entitlement");
+        must(!ShopRecovery.abortUntouched(untouched,disputedId)&&!ShopRecovery.ready(untouched),"Raw study + previous marker + absent debit must remain unresolved");
         h.succeed();
     }
 }

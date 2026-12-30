@@ -57,3 +57,15 @@ jobs:
           printf '[market_data]\nliveCrypto=false\n' > run-gametest/defaultconfigs/crypto_economy/crypto_economy-server.toml
           ./gradlew --no-daemon --max-workers=2 --stacktrace --console=plain "-PneoForgeVersion=$LOADER" runGameTestServer
           python3 .github/ci/require-gametests.py run-gametest/logs/latest.log 1
+
+      - name: Run native Teams economy and multiplayer regressions
+        shell: bash
+        run: |
+          ./gradlew --no-daemon --max-workers=2 --stacktrace --console=plain -p gradle/fixtures/teams-multiplayer "-PneoForgeVersion=$LOADER" runGameTestServer
+          python3 .github/ci/require-gametests.py build/teams-mp-fixture-server/logs/latest.log 15
+
+      - name: Smoke test the packaged release JAR
+        shell: bash
+        run: |
+          ./gradlew --no-daemon --max-workers=2 --stacktrace --console=plain -p gradle/fixtures/teams-jar-smoke "-PneoForgeVersion=$LOADER" runGameTestServer
+          python3 .github/ci/require-gametests.py "build/teams-jar-smoke-$LOADER/logs/latest.log" 1

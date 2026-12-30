@@ -33,6 +33,15 @@ public final class ShopResearch {
     // Only the proved PERSONAL mirror is eligible for sharing. No borrowed study is ever written to player NBT.
     private record SharedSnapshot(long marketRevision,long teamRevision,Set<String> ids){}
     private static final Map<MinecraftServer,LinkedHashMap<UUID,SharedSnapshot>> SHARED_CACHE=new java.util.WeakHashMap<>();
+    // Raw mark required by native transaction proof but not an authorization until committed.
+    private static final Map<MinecraftServer,Map<UUID,Set<String>>> PROVISIONAL=new java.util.WeakHashMap<>();
+    private static Map<UUID,Set<String>> provisional(ServerPlayer p){
+        return PROVISIONAL.computeIfAbsent(p.level().getServer(),unused->new java.util.HashMap<>());
+    }
+    private static Set<String> pendingIds(ServerPlayer p){
+        var entries=PROVISIONAL.get(p.level().getServer());
+        return entries==null?Set.of():entries.getOrDefault(p.getUUID(),Set.of());
+    }
     private static Set<String> sharedKnown(ServerLevel level,UUID member){
         MinecraftServer server=level.getServer();
         // Every real adapter enters on the server thread; unexpected async consumers fail closed.
@@ -41,7 +50,10 @@ public final class ShopResearch {
         var cache=SHARED_CACHE.computeIfAbsent(server,s->new LinkedHashMap<>(16,.75f,true));
         var old=cache.get(member);
         if(old!=null&&old.marketRevision()==revision&&old.teamRevision()==teamRevision)return old.ids();
-        var result=borrowedIds(MarketUnlocks.get(level).verifiedPlayers,member,TeamData.researchMembers(server,member));
+        var index=MarketUnlocks.get(level);
+        var members=TeamData.researchMembers(server,member);
+        for(UUID peer:members)if(!member.equals(peer))ensureVerifiedNative(level,index,peer);
+        var result=borrowedIds(index.verifiedPlayers,member,members);
         cache.put(member,new SharedSnapshot(revision,teamRevision,result));
         if(cache.size()>4096)cache.remove(cache.keySet().iterator().next());
         return result;
@@ -71,6 +83,47 @@ public final class ShopResearch {
         return p.getPersistentData().getCompoundOrEmpty(Player.PERSISTED_NBT_TAG).getCompoundOrEmpty(KEY);
     }
 
+    /** Raw checkpoint evidence is not an entitlement, but prevents claiming the mutation was untouched. */
+    static boolean rawStudy(ServerPlayer p,String id){return knownId(personal(p),id);}
+
+    static boolean pending(ServerPlayer p,ItemStack item){
+        return pendingIds(p).contains(canonicalId(key(item)));
+    }
+
+    private static boolean personalKnows(ServerPlayer p,String id){
+        return !pendingIds(p).contains(canonicalId(id))&&knownId(personal(p),id);
+    }
+
+    static CompoundTag withoutPending(CompoundTag learned,Set<String> blocked){
+        if(blocked.isEmpty())return learned;
+        var copy=learned.copy();
+        for(String id:blocked)savedIds(id).forEach(copy::remove);
+        return copy;
+    }
+
+    private static CompoundTag eligiblePersonal(ServerPlayer p){
+        return withoutPending(personal(p),pendingIds(p));
+    }
+
+    private static void blockPending(ServerPlayer p,String id){
+        if(id==null)return;
+        var blocked=provisional(p).computeIfAbsent(p.getUUID(),unused->new HashSet<>());
+        if(id.isEmpty()){
+            for(String raw:personal(p).keySet())if(personal(p).getBooleanOr(raw,false))blocked.add(canonicalId(raw));
+        }else blocked.add(canonicalId(id));
+    }
+
+    /** Per-owner, per-server native validation; never used from each item query after first access.
+     * Must happen before trusting even a persisted verified mirror, as crash ordering can lag. */
+    private static void ensureVerifiedNative(ServerLevel level,MarketUnlocks index,UUID owner){
+        if(!index.validated.add(owner))return;
+        var proof=ShopRecovery.committedNativeResearch(level,owner);
+        if(proof==null)proof=new CompoundTag();
+        if(updateMarketMirror(index.verifiedPlayers,owner.toString(),proof)){
+            index.setDirty();MARKET_REVISION.incrementAndGet();
+        }
+    }
+
     private static boolean eligibleToPublish(ServerPlayer p){
         return p.level().getServer().isSameThread()&&!ShopDeposit.hasPending(p)&&ShopRecovery.ready(p);
     }
@@ -79,9 +132,11 @@ public final class ShopResearch {
     static void publishCommitted(ServerPlayer p){
         if(!eligibleToPublish(p))return;
         var index=MarketUnlocks.get(p.level());
+        boolean wasPending=provisional(p).remove(p.getUUID())!=null;
+        index.validated.add(p.getUUID());
         boolean change=updateMarketMirror(index.verifiedPlayers,p.getUUID().toString(),personal(p));
-        if(change){
-            index.setDirty();
+        if(change||wasPending){
+            if(change)index.setDirty();
             MARKET_REVISION.incrementAndGet();
             // The current group is small and only its peers can be affected by this personal change.
             for(UUID member:TeamData.researchMembers(p.level().getServer(),p.getUUID())){
@@ -104,6 +159,8 @@ public final class ShopResearch {
     /** Admin updates require the same durable proof before grants can spread to other players. */
     private static void publishAdmin(ServerPlayer p){
         var index=MarketUnlocks.get(p.level());
+        // Before broadcasting a revoke, forbid lazy reads from a still older player file.
+        index.validated.add(p.getUUID());
         var previous=index.verifiedPlayers.getCompoundOrEmpty(p.getUUID().toString()).copy();
         var live=personal(p).copy();
         for(String id:previous.keySet().stream().toList())if(!knownId(live,id))previous.remove(id);
@@ -138,12 +195,12 @@ public final class ShopResearch {
     private static final java.util.Map<net.minecraft.server.MinecraftServer,AchievementCatalog> ACH_CATALOG=new java.util.WeakHashMap<>();
     private static final java.util.Map<ServerPlayer,java.util.Set<String>> VERIFIED_RESEARCH=new java.util.WeakHashMap<>();
     public static AchievementStats achievementStats(ServerPlayer player) {
-        var learned=player.getPersistentData().getCompoundOrEmpty(Player.PERSISTED_NBT_TAG).getCompoundOrEmpty(KEY);
+        var learned=eligiblePersonal(player);
         var known=new java.util.HashSet<String>();for(String id:learned.keySet())if(learned.getBooleanOr(id,false))known.add(canonicalId(id));
         // A paid study is provisional until the recovery checkpoint is sealed. Never award from disputed progress.
         var verified=VERIFIED_RESEARCH.get(player);
         if(!known.equals(verified)){
-            if(ShopDeposit.hasPending(player)||!ShopRecovery.ready(player))known=new java.util.HashSet<>(verified==null?java.util.Set.<String>of():verified);
+            if(ShopDeposit.hasPending(player)||!ShopRecovery.ready(player))known.retainAll(verified==null?Set.of():verified);
             else VERIFIED_RESEARCH.put(player,java.util.Set.copyOf(known));
         }
         var server=player.level().getServer();long tick=server.overworld().getGameTime(),revision=ShopMaterialPrice.revision();
@@ -158,14 +215,14 @@ public final class ShopResearch {
     }
 
     static boolean knows(ServerPlayer player,ItemStack item){
-        return knownId(personal(player),key(item))||sharedKnown(player.level(),player.getUUID()).contains(canonicalId(key(item)));
+        return personalKnows(player,key(item))||sharedKnown(player.level(),player.getUUID()).contains(canonicalId(key(item)));
     }
 
     /** Read-only query used by construction before placing a purchased ingredient. */
     public static boolean knowsMaterial(ServerPlayer player,Item item){
         if(item==null)return false;
         var id=BuiltInRegistries.ITEM.getKey(item);
-        return id!=null&&(knownId(personal(player),id.toString())||sharedKnown(player.level(),player.getUUID()).contains(canonicalId(id.toString())));
+        return id!=null&&(personalKnows(player,id.toString())||sharedKnown(player.level(),player.getUUID()).contains(canonicalId(id.toString())));
     }
 
     private static boolean knownId(CompoundTag learned, String id) {
@@ -198,7 +255,7 @@ public final class ShopResearch {
         }).toList();
         var borrowed=sharedKnown(player.level(),player.getUUID());
         var missing=new TreeSet<Identifier>(java.util.Comparator.comparing(Identifier::toString));
-        for(var id:ids)if(!knownId(personal(player),id.toString())&&!borrowed.contains(canonicalId(id.toString())))missing.add(id);
+        for(var id:ids)if(!personalKnows(player,id.toString())&&!borrowed.contains(canonicalId(id.toString())))missing.add(id);
         return new MissingMaterials(missing.stream().limit(8).toList(),missing.size());
     }
 
@@ -209,14 +266,34 @@ public final class ShopResearch {
         return new MissingMaterials(missing.stream().limit(8).toList(), missing.size());
     }
 
+    /** Raw mark used by existing native fixture setup; production deliveries use markPending. */
     static void mark(ServerPlayer player,ItemStack item){
+        markRaw(player,item);
+        syncMarket(player);
+    }
+
+    static void markPending(ServerPlayer player,ItemStack item){
+        if(!knownId(personal(player),key(item)))blockPending(player,key(item));
+        markRaw(player,item);
+    }
+
+    /** The untouched debit abort never grants an unproved item from the raw player flag. */
+    static void discardPendingStudy(ServerPlayer p,String id){
+        String canonical=canonicalId(id);
+        var blocked=provisional(p).get(p.getUUID());
+        if(blocked!=null&&blocked.remove(canonical)){
+            revokeIds(p.getPersistentData(),id);
+            if(blocked.isEmpty())provisional(p).remove(p.getUUID());
+        }
+    }
+
+    private static void markRaw(ServerPlayer player,ItemStack item){
         CompoundTag forge=player.getPersistentData();
         CompoundTag persistent=forge.getCompoundOrEmpty(Player.PERSISTED_NBT_TAG);
         CompoundTag learned=persistent.getCompoundOrEmpty(KEY);
         learned.putBoolean(key(item),true);
         persistent.put(KEY,learned);
         forge.put(Player.PERSISTED_NBT_TAG,persistent);
-        syncMarket(player);
     }
 
 
@@ -270,11 +347,14 @@ public final class ShopResearch {
 
     /** The offline machine uses an overworld mirror of the authoritative player unlocks. */
     @SubscribeEvent public static void onMarketPlayerLogin(PlayerEvent.PlayerLoggedInEvent event){
-        if(event.getEntity() instanceof ServerPlayer player){syncMarket(player);publishCommitted(player);}
+        if(event.getEntity() instanceof ServerPlayer player){
+            blockPending(player,ShopRecovery.unresolvedStudy(player));
+            syncMarket(player);publishCommitted(player);
+        }
     }
 
     static void syncMarket(ServerPlayer player){
-        CompoundTag learned=player.getPersistentData().getCompoundOrEmpty(Player.PERSISTED_NBT_TAG).getCompoundOrEmpty(KEY);
+        CompoundTag learned=eligiblePersonal(player);
         MarketUnlocks index=MarketUnlocks.get(player.level());
         String playerKey=player.getUUID().toString();
         if(updateMarketMirror(index.players,playerKey,learned)) {
@@ -298,12 +378,15 @@ public final class ShopResearch {
         if(!level.getServer().isSameThread())return false;
         var online=level.getServer().getPlayerList().getPlayer(owner);
         if(online!=null)return knows(online,stack);
-        return knownId(MarketUnlocks.get(level).players.getCompoundOrEmpty(owner.toString()),key(stack))||sharedKnown(level,owner).contains(canonicalId(key(stack)));
+        var index=MarketUnlocks.get(level);
+        ensureVerifiedNative(level,index,owner);
+        return knownId(index.verifiedPlayers.getCompoundOrEmpty(owner.toString()),key(stack))||sharedKnown(level,owner).contains(canonicalId(key(stack)));
     }
 
     private static final class MarketUnlocks extends SavedData{
         private final CompoundTag players;
         private final CompoundTag verifiedPlayers;
+        private final Set<UUID> validated=new HashSet<>();
         private MarketUnlocks(){this(new CompoundTag());}
         private MarketUnlocks(CompoundTag data){players=data.getCompoundOrEmpty("Players");verifiedPlayers=data.getCompoundOrEmpty("VerifiedPlayers");}
         static MarketUnlocks get(ServerLevel level){

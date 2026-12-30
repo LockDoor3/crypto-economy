@@ -1,5 +1,7 @@
 # Teams 26.3 — prototype design
 
+> Historical prototype notes (26.3, pre-release). For the current 1.2.2 Teams behavior and supported builds, see [TEAMS.md](../TEAMS.md). / Исторические заметки прототипа; актуальные правила версии 1.2.2 описаны там же.
+
 Baseline: Crypto Economy Release 1.2.2 (d1326ced0d61a7ab378678139627b7936c86a40f). This is an independent experimental checkout; not part of the stable release. No external team mod is required. The concept is inspired by the group/invitation model of [FTB Teams](https://github.com/FTBTeam/docs/blob/main/mod-docs/mods/suite/Teams/index.md), not copied code or assets.
 
 ## User experience

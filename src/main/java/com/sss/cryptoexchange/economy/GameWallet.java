@@ -116,38 +116,50 @@ public final class GameWallet {
                 ||!("stake".equals(phase)||"terminal".equals(phase)))return false;
         WorldEconomy world=EconomyLifecycle.get(server);
         if(world==null)return false;
-        // A terminal payout doesn't need current membership; it is a settlement of the already paid stake.
+        // A terminal payout and exact replay of an already paid stake must remain
+        // possible even while the team registry is unavailable or recovering.
+        // Capture routing on the server thread, but only reject genuinely fresh
+        // debits on the worker, after its authoritative receipt lookup.
         UUID active=null;
-        if(debit>0)try{active=TeamWallet.activeShopTeam(server,actor);}catch(RuntimeException unavailable){return false;}
+        boolean routeAvailable=false;
+        if(debit>0)try{
+            active=TeamWallet.activeShopTeam(server,actor);
+            routeAvailable=true;
+        }catch(RuntimeException unavailable){/* only old receipt recovery may proceed */}
         final UUID current=active, id=receipt(actor,operation), stake=receipt(actor,stakeOperation);
+        final boolean canDebit=routeAvailable;
         try{
-            return world.submit(ledger->{
-                final boolean prior=ledger.hasGameWalletChange(id,actor);
-                UUID team;
-                if(prior)team=ledger.receiptFunding(actor,id);
-                else if("terminal".equals(phase)&&debit==0){
-                    if(!ledger.hasGameWalletChange(stake,actor))return false;
-                    team=ledger.receiptFunding(actor,stake);
-                    if(team!=null&&!team.equals(ledger.obligationFunding(actor,round)))return false;
-                }else {
-                    if(debit<=0)return false;
-                    UUID pinned=ledger.obligationFunding(actor,round);
-                    if(pinned!=null&&!pinned.equals(current))return false;
-                    team=current;
-                    if("stake".equals(phase)&&team!=null&&!ledger.teamPinObligation(actor,team,round))return false;
-                }
-                try{ledger.gameWallet(id,actor,BigDecimal.valueOf(debit,2),BigDecimal.valueOf(credit,2),team);}
-                catch(IllegalArgumentException rejected){
-                    if(!prior&&"stake".equals(phase)&&team!=null&&!ledger.hasGameWalletChange(id,actor)
-                            &&team.equals(ledger.obligationFunding(actor,round)))
-                        ledger.teamReleaseObligation(actor,team,round);
-                    return false;
-                }
-                if("terminal".equals(phase)&&team!=null&&team.equals(ledger.obligationFunding(actor,round)))
-                    return ledger.teamReleaseObligation(actor,team,round);
-                return true;
-            }).join();
+            return world.submit(ledger->changeRoundLedger(ledger,actor,round,id,stake,phase,debit,credit,current,canDebit)).join();
         }catch(CompletionException unavailable){return false;}
+    }
+
+    /** Serialized wallet worker; the boolean distinguishes personal routing from unavailable routing. */
+    static boolean changeRoundLedger(UsdtLedger ledger,UUID actor,UUID round,UUID id,UUID stake,
+                                     String phase,long debit,long credit,UUID current,boolean canDebit)throws java.io.IOException{
+        final boolean prior=ledger.hasGameWalletChange(id,actor);
+        UUID team;
+        if(prior)team=ledger.receiptFunding(actor,id);
+        else if("terminal".equals(phase)&&debit==0){
+            if(!ledger.hasGameWalletChange(stake,actor))return false;
+            team=ledger.receiptFunding(actor,stake);
+            if(team!=null&&!team.equals(ledger.obligationFunding(actor,round)))return false;
+        }else {
+            if(debit<=0||!canDebit)return false;
+            UUID pinned=ledger.obligationFunding(actor,round);
+            if(pinned!=null&&!pinned.equals(current))return false;
+            team=current;
+            if("stake".equals(phase)&&team!=null&&!ledger.teamPinObligation(actor,team,round))return false;
+        }
+        try{ledger.gameWallet(id,actor,BigDecimal.valueOf(debit,2),BigDecimal.valueOf(credit,2),team);}
+        catch(IllegalArgumentException rejected){
+            if(!prior&&"stake".equals(phase)&&team!=null&&!ledger.hasGameWalletChange(id,actor)
+                    &&team.equals(ledger.obligationFunding(actor,round)))
+                ledger.teamReleaseObligation(actor,team,round);
+            return false;
+        }
+        if("terminal".equals(phase)&&team!=null&&team.equals(ledger.obligationFunding(actor,round)))
+            return ledger.teamReleaseObligation(actor,team,round);
+        return true;
     }
 
     /** Release an uncharged abandoned round only after a positive absence check. */
