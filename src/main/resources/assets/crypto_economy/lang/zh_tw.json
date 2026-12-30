@@ -996,10 +996,10 @@
   "gui.crypto_economy.teams.research": "共享研究",
   "gui.crypto_economy.teams.balance": "共享餘額",
   "gui.crypto_economy.teams.research_help": "共享團隊發現並保留個人研究。",
-  "gui.crypto_economy.teams.balance_help": "創辦人控制餘額共享。啟用時，所有成員可用的個人 USDT 都會轉入團隊餘額；加入已啟用共享的團隊時，你的可用 USDT 也會轉入。關閉共享或退出不會退還團隊資金。未完成的交易在原帳戶結算。",
+  "gui.crypto_economy.teams.balance_help": "創始人管理共享餘額。啟用時所有成員的可用 USDT 轉入團隊，加入已啟用的團隊時也會轉入你的資金。創始人即使在關閉共享時仍可提款。關閉或退出不會自動退還資金。未完成的交易留在原帳戶。",
   "gui.crypto_economy.teams.treasury": "團隊：%s",
   "gui.crypto_economy.teams.personal": "個人：%s",
-  "gui.crypto_economy.teams.balance_note": "創辦人之後可以啟用共享。啟用時或加入已啟用的團隊時，可用個人 USDT 轉入團隊。關閉共享或退出不退款；未完成的交易保留在原帳戶。",
+  "gui.crypto_economy.teams.balance_note": "現在或之後啟用共享餘額時，可用個人 USDT 將轉入團隊餘額。即使關閉共享，創始人仍可提款。退出不會自動退款；未完成的交易留在原帳戶。",
   "gui.crypto_economy.teams.amount": "金額（USDT）",
   "gui.crypto_economy.teams.deposit": "存入",
   "gui.crypto_economy.teams.withdraw": "提領",
@@ -1038,5 +1038,7 @@
   "gui.crypto_economy.teams.result.cooldown": "設定每分鐘只能變更一次",
   "gui.crypto_economy.teams.anonymous": "匿名餘額",
   "gui.crypto_economy.teams.anonymous_help": "開啟後，除目前團隊的創辦人外，其他人無法查看你的餘額。關閉後，上線玩家可查看。",
-  "gui.crypto_economy.teams.balance_visible": "餘額：%s"
+  "gui.crypto_economy.teams.balance_visible": "餘額：%s",
+  "gui.crypto_economy.teams.create_balance_help": "現在啟用將在發送邀請前把你的可用 USDT 轉入團隊。受邀者僅在共享餘額啟用時接受邀請後才轉入資金。",
+  "gui.crypto_economy.teams.create_balance_off_help": "共享餘額已關閉。你和受邀者的個人 USDT 保持獨立。"
 }

@@ -29,6 +29,12 @@ public final class TeamLayoutTest {
             var id=TeamLayout.identityText(row,2);check(inside(row,id)&&id.x()-head.right()==TeamLayout.GAP&&Math.abs((id.y()-row.y())-(row.y()+row.h()-id.y()-id.h()))<=1,"centered identity block with equal horizontal gap");
             var leave=l.leaveButton();check(l.panel.right()-leave.right()==TeamLayout.PAD&&l.panel.y()+l.panel.h()-leave.y()-leave.h()==TeamLayout.PAD,"matched 8px footer inset");
             check(l.list.y()+l.list.h()+TeamLayout.GAP<=leave.y(),"list gap before footer");
+            var creation=l.creation();check(creation.fits(),"creation fits minimum viewport");
+            check(inside(l.list,creation.researchFrame())&&inside(l.list,creation.balanceFrame()),"creation framed rows fit list");
+            check(inside(creation.researchFrame(),creation.researchToggle())&&inside(creation.balanceFrame(),creation.balanceToggle()),"creation toggles framed");
+            check(creation.balanceFrame().y()-creation.researchFrame().y()-creation.researchFrame().h()==TeamLayout.GAP,"creation frame gap");
+            check(inside(l.panel,creation.confirm())&&inside(l.panel,creation.cancel())&&creation.cancel().x()-creation.confirm().right()==TeamLayout.GAP,"creation footer buttons");
+            check(creation.confirm().y()>=l.list.y()+l.list.h()+TeamLayout.GAP&&creation.cancel().right()==l.list.right(),"creation footer doesn't overlap");
             var settings=l.settings();check(settings.fits(),"settings fit minimum viewport");
             for(var frame:java.util.List.of(settings.anonymousFrame(),settings.researchFrame(),settings.balanceFrame(),settings.walletFrame())){
                 int scroll=Math.clamp(frame.y()+frame.h()-settings.viewport().y()-settings.viewport().h(),0,settings.maximum());
@@ -86,6 +92,11 @@ public final class TeamLayoutTest {
         check(screen.contains("anonymousToggle=toggle(settings.anonymousToggle(),\"anonymous\",snapshot.anonymousBalance(),Action.ANONYMOUS_BALANCE)")&&screen.contains("if(inTeam()){\n            researchToggle="),"personal privacy control independent of team founder controls");
         check(screen.contains("m.online()&&m.balanceVisible()")&&screen.contains("if(!overAction&&row.balanceVisible())balanceTarget=row.id();")&&screen.contains("TeamBalanceWire.hover(menu,balanceTarget,balanceTarget!=null)"),"only actual permitted online hover requests active balance");
         check(screen.contains("t(\"balance_visible\",money(hoveredBalance)).copy().withStyle")&&screen.contains("theme.positive()&0xffffff")&&screen.contains("TeamBalanceWire.clear();"),"green wallet hover line and privacy cache invalidation");
+        check(screen.contains("else if(command.action()==Action.INVITE&&!inTeam())configureInvite(command,nickname);else send(command);"),"first invitation opens configuration; existing team invites directly");
+        check(screen.contains("initialBalance=false;configuringInvite=true;")&&screen.contains("pendingConsent=cmd(Action.CREATE_INVITE,command.subject(),null,true,\"invite\");"),"creation defaults research on balance off");
+        check(screen.contains("if(initialBalance){configuringInvite=false;rebuildWidgets();}")&&screen.contains("t(pendingConsent.action()==Action.CREATE_INVITE?\"create_balance_help\""),"enabled creation requires separate full disclosure");
+        check(screen.contains("!inTeam()&&snapshot.revision()==consentRevision&&sessionOpen()&&multiplayerScope()")&&screen.contains("if(!creationValid()||!consentPresented)return;"),"creation revision scope and presentation verified before confirmation");
+        check(screen.contains("snapshot.revision(),cmd.value(),initialBalance)")&&screen.contains("else TeamWire.action("),"creation sends both flags; normal actions retain old contract");
         System.out.println("Team layout: "+checks+" checks passed");
     }
 }

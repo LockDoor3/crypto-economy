@@ -996,10 +996,10 @@
   "gui.crypto_economy.teams.research": "Gedeeld onderzoek",
   "gui.crypto_economy.teams.balance": "Gedeeld saldo",
   "gui.crypto_economy.teams.research_help": "Deel ontdekkingen met behoud van persoonlijk onderzoek.",
-  "gui.crypto_economy.teams.balance_help": "De oprichter beheert het delen. Bij inschakelen gaan alle beschikbare persoonlijke USDT van leden naar het teamsaldo; bij toetreden tot een team met delen gaan ook die van jou over. Uitschakelen of verlaten vergoedt geen teamgeld. Lopende transacties worden op hun oorspronkelijke rekeningen afgehandeld.",
+  "gui.crypto_economy.teams.balance_help": "De oprichter beheert het delen. Aanzetten verplaatst beschikbare USDT van alle leden naar het team; toetreden bij actief delen ook die van jou. De oprichter kan ook bij uitgeschakeld delen opnemen. Uitschakelen of vertrek geeft geen automatische terugbetaling. Lopende transacties blijven op oorspronkelijke rekeningen.",
   "gui.crypto_economy.teams.treasury": "Team: %s",
   "gui.crypto_economy.teams.personal": "Persoonlijk: %s",
-  "gui.crypto_economy.teams.balance_note": "De oprichter kan delen later inschakelen. Inschakelen of toetreden tot een actief team verplaatst beschikbare persoonlijke USDT naar het team. Geen terugbetaling bij uitschakelen of verlaten; lopende transacties blijven op oorspronkelijke rekeningen.",
+  "gui.crypto_economy.teams.balance_note": "Wordt delen nu of later aangezet, dan gaan beschikbare persoonlijke USDT naar het team. De oprichter kan ook bij uitgeschakeld delen opnemen. Geen automatische terugbetaling bij vertrek; lopende transacties blijven op oorspronkelijke rekeningen.",
   "gui.crypto_economy.teams.amount": "Bedrag (USDT)",
   "gui.crypto_economy.teams.deposit": "Storten",
   "gui.crypto_economy.teams.withdraw": "Opnemen",
@@ -1038,5 +1038,7 @@
   "gui.crypto_economy.teams.result.cooldown": "Instellingen kunnen één keer per minuut worden gewijzigd",
   "gui.crypto_economy.teams.anonymous": "Anoniem saldo",
   "gui.crypto_economy.teams.anonymous_help": "Aan verbergt je saldo voor anderen, behalve de oprichter van je huidige team. Uit maakt het zichtbaar voor online spelers.",
-  "gui.crypto_economy.teams.balance_visible": "Saldo: %s"
+  "gui.crypto_economy.teams.balance_visible": "Saldo: %s",
+  "gui.crypto_economy.teams.create_balance_help": "Nu aanzetten verplaatst jouw beschikbare USDT vóór de uitnodiging naar het team. De genodigde draagt pas bij na acceptatie met actief delen.",
+  "gui.crypto_economy.teams.create_balance_off_help": "Delen staat uit. Jouw persoonlijke USDT en die van de genodigde blijven gescheiden."
 }

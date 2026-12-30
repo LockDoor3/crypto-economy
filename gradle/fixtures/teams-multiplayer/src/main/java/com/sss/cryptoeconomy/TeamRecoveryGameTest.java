@@ -20,6 +20,8 @@ public final class TeamRecoveryGameTest {
     private static void must(boolean condition,String message){if(!condition)throw new AssertionError(message);}
     private static final UUID NONE=new UUID(0,0);
     private static String action(MinecraftServer server,ServerPlayer actor,TeamData.Command command,UUID subject,UUID invitation,boolean value){
+        if(command==TeamData.Command.INVITE&&TeamData.team(server,actor.getUUID())==null)
+            return TeamData.apply(server,actor,TeamData.Command.CREATE_INVITE,subject,invitation,TeamData.revision(server),true,false);
         return TeamData.apply(server,actor,command,subject,invitation,TeamData.revision(server),value);
     }
     @SuppressWarnings("unchecked")

@@ -996,10 +996,10 @@
   "gui.crypto_economy.teams.research": "Sdílený výzkum",
   "gui.crypto_economy.teams.balance": "Sdílený zůstatek",
   "gui.crypto_economy.teams.research_help": "Sdílej objevy a zachovej osobní výzkum.",
-  "gui.crypto_economy.teams.balance_help": "Sdílení řídí zakladatel. Zapnutím se všechny dostupné osobní USDT členů převedou na týmový zůstatek; při vstupu do týmu se zapnutým sdílením i tvoje. Vypnutí ani odchod nevrací týmové prostředky. Nedokončené operace se vypořádají na původních účtech.",
+  "gui.crypto_economy.teams.balance_help": "Sdílení řídí zakladatel. Zapnutí převede dostupné USDT všech členů týmu; při vstupu do aktivního týmu i vaše. Zakladatel může vybírat i při vypnutí. Vypnutí ani odchod prostředky automaticky nevrací. Rozpracované operace zůstávají na původních účtech.",
   "gui.crypto_economy.teams.treasury": "Tým: %s",
   "gui.crypto_economy.teams.personal": "Osobní: %s",
-  "gui.crypto_economy.teams.balance_note": "Zakladatel může sdílení zapnout později. Zapnutí nebo vstup do aktivního týmu převede dostupné osobní USDT týmu. Bez vrácení při vypnutí nebo odchodu; nedokončené operace zůstávají na původních účtech.",
+  "gui.crypto_economy.teams.balance_note": "Pokud je sdílení zapnuto nyní nebo později, dostupné osobní USDT přejdou týmu. Zakladatel může vybírat i při vypnutém sdílení. Při odchodu bez automatického vrácení; rozpracované operace zůstávají na původních účtech.",
   "gui.crypto_economy.teams.amount": "Částka (USDT)",
   "gui.crypto_economy.teams.deposit": "Vložit",
   "gui.crypto_economy.teams.withdraw": "Vybrat",
@@ -1038,5 +1038,7 @@
   "gui.crypto_economy.teams.result.cooldown": "Nastavení lze změnit jednou za minutu",
   "gui.crypto_economy.teams.anonymous": "Anonymní zůstatek",
   "gui.crypto_economy.teams.anonymous_help": "Zapnuto skryje tvůj zůstatek před ostatními kromě zakladatele aktuálního týmu. Vypnuto jej zobrazí online hráčům.",
-  "gui.crypto_economy.teams.balance_visible": "Zůstatek: %s"
+  "gui.crypto_economy.teams.balance_visible": "Zůstatek: %s",
+  "gui.crypto_economy.teams.create_balance_help": "Zapnutí nyní převede vaše dostupné USDT týmu před odesláním pozvánky. Pozvaný přispěje až po přijetí se zapnutým sdílením.",
+  "gui.crypto_economy.teams.create_balance_off_help": "Sdílení je vypnuto. Vaše a pozvaného osobní USDT zůstanou oddělené."
 }

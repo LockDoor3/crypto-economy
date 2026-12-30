@@ -5,6 +5,8 @@
 <h1 align="center">Crypto Economy</h1>
 <p align="center">Собирай фермы, автоматизируй торговлю предметами и управляй экономикой из ноутбука.</p>
 
+> **Экспериментальная ветка Teams (26.3).** Это отдельный прототип, не стабильный релиз CurseForge. В нём есть общие изучения и USDT, анонимность баланса и начальные настройки команды. Используйте отдельный тестовый профиль/мир и одинаковый JAR у сервера и клиентов. [Механика и ограничения](docs/experimental/README_RU.md) · [Проверки](docs/experimental/VALIDATION-RU.md).
+
 <p align="center">
   <a href="https://www.curseforge.com/minecraft/mc-mods/crypto-economy"><img src="https://img.shields.io/badge/CurseForge-Download-F16436?style=for-the-badge&amp;logo=curseforge&amp;logoColor=white" alt="Скачать на CurseForge"></a>
 </p>

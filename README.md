@@ -5,6 +5,8 @@
 <h1 align="center">Crypto Economy</h1>
 <p align="center">Build a mining setup, automate your item shop, and manage an in-game economy from a laptop.</p>
 
+> **Experimental Teams branch (26.3).** This branch is an independent prototype, not the stable CurseForge release. It adds shared research, team USDT, anonymous balances, and explicit initial group settings. Use a separate test profile/world and matching JARs on the server and clients. [Design and safety notes](docs/experimental/teams-design.md) · [Validation and manual test checklist](docs/experimental/VALIDATION-RU.md).
+
 <p align="center">
   <a href="https://www.curseforge.com/minecraft/mc-mods/crypto-economy"><img src="https://img.shields.io/badge/CurseForge-Download-F16436?style=for-the-badge&amp;logo=curseforge&amp;logoColor=white" alt="Download on CurseForge"></a>
 </p>

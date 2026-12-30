@@ -995,10 +995,10 @@
   "gui.crypto_economy.teams.research": "Shared research",
   "gui.crypto_economy.teams.balance": "Shared balance",
   "gui.crypto_economy.teams.research_help": "Share team discoveries while preserving personal research.",
-  "gui.crypto_economy.teams.balance_help": "The founder controls sharing. Enabling sharing moves all members’ available personal USDT into the team balance; joining an enabled team moves your available USDT too. Disabling sharing or leaving does not refund the team balance. Pending operations settle on their original accounts.",
+  "gui.crypto_economy.teams.balance_help": "The founder controls sharing. Enabling moves every member’s available USDT to the team; joining while enabled moves yours. The founder can withdraw even when sharing is off. Disabling or leaving does not refund these funds. Pending operations settle on original accounts.",
   "gui.crypto_economy.teams.treasury": "Team: %s",
   "gui.crypto_economy.teams.personal": "Personal: %s",
-  "gui.crypto_economy.teams.balance_note": "The founder may enable sharing later. Enabling or joining an enabled team moves all available personal USDT to the team. No refund on disabling or leaving; pending operations stay on original accounts.",
+  "gui.crypto_economy.teams.balance_note": "If sharing is enabled now or later, available personal USDT moves to the team. The founder can withdraw even when sharing is off. No automatic refund on exit; pending operations stay on original accounts.",
   "gui.crypto_economy.teams.amount": "Amount (USDT)",
   "gui.crypto_economy.teams.deposit": "Deposit",
   "gui.crypto_economy.teams.withdraw": "Withdraw",
@@ -1037,5 +1037,7 @@
   "gui.crypto_economy.teams.result.cooldown": "Settings can be changed once per minute",
   "gui.crypto_economy.teams.anonymous": "Anonymous balance",
   "gui.crypto_economy.teams.anonymous_help": "On hides your balance from others, except the founder of your current team. Off shows your balance to online players.",
-  "gui.crypto_economy.teams.balance_visible": "Balance: %s"
+  "gui.crypto_economy.teams.balance_visible": "Balance: %s",
+  "gui.crypto_economy.teams.create_balance_help": "Enabling now moves your available USDT into the team before sending the invitation. The invitee contributes only after accepting with sharing enabled.",
+  "gui.crypto_economy.teams.create_balance_off_help": "Sharing is off. Your and the invitee’s personal USDT stay separate."
 }

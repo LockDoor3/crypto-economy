@@ -53,7 +53,7 @@ final class TeamScreen extends Screen implements OwnedPanelWidgets.Owner {
     private Command pendingConsent;
     private long consentRevision;
     private Component consentContext;
-    private boolean consentPresented;
+    private boolean consentPresented, configuringInvite, initialBalance;
     private double grab;
     private String amountText="";
     private record Command(Action action,UUID subject,UUID invite,boolean value,Component label){}
@@ -86,7 +86,8 @@ final class TeamScreen extends Screen implements OwnedPanelWidgets.Owner {
     private void send(Command cmd){
         if(snapshot==null||!sessionOpen()||!multiplayerScope()||ticks-lastAction<5)return;
         lastAction=ticks;confirmLeave=false;
-        TeamWire.action(menu,cmd.action(),cmd.subject(),cmd.invite(),snapshot.revision(),cmd.value());
+        if(cmd.action()==Action.CREATE_INVITE)TeamWire.action(menu,cmd.action(),cmd.subject(),cmd.invite(),snapshot.revision(),cmd.value(),initialBalance);
+        else TeamWire.action(menu,cmd.action(),cmd.subject(),cmd.invite(),snapshot.revision(),cmd.value());
     }
     private void transfer(boolean out){
         BigInteger cents=parsedAmount();
@@ -168,7 +169,7 @@ final class TeamScreen extends Screen implements OwnedPanelWidgets.Owner {
                 Component caption=t(item.name().toLowerCase(java.util.Locale.ROOT));
                 switchWidget("tab."+item.name(),layout.tab(item.ordinal(),4),caption,tab==item,b->changeTab(item)).setTooltip(Tooltip.create(caption));
             }
-            if(pendingConsent!=null){consentWidgets();return;}
+            if(pendingConsent!=null){if(configuringInvite)createWidgets();else consentWidgets();return;}
             if(tab==Tab.SETTINGS){if(settingsFits()&&snapshot!=null)settingsWidgets();if(lastRequest<0)request();return;}
             if(tab==Tab.FRIENDS&&inTeam())leaveWidget();
             // Virtualize the native buttons: at most two per visible row plus partial edge.
@@ -177,10 +178,50 @@ final class TeamScreen extends Screen implements OwnedPanelWidgets.Owner {
             if(lastRequest<0)request();
         }finally{var p=layout.panel;owned.finish(children(),new OwnedPanelWidgets.Bounds(p.x(),p.y(),p.w(),p.h()));}
     }
-    private void clearConsent(){pendingConsent=null;consentContext=null;consentPresented=false;}
+    private void clearConsent(){pendingConsent=null;consentContext=null;consentPresented=false;configuringInvite=false;}
     private void askConsent(Command command,Component context){
         if(snapshot==null||!sessionOpen()||!multiplayerScope()||ticks-lastAction<5)return;
         pendingConsent=command;consentRevision=snapshot.revision();consentContext=context;rebuildWidgets();
+    }
+    private void configureInvite(Command command,String nickname){
+        if(inTeam()||snapshot==null||!sessionOpen()||!multiplayerScope()||ticks-lastAction<5)return;
+        initialBalance=false;configuringInvite=true;
+        pendingConsent=cmd(Action.CREATE_INVITE,command.subject(),null,true,"invite");
+        consentRevision=snapshot.revision();consentContext=t("invite").copy().append(": ").append(Component.literal(nickname));
+        rebuildWidgets();
+    }
+    private boolean creationValid(){return pendingConsent!=null&&pendingConsent.action()==Action.CREATE_INVITE&&snapshot!=null&&
+            !inTeam()&&snapshot.revision()==consentRevision&&sessionOpen()&&multiplayerScope();}
+    private void createWidgets(){
+        var boxes=layout.creation();
+        if(boxes.fits()){
+            switchWidget("creation.research",boxes.researchToggle(),t(pendingConsent.value()?"on":"off"),pendingConsent.value(),b->{
+                if(!creationValid())return;
+                pendingConsent=cmd(Action.CREATE_INVITE,pendingConsent.subject(),null,!pendingConsent.value(),"invite");rebuildWidgets();
+            }).setTooltip(Tooltip.create(t("research_help")));
+            switchWidget("creation.balance",boxes.balanceToggle(),t(initialBalance?"on":"off"),initialBalance,b->{
+                if(!creationValid())return;initialBalance=!initialBalance;rebuildWidgets();
+            }).setTooltip(Tooltip.create(t(initialBalance?"create_balance_help":"create_balance_off_help")));
+        }
+        consentYes=widget(boxes.confirm(),t("confirm"),false,b->{
+            if(!creationValid()||!consentPresented)return;
+            if(initialBalance){configuringInvite=false;rebuildWidgets();}
+            else {Command command=pendingConsent;clearConsent();send(command);rebuildWidgets();}
+        });
+        consentYes.active=false;consentYes.setTooltip(Tooltip.create(t(initialBalance?"create_balance_help":"create_balance_off_help")));
+        widget(boxes.cancel(),t("cancel"),false,b->{clearConsent();rebuildWidgets();});
+    }
+    private void renderCreation(GuiGraphicsExtractor g,EconomyStyle.Palette theme){
+        var boxes=layout.creation();var list=layout.list;
+        consentPresented=boxes.fits()&&creationValid();consentYes.active=consentPresented;
+        if(!boxes.fits()){text(g,t("reduce_scale"),list.x()+TeamLayout.GAP,list.y()+TeamLayout.GAP,list.w()-2*TeamLayout.GAP,theme.muted());return;}
+        text(g,consentContext,list.x()+TeamLayout.GAP,list.y()+TeamLayout.GAP,list.w()-2*TeamLayout.GAP,theme.text());
+        Rect research=boxes.researchFrame(),balance=boxes.balanceFrame();
+        EconomyStyle.panel(g,research.x(),research.y(),research.w(),research.h(),theme.panel(),theme.border());
+        EconomyStyle.panel(g,balance.x(),balance.y(),balance.w(),balance.h(),theme.panel(),theme.border());
+        int rx=research.x()+TeamLayout.PAD,bx=balance.x()+TeamLayout.PAD;
+        text(g,t("research"),rx,research.y()+(research.h()-font.lineHeight)/2,boxes.researchToggle().x()-TeamLayout.GAP-rx,theme.text());
+        text(g,t("balance"),bx,balance.y()+(balance.h()-font.lineHeight)/2,boxes.balanceToggle().x()-TeamLayout.GAP-bx,theme.text());
     }
     private void consentWidgets(){
         var list=layout.list;int w=(list.w()-3*TeamLayout.GAP)/2,y=list.y()+list.h()-TeamLayout.GAP-18;
@@ -189,14 +230,14 @@ final class TeamScreen extends Screen implements OwnedPanelWidgets.Owner {
             if(!consentPresented||command==null||snapshot==null||snapshot.revision()!=consentRevision||command.action()==Action.SHARE_BALANCE&&cooldownSeconds(Action.SHARE_BALANCE)>0)return;
             clearConsent();send(command);rebuildWidgets();
         });
-        consentYes.active=false;consentYes.setTooltip(Tooltip.create(t("balance_help")));
+        consentYes.active=false;consentYes.setTooltip(Tooltip.create(t(pendingConsent.action()==Action.CREATE_INVITE?"create_balance_help":"balance_help")));
         widget(new Rect(list.x()+2*TeamLayout.GAP+w,y,w,18),t("cancel"),false,b->{clearConsent();rebuildWidgets();});
     }
     private void renderConsent(GuiGraphicsExtractor g,EconomyStyle.Palette theme){
         var list=layout.list;
         int x=list.x()+TeamLayout.GAP,y=list.y()+TeamLayout.GAP,room=list.w()-2*TeamLayout.GAP;
         if(layout.panel.h()<164){consentPresented=false;consentYes.active=false;text(g,t("reduce_scale"),x,y,room,theme.muted());return;}
-        Component message=(consentContext==null?t("balance"):consentContext).copy().append("\n").append(t(pendingConsent.action()==Action.SHARE_BALANCE?"balance_help":"balance_note"));
+        Component message=(consentContext==null?t("balance"):consentContext).copy().append("\n").append(t(pendingConsent.action()==Action.CREATE_INVITE?"create_balance_help":pendingConsent.action()==Action.SHARE_BALANCE?"balance_help":"balance_note"));
         int available=Math.max(1,list.h()-18-3*TeamLayout.GAP);float scale=1f;
         var lines=font.split(message,room);
         while(lines.size()*font.lineHeight*scale>available&&scale>.72f){scale-=.05f;lines=font.split(message,Math.max(1,(int)(room/scale)));}
@@ -290,7 +331,7 @@ final class TeamScreen extends Screen implements OwnedPanelWidgets.Owner {
             setTooltip(null);
         }
         void perform(){if(command!=null&&presented&&full&&active){
-            if(command.action()==Action.ACCEPT)askConsent(command,Component.literal(nickname).append("\n").append(detail));else send(command);
+            if(command.action()==Action.ACCEPT)askConsent(command,Component.literal(nickname).append("\n").append(detail));else if(command.action()==Action.INVITE&&!inTeam())configureInvite(command,nickname);else send(command);
         }}
         @Override public void onPress(InputWithModifiers input){if(!active||!presented||!full)return;motion.press();super.onPress(input);}
         @Override protected void extractTooltipForNextRenderPass(GuiGraphicsExtractor g,int mx,int my){}
@@ -358,7 +399,7 @@ final class TeamScreen extends Screen implements OwnedPanelWidgets.Owner {
         if(!layout.fits){TeamBalanceWire.clear();text(g,t("reduce_scale"),p.x()+TeamLayout.PAD,p.y()+35,p.w()-TeamLayout.PAD*2,theme.muted());super.extractRenderState(g,mx,my,partial);return;}
         var list=layout.list;var body=layout.body;
         if(tab!=Tab.SETTINGS||pendingConsent!=null)EconomyStyle.panel(g,list.x(),list.y(),list.w(),list.h(),theme.panel(),theme.border());
-        if(pendingConsent!=null){TeamBalanceWire.clear();renderConsent(g,theme);renderResult(g,theme);super.extractRenderState(g,mx,my,partial);closeNav.rendered();return;}
+        if(pendingConsent!=null){TeamBalanceWire.clear();if(configuringInvite)renderCreation(g,theme);else renderConsent(g,theme);super.extractRenderState(g,mx,my,partial);closeNav.rendered();return;}
         if(tab==Tab.SETTINGS){
             TeamBalanceWire.clear();
             if(!settingsFits()||snapshot==null){text(g,t(snapshot==null?"loading":"reduce_scale"),body.x(),body.y(),body.w(),theme.muted());super.extractRenderState(g,mx,my,partial);return;}

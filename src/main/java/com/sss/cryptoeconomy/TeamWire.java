@@ -18,7 +18,7 @@ public final class TeamWire {
     private TeamWire(){}
     private static final UUID NONE=new UUID(0,0);
     private static final int MAX_ROWS=1024,MAX_MEMBERS=32,MAX_INVITES=32,MAX_AMOUNT_DIGITS=128;
-    public enum Action{INVITE,ACCEPT,DECLINE,CANCEL,LEAVE,KICK,SHARE_RESEARCH,SHARE_BALANCE,DISBAND,ANONYMOUS_BALANCE}
+    public enum Action{INVITE,ACCEPT,DECLINE,CANCEL,LEAVE,KICK,SHARE_RESEARCH,SHARE_BALANCE,DISBAND,ANONYMOUS_BALANCE,CREATE_INVITE}
     public record PlayerRow(UUID id,String name,boolean online,boolean eligible,boolean balanceVisible){}
     public record InviteView(UUID id,UUID teamId,UUID inviter,UUID target,String inviterName,String targetName,boolean sharedResearch,boolean sharedBalance,long expiresAt){}
     public record Snapshot(UUID owner,int menu,UUID session,long revision,TeamData.TeamView team,List<PlayerRow> members,List<PlayerRow> players,List<InviteView> incoming,List<InviteView> outgoing,String result,BigInteger personalCents,BigInteger treasuryCents,long researchCooldownMillis,long balanceCooldownMillis,boolean anonymousBalance) implements CustomPacketPayload{
@@ -57,14 +57,20 @@ public final class TeamWire {
         static final StreamCodec<FriendlyByteBuf,Request> CODEC=StreamCodec.ofMember((v,b)->{b.writeVarInt(v.menu);b.writeUUID(v.session);},b->new Request(b.readVarInt(),b.readUUID()));
         public Type<Request> type(){return TYPE;}
     }
-    record Command(int menu,UUID session,Action action,UUID subject,UUID invitation,long revision,boolean value) implements CustomPacketPayload{
+    record Command(int menu,UUID session,Action action,UUID subject,UUID invitation,long revision,boolean value,boolean initialBalance) implements CustomPacketPayload{
+        Command(int menu,UUID session,Action action,UUID subject,UUID invitation,long revision,boolean value){
+            this(menu,session,action,subject,invitation,revision,value,false);
+        }
+        public Command {
+            if(initialBalance&&action!=Action.CREATE_INVITE)throw new IllegalArgumentException("Invalid initial team balance flag");
+        }
         static final Type<Command> TYPE=id("command");
         static final StreamCodec<FriendlyByteBuf,Command> CODEC=StreamCodec.ofMember((v,b)->{
-            b.writeVarInt(v.menu);b.writeUUID(v.session);b.writeByte(v.action.ordinal());b.writeUUID(v.subject);b.writeUUID(v.invitation);b.writeLong(v.revision);b.writeBoolean(v.value);
+            b.writeVarInt(v.menu);b.writeUUID(v.session);b.writeByte(v.action.ordinal());b.writeUUID(v.subject);b.writeUUID(v.invitation);b.writeLong(v.revision);b.writeBoolean(v.value);b.writeBoolean(v.initialBalance);
         },b->{
             int menu=b.readVarInt();UUID session=b.readUUID();int action=b.readUnsignedByte();
             if(action>=Action.values().length)throw new IllegalArgumentException("Invalid team action");
-            return new Command(menu,session,Action.values()[action],b.readUUID(),b.readUUID(),b.readLong(),b.readBoolean());
+            return new Command(menu,session,Action.values()[action],b.readUUID(),b.readUUID(),b.readLong(),b.readBoolean(),b.readBoolean());
         });
         public Type<Command> type(){return TYPE;}
     }
@@ -120,7 +126,7 @@ public final class TeamWire {
         bus.addListener(TeamWire::register);
     }
     private static void register(RegisterPayloadHandlersEvent e){
-        var r=e.registrar("2"); // experimental snapshot includes cooldown and viewer-specific privacy
+        var r=e.registrar("3"); // explicit initial group settings in the command codec
         r.playToServer(Request.TYPE,Request.CODEC,(v,c)->{
             if(!(c.player() instanceof ServerPlayer p))return;
             var m=menu(p,v.menu(),v.session());
@@ -132,8 +138,8 @@ public final class TeamWire {
             var m=menu(p,v.menu(),v.session());
             if(m==null||limited(LAST_ACTION,p,4))return;
             var server=p.level().getServer();
-            String result=TeamData.apply(server,p,TeamData.Command.valueOf(v.action().name()),v.subject(),v.invitation(),v.revision(),v.value());
-            if("ok".equals(result)&&v.action()==Action.INVITE){
+            String result=TeamData.apply(server,p,TeamData.Command.valueOf(v.action().name()),v.subject(),v.invitation(),v.revision(),v.value(),v.initialBalance());
+            if("ok".equals(result)&&(v.action()==Action.INVITE||v.action()==Action.CREATE_INVITE)){
                 var target=server.getPlayerList().getPlayer(v.subject());
                 if(TeamData.eligiblePlayer(target))TeamData.invites(server,target.getUUID(),true).stream()
                     .filter(i->i.inviter().equals(p.getUUID())).findFirst().ifPresent(i->TeamChatCommands.sendInvitation(target,i));
@@ -228,7 +234,10 @@ public final class TeamWire {
     private static InviteView invite(TeamData.InviteView i){return new InviteView(i.id(),i.teamId(),i.inviter(),i.target(),i.inviterName(),i.targetName(),i.sharedResearch(),i.sharedBalance(),i.expiresAt());}
     static void request(LaptopMenu m){Client.send(new Request(m.containerId,m.achievementSession()));}
     static void action(LaptopMenu m,Action action,UUID subject,UUID invitation,long revision,boolean value){
-        Client.send(new Command(m.containerId,m.achievementSession(),action,subject==null?NONE:subject,invitation==null?NONE:invitation,revision,value));
+        action(m,action,subject,invitation,revision,value,false);
+    }
+    static void action(LaptopMenu m,Action action,UUID subject,UUID invitation,long revision,boolean value,boolean initialBalance){
+        Client.send(new Command(m.containerId,m.achievementSession(),action,subject==null?NONE:subject,invitation==null?NONE:invitation,revision,value,initialBalance));
     }
     static void transfer(LaptopMenu m,UUID requestId,BigInteger cents,boolean withdraw,long revision){
         Client.send(new Transfer(m.containerId,m.achievementSession(),requestId,cents,withdraw,revision));

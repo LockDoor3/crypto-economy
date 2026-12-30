@@ -996,10 +996,10 @@
   "gui.crypto_economy.teams.research": "Pesquisa compartilhada",
   "gui.crypto_economy.teams.balance": "Saldo compartilhado",
   "gui.crypto_economy.teams.research_help": "Compartilhe descobertas sem perder sua pesquisa pessoal.",
-  "gui.crypto_economy.teams.balance_help": "O fundador controla o compartilhamento. Ao ativá-lo, todos os USDT pessoais disponíveis passam ao saldo da equipe; ingressar em uma equipe com saldo ativo também transfere os seus. Desativar ou sair não devolve fundos comuns. Operações pendentes são liquidadas nas contas originais.",
+  "gui.crypto_economy.teams.balance_help": "O fundador controla o saldo comum. Ativá-lo transfere os USDT disponíveis de todos os membros à equipe; entrar com saldo ativo também transfere os seus. O fundador pode sacar mesmo com saldo desativado. Desativar ou sair não devolve fundos automaticamente. Operações pendentes ficam nas contas originais.",
   "gui.crypto_economy.teams.treasury": "Equipe: %s",
   "gui.crypto_economy.teams.personal": "Pessoal: %s",
-  "gui.crypto_economy.teams.balance_note": "O fundador pode ativar o saldo comum depois. Ativá-lo ou entrar em uma equipe com saldo ativo transfere os USDT pessoais disponíveis à equipe. Sem reembolso ao desativar ou sair; operações pendentes ficam nas contas originais.",
+  "gui.crypto_economy.teams.balance_note": "Se o saldo comum for ativado agora ou depois, os USDT pessoais disponíveis vão para a equipe. O fundador pode sacar mesmo com o saldo comum desativado. Sem reembolso automático ao sair; operações pendentes ficam nas contas originais.",
   "gui.crypto_economy.teams.amount": "Valor (USDT)",
   "gui.crypto_economy.teams.deposit": "Depositar",
   "gui.crypto_economy.teams.withdraw": "Sacar",
@@ -1038,5 +1038,7 @@
   "gui.crypto_economy.teams.result.cooldown": "As configurações podem ser alteradas uma vez por minuto",
   "gui.crypto_economy.teams.anonymous": "Saldo anônimo",
   "gui.crypto_economy.teams.anonymous_help": "Ativado oculta seu saldo dos outros, exceto do fundador da equipe atual. Desativado mostra o saldo aos jogadores online.",
-  "gui.crypto_economy.teams.balance_visible": "Saldo: %s"
+  "gui.crypto_economy.teams.balance_visible": "Saldo: %s",
+  "gui.crypto_economy.teams.create_balance_help": "Ativar agora transfere seus USDT disponíveis à equipe antes do convite. O convidado contribui somente após aceitar com o saldo comum ativo.",
+  "gui.crypto_economy.teams.create_balance_off_help": "Saldo comum desativado. Seus USDT pessoais e os do convidado permanecem separados."
 }

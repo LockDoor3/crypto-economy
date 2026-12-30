@@ -38,6 +38,8 @@ public final class TeamFixtureTests {
             register.register(key("teams_merge_recovery"),run(TeamMergeRecoveryGameTest::nativeInterruptedMerge));
             register.register(key("teams_hover_privacy"),run(TeamBalanceHoverGameTest::nativeHoverPrivacy));
             register.register(key("teams_hover_revocation"),run(TeamBalanceHoverGameTest::nativeHoverRevocation));
+            register.register(key("teams_creation_private"),run(TeamCreationGameTest::nativeInitialPrivateSettings));
+            register.register(key("teams_creation_shared"),run(TeamCreationGameTest::nativeInitialSharedInvite));
         });
     }
     @SubscribeEvent public static void tests(RegisterGameTestsEvent event){
@@ -61,5 +63,10 @@ public final class TeamFixtureTests {
         Holder<TestEnvironmentDefinition<?>> revocation=event.registerEnvironment(Identifier.fromNamespaceAndPath(CryptoEconomy.ID,"teams_hover_revocation_fixture"),new TestEnvironmentDefinition.AllOf());
         event.registerTest(Identifier.fromNamespaceAndPath(CryptoEconomy.ID,"teams_hover_revocation"),
             new FunctionGameTestInstance(key("teams_hover_revocation"),new TestData<>(revocation,Identifier.fromNamespaceAndPath(CryptoEconomy.ID,"empty"),600,1,true)));
+        Holder<TestEnvironmentDefinition<?>> creation=event.registerEnvironment(Identifier.fromNamespaceAndPath(CryptoEconomy.ID,"teams_creation_fixture"),new TestEnvironmentDefinition.AllOf());
+        for(String name:new String[]{"teams_creation_private","teams_creation_shared"}){
+            event.registerTest(Identifier.fromNamespaceAndPath(CryptoEconomy.ID,name),
+                new FunctionGameTestInstance(key(name),new TestData<>(creation,Identifier.fromNamespaceAndPath(CryptoEconomy.ID,"empty"),600,1,true)));
+        }
     }
 }

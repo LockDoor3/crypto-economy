@@ -19,6 +19,8 @@ public final class TeamResearchGameTest {
     private static void must(boolean condition,String message){if(!condition)throw new AssertionError(message);}
     private static String apply(ServerPlayer actor,TeamData.Command command,UUID subject,UUID invitation,boolean enabled){
         var server=actor.level().getServer();
+        if(command==TeamData.Command.INVITE&&TeamData.team(server,actor.getUUID())==null)
+            return TeamData.apply(server,actor,TeamData.Command.CREATE_INVITE,subject,invitation,TeamData.revision(server),true,false);
         return TeamData.apply(server,actor,command,subject,invitation,TeamData.revision(server),enabled);
     }
     private static boolean personally(ServerPlayer p,String id){

@@ -165,6 +165,42 @@ public final class TeamRegistryTest {
         eq("ok",visibility.disband(a,true));yes(!visibility.mayViewBalance(a,b)&&!visibility.mayViewBalance(a,c));
         eq("ok",visibility.setAnonymousBalance(b,false));yes(visibility.mayViewBalance(a,b)&&visibility.mayViewBalance(d,b));
 
+        // Founder chooses initial options atomically, before any invitation is visible.
+        for(boolean research:List.of(false,true))for(boolean balance:List.of(false,true)){
+            var creation=new TeamRegistry();
+            eq("denied",creation.inviteExisting(a,"Alice",b,"Bob",t));eq(0L,creation.revision());
+            eq("denied",creation.createInvite(a,"Alice",a,"Alice",t,research,balance));
+            yes(creation.team(a)==null&&creation.invites().isEmpty());
+            eq("ok",creation.createInvite(a,"Alice",b,"Bob",t,research,balance));
+            eq(1L,creation.revision());eq(research,creation.team(a).research());eq(balance,creation.team(a).balance());
+            eq(TeamRegistry.NEVER_CHANGED,creation.team(a).researchChangedAt());
+            eq(TeamRegistry.NEVER_CHANGED,creation.team(a).balanceChangedAt());
+            eq(0L,creation.team(a).remaining(true,t));eq(0L,creation.team(a).remaining(false,t));
+            yes(creation.team(b)==null);eq(1,creation.invites().size());
+            eq(creation.team(a).id(),creation.invites().get(0).team());
+            eq("already_member",creation.createInvite(a,"Alice",c,"Carol",t,!research,!balance));
+            eq(1L,creation.revision());eq(research,creation.team(a).research());eq(balance,creation.team(a).balance());
+            eq("ok",creation.inviteExisting(a,"Alice",c,"Carol",t));
+            eq("ok",creation.accept(b,"Bob",creation.invites().get(0).id(),t+1));
+            eq("denied",creation.inviteExisting(b,"Bob",d,"Dave",t+1));
+            eq("already_member",creation.createInvite(b,"Bob",d,"Dave",t+1,true,false));
+            var loaded=new TeamRegistry(creation.revision(),creation.groups(),creation.invites());
+            eq(research,loaded.team(b).research());eq(balance,loaded.team(b).balance());
+            eq("ok",loaded.settings(a,true,!research,t+2));eq("ok",loaded.settings(a,false,!balance,t+2));
+        }
+        var createPreflight=new TeamRegistry();
+        eq("ok",createPreflight.invite(c,"Carol",a,"Alice",t));
+        var createCandidate=createPreflight.copy();
+        eq("ok",createCandidate.createInvite(a,"Alice",b,"Bob",t,true,true));
+        yes(createCandidate.team(a).balance()&&createCandidate.team(a).members().size()==1&&createCandidate.team(b)==null);
+        yes(createPreflight.team(a)==null&&createPreflight.team(b)==null);eq(1L,createPreflight.revision());
+        eq(a,createPreflight.invites().get(0).target());eq(b,createCandidate.invites().get(0).target());
+        eq("ok",createPreflight.createInvite(a,"Alice",b,"Bob",t,true,false)); // discarded preflight did not throttle or consume original invitation
+        var invalidCreation=new TeamRegistry();eq("ok",invalidCreation.invite(c,"Carol",b,"Bob",t));
+        eq("ok",invalidCreation.accept(b,"Bob",invalidCreation.invites().get(0).id(),t+1));
+        eq("already_member",invalidCreation.createInvite(a,"Alice",b,"Bob",t+2,true,true));
+        yes(invalidCreation.team(a)==null&&invalidCreation.invites().isEmpty());
+
         // Corrupt persisted state must not create duplicate invitations or an overflowing revision.
         var dirty=new TeamRegistry();
         eq("ok",dirty.invite(a,"Alice",b,"Bob",t));

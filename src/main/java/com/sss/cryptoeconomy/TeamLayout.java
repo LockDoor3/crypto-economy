@@ -36,6 +36,16 @@ final class TeamLayout {
     static Rect head(Rect row){return new Rect(row.x()+GAP,row.y()+(row.h()-HEAD)/2,HEAD,HEAD);}
     static Rect identityText(Rect row,int actions){int left=head(row).right()+GAP,right=actions==0?row.right()-GAP:action(row,0,actions).x()-GAP;return new Rect(left,row.y()+NAME_Y,Math.max(0,right-left),STATUS_Y-NAME_Y+9);}
     Rect leaveButton(){return new Rect(panel.right()-PAD-92,footerY,92,TAB);}
+    record Creation(Rect researchFrame,Rect balanceFrame,Rect researchToggle,Rect balanceToggle,Rect confirm,Rect cancel,boolean fits){}
+    Creation creation(){
+        int x=list.x()+GAP,w=list.w()-2*GAP,y=list.y()+GAP+12,rowH=26,toggleW=62;
+        Rect research=new Rect(x,y,w,rowH),balance=new Rect(x,y+rowH+GAP,w,rowH);
+        Rect rt=new Rect(research.right()-PAD-toggleW,research.y()+(rowH-TAB)/2,toggleW,TAB);
+        Rect bt=new Rect(balance.right()-PAD-toggleW,balance.y()+(rowH-TAB)/2,toggleW,TAB);
+        int bw=(list.w()-GAP)/2;
+        Rect confirm=new Rect(list.x(),footerY,bw,TAB),cancel=new Rect(confirm.right()+GAP,footerY,list.w()-bw-GAP,TAB);
+        return new Creation(research,balance,rt,bt,confirm,cancel,balance.y()+balance.h()<=list.y()+list.h()-GAP&&w>=132);
+    }
     record Settings(Rect anonymousFrame,Rect researchFrame,Rect balanceFrame,Rect walletFrame,Rect anonymousToggle,Rect researchToggle,Rect balanceToggle,
                     Rect teamLine,Rect personalLine,Rect amount,Rect deposit,Rect withdraw,Rect viewport,Rect track,int maximum,boolean compact,boolean fits){
         Rect displayed(Rect box,int scroll){return new Rect(box.x(),box.y()-scroll,box.w(),box.h());}

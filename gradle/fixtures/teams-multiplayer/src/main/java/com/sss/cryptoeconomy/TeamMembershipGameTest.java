@@ -17,6 +17,8 @@ public final class TeamMembershipGameTest {
     private static final UUID NONE=new UUID(0,0);
     private static void must(boolean condition,String reason){if(!condition)throw new AssertionError(reason);}
     private static String action(MinecraftServer server,ServerPlayer actor,TeamData.Command command,UUID subject,UUID invitation,boolean value){
+        if(command==TeamData.Command.INVITE&&TeamData.team(server,actor.getUUID())==null)
+            return TeamData.apply(server,actor,TeamData.Command.CREATE_INVITE,subject,invitation,TeamData.revision(server),true,false);
         return TeamData.apply(server,actor,command,subject,invitation,TeamData.revision(server),value);
     }
     private static void open(GameTestHelper h,ServerPlayer p,net.minecraft.core.BlockPos pos){
@@ -74,7 +76,8 @@ public final class TeamMembershipGameTest {
         var server=a.level().getServer(); UUID owner=a.getUUID(),friend=b.getUUID(),outsider=c.getUUID();
         must(TeamData.available(server),"Team world file available");
         must(TeamData.team(server,owner)==null&&TeamData.team(server,friend)==null,"New peers start solo");
-        must(!"ok".equals(action(server,a,TeamData.Command.INVITE,owner,NONE,false)),"No self invite");
+        must(!"ok".equals(TeamData.apply(server,a,TeamData.Command.CREATE_INVITE,owner,NONE,TeamData.revision(server),true,false)),"No self invite");
+        must(!"ok".equals(TeamData.apply(server,a,TeamData.Command.INVITE,friend,NONE,TeamData.revision(server),false)),"Ordinary first invite must reject");
         must(TeamData.players(server,owner).stream().anyMatch(x->x.id().equals(friend)&&x.eligible()),"Online friend visible and eligible");
         must("ok".equals(action(server,a,TeamData.Command.INVITE,friend,NONE,false)),"Founder invites online peer");
         var team=TeamData.team(server,owner);
@@ -91,7 +94,7 @@ public final class TeamMembershipGameTest {
         verifyLegacySettings(server,owner,friend);
         must(!"ok".equals(action(server,b,TeamData.Command.SHARE_BALANCE,NONE,NONE,true)),"Only founder can enable balance");
         must(!"ok".equals(action(server,b,TeamData.Command.KICK,owner,NONE,false)),"Member cannot kick owner");
-        must(!"ok".equals(action(server,c,TeamData.Command.INVITE,friend,NONE,false)),"Cannot invite current member");
+        must(!"ok".equals(TeamData.apply(server,c,TeamData.Command.CREATE_INVITE,friend,NONE,TeamData.revision(server),true,false)),"Cannot invite current member");
         must("ok".equals(action(server,a,TeamData.Command.SHARE_BALANCE,NONE,NONE,true)),"Founder enables main team balance");
         must(TeamData.team(server,friend).sharedBalance(),"Member sees same wallet setting");
         var initialCooldown=TeamData.settingCooldowns(server,owner);
@@ -135,11 +138,11 @@ public final class TeamMembershipGameTest {
         var pos=h.absolutePos(new net.minecraft.core.BlockPos(1,1,1));
         open(h,owner,pos);
         var menu=(LaptopMenu)owner.containerMenu;
-        var stale=new TeamWire.Command(menu.containerId,UUID.randomUUID(),TeamWire.Action.INVITE,friend.getUUID(),NONE,TeamData.revision(server),false);
+        var stale=new TeamWire.Command(menu.containerId,UUID.randomUUID(),TeamWire.Action.CREATE_INVITE,friend.getUUID(),NONE,TeamData.revision(server),true,false);
         send(owner,stale);
         h.runAfterDelay(5,()->{
             must(TeamData.team(server,owner.getUUID())==null&&TeamData.invites(server,friend.getUUID(),true).isEmpty(),"Wrong laptop session cannot invite");
-            send(owner,new TeamWire.Command(menu.containerId,menu.achievementSession(),TeamWire.Action.INVITE,friend.getUUID(),NONE,TeamData.revision(server),false));
+            send(owner,new TeamWire.Command(menu.containerId,menu.achievementSession(),TeamWire.Action.CREATE_INVITE,friend.getUUID(),NONE,TeamData.revision(server),true,false));
         });
         h.succeedWhen(()->{
             h.assertTrue(TeamData.invites(server,friend.getUUID(),true).size()==1,"Real scoped packet created invite");

@@ -996,10 +996,10 @@
   "gui.crypto_economy.teams.research": "Ortak araştırma",
   "gui.crypto_economy.teams.balance": "Ortak bakiye",
   "gui.crypto_economy.teams.research_help": "Kişisel araştırmayı koruyarak keşifleri paylaş.",
-  "gui.crypto_economy.teams.balance_help": "Ortak bakiyeyi kurucu yönetir. Etkinleştirildiğinde tüm üyelerin kullanılabilir kişisel USDT'si takım bakiyesine geçer; ortak bakiyesi açık takıma katıldığında seninki de geçer. Kapatmak veya ayrılmak takım parasını geri ödemez. Bekleyen işlemler ilk hesaplarında sonuçlanır.",
+  "gui.crypto_economy.teams.balance_help": "Ortak bakiyeyi kurucu yönetir. Açıldığında tüm üyelerin kullanılabilir USDT’si takıma geçer; açıkken katılanın da geçer. Kurucu kapalıyken de çekebilir. Kapatmak veya ayrılmak otomatik iade sağlamaz. Bekleyen işlemler ilk hesaplarında kalır.",
   "gui.crypto_economy.teams.treasury": "Takım: %s",
   "gui.crypto_economy.teams.personal": "Kişisel: %s",
-  "gui.crypto_economy.teams.balance_note": "Kurucu paylaşımı daha sonra açabilir. Etkinleştirmek veya etkin bir takıma katılmak kullanılabilir kişisel USDT'yi takıma aktarır. Kapatma veya ayrılmada iade yok; bekleyen işlemler ilk hesaplarında kalır.",
+  "gui.crypto_economy.teams.balance_note": "Ortak bakiye şimdi veya sonra açılırsa kullanılabilir kişisel USDT takıma geçer. Kurucu, ortak bakiye kapalıyken de para çekebilir. Ayrılırken otomatik iade yoktur; bekleyen işlemler ilk hesaplarında kalır.",
   "gui.crypto_economy.teams.amount": "Tutar (USDT)",
   "gui.crypto_economy.teams.deposit": "Yatır",
   "gui.crypto_economy.teams.withdraw": "Çek",
@@ -1038,5 +1038,7 @@
   "gui.crypto_economy.teams.result.cooldown": "Ayarlar dakikada bir kez değiştirilebilir",
   "gui.crypto_economy.teams.anonymous": "Anonim bakiye",
   "gui.crypto_economy.teams.anonymous_help": "Açıkken bakiyen mevcut takımının kurucusu dışında herkesten gizlenir. Kapalıyken çevrimiçi oyunculara gösterilir.",
-  "gui.crypto_economy.teams.balance_visible": "Bakiye: %s"
+  "gui.crypto_economy.teams.balance_visible": "Bakiye: %s",
+  "gui.crypto_economy.teams.create_balance_help": "Şimdi açmak, davetten önce kullanılabilir USDT’ni takıma aktarır. Davetli yalnızca ortak bakiye açıkken kabul ettikten sonra katkıda bulunur.",
+  "gui.crypto_economy.teams.create_balance_off_help": "Ortak bakiye kapalı. Senin ve davetlinin kişisel USDT’si ayrı kalır."
 }

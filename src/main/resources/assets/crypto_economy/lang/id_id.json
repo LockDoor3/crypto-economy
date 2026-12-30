@@ -996,10 +996,10 @@
   "gui.crypto_economy.teams.research": "Riset bersama",
   "gui.crypto_economy.teams.balance": "Saldo bersama",
   "gui.crypto_economy.teams.research_help": "Bagikan penemuan tanpa kehilangan riset pribadi.",
-  "gui.crypto_economy.teams.balance_help": "Pendiri mengatur saldo bersama. Saat diaktifkan, semua USDT pribadi yang tersedia milik anggota dipindah ke saldo tim; saat bergabung dengan tim yang aktif, USDT tersedia Anda juga dipindah. Menonaktifkan atau keluar tidak mengembalikan dana tim. Operasi tertunda diselesaikan pada akun asal.",
+  "gui.crypto_economy.teams.balance_help": "Pendiri mengatur saldo bersama. Mengaktifkannya memindahkan USDT tersedia semua anggota ke tim; bergabung saat aktif juga memindahkan milik Anda. Pendiri dapat menarik meski saldo bersama nonaktif. Menonaktifkan atau keluar tidak otomatis mengembalikan dana. Operasi tertunda tetap pada akun asal.",
   "gui.crypto_economy.teams.treasury": "Tim: %s",
   "gui.crypto_economy.teams.personal": "Pribadi: %s",
-  "gui.crypto_economy.teams.balance_note": "Pendiri dapat mengaktifkan saldo bersama nanti. Mengaktifkan atau bergabung dengan tim aktif memindahkan USDT pribadi yang tersedia ke tim. Tidak ada pengembalian saat menonaktifkan atau keluar; operasi tertunda tetap pada akun asal.",
+  "gui.crypto_economy.teams.balance_note": "Jika saldo bersama diaktifkan sekarang atau nanti, USDT pribadi tersedia pindah ke tim. Pendiri dapat menarik meski saldo bersama nonaktif. Tidak ada pengembalian otomatis saat keluar; operasi tertunda tetap pada akun asal.",
   "gui.crypto_economy.teams.amount": "Jumlah (USDT)",
   "gui.crypto_economy.teams.deposit": "Setor",
   "gui.crypto_economy.teams.withdraw": "Tarik",
@@ -1038,5 +1038,7 @@
   "gui.crypto_economy.teams.result.cooldown": "Pengaturan dapat diubah sekali per menit",
   "gui.crypto_economy.teams.anonymous": "Saldo anonim",
   "gui.crypto_economy.teams.anonymous_help": "Aktif menyembunyikan saldo dari orang lain, kecuali pendiri tim saat ini. Nonaktif menampilkan saldo kepada pemain daring.",
-  "gui.crypto_economy.teams.balance_visible": "Saldo: %s"
+  "gui.crypto_economy.teams.balance_visible": "Saldo: %s",
+  "gui.crypto_economy.teams.create_balance_help": "Mengaktifkan sekarang memindahkan USDT tersedia Anda ke tim sebelum undangan dikirim. Undangan hanya berkontribusi setelah menerima dengan saldo bersama aktif.",
+  "gui.crypto_economy.teams.create_balance_off_help": "Saldo bersama nonaktif. USDT pribadi Anda dan pemain yang diundang tetap terpisah."
 }

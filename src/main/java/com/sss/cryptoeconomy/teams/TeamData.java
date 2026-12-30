@@ -32,7 +32,7 @@ public final class TeamData {
     public record SettingCooldowns(long researchMs,long balanceMs){}
     public record PlayerRow(UUID id,String name,boolean online,boolean eligible){}
     public record InviteView(UUID id,UUID teamId,UUID inviter,UUID target,String inviterName,String targetName,boolean sharedResearch,boolean sharedBalance,long expiresAt){}
-    public enum Command{INVITE,ACCEPT,DECLINE,CANCEL,LEAVE,KICK,SHARE_RESEARCH,SHARE_BALANCE,DISBAND,ANONYMOUS_BALANCE}
+    public enum Command{INVITE,ACCEPT,DECLINE,CANCEL,LEAVE,KICK,SHARE_RESEARCH,SHARE_BALANCE,DISBAND,ANONYMOUS_BALANCE,CREATE_INVITE}
     private record Published(long revision,boolean multiplayer,boolean available,boolean merging,Map<UUID,TeamView> teams,Set<UUID> publicBalances){}
     private record MergeIntent(UUID id,UUID team,List<UUID> members){
         MergeIntent{
@@ -322,6 +322,10 @@ public final class TeamData {
         return true;
     }
     public static String apply(MinecraftServer server,ServerPlayer actor,Command action,UUID subject,UUID invitation,long expectedRevision,boolean enabled){
+        return apply(server,actor,action,subject,invitation,expectedRevision,enabled,false);
+    }
+    /** CREATE_INVITE receives initial research and balance options without consuming either setting cooldown. */
+    public static String apply(MinecraftServer server,ServerPlayer actor,Command action,UUID subject,UUID invitation,long expectedRevision,boolean enabled,boolean initialBalance){
         if(!multiplayer(server)||!eligiblePlayer(actor)||actor.level().getServer()!=server||server.getPlayerList().getPlayer(actor.getUUID())!=actor)return "denied";
         var d=get(server);
         if(!d.usable())return "busy";
@@ -334,12 +338,18 @@ public final class TeamData {
         boolean enableMerge=action==Command.SHARE_BALANCE&&enabled&&before!=null&&!before.balance()&&before.owner().equals(player);
         boolean joinMerge=action==Command.ACCEPT&&before==null&&d.registry.invites().stream()
             .filter(i->i.id().equals(invitation)&&i.target().equals(player)).map(i->d.registry.group(i.team())).anyMatch(g->g!=null&&g.balance());
-        var candidate=enableMerge||joinMerge?d.registry.copy():d.registry;
+        boolean createMerge=action==Command.CREATE_INVITE&&before==null&&initialBalance;
+        var candidate=enableMerge||joinMerge||createMerge?d.registry.copy():d.registry;
         String result=switch(action){
-            case INVITE->{
+            case INVITE,CREATE_INVITE->{
+                if(action==Command.CREATE_INVITE&&before!=null)yield "already_member";
+                if(action==Command.INVITE&&before==null)yield "denied";
+                if(subject==null||subject.equals(player)||subject.equals(TeamRegistry.NONE))yield "denied";
                 var target=server.getPlayerList().getPlayer(subject);
                 if(!eligiblePlayer(target))yield "offline";
-                yield candidate.invite(player,actor.getGameProfile().name(),subject,target.getGameProfile().name(),now);
+                yield action==Command.CREATE_INVITE
+                    ?candidate.createInvite(player,actor.getGameProfile().name(),subject,target.getGameProfile().name(),now,enabled,initialBalance)
+                    :candidate.inviteExisting(player,actor.getGameProfile().name(),subject,target.getGameProfile().name(),now);
             }
             case ACCEPT->candidate.accept(player,actor.getGameProfile().name(),invitation,now);
             case DECLINE->candidate.decline(player,invitation,false);
@@ -355,14 +365,14 @@ public final class TeamData {
             }
         };
         if(rev!=candidate.revision()){
-            if(enableMerge||joinMerge){
+            if(enableMerge||joinMerge||createMerge){
                 var after=candidate.team(player);
                 if(!"ok".equals(result)||after==null||!after.balance())return "busy";
                 var members=enableMerge?List.copyOf(after.members().keySet()):List.of(player);
                 return d.beginMerge(server,candidate,after.id(),members)?"ok":"busy";
             }
-            boolean research=switch(action){case ACCEPT,LEAVE,KICK,SHARE_RESEARCH,DISBAND->true;case INVITE->before==null;default->false;};
-            boolean balance=switch(action){case ACCEPT,LEAVE,KICK,SHARE_BALANCE,DISBAND->true;case INVITE->before==null;default->false;};
+            boolean research=switch(action){case ACCEPT,LEAVE,KICK,SHARE_RESEARCH,DISBAND->true;case CREATE_INVITE->true;default->false;};
+            boolean balance=switch(action){case ACCEPT,LEAVE,KICK,SHARE_BALANCE,DISBAND->true;case CREATE_INVITE->true;default->false;};
             if(!d.changed(server,research,balance))return "busy";
         }
         return result;

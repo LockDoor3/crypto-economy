@@ -49,8 +49,8 @@ public final class TeamChatCommands {
         var decline=COMMAND+" decline "+i.id();
         var consent=Component.empty().append(t("accept","Accept"));
         if(i.sharedResearch())consent.append("\n").append(t("research_help","Share team discoveries while preserving personal research."));
-        var warning=t("balance_note","The founder may enable sharing later. Enabling or joining an enabled team moves all available personal USDT to the team. No refund on disabling or leaving; pending operations stay on original accounts.");
-        consent.append("\n").append(t("balance_help","The founder controls sharing. Enabling sharing moves all members' available personal USDT into the team balance; joining an enabled team moves your available USDT too. Disabling sharing or leaving does not refund the team balance. Pending operations settle on their original accounts."));
+        var warning=t("balance_note","Warning: with shared balance off, your personal balance remains yours. Enabling it now or later moves your available USDT into the team treasury, which the founder can withdraw from. Turning sharing off or leaving does not refund contributions; pending operations stay on their original accounts.");
+        consent.append("\n").append(t("balance_help","The founder controls sharing and can withdraw team funds even when sharing is off. With sharing off, accepting the invitation does not move your personal USDT. Enabling sharing or joining an enabled team moves available personal USDT to the team treasury. Disabling or leaving does not refund contributions. Pending operations settle on their original accounts."));
         return Component.empty()
             .append(t("invited_notice","%s invited you to Crypto Economy Teams.",i.inviterName()))
             .append(" ").append(t("invited_options","Research: %s · Balance: %s",mode(i.sharedResearch()),mode(i.sharedBalance())))

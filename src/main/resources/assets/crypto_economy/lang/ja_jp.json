@@ -996,10 +996,10 @@
   "gui.crypto_economy.teams.research": "研究を共有",
   "gui.crypto_economy.teams.balance": "残高を共有",
   "gui.crypto_economy.teams.research_help": "発見を共有しても個人研究は保持されます。",
-  "gui.crypto_economy.teams.balance_help": "創設者が共有を管理します。有効化すると全メンバーの利用可能な個人USDTがチーム残高に移り、共有が有効なチームに参加する場合も同様です。無効化や脱退でチーム資金は返金されません。処理中の取引は元の口座で決済されます。",
+  "gui.crypto_economy.teams.balance_help": "共有は創設者が管理します。有効化すると全メンバーの利用可能USDTがチームに移り、有効なチームへの参加時はあなたのUSDTも移ります。創設者は無効時も引き出せます。無効化や脱退で自動返金されません。保留中の取引は元の口座に残ります。",
   "gui.crypto_economy.teams.treasury": "チーム: %s",
   "gui.crypto_economy.teams.personal": "個人: %s",
-  "gui.crypto_economy.teams.balance_note": "創設者は後から共有を有効化できます。有効化または有効なチームへの参加時、利用可能な個人USDTはチームへ移ります。無効化・脱退で返金なし。処理中の取引は元の口座に残ります。",
+  "gui.crypto_economy.teams.balance_note": "共有残高が今または後で有効になると、利用可能な個人USDTがチームに移ります。創設者は共有無効時も引き出せます。脱退時の自動返金はなく、保留中の取引は元の口座に残ります。",
   "gui.crypto_economy.teams.amount": "金額 (USDT)",
   "gui.crypto_economy.teams.deposit": "入金",
   "gui.crypto_economy.teams.withdraw": "出金",
@@ -1038,5 +1038,7 @@
   "gui.crypto_economy.teams.result.cooldown": "設定は1分に1回変更できます",
   "gui.crypto_economy.teams.anonymous": "残高を非公開",
   "gui.crypto_economy.teams.anonymous_help": "オンで現在のチームの創設者以外に残高を非公開にします。オフでオンラインプレイヤーに公開します。",
-  "gui.crypto_economy.teams.balance_visible": "残高: %s"
+  "gui.crypto_economy.teams.balance_visible": "残高: %s",
+  "gui.crypto_economy.teams.create_balance_help": "今有効にすると招待前にあなたの利用可能USDTがチームに移ります。招待相手は共有有効時に承諾した後のみ拠出します。",
+  "gui.crypto_economy.teams.create_balance_off_help": "共有残高は無効です。あなたと招待相手の個人USDTは別々のままです。"
 }

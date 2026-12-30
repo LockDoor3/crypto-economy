@@ -996,10 +996,10 @@
   "gui.crypto_economy.teams.research": "Recherche commune",
   "gui.crypto_economy.teams.balance": "Solde commun",
   "gui.crypto_economy.teams.research_help": "Partagez les découvertes sans perdre votre recherche personnelle.",
-  "gui.crypto_economy.teams.balance_help": "Le fondateur gère le partage. Son activation transfère au solde commun tous les USDT personnels disponibles des membres; rejoindre une équipe l’ayant activé transfère aussi les vôtres. Désactiver ou quitter ne restitue pas les fonds de l’équipe. Les opérations en cours restent sur les comptes d’origine.",
+  "gui.crypto_economy.teams.balance_help": "Le fondateur gère le partage. L’activation transfère les USDT disponibles de tous les membres à l’équipe; rejoindre une équipe active transfère aussi les vôtres. Le fondateur peut retirer même partage désactivé. Désactiver ou quitter ne restitue pas automatiquement les fonds. Les opérations en cours restent sur les comptes d’origine.",
   "gui.crypto_economy.teams.treasury": "Équipe : %s",
   "gui.crypto_economy.teams.personal": "Personnel : %s",
-  "gui.crypto_economy.teams.balance_note": "Le fondateur peut activer le partage plus tard. L’activation ou l’adhésion à une équipe l’ayant activé transfère les USDT personnels disponibles à l’équipe. Aucun remboursement à la désactivation ou au départ; opérations en cours sur les comptes d’origine.",
+  "gui.crypto_economy.teams.balance_note": "Si le partage est activé maintenant ou plus tard, les USDT personnels disponibles rejoignent le solde d’équipe. Le fondateur peut retirer même partage désactivé. Aucun remboursement automatique au départ; opérations en cours sur les comptes d’origine.",
   "gui.crypto_economy.teams.amount": "Montant (USDT)",
   "gui.crypto_economy.teams.deposit": "Déposer",
   "gui.crypto_economy.teams.withdraw": "Retirer",
@@ -1038,5 +1038,7 @@
   "gui.crypto_economy.teams.result.cooldown": "Les paramètres peuvent être modifiés une fois par minute",
   "gui.crypto_economy.teams.anonymous": "Solde anonyme",
   "gui.crypto_economy.teams.anonymous_help": "Activé masque votre solde aux autres, sauf au fondateur de votre équipe actuelle. Désactivé le montre aux joueurs en ligne.",
-  "gui.crypto_economy.teams.balance_visible": "Solde : %s"
+  "gui.crypto_economy.teams.balance_visible": "Solde : %s",
+  "gui.crypto_economy.teams.create_balance_help": "Activer maintenant transfère vos USDT disponibles à l’équipe avant l’invitation. L’invité contribue uniquement s’il accepte avec le partage activé.",
+  "gui.crypto_economy.teams.create_balance_off_help": "Partage désactivé. Vos USDT personnels et ceux de l’invité restent séparés."
 }

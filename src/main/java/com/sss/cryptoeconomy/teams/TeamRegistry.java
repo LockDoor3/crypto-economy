@@ -116,9 +116,21 @@ final class TeamRegistry {
         if(removed)changed();
         return removed;
     }
+    // Compatibility helper for pure registry callers: default creation only when teamless.
     String invite(UUID actor,String actorName,UUID target,String targetName,long now){
+        return inviteInternal(actor,actorName,target,targetName,now,true,false);
+    }
+    String createInvite(UUID actor,String actorName,UUID target,String targetName,long now,boolean research,boolean balance){
+        if(team(actor)!=null)return "already_member";
+        return inviteInternal(actor,actorName,target,targetName,now,research,balance);
+    }
+    String inviteExisting(UUID actor,String actorName,UUID target,String targetName,long now){
+        if(team(actor)==null)return "denied";
+        return inviteInternal(actor,actorName,target,targetName,now,true,false);
+    }
+    private String inviteInternal(UUID actor,String actorName,UUID target,String targetName,long now,boolean initialResearch,boolean initialBalance){
         if(revision==Long.MAX_VALUE)return "busy";
-        if(actor.equals(target)||target.equals(NONE)||actor.equals(NONE)||!validName(actorName)||!validName(targetName))return "denied";
+        if(actor==null||target==null||actor.equals(target)||target.equals(NONE)||actor.equals(NONE)||!validName(actorName)||!validName(targetName))return "denied";
         if(team(target)!=null)return "already_member";
         var g=team(actor);
         final var existing=g;
@@ -139,7 +151,7 @@ final class TeamRegistry {
         }
         if(g==null){
             UUID id;do{id=teamId();}while(groups.containsKey(id)||membership.containsKey(id)||id.equals(actor)||id.equals(target));
-            g=new Group(id,actor,true,false,Map.of(actor,actorName));
+            g=new Group(id,actor,initialResearch,initialBalance,Map.of(actor,actorName));
             groups.put(id,g);membership.put(actor,id);
             // Becoming founder makes all other teams' outstanding invitations invalid.
             invitations.values().removeIf(i->i.target().equals(actor));

@@ -996,10 +996,10 @@
   "gui.crypto_economy.teams.research": "Gemeinsame Forschung",
   "gui.crypto_economy.teams.balance": "Gemeinsames Guthaben",
   "gui.crypto_economy.teams.research_help": "Entdeckungen teilen; persönliche Forschung bleibt erhalten.",
-  "gui.crypto_economy.teams.balance_help": "Der Gründer verwaltet das Teilen. Beim Einschalten fließen alle verfügbaren persönlichen USDT der Mitglieder ins Teamguthaben, beim Beitritt in ein solches Team auch deine. Ausschalten oder Verlassen erstattet kein Teamguthaben. Offene Vorgänge werden auf den ursprünglichen Konten abgerechnet.",
+  "gui.crypto_economy.teams.balance_help": "Der Gründer verwaltet die Freigabe. Aktivieren überträgt verfügbare USDT aller Mitglieder ans Team; Beitreten bei aktiver Freigabe auch deine. Der Gründer kann auch bei deaktivierter Freigabe abheben. Ausschalten oder Austritt erstattet nichts automatisch. Offene Vorgänge bleiben auf ursprünglichen Konten.",
   "gui.crypto_economy.teams.treasury": "Team: %s",
   "gui.crypto_economy.teams.personal": "Persönlich: %s",
-  "gui.crypto_economy.teams.balance_note": "Der Gründer kann Teilen später aktivieren. Aktivieren oder Beitreten bei aktivem Teilen überträgt verfügbare persönliche USDT ans Team. Kein Rückfluss beim Ausschalten oder Verlassen; offene Vorgänge bleiben auf ursprünglichen Konten.",
+  "gui.crypto_economy.teams.balance_note": "Wird die Freigabe jetzt oder später aktiviert, gehen verfügbare persönliche USDT ans Team. Der Gründer kann auch bei deaktivierter Freigabe abheben. Keine automatische Rückzahlung beim Austritt; offene Vorgänge bleiben auf ursprünglichen Konten.",
   "gui.crypto_economy.teams.amount": "Betrag (USDT)",
   "gui.crypto_economy.teams.deposit": "Einzahlen",
   "gui.crypto_economy.teams.withdraw": "Abheben",
@@ -1038,5 +1038,7 @@
   "gui.crypto_economy.teams.result.cooldown": "Einstellungen können einmal pro Minute geändert werden",
   "gui.crypto_economy.teams.anonymous": "Anonymes Guthaben",
   "gui.crypto_economy.teams.anonymous_help": "An verbirgt dein Guthaben vor anderen, außer dem Gründer deines aktuellen Teams. Aus zeigt es Online-Spielern.",
-  "gui.crypto_economy.teams.balance_visible": "Guthaben: %s"
+  "gui.crypto_economy.teams.balance_visible": "Guthaben: %s",
+  "gui.crypto_economy.teams.create_balance_help": "Aktivieren überträgt deine verfügbaren USDT vor dem Einladen ans Team. Der Eingeladene zahlt erst ein, wenn er bei aktiver Freigabe annimmt.",
+  "gui.crypto_economy.teams.create_balance_off_help": "Freigabe ist aus. Deine persönlichen USDT und die des Eingeladenen bleiben getrennt."
 }

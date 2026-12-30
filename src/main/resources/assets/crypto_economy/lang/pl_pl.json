@@ -996,10 +996,10 @@
   "gui.crypto_economy.teams.research": "Wspólne badania",
   "gui.crypto_economy.teams.balance": "Wspólne saldo",
   "gui.crypto_economy.teams.research_help": "Udostępniaj odkrycia bez utraty własnych badań.",
-  "gui.crypto_economy.teams.balance_help": "Założyciel zarządza wspólnym saldem. Po włączeniu wszystkie dostępne osobiste USDT członków przechodzą na saldo drużyny; dołączenie do drużyny z włączonym saldem przenosi również twoje USDT. Wyłączenie lub opuszczenie nie zwraca środków drużyny. Oczekujące operacje rozliczają się na pierwotnych kontach.",
+  "gui.crypto_economy.teams.balance_help": "Założyciel zarządza wspólnym saldem. Włączenie przenosi dostępne USDT wszystkich członków do drużyny; dołączenie przy aktywnym saldzie przenosi też twoje. Założyciel może wypłacać nawet przy wyłączonym saldzie. Wyłączenie lub wyjście nie zwraca środków automatycznie. Oczekujące operacje pozostają na pierwotnych kontach.",
   "gui.crypto_economy.teams.treasury": "Drużyna: %s",
   "gui.crypto_economy.teams.personal": "Osobiste: %s",
-  "gui.crypto_economy.teams.balance_note": "Założyciel może włączyć wspólne saldo później. Włączenie lub dołączenie do aktywnej drużyny przenosi dostępne osobiste USDT do drużyny. Brak zwrotu przy wyłączeniu lub wyjściu; oczekujące operacje pozostają na pierwotnych kontach.",
+  "gui.crypto_economy.teams.balance_note": "Jeśli wspólne saldo zostanie włączone teraz lub później, dostępne osobiste USDT trafią do drużyny. Założyciel może wypłacać nawet przy wyłączonym saldzie. Brak automatycznego zwrotu przy wyjściu; oczekujące operacje pozostają na pierwotnych kontach.",
   "gui.crypto_economy.teams.amount": "Kwota (USDT)",
   "gui.crypto_economy.teams.deposit": "Wpłać",
   "gui.crypto_economy.teams.withdraw": "Wypłać",
@@ -1038,5 +1038,7 @@
   "gui.crypto_economy.teams.result.cooldown": "Ustawienia można zmieniać raz na minutę",
   "gui.crypto_economy.teams.anonymous": "Anonimowe saldo",
   "gui.crypto_economy.teams.anonymous_help": "Włączenie ukrywa saldo przed innymi poza założycielem obecnej drużyny. Wyłączenie pokazuje je graczom online.",
-  "gui.crypto_economy.teams.balance_visible": "Saldo: %s"
+  "gui.crypto_economy.teams.balance_visible": "Saldo: %s",
+  "gui.crypto_economy.teams.create_balance_help": "Włączenie teraz przenosi twoje dostępne USDT do drużyny przed zaproszeniem. Zaproszony wpłaca dopiero po przyjęciu przy aktywnym saldzie.",
+  "gui.crypto_economy.teams.create_balance_off_help": "Wspólne saldo wyłączone. Twoje osobiste USDT i zaproszonego pozostają oddzielne."
 }

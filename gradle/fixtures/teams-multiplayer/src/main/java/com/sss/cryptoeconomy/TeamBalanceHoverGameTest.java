@@ -23,6 +23,8 @@ public final class TeamBalanceHoverGameTest {
     private static void must(boolean condition,String name){if(!condition)throw new AssertionError(name);}
     private static BigInteger cents(long n){return BigInteger.valueOf(n);}
     private static String action(MinecraftServer server,ServerPlayer actor,TeamData.Command command,UUID subject,UUID invitation,boolean value){
+        if(command==TeamData.Command.INVITE&&TeamData.team(server,actor.getUUID())==null)
+            return TeamData.apply(server,actor,TeamData.Command.CREATE_INVITE,subject,invitation,TeamData.revision(server),true,false);
         return TeamData.apply(server,actor,command,subject,invitation,TeamData.revision(server),value);
     }
     private static LaptopMenu open(GameTestHelper h,ServerPlayer player){

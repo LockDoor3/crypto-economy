@@ -17,6 +17,8 @@ public final class TeamExchangeGameTest {
     private static void must(boolean condition,String message){if(!condition)throw new AssertionError(message);}
     private static void amount(String expected,BigDecimal actual){must(d(expected).compareTo(actual)==0,expected+" != "+actual);}
     private static String action(MinecraftServer server,ServerPlayer actor,TeamData.Command command,UUID subject,UUID invitation,boolean value){
+        if(command==TeamData.Command.INVITE&&TeamData.team(server,actor.getUUID())==null)
+            return TeamData.apply(server,actor,TeamData.Command.CREATE_INVITE,subject,invitation,TeamData.revision(server),true,false);
         return TeamData.apply(server,actor,command,subject,invitation,TeamData.revision(server),value);
     }
     public static void nativeSharedExchange(GameTestHelper h)throws Exception{

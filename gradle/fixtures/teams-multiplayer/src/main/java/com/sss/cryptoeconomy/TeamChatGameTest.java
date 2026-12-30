@@ -17,6 +17,8 @@ public final class TeamChatGameTest {
     private static void must(boolean ok,String message){if(!ok)throw new AssertionError(message);}
     private static String action(ServerPlayer p,TeamData.Command command,UUID subject,boolean value){
         var server=p.level().getServer();
+        if(command==TeamData.Command.INVITE&&TeamData.team(server,p.getUUID())==null)
+            return TeamData.apply(server,p,TeamData.Command.CREATE_INVITE,subject,NONE,TeamData.revision(server),true,false);
         return TeamData.apply(server,p,command,subject,NONE,TeamData.revision(server),value);
     }
     private static void collect(Component c,List<Component> clickable){
