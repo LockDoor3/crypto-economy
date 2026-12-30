@@ -78,12 +78,27 @@ public final class TeamWalletGameTest {
         var origin=UUID.randomUUID();
         must(sold.sell(5,cents(50),origin)==ShopDeposit.Sale.ACCEPTED,"Actual deposit sale reserved against shared account");
         must(sold.getItem(0).getCount()==3,"Exactly five items sold");
-        var pending=b.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG).getCompound(ShopSaleRemovalProof.DEPOSIT).getCompound("Pending");
+        // The asynchronous ledger can finish before sell() returns on a fast worker. The
+        // sealed native checkpoint is durable and still contains the original sale proof
+        // even when complete() has already cleared Pending in the live player state.
+        var saved=ShopRecovery.readNative(server.getWorldPath(net.minecraft.world.level.storage.LevelResource.PLAYER_DATA_DIR)
+                .resolve(member+".dat"),32L*1024*1024);
+        var pending=saved.getCompound("NeoForgeData").getCompound(Player.PERSISTED_NBT_TAG).getCompound(ShopSaleRemovalProof.DEPOSIT).getCompound("Pending");
         UUID operation=pending.hasUUID("Id")?pending.getUUID("Id"):null;must(operation!=null&&pending.hasUUID("TeamAccount")&&team.equals(pending.getUUID("TeamAccount")),"Native escrow pins team");
         UUID saleReceipt=ShopWallet.saleReceipt(member,operation);
+        must(ShopRecovery.proof(saved,member,saleReceipt,root->ShopSaleRemovalProof.matches(root,member,pending)),"Durable exact owner/receipt and item removal proof");
+        boolean wasPending=ShopDeposit.hasPending(b);
+        if(wasPending){
+            must(b.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG).getCompound(ShopSaleRemovalProof.DEPOSIT).getCompound("Pending").equals(pending),"Unfinished sale matches the sealed account and item evidence");
+        }else{
+            must(ShopRecovery.finished(b,saleReceipt),"Fast settlement already finished the exact durable receipt");
+            must(GameWallet.balance(server,owner).equals(cents(24900))&&GameWallet.balance(server,member).equals(cents(24900)),"Fast settlement credited the same treasury exactly once");
+        }
+        System.out.println("TEAM_NATIVE_SALE durable proof verified; pending-at-return="+wasPending);
+
         must("cooldown".equals(action(server,a,TeamData.Command.SHARE_BALANCE,NONE,NONE,false)),"Minute blocks early switch off");
         TeamFixturePeer.expireSettingCooldown(server,owner,false);
-        must("ok".equals(action(server,a,TeamData.Command.SHARE_BALANCE,NONE,NONE,false)),"Switch off during sale settlement after minute");
+        must("ok".equals(action(server,a,TeamData.Command.SHARE_BALANCE,NONE,NONE,false)),"Switch off immediately after accepted sale (pending or already settled)");
         h.succeedWhen(()->{
             h.assertTrue(ShopRecovery.finished(b,saleReceipt)&&!ShopDeposit.hasPending(b),"Native sale settled");
             h.assertTrue(GameWallet.balance(server,owner).signum()==0&&GameWallet.balance(server,member).signum()==0,"Off does not split treasury or refund personal contributions");
