@@ -181,7 +181,15 @@ public final class ShopResponsiveGridTest {
             if(tile>=35)check(c.priceVisible()&&c.iconSize()>=16,"normal cards show both full icon and price");
             contents++;
         }
+        for(int depth:new int[]{0,1,3})for(int press=0;press<=depth;press++){
+            var bounds=new ShopDialogGeometry.Rect(23,31,16,15);
+            var icon=LaptopShopToolbar.categoryGlyph(bounds,depth,press);
+            check(icon.x()-bounds.x()==bounds.right()-icon.right(),"category menu icon horizontally centered");
+            check(Math.abs((icon.y()-bounds.y()-press)-(bounds.y()+bounds.h()-depth+press-icon.y()-icon.h()))<=1,"category menu icon centered on animated face");
+            check(icon.w()==6&&icon.h()==5&&icon.y()>=bounds.y()&&icon.y()+icon.h()<=bounds.y()+bounds.h(),"three compact bars remain inside control");
+        }
         String shop=Files.readString(Path.of("src/main/java/com/sss/cryptoeconomy/LaptopShopScreen.java"));
+        check(shop.contains("drawCategoryToggle(g,mx,my);")&&shop.contains("LaptopShopToolbar.categoryGlyph(b,EconomyStyle.buttonDepth(b.w(),b.h()),Math.round(controlOffset(key,b,true)))")&&shop.contains("g.fill(glyph.x(),y,glyph.right(),y+1,color)"),"compact category rail uses centered pixel icon and native press offset");
         // The 26.3 NeoForge accessors are also what third-party overlays use for exclusion bounds.
         var base=net.minecraft.client.gui.screens.inventory.AbstractContainerScreen.class;
         for(String name:new String[]{"getLeftPos","getTopPos","getImageWidth","getImageHeight"}){

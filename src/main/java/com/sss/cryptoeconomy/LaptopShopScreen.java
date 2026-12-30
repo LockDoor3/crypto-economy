@@ -732,7 +732,7 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
     private void drawCategories(GuiGraphicsExtractor g,int mx,int my){
         if(categoryWidth()==0)return;
         if(compactCategoryRail()){
-            button(g,"categoryToggle",categoryToggle(),Component.literal("≡"),mx,my,categoryDrawer,true);
+            drawCategoryToggle(g,mx,my);
             if(!categoryDrawer){hoveredCategory=-1;return;}
         }
         var theme=EconomyStyle.theme();
@@ -1455,6 +1455,15 @@ final class LaptopShopScreen extends AbstractContainerScreen<LaptopMenu> impleme
                 .update(over&&enabled,mouseDown()))motion.press();
         motion.update(over&&enabled);
         return motion;
+    }
+
+    private void drawCategoryToggle(GuiGraphicsExtractor g,int mx,int my){
+        String key="categoryToggle";Rect b=categoryToggle();
+        try(var layoutPart=com.sss.cryptoeconomy.client.UiEditBridge.namedWidget(g,"shop.control/"+key,b.x(),b.y(),b.w(),b.h(),true)){
+            int color=paintButton(g,key,b,mx,my,categoryDrawer,true);
+            Rect glyph=LaptopShopToolbar.categoryGlyph(b,EconomyStyle.buttonDepth(b.w(),b.h()),Math.round(controlOffset(key,b,true)));
+            for(int y=glyph.y();y<glyph.y()+glyph.h();y+=2)g.fill(glyph.x(),y,glyph.right(),y+1,color);
+        }
     }
 
     private void button(GuiGraphicsExtractor g,String key,Rect b,Component label,int mx,int my,boolean selected,boolean enabled){
