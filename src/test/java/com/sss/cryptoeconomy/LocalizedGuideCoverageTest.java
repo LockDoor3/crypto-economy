@@ -34,9 +34,9 @@ public final class LocalizedGuideCoverageTest {
         "lottery","market","mines","payouts","plinko","realty","realty_errors","realty_import",
         "realty_prices","realty_settings","roulette","server_miner","shop","slots","upgrader","upgrades");
     private static final Map<String,Integer> EXPECTED_KEYS=Map.of(
-        "crypto_economy",974,"crypto_exchange",437,"crypto_mining",87,"gambling",448);
+        "crypto_economy",1045,"crypto_exchange",437,"crypto_mining",87,"gambling",448);
     private static final Pattern LINK=Pattern.compile("\\]\\(([a-z0-9_-]+\\.md)\\)");
-    private static final Pattern FORMAT=Pattern.compile("%(?:[1-9]\\d*\\$)?s|%%|§.");
+    private static final Pattern FORMAT=Pattern.compile("%(?:[1-9]\\d*\\$)?s|%%|Р’В§.");
 
     private static void must(boolean condition,String message) {
         if(!condition)throw new AssertionError(message);
@@ -175,6 +175,12 @@ public final class LocalizedGuideCoverageTest {
         }
         for(String namespace:EXPECTED_KEYS.keySet())baselineLabels.put(namespace,labels(namespace,"en_us"));
 
+        String teamPrefix="gui.crypto_economy.teams.";
+        var englishTeam=baselineLabels.get("crypto_economy").keySet().stream().filter(k->k.startsWith(teamPrefix)).collect(java.util.stream.Collectors.toUnmodifiableSet());
+        must(englishTeam.size()==71,"Incorrect native Teams key count");
+        var russian=labels("crypto_economy","ru_ru");
+        must(russian.keySet().stream().filter(k->k.startsWith(teamPrefix)).collect(java.util.stream.Collectors.toUnmodifiableSet()).equals(englishTeam),"Teams Russian key parity");
+        for(String k:englishTeam)must(!russian.get(k).isBlank()&&formatTokens(russian.get(k)).equals(formatTokens(baselineLabels.get("crypto_economy").get(k))),"Teams Russian format: "+k);
         int pages=0,keys=0,files=0,tierRows=0;
         var previous=Language.getInstance();
         try {
@@ -222,10 +228,10 @@ public final class LocalizedGuideCoverageTest {
                     if(page.equals("achievements")) {checkTierTable(article,economy,locale);tierRows+=30;}
                     pages++;
                 }
-                System.out.println("Localized guide coverage "+locale+": 41 native pages / 1,946 native language keys");
+                System.out.println("Localized guide coverage "+locale+": 41 native pages / 2,017 native language keys");
             }
         }finally{Language.inject(previous);}
-        must(pages==615&&files==60&&keys==29_190&&tierRows==450,"Unexpected test totals");
+        must(pages==615&&files==60&&keys==30_255&&tierRows==450,"Unexpected test totals");
         System.out.println("LocalizedGuideCoverageTest PASS: "+pages+" localized native pages, "+files+
             " native language files, "+keys+" language entries, "+tierRows+" rendered tier rows");
     }

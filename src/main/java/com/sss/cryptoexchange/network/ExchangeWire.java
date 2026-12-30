@@ -19,7 +19,7 @@ import java.math.BigDecimal;
 import java.util.List;
 
 public final class ExchangeWire {
-    private static final String VERSION = "11";
+    private static final String VERSION = "12";
     private static final int MAX_INTERVAL_LENGTH = 16;
     private static final int MAX_PAYLOAD = 768_000;
     private static final Gson JSON = new Gson();
@@ -29,7 +29,9 @@ public final class ExchangeWire {
         public static final Type<Request> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(CryptoExchange.LEGACY_ID, "exchange_request"));
         @Override public Type<Request> type() { return TYPE; }
     }
-    public record Action(int menu, String command) implements CustomPacketPayload {
+    public record Action(int menu, String command, boolean accountBound, java.util.UUID fundingTeam) implements CustomPacketPayload {
+        public Action(int menu,String command){this(menu,command,false,null);}
+        public Action { if(!accountBound&&fundingTeam!=null)throw new IllegalArgumentException("Unbound action has a funding account"); }
         public static final Type<Action> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(CryptoExchange.LEGACY_ID, "exchange_action"));
         @Override public Type<Action> type() { return TYPE; }
     }
@@ -77,7 +79,16 @@ public final class ExchangeWire {
                           boolean partial, List<Holding> holdings, List<Position> positions, List<Order> spotOrders,
                           List<Order> futuresOrders, Stats stats, List<ValuePoint> series,
                           MarketAsset markerAsset, List<TradeMarker> markers, Rates rates, List<Allocation> allocation, PortfolioValues portfolio,
-                          FuturesCapacity futuresCapacity) {
+                          FuturesCapacity futuresCapacity, java.util.UUID fundingTeam) {
+        public boolean sharedBalance(){return fundingTeam!=null;}
+        public Account(String emc, BigDecimal free, BigDecimal total, BigDecimal pending, BigDecimal equity,
+                       boolean partial, List<Holding> holdings, List<Position> positions, List<Order> spotOrders,
+                       List<Order> futuresOrders, Stats stats, List<ValuePoint> series, MarketAsset markerAsset,
+                       List<TradeMarker> markers, Rates rates, List<Allocation> allocation, PortfolioValues portfolio,
+                       FuturesCapacity futuresCapacity) {
+            this(emc,free,total,pending,equity,partial,holdings,positions,spotOrders,futuresOrders,stats,series,
+                    markerAsset,markers,rates,allocation,portfolio,futuresCapacity,null);
+        }
         public Account(String emc, BigDecimal free, BigDecimal total, BigDecimal pending, BigDecimal equity,
                        boolean partial, List<Holding> holdings, List<Position> positions, List<Order> spotOrders,
                        List<Order> futuresOrders, Stats stats, List<ValuePoint> series, MarketAsset markerAsset,
@@ -136,8 +147,12 @@ public final class ExchangeWire {
                     if (context.player() instanceof ServerPlayer player) ExchangeQueries.handle(player, message);
                 });
         registrar.playToServer(Action.TYPE, StreamCodec.ofMember(
-                (message, buffer) -> { buffer.writeVarInt(message.menu()); buffer.writeUtf(message.command(), 240); },
-                buffer -> new Action(buffer.readVarInt(), buffer.readUtf(240))),
+                (message, buffer) -> {
+                    buffer.writeVarInt(message.menu());buffer.writeUtf(message.command(),240);
+                    buffer.writeBoolean(message.accountBound());buffer.writeBoolean(message.fundingTeam()!=null);
+                    if(message.fundingTeam()!=null)buffer.writeUUID(message.fundingTeam());
+                },
+                buffer -> new Action(buffer.readVarInt(),buffer.readUtf(240),buffer.readBoolean(),buffer.readBoolean()?buffer.readUUID():null)),
                 (message, context) -> {
                     if (context.player() instanceof ServerPlayer player) ExchangeQueries.action(player, message);
                 });

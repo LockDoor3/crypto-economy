@@ -625,9 +625,12 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
                             data.hour();
                     String delta=change==null?"—":signedMoney(change.amount())+" USDT"
                             +(change.percent()==null?"":" ("+signedPercent(change.percent())+"%)");
-                    walletCentered(graphics,label("simple_last_hour").append("  "+delta),hourBox,
+                    boolean shared=account!=null&&account.sharedBalance();
+                    walletCentered(graphics,(shared?Component.translatableWithFallback("gui.crypto_economy.teams.personal_history","Personal history"):label("simple_last_hour")).append("  "+delta),hourBox,
                             change==null?MUTED:signColor(change.amount()));
-                    if(change==null && hourBox.contains(mouseX,mouseY))exactTooltip=label(partial?"simple_equity_partial_tip":"simple_no_hour");
+                    if(change==null && hourBox.contains(mouseX,mouseY))exactTooltip=shared
+                            ?Component.translatableWithFallback("gui.crypto_economy.teams.history_personal_note","History shows personal funds only")
+                            :label(partial?"simple_equity_partial_tip":"simple_no_hour");
                 }
         }
         if(a.height()<10||a.width()<20)return;
@@ -1813,7 +1816,8 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
 
     private void send(String command) {
         if (valid() && !closing) {
-            ExchangeWire.action(new ExchangeWire.Action(menu, command));
+            if(account==null){toast(label("market_unavailable"));return;}
+            ExchangeWire.action(new ExchangeWire.Action(menu,command,true,account.fundingTeam()));
             playSound();
         }
     }
@@ -2365,7 +2369,13 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
         BigDecimal free = account == null ? null : account.free();
         var drawn = balanceDisplay.renderNamed(graphics, font, free, minecraft.getLanguageManager().getSelected(),
                 usdtBadge.right(), usdtBadge.y(), usdtBadge.width());
-        if (drawn != null) hoverMoney(new Area(drawn.x(), drawn.y(), drawn.w(), drawn.h()), free, USDT_SUFFIX);
+        if (drawn != null) {
+            Area area=new Area(drawn.x(),drawn.y(),drawn.w(),drawn.h());
+            hoverMoney(area,free,USDT_SUFFIX);
+            if(account!=null&&account.sharedBalance()&&area.contains(mouseX,mouseY)&&free!=null)
+                exactTooltip=Component.translatableWithFallback("gui.crypto_economy.teams.balance","Shared balance")
+                        .append(": ").append(Component.literal(CompactAmounts.withUnit(CompactAmounts.moneyFull(free),USDT_SUFFIX)));
+        }
     }
 
     private void fitText(GuiGraphics graphics, String value, int x, int y, int max, int color) {
@@ -3012,14 +3022,16 @@ public final class ExchangeScreen extends Screen implements MenuAccess<ExchangeM
                 String full=index==0?CompactAmounts.portfolioMoney(values[index]):values[index]==null?CompactAmounts.moneyFull(null):
                         com.sss.cryptoeconomy.BalanceAmounts.badge(values[index],minecraft.getLanguageManager().getSelected(),
                                 (key, value) -> net.minecraft.network.chat.Component.translatable(key, value).getString());
-                metricValue(graphics,card,label(labels[index]),values[index],TEXT,USDT_SUFFIX,full);
+                Component title=index==1&&account.sharedBalance()
+                        ?Component.translatableWithFallback("gui.crypto_economy.teams.balance","Shared balance"):label(labels[index]);
+                metricValue(graphics,card,title,values[index],TEXT,USDT_SUFFIX,full);
             } else metric(graphics, card, label(labels[index]), values[index], index == 4 || index == 7 ? signColor(values[index]) : TEXT);
         }
         Area graph = portfolioGraph();
         Area distribution = distributionArea(graph);
         surface(graphics, graph, CHART);
         surface(graphics, distribution, CHART);
-        text(graphics, label("equity_history").append(" · USDT"), graph.x() + 6, graph.y() + 4, graph.width() - 12, MUTED, true);
+        text(graphics, (account.sharedBalance()?Component.translatableWithFallback("gui.crypto_economy.teams.personal_history","Personal history"):label("equity_history")).append(" · USDT"), graph.x() + 6, graph.y() + 4, graph.width() - 12, MUTED, true);
         if (loadedPortfolioPeriod != portfolioPeriod) {
             displayDataState(graphics, graph, 37, false, false, "no_snapshots");
         } else if (account.series().size() < 2) {

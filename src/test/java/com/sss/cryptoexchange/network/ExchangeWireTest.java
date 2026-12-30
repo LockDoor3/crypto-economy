@@ -46,7 +46,19 @@ public final class ExchangeWireTest {
         ExchangeWire.register(new RegisterPayloadHandlersEvent());
         roundTrip(new Request(7, Query.CANDLES, MarketAsset.BTC, "15m", 123, false), PacketFlow.SERVERBOUND);
         roundTrip(new Action(7, "spot buy BTC 0.00012345"), PacketFlow.SERVERBOUND);
+        var fundingTeam=java.util.UUID.randomUUID();
+        roundTrip(new Action(7,"spot buy BTC 0.00012345",true,fundingTeam),PacketFlow.SERVERBOUND);
+        roundTrip(new Action(7,"spot buy BTC 0.00012345",true,null),PacketFlow.SERVERBOUND);
         roundTrip(original, PacketFlow.CLIENTBOUND);
+        var shared = new Account(account.emc(),account.free(),account.total(),account.pending(),account.equity(),
+                account.partial(),account.holdings(),account.positions(),account.spotOrders(),account.futuresOrders(),
+                account.stats(),account.series(),account.markerAsset(),account.markers(),account.rates(),account.allocation(),
+                account.portfolio(),account.futuresCapacity(),fundingTeam);
+        var sharedReply=new Reply(12, Query.ACCOUNT, MarketAsset.PEPE, "1m", 1, true, List.of(),shared,List.of(),List.of(),null);
+        roundTrip(sharedReply, PacketFlow.CLIENTBOUND);
+        if(!fundingTeam.equals(gson.fromJson(gson.toJson(shared),Account.class).fundingTeam()))throw new AssertionError("Shared account marker lost");
+        var oldAccount=gson.toJsonTree(account).getAsJsonObject();oldAccount.remove("fundingTeam");
+        if(gson.fromJson(oldAccount,Account.class).sharedBalance())throw new AssertionError("Old packet must default to personal");
         // The ComponentSerialization codec requires a running mod-loaded vanilla registry.
         // A standalone JVM checks its real registration/flow here; chat serialization is exercised at runtime.
         checkDirection(Notice.TYPE, PacketFlow.CLIENTBOUND);

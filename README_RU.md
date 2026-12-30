@@ -5,6 +5,8 @@
 <h1 align="center">Crypto Economy</h1>
 <p align="center">Собирай фермы, автоматизируй торговлю предметами и управляй экономикой из ноутбука.</p>
 
+> **Новое в 1.2.2: команды.** Приглашайте игроков, делитесь подтверждёнными изучениями и при желании используйте общую кассу USDT. [Настройки, правила счёта и восстановление](docs/TEAMS.md). Для мультиплеера и LAN нужны одинаковые JAR клиента и сервера; перед обновлением сохраните копию мира.
+
 <p align="center">
   <a href="https://www.curseforge.com/minecraft/mc-mods/crypto-economy"><img src="https://img.shields.io/badge/CurseForge-Download-F16436?style=for-the-badge&amp;logo=curseforge&amp;logoColor=white" alt="Скачать на CurseForge"></a>
 </p>

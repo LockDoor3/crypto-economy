@@ -44,6 +44,8 @@ public final class GamblingServer {
 
     private static final class Session {
         UUID token = UUID.randomUUID();
+        UUID displayedFundingTeam;
+        boolean displayedFundingKnown;
         int menu = -1, commandMenu = -1;
         LaptopGamblingMenu laptopMenu;
         Boolean publicCommand;
@@ -131,6 +133,14 @@ public final class GamblingServer {
             return;
         }
         session.rateLimited = false;
+        // The token belongs to the account that was shown to this client. Never authorize a
+        // new request against a different account after a founder or membership change.
+        if(!fundingCurrent(player,session)){
+            session.token=UUID.randomUUID();
+            session.slotsPurchase=null;
+            send(player,wallet,session,now,"stale");
+            return;
+        }
         session.nextAction = now + ACTION_INTERVAL_MS;
         String status = "stale";
         if (session.token.equals(request.token())) {
@@ -688,7 +698,20 @@ public final class GamblingServer {
         return true;
     }
 
+    private static boolean fundingCurrent(ServerPlayer p,Session s){
+        try{return s.displayedFundingKnown&&java.util.Objects.equals(s.displayedFundingTeam,
+                com.sss.cryptoexchange.economy.TeamWallet.activeShopTeam(p.server,p.getUUID()));}
+        catch(RuntimeException unavailable){return false;}
+    }
     private static void send(ServerPlayer p, WalletAccount wallet, Session s, long now, String status) {
+        try{
+            UUID team=com.sss.cryptoexchange.economy.TeamWallet.activeShopTeam(p.server,p.getUUID());
+            if(!s.displayedFundingKnown||!java.util.Objects.equals(s.displayedFundingTeam,team)){
+                s.token=UUID.randomUUID();
+                s.slotsPurchase=null;
+            }
+            s.displayedFundingTeam=team;s.displayedFundingKnown=true;
+        }catch(RuntimeException unavailable){s.displayedFundingKnown=false;s.token=UUID.randomUUID();s.slotsPurchase=null;}
         CompoundTag data = data(p);
         List<Result> results = new ArrayList<>();
         ListTag history = data.getList("history", Tag.TAG_COMPOUND);
@@ -705,7 +728,7 @@ public final class GamblingServer {
                     Result.loadRouletteChoice(entry)));
         }
         Crash round = s.journalReady ? s.running : null;
-        boolean betReady = s.betsOpen(now) && now >= s.nextAction && !data.getCompound("pending").hasUUID("id");
+        boolean betReady = s.displayedFundingKnown&&s.betsOpen(now) && now >= s.nextAction && !data.getCompound("pending").hasUUID("id");
         s.awaitingBetReady = !s.active() && !betReady;
         var plinko = data.getCompound(PlinkoState.KEY).copy();
         plinko.putLong("serverTime", System.currentTimeMillis());
@@ -1132,9 +1155,10 @@ public final class GamblingServer {
         BigInteger balance() { return GameWallet.balance(player.server, player.getUUID()); }
         public boolean change(UUID round, String phase, long debit, long credit) {
             if (debit < 0 || credit < 0) return false;
-            return GameWallet.change(player.server, player.getUUID(), operation(round, phase),
-                    BigInteger.valueOf(debit), BigInteger.valueOf(credit));
+            return GameWallet.changeRound(player.server,player.getUUID(),round,operation(round,phase),
+                    operation(round,"stake"),phase,debit,credit);
         }
+        public boolean abort(UUID round){return GameWallet.abortRound(player.server,player.getUUID(),round,operation(round,"stake"),operation(round,"terminal"));}
         public ReceiptStatus status(UUID round, String phase) { return GameWallet.receiptStatus(player.server, player.getUUID(), operation(round, phase)); }
         public boolean credit(UUID round, long cents) { return change(round, "terminal", 0, cents); }
     }

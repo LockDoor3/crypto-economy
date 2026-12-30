@@ -68,6 +68,20 @@ tasks.register("writePortTestClasspath") {
 
 // Native standalone release regressions (not JUnit).
 def ceBackportChecks = [
+    'com.sss.cryptoeconomy.TeamBalanceWireTest',
+    'com.sss.cryptoeconomy.TeamLayoutTest',
+    'com.sss.cryptoeconomy.TeamResearchPolicyTest',
+    'com.sss.cryptoeconomy.TeamSnapshotFlightTest',
+    'com.sss.cryptoeconomy.TeamWireStatusTest',
+    'com.sss.cryptoeconomy.teams.TeamAccessPolicyTest',
+    'com.sss.cryptoeconomy.teams.TeamRegistryTest',
+    'com.sss.cryptoexchange.economy.TeamExchangeFundingTest',
+    'com.sss.cryptoexchange.economy.TeamExchangeHudTest',
+    'com.sss.cryptoexchange.economy.TeamLegacyJournalFixtureTest',
+    'com.sss.cryptoexchange.economy.TeamServicesLedgerTest',
+    'com.sss.cryptoexchange.economy.TeamTreasuryStressTest',
+    'com.sss.cryptoexchange.economy.TeamWalletLedgerTest',
+    'com.sss.cryptoexchange.economy.TeamWalletMergeTest',
     'com.sss.cryptoeconomy.AchievementCardMotionTest',
     'com.sss.cryptoeconomy.client.MenuNavigationPressTest',
     'com.sss.cryptoeconomy.AchievementCloseWiringTest',
@@ -119,6 +133,7 @@ def ceBackportChecks = [
     'com.sss.cryptoeconomy.ShopReceiptItemsTest',
     'com.sss.cryptoeconomy.ShopHistoryGroupingTest',
     'com.sss.cryptoeconomy.ShopHistoryViewportTest',
+    'com.sss.cryptoeconomy.ShopResponsiveGridTest',
     'com.sss.cryptoeconomy.ShopHistoryKeysTest',
     'com.sss.cryptoeconomy.ShopCloseNavigationRegressionTest',
     'com.sss.cryptoeconomy.client.EconomyScrollbarMotionTest',

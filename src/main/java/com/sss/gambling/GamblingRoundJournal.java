@@ -24,7 +24,9 @@ final class GamblingRoundJournal {
     private static final int MAGIC = 0x43475231, VERSION = 1, MAX_BYTES = 16 * 1024 * 1024;
     static final String MARKER = "roundJournalV1";
     static final String SEQUENCE = "roundJournalSequence";
-    interface Wallet extends LotteryWalletRecovery.Ledger {}
+    interface Wallet extends LotteryWalletRecovery.Ledger {
+        default boolean abort(UUID round){return true;} // legacy fixtures have no team obligation
+    }
     enum Outcome { COMMITTED, ABORTED, RETRY }
     record Op(UUID id, String phase, long debit, long credit, long priorStake) {
         static Op stake(UUID id, long debit) { return new Op(id, "stake", debit, 0, 0); }
@@ -157,12 +159,14 @@ final class GamblingRoundJournal {
         }
         // If a server died before a new bet's debit, don't start it on login.
         if (receipt == ReceiptStatus.ABSENT && op.debit > 0 && !newRequest) {
+            if(!wallet.abort(op.id))return new Recovery(entry.before,Outcome.RETRY);
             write(Entry.committed(entry.before));
             return new Recovery(entry.before, Outcome.ABORTED);
         }
         // Reissuing an APPLIED operation is also the exact-amount/owner check.
         if (!wallet.change(op.id, op.phase, op.debit, op.credit)) {
             if (op.debit > 0 && wallet.status(op.id, op.phase) == ReceiptStatus.ABSENT) {
+                if(!wallet.abort(op.id))return new Recovery(entry.before,Outcome.RETRY);
                 write(Entry.committed(entry.before));
                 return new Recovery(entry.before, Outcome.ABORTED);
             }

@@ -5,6 +5,8 @@
 <h1 align="center">Crypto Economy</h1>
 <p align="center">Build a mining setup, automate your item shop, and manage an in-game economy from a laptop.</p>
 
+> **New in 1.2.2: Teams.** Invite players, share verified research and optionally use a common USDT treasury. [Team settings, account rules and recovery](docs/TEAMS.md). Multiplayer and LAN require matching client/server JARs; back up the world before upgrading.
+
 <p align="center">
   <a href="https://www.curseforge.com/minecraft/mc-mods/crypto-economy"><img src="https://img.shields.io/badge/CurseForge-Download-F16436?style=for-the-badge&amp;logo=curseforge&amp;logoColor=white" alt="Download on CurseForge"></a>
 </p>

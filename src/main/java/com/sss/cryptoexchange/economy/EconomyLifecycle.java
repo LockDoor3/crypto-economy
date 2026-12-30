@@ -97,6 +97,8 @@ public final class EconomyLifecycle {
         if (event.getEntity() instanceof ServerPlayer player) {
             WorldEconomy economy = get(player.server);
             if (economy != null) {
+                // Initialize the published mode on the authoritative server thread, even in a private solo world.
+                com.sss.cryptoeconomy.teams.TeamData.effectiveAvailable(player.server);
                 economy.transferChat.deliver(player.server, economy, player.getUUID());
             }
         }

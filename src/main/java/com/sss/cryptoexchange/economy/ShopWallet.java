@@ -61,10 +61,41 @@ public final class ShopWallet {
             MinecraftServer server,UUID owner,UUID session,int sequence,BigInteger cents){
         return debitOnceAsync(server,owner,session,sequence,cents,ReceiptKind.PURCHASE);
     }
+    public static java.util.concurrent.CompletableFuture<MarketDebit> marketDebitOnceAsync(
+            MinecraftServer server,UUID owner,UUID session,int sequence,BigInteger cents,UUID team){
+        if(server==null||owner==null||session==null||sequence<1||cents==null||cents.signum()<=0||!server.isSameThread())
+            return java.util.concurrent.CompletableFuture.completedFuture(MarketDebit.REJECTED);
+        var world=EconomyLifecycle.get(server);
+        if(world==null)return java.util.concurrent.CompletableFuture.completedFuture(MarketDebit.RETRY);
+        UUID receipt=purchaseReceipt(owner,session,sequence);
+        if(!TeamWallet.routingAvailable(server))return java.util.concurrent.CompletableFuture.completedFuture(MarketDebit.RETRY);
+        boolean active=java.util.Objects.equals(team,TeamWallet.activeShopTeam(server,owner));
+        return world.submit(ledger->{
+            var prior=ledger.shopReceiptState(owner,receipt,ReceiptKind.PURCHASE,new BigDecimal(cents,2));
+            if(prior==ReceiptState.APPLIED)return MarketDebit.ALREADY;
+            if(prior!=ReceiptState.ABSENT)return MarketDebit.CONFLICT;
+            return active?ledger.shopDebitOnce(owner,receipt,ReceiptKind.PURCHASE,new BigDecimal(cents,2),team):MarketDebit.REJECTED;
+        }).exceptionally(error->MarketDebit.RETRY);
+    }
     public static java.util.concurrent.CompletableFuture<MarketDebit> studyDebitOnceAsync(
             MinecraftServer server,UUID owner,UUID session,int sequence,BigInteger cents){
         return debitOnceAsync(server,owner,session,sequence,cents,ReceiptKind.STUDY);
     }
+    /** Direct laptop shop only. Block interfaces call the personal debit API above. */
+    public static java.util.concurrent.CompletableFuture<MarketDebit> laptopDebitOnceAsync(
+            MinecraftServer server,UUID owner,UUID session,int sequence,BigInteger cents,boolean study){
+        if(server==null||owner==null||session==null||sequence<1||cents==null||cents.signum()<=0||!server.isSameThread())
+            return java.util.concurrent.CompletableFuture.completedFuture(MarketDebit.REJECTED);
+        var world=EconomyLifecycle.get(server);
+        if(world==null)return java.util.concurrent.CompletableFuture.completedFuture(MarketDebit.RETRY);
+        if(!TeamWallet.routingAvailable(server))return java.util.concurrent.CompletableFuture.completedFuture(MarketDebit.RETRY);
+        UUID team=TeamWallet.activeShopTeam(server,owner);
+        ReceiptKind kind=study?ReceiptKind.STUDY:ReceiptKind.PURCHASE;
+        UUID receipt=study?studyReceipt(owner,session,sequence):purchaseReceipt(owner,session,sequence);
+        return world.submit(ledger->ledger.shopDebitOnce(owner,receipt,kind,new BigDecimal(cents,2),team))
+                .exceptionally(error->MarketDebit.RETRY);
+    }
+
     private static java.util.concurrent.CompletableFuture<MarketDebit> debitOnceAsync(
             MinecraftServer server,UUID owner,UUID session,int sequence,BigInteger cents,ReceiptKind kind){
         if(server==null||owner==null||session==null||sequence<1||cents==null||cents.signum()<=0)
@@ -105,7 +136,7 @@ public final class ShopWallet {
         var world=EconomyLifecycle.get(server);
         var unavailable=BigInteger.valueOf(-1);
         if(world==null)return java.util.concurrent.CompletableFuture.completedFuture(unavailable);
-        return world.submit(ledger->ledger.freeUsdt(player).max(BigDecimal.ZERO).movePointRight(2).toBigInteger())
+        return TeamWallet.shopBalanceAsync(server,player).thenApply(value->value==null?unavailable:value.movePointRight(2).toBigInteger())
                 .exceptionally(error->unavailable);
     }
 
@@ -163,16 +194,37 @@ public final class ShopWallet {
                 .exceptionally(error->ReservedCredit.RETRY);
     }
 
+    /** The sealed inventory escrow carries the original account. Never consult current membership on retries. */
+    public static java.util.concurrent.CompletableFuture<ReservedCredit> creditReservedAsync(
+            MinecraftServer server,UUID owner,UUID operation,BigInteger cents,UUID team){
+        if(server==null||owner==null||operation==null||cents==null||cents.signum()<=0
+                ||cents.compareTo(ExchangeRates.MAX_USDT.movePointRight(2).toBigIntegerExact())>0)
+            return java.util.concurrent.CompletableFuture.completedFuture(ReservedCredit.HOLD);
+        var world=EconomyLifecycle.get(server);
+        if(world==null)return java.util.concurrent.CompletableFuture.completedFuture(ReservedCredit.RETRY);
+        return world.submit(ledger->settleReserved(ledger,owner,saleReceipt(owner,operation),cents,team))
+                .exceptionally(error->ReservedCredit.RETRY);
+    }
+
     static ReservedCredit settleReserved(UsdtLedger ledger,UUID owner,UUID ticket,BigInteger cents)throws java.io.IOException{
+        return settleReserved(ledger,owner,ticket,cents,null);
+    }
+
+    static ReservedCredit settleReserved(UsdtLedger ledger,UUID owner,UUID ticket,BigInteger cents,UUID team)throws java.io.IOException{
         if(owner==null||ticket==null||cents==null||cents.signum()<=0)return ReservedCredit.HOLD;
         BigDecimal value=new BigDecimal(cents,2);
         if(value.compareTo(ExchangeRates.MAX_USDT)>0)return ReservedCredit.HOLD;
         synchronized(ledger){
+            if(!java.util.Objects.equals(ledger.teamSaleAccount(ticket),team))return ReservedCredit.HOLD;
             switch(ledger.shopReceiptState(owner,ticket,ReceiptKind.SALE,value)){
                 case APPLIED -> {return ReservedCredit.APPLIED;}
                 case CONFLICT -> {return ReservedCredit.HOLD;}
                 case UNAVAILABLE -> {return ReservedCredit.RETRY;}
                 case ABSENT -> { }
+            }
+            if(team!=null){
+                try{ledger.teamShopSale(owner,team,ticket,value);return ReservedCredit.APPLIED;}
+                catch(IllegalArgumentException rejected){return ReservedCredit.HOLD;}
             }
             if(ledger.balance(owner).available().add(value).compareTo(ExchangeRates.MAX_USDT)>0)
                 return ReservedCredit.FULL;

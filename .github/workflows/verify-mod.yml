@@ -55,4 +55,4 @@ jobs:
           ./gradlew --no-daemon --max-workers=2 --stacktrace --console=plain -p gradle/fixtures/realty-multiplayer "-PneoForgeVersion=$LOADER" runGameTestServer
           world=build/realty-mp-fixture-server
           if [[ "$LOADER" != '21.1.1' ]]; then world="$world-$LOADER"; fi
-          python3 .github/ci/require-gametests.py "$world/logs/latest.log" 29
+          python3 .github/ci/require-gametests.py "$world/logs/latest.log" 38
