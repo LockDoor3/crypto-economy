@@ -10,6 +10,9 @@ public final class TeamLayoutTest {
             var l=new TeamLayout(w,h,0,count);
             check(l.panel.x()>=0&&l.panel.y()>=0&&l.panel.right()<=w&&l.panel.y()+l.panel.h()<=h,"panel bounds");
             check(l.fits,"compact fit "+w+"x"+h);
+            int closeX=l.panel.right()-8-19,center=l.titleCenter(),titleRoom=l.titleRoom(closeX,6);
+            check(center==l.panel.x()+l.panel.w()/2&&titleRoom>0,"centered title at every supported scale");
+            check(center-titleRoom/2>=l.panel.x()+TeamLayout.PAD&&center+titleRoom/2<=closeX-6,"title symmetric width clears close button");
             for(int tabs:new int[]{3,4})for(int i=0;i<tabs;i++){
                 var t=l.tab(i,tabs);check(t.w()>0&&t.x()>=l.panel.x()&&t.right()<=l.panel.right(),"tab bounds");
                 if(i>0)check(t.x()-l.tab(i-1,tabs).right()==TeamLayout.GAP,"tab gap");
@@ -102,6 +105,7 @@ public final class TeamLayoutTest {
         check(screen.contains("snapshot.revision(),cmd.value(),initialBalance)")&&screen.contains("else TeamWire.action("),"creation sends both flags; normal actions retain old contract");
         check(screen.contains("Component.literal(money(cents)).withStyle(style->style.withColor(theme.positive()&0xffffff))")&&screen.contains("font.substrByWidth(message,room)")&&screen.contains("balanceText(g,team,teamLine,shared?theme.text():theme.muted())"),"only actual amount styled green, labels retain active/source style and truncation retains color");
         check(screen.contains("case IN_TEAM->\"in_team\";case FOUNDER_ONLY->\"founder_only\";case TEAM_FULL->\"team_full\""),"online status uses exact server reason, independent of hover permission");
+        check(screen.contains("layout.titleCenter()-font.width(caption)/2,p.y()+EconomyStyle.HEADER_TOP+5,theme.text(),false")&&screen.contains("layout.titleRoom(close.getX(),EconomyStyle.HEADER_GAP)"),"native Realty header title baseline without balance badge");
         System.out.println("Team layout: "+checks+" checks passed");
     }
 }

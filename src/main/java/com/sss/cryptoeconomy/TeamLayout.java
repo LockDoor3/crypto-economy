@@ -29,6 +29,8 @@ final class TeamLayout {
         track=new Rect(trackX,py,lane,viewport);
         fits=w>=190&&h>=124&&visible>0&&body.w()>=132;
     }
+    int titleCenter(){return panel.x()+panel.w()/2;}
+    int titleRoom(int closeX,int closeGap){int center=titleCenter();return 2*Math.max(0,Math.min(center-panel.x()-PAD,closeX-closeGap-center));}
     Rect tab(int i,int count){int span=tabs.w()+GAP;int x=tabs.x()+span*i/count;return new Rect(x,tabs.y(),span*(i+1)/count-span*i/count-GAP,TAB);}
     Rect row(int local,int displacement){return new Rect(body.x(),body.y()+local*STEP-displacement,body.w(),ROW);}
     int shown(int first,int displacement,int total){return Math.max(0,Math.min(visible+(displacement>2?1:0),total-first));}

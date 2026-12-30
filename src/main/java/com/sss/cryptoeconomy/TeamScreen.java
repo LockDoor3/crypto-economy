@@ -404,8 +404,8 @@ final class TeamScreen extends Screen implements OwnedPanelWidgets.Owner {
     private String money(BigInteger cents){return cents==null?"-":BalanceAmounts.exact(cents)+" USDT";}
     @Override public void extractRenderState(GuiGraphicsExtractor g,int mx,int my,float partial){
         extractBlurredBackground(g);EconomyStyle.worldBackdrop(g,width,height);var theme=EconomyStyle.theme();var p=layout.panel;EconomyStyle.window(g,p.x(),p.y(),p.w(),p.h());
-        boolean compactSettings=false;
-        text(g,t("title"),p.x()+TeamLayout.PAD,p.y()+(compactSettings?8:12),Math.max(0,close.getX()-p.x()-TeamLayout.PAD*2),theme.text());
+        String caption=font.plainSubstrByWidth(t("title").getString(),layout.titleRoom(close.getX(),EconomyStyle.HEADER_GAP));
+        if(!caption.isEmpty())UiEditBridge.drawString(g,font,caption,layout.titleCenter()-font.width(caption)/2,p.y()+EconomyStyle.HEADER_TOP+5,theme.text(),false);
         if(!layout.fits){TeamBalanceWire.clear();text(g,t("reduce_scale"),p.x()+TeamLayout.PAD,p.y()+35,p.w()-TeamLayout.PAD*2,theme.muted());super.extractRenderState(g,mx,my,partial);return;}
         var list=layout.list;var body=layout.body;
         if(tab!=Tab.SETTINGS||pendingConsent!=null)EconomyStyle.panel(g,list.x(),list.y(),list.w(),list.h(),theme.panel(),theme.border());
